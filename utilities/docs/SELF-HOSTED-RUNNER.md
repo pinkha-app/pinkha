@@ -41,7 +41,7 @@ Le runner lit un fichier `.env` à sa racine. Créer
 `~/actions-runner-pinkha/.env` :
 
 ```
-PATH=/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/<user>/.cargo/bin:/Users/<user>/.rbenv/shims:/usr/bin:/bin:/usr/sbin:/sbin
+PATH=/Users/<user>/.rbenv/shims:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/<user>/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin
 LANG=en_US.UTF-8
 LC_ALL=en_US.UTF-8
 ```
@@ -79,10 +79,24 @@ template commité — ses valeurs sont des placeholders, `Observability.start()`
 no-op sur un DSN contenant `your-dsn-here`, et Sentry est de toute façon coupé
 sous XCTest. Aucun secret réel n'a à exister sur le runner.
 
-**`patch-app-icon.rb`** dépend de la gem Ruby `xcodeproj`, absente de
-l'environnement du service. L'étape est donc best-effort : elle réinjecte la
-référence à `app/Pinkha.icon` que xcodegen ne conserve pas, ce qui compte pour
-un build qu'on expédie mais pas pour des tests.
+**Les shims rbenv passent EN PREMIER.** `patch-app-icon.rb` (lancé par
+xcodegen, `#!/usr/bin/env ruby`) dépend de la gem `xcodeproj`, installée dans
+le Ruby de rbenv. Homebrew installe aussi un Ruby (4.0.10 le 2026-11-28), sans
+cette gem : si `/opt/homebrew/bin` précède les shims, c'est lui qui répond, le
+patch est sauté en silence, et l'app perd son icône. Pour les tests c'est sans
+conséquence ; pour la livraison, `livraison.yml` refuse alors de continuer
+(« L'icône n'est pas enregistrée dans le projet »). C'est ce qui a arrêté la
+première livraison du 2026-12-01.
+
+Contrôle :
+
+```bash
+P=$(grep '^PATH=' ~/actions-runner-pinkha/.env | cut -d= -f2-)
+env -i PATH="$P" HOME=$HOME ruby -e 'require "xcodeproj"; puts :ok'
+```
+
+Le runner ne relit `.env` qu'au démarrage : `./svc.sh stop && ./svc.sh start`,
+runner au repos.
 
 ## Garde anti-fork — non négociable
 
