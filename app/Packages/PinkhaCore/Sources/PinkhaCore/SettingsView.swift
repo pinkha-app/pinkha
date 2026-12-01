@@ -23,6 +23,7 @@ public struct SettingsView: View {
         let url: URL
     }
     @State private var erreurExport: String?
+    @State private var restaurationOuverte = false
 
     public init() {}
 
@@ -46,6 +47,13 @@ public struct SettingsView: View {
             }
             .disabled(exportEnCours || store?.api == nil)
 
+            Button {
+                restaurationOuverte = true
+            } label: {
+                Label("Restore from a snapshot…", systemImage: "clock.arrow.circlepath")
+            }
+            .disabled(store?.api == nil)
+
             // Une protection automatique dont l'utilisateur ne voit aucune
             // trace inquiète plus qu'elle ne rassure. Cette ligne est le
             // seul retour qu'il en aura — et le jour où elle affiche une
@@ -57,7 +65,7 @@ public struct SettingsView: View {
         } header: {
             Text("Backup")
         } footer: {
-            Text("Writes your whole library — leaves, books, shelves and cover images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.\n\nPinkha also keeps its own rolling snapshots on this device, taken automatically in the background.")
+            Text("Writes your whole library — leaves, books, shelves and cover images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.\n\nPinkha also keeps its own rolling snapshots in iCloud Drive, taken automatically in the background. Restoring one replaces your leaves, books and shelves; cover images are not part of snapshots.")
         }
         .sheet(item: $archive) { pret in
             ShareSheet(fichiers: [pret.url]) {
@@ -67,6 +75,11 @@ public struct SettingsView: View {
                 try? FileManager.default.removeItem(at: pret.url.deletingLastPathComponent())
                 archive = nil
             }
+        }
+        // Le store est réinjecté explicitement : une feuille iOS 26 ne
+        // propage pas l'environnement de façon fiable (cf. CLAUDE.md).
+        .sheet(isPresented: $restaurationOuverte) {
+            SnapshotRestoreView().environment(store)
         }
         .alert("Export failed", isPresented: Binding(
             get: { erreurExport != nil },

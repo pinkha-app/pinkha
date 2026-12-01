@@ -5,9 +5,10 @@ use crate::application::use_cases;
 use super::types::{
     BlockSearchHitFfi, SuperSearchResultsFfi, book_meta_to_ffi, leaf_meta_to_ffi, shelf_meta_to_ffi,
 };
-use super::types::{BulkOutcomeFfi, LibrarySnapshotFfi};
+use super::types::{BulkOutcomeFfi, LibraryCensusFfi, LibrarySnapshotFfi, RestoreOutcomeFfi};
 use super::validation::{parse_uuids, validate_string};
 use super::{PinkhaApi, PinkhaError};
+use crate::infrastructure::library_file;
 
 impl PinkhaApi {
     /// Runs every search axis in a single call: leaf titles, block
@@ -99,6 +100,72 @@ impl PinkhaApi {
         let mut noms = snapshot_names(std::path::Path::new(&dir))?;
         noms.reverse();
         Ok(noms)
+    }
+
+    /// What the live library holds, as counts.
+    ///
+    /// Swift reads it at every launch and compares it with the previous
+    /// launch: a library that drops to nothing between two launches is the
+    /// symptom of the 2026 data losses, and it has to be noticed the same
+    /// day rather than weeks later.
+    pub fn library_census(&self) -> Result<LibraryCensusFfi, PinkhaError> {
+        self.docs
+            .census()
+            .map(Into::into)
+            .map_err(PinkhaError::from)
+    }
+
+    /// What the snapshot at `path` holds, read without modifying it.
+    ///
+    /// The restore screen shows these numbers next to each snapshot. Dates
+    /// alone are misleading: after a wipe, the automatic snapshots go on,
+    /// and the newest ones are valid, recent — and empty.
+    pub fn inspect_snapshot(&self, path: String) -> Result<LibraryCensusFfi, PinkhaError> {
+        validate_string(&path, "path")?;
+        library_file::inspect(&path)
+            .map(Into::into)
+            .map_err(PinkhaError::from)
+    }
+
+    /// Replaces the whole library with the snapshot at `source_path`.
+    ///
+    /// Before touching anything, the current library is written to
+    /// `safety_dir` as an ordinary snapshot, so the restore itself shows up
+    /// in the list and can be undone the same way it was done. If that copy
+    /// cannot be written, nothing is restored.
+    ///
+    /// The source is vetted first (readable, a Pinkha library, not from a
+    /// newer schema); a refusal leaves the library exactly as it was.
+    pub fn restore_library(
+        &self,
+        source_path: String,
+        safety_dir: String,
+    ) -> Result<RestoreOutcomeFfi, PinkhaError> {
+        validate_string(&source_path, "source_path")?;
+        validate_string(&safety_dir, "safety_dir")?;
+        // Vet before writing the safety copy: a refusal should cost nothing.
+        library_file::inspect(&source_path).map_err(PinkhaError::from)?;
+
+        let base = std::path::Path::new(&safety_dir);
+        std::fs::create_dir_all(base).map_err(|e| PinkhaError::Storage {
+            detail: e.to_string(),
+        })?;
+        let horodatage = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
+        let safety_copy_path = free_safety_path(base, &horodatage)
+            .to_string_lossy()
+            .into_owned();
+        self.docs
+            .snapshot_to(&safety_copy_path)
+            .map_err(PinkhaError::from)?;
+
+        let census = self
+            .docs
+            .restore_from(&source_path)
+            .map_err(PinkhaError::from)?;
+        Ok(RestoreOutcomeFfi {
+            census: census.into(),
+            safety_copy_path,
+        })
     }
 
     /// Everything the library screen renders, in a single call.
@@ -213,6 +280,26 @@ impl PinkhaApi {
 /// La purge s'en sert pour ne jamais toucher un fichier étranger.
 const SNAPSHOT_PREFIX: &str = "pinkha-";
 
+/// A safety-copy path in `dir` that no file occupies yet.
+///
+/// `snapshot_to` overwrites its destination, and the name only carries the
+/// second. Undoing a restore within the same second as the restore itself
+/// would therefore name the new safety copy exactly like the file being
+/// restored — and overwrite it with the current library before reading it.
+/// The undo would silently restore the present instead of the past. A
+/// safety copy never takes a name that is already taken.
+fn free_safety_path(dir: &std::path::Path, horodatage: &str) -> std::path::PathBuf {
+    let base = format!("{SNAPSHOT_PREFIX}{horodatage}-before-restore");
+    let first = dir.join(format!("{base}.db"));
+    if !first.exists() {
+        return first;
+    }
+    (2u32..)
+        .map(|n| dir.join(format!("{base}-{n}.db")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(first)
+}
+
 /// Noms des instantanés de `dir`, triés par ordre croissant — donc du plus
 /// ancien au plus récent, l'horodatage étant en tête du nom.
 fn snapshot_names(dir: &std::path::Path) -> Result<Vec<String>, PinkhaError> {
@@ -231,13 +318,31 @@ fn snapshot_names(dir: &std::path::Path) -> Result<Vec<String>, PinkhaError> {
     Ok(noms)
 }
 
-/// Ne conserve que les `keep` instantanés les plus récents de `dir`.
+/// Ne conserve que les `keep` instantanés les plus récents de `dir` — sauf
+/// le dernier instantané qui contient quelque chose, gardé quoi qu'il arrive.
+///
+/// Sans cette exception, la rotation détruit précisément la copie qui
+/// compte. Après l'effacement d'une bibliothèque, les instantanés
+/// automatiques continuent : valides, récents, et vides. Au rythme d'un
+/// toutes les six heures, sept d'entre eux suffisent à pousser hors de la
+/// rotation la dernière copie saine en 42 heures. C'est par chance que
+/// celle du 2026-09-02 a survécu jusqu'au 2026-12-01.
 fn prune_snapshots(dir: &std::path::Path, keep: usize) -> Result<(), PinkhaError> {
     let noms = snapshot_names(dir)?;
     if noms.len() <= keep {
         return Ok(());
     }
+    // Du plus récent au plus ancien : dans le cas courant, l'instantané qui
+    // vient d'être écrit est plein et la recherche s'arrête au premier.
+    let dernier_plein = noms.iter().rev().find(|nom| {
+        library_file::inspect(&dir.join(nom).to_string_lossy())
+            .map(|c| !c.is_empty())
+            .unwrap_or(false)
+    });
     for nom in &noms[..noms.len() - keep] {
+        if Some(nom) == dernier_plein {
+            continue;
+        }
         // Un échec de suppression ne doit pas invalider un instantané qui
         // vient d'être écrit avec succès : le fichier neuf est ce qui
         // protège l'utilisateur, le ménage peut attendre le prochain tour.

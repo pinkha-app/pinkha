@@ -67,6 +67,21 @@ dictionary BulkOutcomeFfi {
 };
 
 /// Everything the library screen renders, fetched in one FFI crossing.
+/// How many items a library holds. Counts only, never content.
+dictionary LibraryCensusFfi {
+    u32 live_leaves;
+    u32 composted_leaves;
+    u32 live_books;
+    u32 live_shelves;
+};
+
+/// What the library holds after a restore, and where the library as it was
+/// just before was kept, so the restore can be undone.
+dictionary RestoreOutcomeFfi {
+    LibraryCensusFfi census;
+    string safety_copy_path;
+};
+
 dictionary LibrarySnapshotFfi {
     sequence<LeafMetaFfi> root_leaves;
     sequence<LeafMetaFfi> all_leaves;
@@ -342,6 +357,23 @@ interface PinkhaApi {
     /// Instantanés présents dans `dir`, du plus récent au plus ancien.
     [Throws=PinkhaError]
     sequence<string> list_snapshots(string dir);
+
+    /// What the live library holds, as counts. Read at every launch to
+    /// notice a library that vanished between two launches.
+    [Throws=PinkhaError]
+    LibraryCensusFfi library_census();
+
+    /// What the snapshot at `path` holds, read without modifying it. Dates
+    /// alone mislead: after a wipe, the newest snapshots are empty.
+    [Throws=PinkhaError]
+    LibraryCensusFfi inspect_snapshot(string path);
+
+    /// Replaces the whole library with the snapshot at `source_path`, after
+    /// saving the current one as a snapshot in `safety_dir`. Done by the app
+    /// itself, through its live connection — never by copying files into
+    /// the container from outside.
+    [Throws=PinkhaError]
+    RestoreOutcomeFfi restore_library(string source_path, string safety_dir);
 
     /// Soft-deletes a mixed selection of leaves, books and shelves in one
     /// call, instead of one FFI crossing + one library reload per item.

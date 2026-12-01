@@ -610,6 +610,68 @@ bloquante et doit rester hors du fil principal.
 > boucle neuf. Avec `onAppear`, l'app rendait un écran noir et XCUITest
 > n'obtenait jamais l'arbre d'accessibilité (`kAXErrorServerNotFound`).
 
+**La rotation ne détruit jamais le dernier instantané qui contient
+quelque chose.** Après un effacement, les instantanés continuent : valides,
+récents et vides. Sept d'entre eux poussaient la dernière copie saine hors de
+la rotation en 42 h. `prune_snapshots` l'épargne désormais (test
+`snapshot_rotation_never_drops_the_last_snapshot_with_content`).
+
+### Restaurer : depuis l'app, jamais par `devicectl` (PRO-146)
+
+La bibliothèque de l'iPhone réel a disparu **trois fois** (2026-09-02, entre
+le 2026-09-02 et le 2026-10-07, puis avant le 2026-11-30). Le sysdiagnose du
+2026-12-01 établit :
+
+- l'app n'avait pas été réinstallée depuis le 2026-09-02 (`MobileInstallation`) ;
+- c'est le **contenu** de `Library/` qui a disparu, pas le conteneur ;
+- ce conteneur avait été **créé par `com.apple.CoreDevice.dtfilesandboxd`**
+  (le service de fichiers de `devicectl`/Xcode) le 2026-06-27, pas par
+  `installd`, puis restauré par `devicectl` le 2026-09-02.
+
+Apple connaît un bug sur ce chemin précis : une app peut perdre ou mal lire
+ses données après un remplacement du contenu de son conteneur par Xcode ou
+`devicectl` (FB13253099 corrigé côté Xcode ; FB13800727 côté système, non
+confirmé corrigé — https://developer.apple.com/forums/thread/751689). Piste
+forte, **pas prouvée** : le journal qui aurait daté l'effacement était écrasé.
+
+D'où la règle : **on ne pousse plus jamais de base dans le conteneur depuis le
+Mac.** `restore_library(source_path, safety_dir)` restaure par l'API *online
+backup* de SQLite, à travers la connexion vivante — les trois stores voient le
+contenu restauré sans réouverture. Avant d'écrire, la source est vérifiée
+(`quick_check`, tables présentes, schéma pas plus récent), puis la
+bibliothèque courante est sauvée comme instantané `…-before-restore.db` :
+toute restauration s'annule depuis la même liste. Le nom de cette copie ne
+réutilise jamais un fichier existant — sinon annuler dans la même seconde
+écraserait la source avant de la lire (bug attrapé par le test d'intégration).
+
+`inspect_snapshot(path)` ouvre un instantané **en lecture seule** (pas de
+`-wal` qui irait se synchroniser dans iCloud) et rend ses compteurs :
+l'écran Réglages → Sauvegarde → « Restore from a snapshot… »
+(`SnapshotRestoreView`) affiche « Empty » sur les instantanés vides et ne
+les laisse pas restaurer. Les fichiers iCloud passent par une lecture
+coordonnée (`SnapshotCatalog.withLocalFile`), qui télécharge un fantôme
+avant de le lire. Les couvertures ne font pas partie des instantanés.
+
+### Relevé au lancement (`LaunchCensus`)
+
+À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**
+d'ouvrir la base (l'ouverture recrée un fichier vide et effacerait l'indice),
+puis lit `library_census()`. Le verdict, fonction pure testée, compare au
+lancement précédent :
+
+| Verdict | Condition |
+|---|---|
+| `libraryVanished` | il y avait du contenu, il n'y en a plus |
+| `containerReset` | le marqueur `.pinkha-container` posé à côté de la base a disparu |
+
+Trois emplacements, choisis pour survivre à ce qu'on observe : le relevé
+précédent dans le **trousseau** (hors conteneur), le marqueur **dans** le
+conteneur (sa disparition est le symptôme), le journal dans iCloud Drive
+`Documents/Diagnostics/launches.jsonl` (visible dans Fichiers). Un verdict
+alarmant part chez Sentry en événement, et `libraryVanished` propose la
+restauration à l'écran. Compteurs, tailles et dates seulement — jamais de
+contenu.
+
 ### ⚠️ Les tests XCUITest ne passent plus — l'app ne se déclare jamais au repos
 
 Constaté le 2026-09-02 : XCUITest n'obtient plus l'arbre d'accessibilité de

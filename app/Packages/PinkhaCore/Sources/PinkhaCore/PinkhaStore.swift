@@ -32,6 +32,12 @@ public final class PinkhaStore {
     /// items / sync events can flip this.
     public var hasInboxNotification: Bool = false
 
+    /// Ce que le relevé du lancement a conclu. Quand la bibliothèque a
+    /// disparu depuis le lancement précédent, l'interface propose de
+    /// restaurer un instantané au lieu de laisser l'utilisateur devant une
+    /// bibliothèque vide sans explication.
+    public var launchVerdict: LaunchVerdict?
+
     @ObservationIgnored public private(set) var api: PinkhaApi?
 
     public init() {}
@@ -65,7 +71,16 @@ public final class PinkhaStore {
             let path = isUITest
                 ? try DatabaseLocation.ephemeralDatabasePath()
                 : try DatabaseLocation.databasePath()
+            // Mesurer le disque AVANT d'ouvrir la base : l'ouverture recrée
+            // un fichier vide et effacerait l'indice qu'on cherche (PRO-146).
+            // Pas sous test d'interface : une base éphémère n'a pas d'histoire.
+            let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
+            let disk = isUITest ? nil : LaunchCensus.measureDisk(in: dir)
             api = try PinkhaApi(dbPath: path)
+            if let disk, let api {
+                launchVerdict = LaunchCensus.record(
+                    api: api, disk: disk, containerID: LaunchCensus.containerID(in: dir))
+            }
             if args.contains("--ui-test-data") {
                 _ = try api?.createLeaf(title: "Seeded Leaf 2")
                 _ = try api?.createLeaf(title: "Seeded Leaf 1")
