@@ -22,6 +22,8 @@ public final class Composer {
     public var showingNewShelf = false
     /// Whether the trash sheet is on screen.
     public var showingTrash = false
+    /// Whether the Backup view (export, snapshots, restore) is on screen.
+    public var showingBackup = false
     /// Whether the Safari-tab-style "All leaves" full-screen
     /// switcher is on screen — opened from the overflow menu in the
     /// bottom accessory.

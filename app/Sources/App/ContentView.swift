@@ -183,6 +183,7 @@ struct ContentView: View {
                     onNewBook: { composer.openNewBook() },
                     onNewShelf: { composer.openNewShelf() },
                     onShowTrash: { composer.showingTrash = true },
+                    onShowBackup: { composer.showingBackup = true },
                     onDeleteAll: { composer.showingDeleteAllConfirm = true },
                     hasItemsForDeleteAll: !store.items.isEmpty,
                     onImportNotion: { composer.showingNotionImport = true },
@@ -229,19 +230,15 @@ struct ContentView: View {
                 isPresented: Binding(get: { vanishedSince != nil }, set: { if !$0 { vanishedSince = nil } }),
                 presenting: vanishedSince
             ) { _ in
-                Button("Choose a snapshot") { restoreSheetShown = true }
+                Button("Choose a snapshot") { composer.showingBackup = true }
                 Button("Not now", role: .cancel) {}
             } message: { previous in
                 Text("At its last launch on \(previous.date.formatted(date: .abbreviated, time: .shortened)), Pinkha held \(previous.liveLeaves) leaves and \(previous.liveBooks) books. Your snapshots can bring them back.")
-            }
-            .sheet(isPresented: $restoreSheetShown) {
-                SnapshotRestoreView().environment(store)
             }
     }
 
     /// Relevé du lancement précédent quand la bibliothèque a disparu depuis.
     @State private var vanishedSince: LaunchRecord?
-    @State private var restoreSheetShown = false
 
     /// Whether the CreateBubble should render in the current context.
     /// Returns false when the user has the "Hide outside Library root"
@@ -404,6 +401,9 @@ private struct ContentSheets: ViewModifier {
             .sheet(isPresented: $composer.showingCreateLeaf) { createDocSheet }
             .sheet(isPresented: $composer.showingTrash) {
                 TrashView().environment(store)
+            }
+            .sheet(isPresented: $composer.showingBackup) {
+                BackupView().environment(store)
             }
             .fullScreenCover(isPresented: $composer.showingAllLeaves) {
                 AllLeavesSwitcher(store: store) { leafId in

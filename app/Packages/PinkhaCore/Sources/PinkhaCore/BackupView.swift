@@ -1,16 +1,23 @@
 import SwiftUI
 import PinkhaFFI
 
-/// Lists every snapshot with what it holds, and restores one into the live
-/// library — from inside the app.
+/// Everything about keeping the library safe, in one place: a manual
+/// export, the state of the automatic snapshots, and restoring one of them
+/// — from inside the app.
 ///
 /// Restoring from inside the app is the point (PRO-146). Until now a lost
 /// library was brought back by pushing files into the app's container with
 /// `devicectl`, which is the very path suspected of wiping it.
-public struct SnapshotRestoreView: View {
+///
+/// Reached from the Library's overflow menu, between "Import from…" and
+/// "Compost": importing brings content in, backup keeps it, compost lets it
+/// go. It used to be a section of Settings, where nobody looks on the day
+/// it is needed.
+public struct BackupView: View {
     @Environment(PinkhaStore.self) private var store: PinkhaStore?
     @Environment(\.dismiss) private var dismiss
 
+    // Instantanés
     /// Ce que contient chaque instantané, une fois inspecté. Absent = pas
     /// encore lu ; `.failure` = illisible, donc non restaurable.
     @State private var contents: [URL: Result<LibraryCensusFfi, Error>] = [:]
@@ -21,33 +28,28 @@ public struct SnapshotRestoreView: View {
     @State private var outcome: String?
     @State private var failure: String?
 
+    // Export
+    @State private var exporting = false
+    @State private var archive: ReadyArchive?
+    @State private var exportError: String?
+
+    /// `URL` n'est pas `Identifiable`, et l'étendre depuis un paquet
+    /// partagé imposerait ce choix à tout le projet. Une enveloppe locale
+    /// coûte trois lignes et n'engage personne.
+    private struct ReadyArchive: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
     public init() {}
 
     public var body: some View {
         NavigationStack {
             List {
-                if loading {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text("Looking for snapshots…").foregroundStyle(.secondary)
-                    }
-                } else if entries.isEmpty {
-                    ContentUnavailableView(
-                        "No snapshots yet",
-                        systemImage: "clock.arrow.circlepath",
-                        description: Text("Pinkha takes one automatically when it goes to the background, at most every six hours.")
-                    )
-                } else {
-                    Section {
-                        ForEach(entries) { entry in
-                            row(entry)
-                        }
-                    } footer: {
-                        Text("Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.")
-                    }
-                }
+                exportSection
+                snapshotsSection
             }
-            .navigationTitle("Restore")
+            .navigationTitle("Backup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -62,7 +64,7 @@ public struct SnapshotRestoreView: View {
                         .background(.regularMaterial, in: .rect(cornerRadius: 16))
                 }
             }
-            .task { await load() }
+            .task { await loadSnapshots() }
             .confirmationDialog(
                 "Replace your library?",
                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
@@ -84,11 +86,112 @@ public struct SnapshotRestoreView: View {
             )) {
                 Button("OK") { failure = nil }
             } message: { Text(failure ?? "") }
+            .alert("Export failed", isPresented: Binding(
+                get: { exportError != nil }, set: { if !$0 { exportError = nil } }
+            )) {
+                Button("OK") { exportError = nil }
+            } message: { Text(exportError ?? "") }
+            .sheet(item: $archive) { ready in
+                ShareSheet(fichiers: [ready.url]) {
+                    // L'archive vit dans un dossier temporaire : une fois
+                    // partagée (ou annulée), on ne la laisse pas occuper le
+                    // disque de l'utilisateur.
+                    try? FileManager.default.removeItem(at: ready.url.deletingLastPathComponent())
+                    archive = nil
+                }
+            }
         }
         .tint(.primary)
     }
 
-    // MARK: Rangée
+    // MARK: Export
+
+    private var exportSection: some View {
+        Section {
+            Button {
+                export()
+            } label: {
+                HStack {
+                    Label("Export library", systemImage: "arrow.down.document")
+                    Spacer()
+                    if exporting { ProgressView() }
+                }
+            }
+            .disabled(exporting || store?.api == nil)
+
+            // Une protection automatique dont l'utilisateur ne voit aucune
+            // trace inquiète plus qu'elle ne rassure. Cette ligne est le
+            // seul retour qu'il en aura — et le jour où elle affiche une
+            // date ancienne, elle devient un avertissement.
+            LabeledContent("Last automatic backup") {
+                Text(lastBackupText).foregroundStyle(.secondary)
+            }
+        } footer: {
+            Text("Export writes your whole library — leaves, books, shelves and cover images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.")
+        }
+    }
+
+    /// Date lisible du dernier instantané automatique, ou une mention
+    /// explicite quand il n'y en a pas encore — « jamais » est une
+    /// information, un tiret n'en est pas une.
+    private var lastBackupText: String {
+        guard let date = LibrarySnapshots.lastRun else { return "Never" }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        let when = f.localizedString(for: date, relativeTo: Date())
+        // « Sauvegardé » sur le seul appareil qui peut tomber en panne n'a
+        // pas le même sens que « sauvegardé ailleurs ».
+        let where_ = LibrarySnapshots.lastRunWentToCloud ? "iCloud" : "this device"
+        return "\(when) · \(where_)"
+    }
+
+    /// Assemble l'archive hors du fil principal — un `VACUUM INTO` sur une
+    /// grosse bibliothèque plus la copie des couvertures se comptent en
+    /// secondes, et l'interface doit rester vivante pendant ce temps.
+    private func export() {
+        guard let api = store?.api, !exporting else { return }
+        exporting = true
+        Haptic.tap()
+        Task {
+            do {
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try LibraryExport.makeArchive(api: api)
+                }.value
+                exporting = false
+                archive = ReadyArchive(url: url)
+                Haptic.success()
+            } catch {
+                exporting = false
+                exportError = (error as? PinkhaError)?.userMessage ?? error.localizedDescription
+                Haptic.warning()
+            }
+        }
+    }
+
+    // MARK: Instantanés
+
+    @ViewBuilder
+    private var snapshotsSection: some View {
+        Section {
+            if loading {
+                HStack(spacing: 12) {
+                    ProgressView()
+                    Text("Looking for snapshots…").foregroundStyle(.secondary)
+                }
+            } else if entries.isEmpty {
+                Text("No snapshots yet. Pinkha takes one automatically when it goes to the background, at most every six hours.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(entries) { entry in
+                    row(entry)
+                }
+            }
+        } header: {
+            Text("Restore a snapshot")
+        } footer: {
+            Text("Snapshots hold your leaves, books and shelves, not cover images. Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.")
+        }
+    }
 
     @ViewBuilder
     private func row(_ entry: SnapshotEntry) -> some View {
@@ -156,7 +259,7 @@ public struct SnapshotRestoreView: View {
 
     // MARK: Chargement et restauration — hors du fil principal
 
-    private func load() async {
+    private func loadSnapshots() async {
         guard let api = store?.api else { loading = false; return }
         let found = await Task.detached(priority: .userInitiated) { SnapshotCatalog.all() }.value
         entries = found

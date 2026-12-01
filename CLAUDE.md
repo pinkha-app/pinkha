@@ -544,10 +544,14 @@ La feuille de partage passe par `UIActivityViewController` et non par
 mémoire, et une bibliothèque avec ses couvertures pèse plusieurs dizaines de
 mégaoctets.
 
-> ⚠️ `SettingsView` reçoit le store par injection explicite
-> (`SettingsView().environment(store)`). Une feuille iOS 26 ne propage pas de
+> ⚠️ `BackupView` reçoit le store par injection explicite
+> (`BackupView().environment(store)`). Une feuille iOS 26 ne propage pas de
 > façon fiable l'environnement de la vue qui la présente ; sans cette ligne le
-> bouton d'export reste grisé, silencieusement.
+> bouton d'export reste grisé et la liste des instantanés vide, silencieusement.
+>
+> La sauvegarde vit dans le menu « … » de la Library, entre « Import from… »
+> et « Compost » (choix de l'auteur, 2026-12-01) — plus dans les Réglages.
+> Le menu est ancré en bas : l'ordre du code se lit de bas en haut.
 
 **Pourquoi cette fonctionnalité existe.** Le 2026-09-02, la base d'un appareil
 réel s'est retrouvée vide du jour au lendemain : fichier de 4 Ko, zéro ligne,
@@ -646,8 +650,7 @@ réutilise jamais un fichier existant — sinon annuler dans la même seconde
 
 `inspect_snapshot(path)` ouvre un instantané **en lecture seule** (pas de
 `-wal` qui irait se synchroniser dans iCloud) et rend ses compteurs :
-l'écran Réglages → Sauvegarde → « Restore from a snapshot… »
-(`SnapshotRestoreView`) affiche « Empty » sur les instantanés vides et ne
+la vue Backup (`BackupView`, menu « … » de la Library) affiche « Empty » sur les instantanés vides et ne
 les laisse pas restaurer. Les fichiers iCloud passent par une lecture
 coordonnée (`SnapshotCatalog.withLocalFile`), qui télécharge un fantôme
 avant de le lire. Les couvertures ne font pas partie des instantanés.

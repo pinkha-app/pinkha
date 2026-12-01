@@ -21,6 +21,7 @@ public struct CreateBubble: View {
         onNewBook: @escaping () -> Void,
         onNewShelf: @escaping () -> Void,
         onShowTrash: @escaping () -> Void = {},
+        onShowBackup: @escaping () -> Void = {},
         onDeleteAll: @escaping () -> Void = {},
         hasItemsForDeleteAll: Bool = false,
         onImportNotion: @escaping () -> Void = {},
@@ -33,6 +34,7 @@ public struct CreateBubble: View {
         self.onNewBook = onNewBook
         self.onNewShelf = onNewShelf
         self.onShowTrash = onShowTrash
+        self.onShowBackup = onShowBackup
         self.onDeleteAll = onDeleteAll
         self.hasItemsForDeleteAll = hasItemsForDeleteAll
         self.onImportNotion = onImportNotion
@@ -48,6 +50,8 @@ public struct CreateBubble: View {
     // own ellipsis (the bubble is the new single source of secondary
     // actions). Default to no-op for the visual placement tests.
     public var onShowTrash: () -> Void = {}
+    /// Opens the Backup view: export, automatic snapshots, restore.
+    public var onShowBackup: () -> Void = {}
     public var onDeleteAll: () -> Void = {}
     public var hasItemsForDeleteAll: Bool = false
     public var onImportNotion: () -> Void = {}
@@ -240,6 +244,12 @@ public struct CreateBubble: View {
             }
             Button { onShowTrash() } label: {
                 Label("Trash", systemImage: "trash")
+            }
+            Divider()
+            // Lands between "Import from…" and "Compost" on screen: the
+            // menu is bottom-anchored, so source order reads bottom-up.
+            Button { onShowBackup() } label: {
+                Label("Backup", systemImage: "externaldrive.badge.timemachine")
             }
             Divider()
             Menu {
