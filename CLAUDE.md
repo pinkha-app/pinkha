@@ -711,49 +711,59 @@ hors service. Les fonctionnalités livrées entre-temps le sont avec une
 couverture unitaire et d'intégration seulement, et le test UI correspondant
 est à écrire une fois ce défaut corrigé.
 
-### Livraison : téléverser ne distribue pas
+### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
-Un build téléversé sur TestFlight n'est visible que des testeurs **internes**,
-qui reçoivent tout automatiquement. Un groupe **externe** ne reçoit rien tant
-que deux gestes ne sont pas faits :
+Un seul workflow, `.github/workflows/livraison.yml`, déclenché par un `push`
+sur `dev`, `beta-test` ou `app-store`, et des scripts Python dans
+`.github/scripts/` (`asc.py`, `version_libre.py`, `beta.py`, `soumettre.py`,
+`fiche.py`), éprouvés par `epreuves.py` dans la CI (job « Delivery scripts »).
+Copiés d'ONTBibleApp, qui livre réellement depuis août 2026 ; fastlane n'est
+plus dans la chaîne (`testflight.yml` et `appstore.yml` supprimés).
 
-1. le build lui est explicitement **rattaché** (`groups:` + `distribute_external`) ;
-2. il passe la **revue de bêta** d'Apple.
+| branche | effet |
+|---|---|
+| `dev` | build envoyé ; le groupe interne **Dev** le reçoit sans revue |
+| `beta-test` | build envoyé, rattaché au groupe externe **Beta-test**, revue de bêta demandée |
+| `app-store` | build envoyé, **soumis à la revue de l'App Store** (`releaseType: AFTER_APPROVAL`) |
 
-Sans eux, App Store Connect affiche « No Compatible Build » sur le groupe alors
-que les builds sont bien montés. C'est ce qui a fait attendre un testeur de
-`pinkha` du 2026-07-22 au 2026-09-03.
+Invariants hérités d'ONT, chacun payé une fois chez eux :
 
-Corollaire non évident : `skip_waiting_for_build_processing` doit valoir
-**`false`** dès qu'on distribue. Un build ne peut être rattaché à un groupe
-qu'une fois `VALID` côté Apple ; rendre la main plus tôt, c'est téléverser sans
-jamais distribuer.
+- **Build daté** `AAMMJJ.hhmm` UTC, jamais un compteur. La version publique
+  (`CFBundleShortVersionString`, dans `app/Sources/Info.plist`) se monte à la
+  main dans une PR ; `version_libre.py` arrête la livraison **avant** de
+  compiler si ce numéro est déjà approuvé.
+- **Téléverser ne distribue pas** : un groupe externe ne reçoit rien sans
+  rattachement explicite et revue de bêta (« No Compatible Build » sinon ;
+  un testeur a attendu du 2026-07-22 au 2026-09-03). La revue de bêta se
+  demande une fois par *version* : 409 toléré **sur le motif**, jamais sur le
+  code entier.
+- Groupes désignés **par leur nom**, jamais par identifiant.
+- `concurrency: apple-delivery`, `cancel-in-progress: false`.
+- `paths-ignore` : un changement de CI ou de doc seul ne livre rien.
+- `soumettre.py` refuse de soumettre une fiche **sans captures**, et (écart
+  Pinkha) sans `ASC_CONTACT_EMAIL` / `ASC_CONTACT_TELEPHONE` — vérifiés avant
+  d'attendre le build, car Apple répond par un 409 muet.
+- La fiche (`fiche.yml`) est **manuelle seulement**, et ne soumet rien.
 
-**La revue de bêta est demandée une fois par _version_**, pas par build. Une
-seconde demande rend 409 — état déjà atteint, pas échec. Deux motifs distincts
-s'y cachent (« déjà soumis » et « un autre build du même train est en revue ») ;
-tolérer le **motif**, jamais le code entier : un 422 dit qu'il manque une
-information de test, et celui-là ne se résout pas tout seul.
+Écarts propres à Pinkha, tous commentés dans `livraison.yml` :
 
-Le groupe est désigné **par son nom** (`vars.TESTFLIGHT_GROUPS`), jamais par un
-identifiant en dur — un identifiant dans un fichier de CI ne se relit pas et
-devient faux le jour où le groupe est recréé. Les groupes de `pinkha` :
-`Dev` (interne) et `Beta-test` (externe). Rattacher un groupe **interne** rend
-`422 Cannot add internal group to a build`.
+1. **Runner auto-hébergé** (API d'iOS 27, donc Xcode 27 publié) et garde
+   « Xcode publié » — Apple refuse tout binaire d'un Xcode de pré-version.
+2. **Aucun certificat « Created via API ».** Les livraisons d'ONT révoquent
+   ce nom à l'échelle de l'équipe N49VNC2G57, que les deux dépôts partagent —
+   leur `concurrency` ne protège que leur dépôt. Pinkha signe avec les
+   identités **nominatives** du trousseau et s'arrête si elles manquent (le
+   2026-11-28, l'identité de développement avait disparu de cette machine).
+3. **Secrets de l'app** lus dans `~/.config/pinkha/Secrets.xcconfig` sur la
+   machine, jamais sur GitHub ; la livraison refuse un fichier absent ou
+   factice.
+4. Clé d'API en base 64 (`APP_STORE_CONNECT_API_KEY_CONTENT`), décodée en
+   mémoire par `asc.cle_privee()`.
 
-**Concurrence : un seul groupe pour les deux workflows**, avec
-`cancel-in-progress: false`. La ressource partagée est la fiche App Store
-Connect, pas le fichier — les deux se disputent le même numéro de build.
-Annuler un téléversement en vol ne laisse pas un état propre : il peut avoir
-abouti côté Apple pendant que le job meurt côté GitHub, et le numéro suivant
-entre alors en collision.
-
-Le « What to Test » est posé **avant** le rattachement — un testeur peut être
-notifié dans la seconde qui suit — et tronqué à 4000 caractères, au-delà
-desquels Apple rend 409 *après* le téléversement.
-
-> Ces règles viennent de la session ONTBibleApp, qui livre réellement depuis
-> août 2026 ; chacune y a été payée une fois.
+**Première soumission App Store** : Pinkha n'y a jamais été. Restent à la main,
+car l'API ne les expose pas : étiquettes **App Privacy**, statut de
+**commerçant** (DSA), puis captures (`app/Captures/iphone-6.9`, `ipad-13`) et
+relecture du **brouillon** de fiche dans `fiche.py`.
 
 ## Roadmap
 
