@@ -653,7 +653,16 @@ réutilise jamais un fichier existant — sinon annuler dans la même seconde
 la vue Backup (`BackupView`, menu « … » de la Library) affiche « Empty » sur les instantanés vides et ne
 les laisse pas restaurer. Les fichiers iCloud passent par une lecture
 coordonnée (`SnapshotCatalog.withLocalFile`), qui télécharge un fantôme
-avant de le lire. Les couvertures ne font pas partie des instantanés.
+avant de le lire.
+
+**Les couvertures suivent la base (PRO-147).** Elles ne sont pas dans
+l'instantané SQLite : `CoverBackup` les réplique dans
+`Snapshots/Covers/` (iCloud) après chaque instantané réussi, en ne copiant
+que les nouvelles ou modifiées, et sans jamais rien effacer côté iCloud. Une
+restauration recopie les couvertures **manquantes** sans écraser celles de
+l'appareil ; la vue Backup propose « Restore cover images » quand iCloud en
+a que l'appareil n'a pas. La base les désigne par leur nom de fichier
+(`<uuid>.jpg`) : remettre le bon fichier au bon nom suffit.
 
 ### Relevé au lancement (`LaunchCensus`)
 

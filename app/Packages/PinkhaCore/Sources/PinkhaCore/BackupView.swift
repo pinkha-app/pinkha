@@ -27,6 +27,9 @@ public struct BackupView: View {
     @State private var restoring = false
     @State private var outcome: String?
     @State private var failure: String?
+    /// Couvertures présentes dans iCloud mais absentes de l'app.
+    @State private var missingCovers = 0
+    @State private var restoringCovers = false
 
     // Export
     @State private var exporting = false
@@ -47,6 +50,7 @@ public struct BackupView: View {
         NavigationStack {
             List {
                 exportSection
+                if missingCovers > 0 || restoringCovers { coversSection }
                 snapshotsSection
             }
             .navigationTitle("Backup")
@@ -168,6 +172,49 @@ public struct BackupView: View {
         }
     }
 
+    // MARK: Couvertures
+
+    /// N'apparaît que s'il y a quelque chose à ramener : après une
+    /// restauration faite avant que les couvertures soient sauvegardées,
+    /// ou si une copie automatique a échoué.
+    private var coversSection: some View {
+        Section {
+            Button {
+                restoreCovers()
+            } label: {
+                HStack {
+                    Label("Restore cover images", systemImage: "photo.on.rectangle.angled")
+                    Spacer()
+                    if restoringCovers {
+                        ProgressView()
+                    } else {
+                        Text("\(missingCovers)").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disabled(restoringCovers)
+        } footer: {
+            Text("\(missingCovers) cover images are in iCloud but missing on this device.")
+        }
+    }
+
+    private func restoreCovers() {
+        restoringCovers = true
+        Haptic.tap()
+        Task {
+            let out = await Task.detached(priority: .userInitiated) { CoverBackup.restoreFromCloud() }.value
+            missingCovers = await Task.detached(priority: .utility) { CoverBackup.missingLocally() }.value
+            restoringCovers = false
+            store?.load()
+            if let out, out.failed > 0 {
+                failure = "\(out.copied) cover images restored, \(out.failed) could not be read from iCloud. Try again in a moment."
+                Haptic.warning()
+            } else {
+                Haptic.success()
+            }
+        }
+    }
+
     // MARK: Instantanés
 
     @ViewBuilder
@@ -189,7 +236,7 @@ public struct BackupView: View {
         } header: {
             Text("Restore a snapshot")
         } footer: {
-            Text("Snapshots hold your leaves, books and shelves, not cover images. Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.")
+            Text("Restoring also brings back cover images saved in iCloud. Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.")
         }
     }
 
@@ -197,6 +244,10 @@ public struct BackupView: View {
     private func row(_ entry: SnapshotEntry) -> some View {
         let state = contents[entry.url]
         Button {
+            // Le refus se fait ici, pas par `.disabled` : un bouton désactivé
+            // est rendu en gris très pâle, illisible sur fond sombre. La
+            // date doit rester lisible même quand la ligne ne se restaure pas.
+            guard isRestorable(state) else { return }
             pending = entry
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -217,7 +268,7 @@ public struct BackupView: View {
         }
         // Un instantané vide ou illisible reste visible — le cacher ferait
         // croire qu'il n'existe pas — mais ne se restaure pas d'un tap.
-        .disabled(!isRestorable(state))
+        .accessibilityHint(isRestorable(state) ? "Restores this snapshot" : "Cannot be restored")
     }
 
     @ViewBuilder
@@ -264,6 +315,7 @@ public struct BackupView: View {
         let found = await Task.detached(priority: .userInitiated) { SnapshotCatalog.all() }.value
         entries = found
         loading = false
+        missingCovers = await Task.detached(priority: .utility) { CoverBackup.missingLocally() }.value
         // Inspecter un par un : chaque instantané iCloud peut demander un
         // téléchargement, et la liste doit se remplir au fur et à mesure.
         for entry in found {
@@ -282,13 +334,17 @@ public struct BackupView: View {
         Task {
             let result = await Task.detached(priority: .userInitiated) {
                 Result {
-                    try SnapshotCatalog.withLocalFile(entry) { file in
+                    let out = try SnapshotCatalog.withLocalFile(entry) { file in
                         // La copie de sûreté part au même endroit que les
                         // instantanés : iCloud d'abord, pour qu'un futur
                         // vidage du conteneur ne l'emporte pas.
                         let (safety, _) = LibrarySnapshots.destination()
                         return try api.restoreLibrary(sourcePath: file.path, safetyDir: safety.path)
                     }
+                    // Les couvertures ne sont pas dans la base : on ramène
+                    // celles qui manquent, sans toucher aux présentes.
+                    CoverBackup.restoreFromCloud()
+                    return out
                 }
             }.value
             restoring = false
