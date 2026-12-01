@@ -266,12 +266,27 @@ jobs:
       # Dans le dossier temporaire du job et non dans `~/private_keys` : la
       # machine est persistante, et un secret qu'on n'efface que lorsque c'est
       # nécessaire finit par rester. Repris à la fin, quoi qu'il arrive.
+      # Décodée par `asc.cle_privee()`, comme partout ailleurs dans la chaîne,
+      # et non par `base64 --decode` : le 2026-12-01, le décodeur de macOS a
+      # refusé ce secret (« error decoding base64 input stream ») alors que
+      # l'étape « Le numéro public est-il libre » venait de le lire sans
+      # erreur avec Python, qui ignore les caractères hors alphabet base 64.
+      # Le secret a été écrit pour fastlane, dont le décodeur Ruby est tout
+      # aussi tolérant. Un seul décodeur dans la chaîne : le même résultat
+      # partout.
       - name: La clé App Store Connect
         env:
-          CLE: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
         run: |
           umask 077
-          printf '%s' "$CLE" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          "$RUNNER_TEMP/venv/bin/python" -c '
+          import sys; sys.path.insert(0, ".github/scripts")
+          from asc import cle_privee
+          cle = cle_privee()
+          if "BEGIN PRIVATE KEY" not in cle:
+              raise SystemExit("La clé décodée n'"'"'est pas une clé .p8.")
+          open(sys.argv[1], "w").write(cle)
+          ' "$RUNNER_TEMP/AuthKey.p8"
 
       - name: L'archive
         run: |
