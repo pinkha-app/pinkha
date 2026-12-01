@@ -806,6 +806,18 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func insertBlockTree(leafId: String, blockJson: String, parentId: String?, index: UInt32) throws 
     
     /**
+     * What the snapshot at `path` holds, read without modifying it. Dates
+     * alone mislead: after a wipe, the newest snapshots are empty.
+     */
+    func inspectSnapshot(path: String) throws  -> LibraryCensusFfi
+    
+    /**
+     * What the live library holds, as counts. Read at every launch to
+     * notice a library that vanished between two launches.
+     */
+    func libraryCensus() throws  -> LibraryCensusFfi
+    
+    /**
      * Permanently purges every soft-deleted leaf, book and shelf.
      * Returns the total number of items removed.
      * Root leaves + all leaves + books + shelves in one call, instead of
@@ -979,6 +991,14 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Restores a leaf from the trash.
      */
     func restoreLeaf(id: String) throws 
+    
+    /**
+     * Replaces the whole library with the snapshot at `source_path`, after
+     * saving the current one as a snapshot in `safety_dir`. Done by the app
+     * itself, through its live connection — never by copying files into
+     * the container from outside.
+     */
+    func restoreLibrary(sourcePath: String, safetyDir: String) throws  -> RestoreOutcomeFfi
     
     /**
      * Restores a shelf from the trash.
@@ -1857,6 +1877,33 @@ open func insertBlockTree(leafId: String, blockJson: String, parentId: String?, 
 }
     
     /**
+     * What the snapshot at `path` holds, read without modifying it. Dates
+     * alone mislead: after a wipe, the newest snapshots are empty.
+     */
+open func inspectSnapshot(path: String)throws  -> LibraryCensusFfi  {
+    return try  FfiConverterTypeLibraryCensusFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_inspect_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What the live library holds, as counts. Read at every launch to
+     * notice a library that vanished between two launches.
+     */
+open func libraryCensus()throws  -> LibraryCensusFfi  {
+    return try  FfiConverterTypeLibraryCensusFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_library_census(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Permanently purges every soft-deleted leaf, book and shelf.
      * Returns the total number of items removed.
      * Root leaves + all leaves + books + shelves in one call, instead of
@@ -2313,6 +2360,23 @@ open func restoreLeaf(id: String)throws   {try rustCallWithError(FfiConverterTyp
         FfiConverterString.lower(id),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Replaces the whole library with the snapshot at `source_path`, after
+     * saving the current one as a snapshot in `safety_dir`. Done by the app
+     * itself, through its live connection — never by copying files into
+     * the container from outside.
+     */
+open func restoreLibrary(sourcePath: String, safetyDir: String)throws  -> RestoreOutcomeFfi  {
+    return try  FfiConverterTypeRestoreOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_restore_library(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterString.lower(safetyDir),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -3303,7 +3367,70 @@ public func FfiConverterTypeLeafMetaFfi_lower(_ value: LeafMetaFfi) -> RustBuffe
 
 /**
  * Everything the library screen renders, fetched in one FFI crossing.
+ * How many items a library holds. Counts only, never content.
  */
+public struct LibraryCensusFfi: Equatable, Hashable {
+    public var liveLeaves: UInt32
+    public var compostedLeaves: UInt32
+    public var liveBooks: UInt32
+    public var liveShelves: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(liveLeaves: UInt32, compostedLeaves: UInt32, liveBooks: UInt32, liveShelves: UInt32) {
+        self.liveLeaves = liveLeaves
+        self.compostedLeaves = compostedLeaves
+        self.liveBooks = liveBooks
+        self.liveShelves = liveShelves
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LibraryCensusFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLibraryCensusFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LibraryCensusFfi {
+        return
+            try LibraryCensusFfi(
+                liveLeaves: FfiConverterUInt32.read(from: &buf), 
+                compostedLeaves: FfiConverterUInt32.read(from: &buf), 
+                liveBooks: FfiConverterUInt32.read(from: &buf), 
+                liveShelves: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LibraryCensusFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.liveLeaves, into: &buf)
+        FfiConverterUInt32.write(value.compostedLeaves, into: &buf)
+        FfiConverterUInt32.write(value.liveBooks, into: &buf)
+        FfiConverterUInt32.write(value.liveShelves, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLibraryCensusFfi_lift(_ buf: RustBuffer) throws -> LibraryCensusFfi {
+    return try FfiConverterTypeLibraryCensusFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLibraryCensusFfi_lower(_ value: LibraryCensusFfi) -> RustBuffer {
+    return FfiConverterTypeLibraryCensusFfi.lower(value)
+}
+
+
 public struct LibrarySnapshotFfi: Equatable, Hashable {
     public var rootLeaves: [LeafMetaFfi]
     public var allLeaves: [LeafMetaFfi]
@@ -3496,6 +3623,64 @@ public func FfiConverterTypeNotionPageSummaryFfi_lift(_ buf: RustBuffer) throws 
 #endif
 public func FfiConverterTypeNotionPageSummaryFfi_lower(_ value: NotionPageSummaryFfi) -> RustBuffer {
     return FfiConverterTypeNotionPageSummaryFfi.lower(value)
+}
+
+
+/**
+ * What the library holds after a restore, and where the library as it was
+ * just before was kept, so the restore can be undone.
+ */
+public struct RestoreOutcomeFfi: Equatable, Hashable {
+    public var census: LibraryCensusFfi
+    public var safetyCopyPath: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(census: LibraryCensusFfi, safetyCopyPath: String) {
+        self.census = census
+        self.safetyCopyPath = safetyCopyPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RestoreOutcomeFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRestoreOutcomeFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RestoreOutcomeFfi {
+        return
+            try RestoreOutcomeFfi(
+                census: FfiConverterTypeLibraryCensusFfi.read(from: &buf), 
+                safetyCopyPath: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RestoreOutcomeFfi, into buf: inout [UInt8]) {
+        FfiConverterTypeLibraryCensusFfi.write(value.census, into: &buf)
+        FfiConverterString.write(value.safetyCopyPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRestoreOutcomeFfi_lift(_ buf: RustBuffer) throws -> RestoreOutcomeFfi {
+    return try FfiConverterTypeRestoreOutcomeFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRestoreOutcomeFfi_lower(_ value: RestoreOutcomeFfi) -> RustBuffer {
+    return FfiConverterTypeRestoreOutcomeFfi.lower(value)
 }
 
 
@@ -4144,6 +4329,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_insert_block_tree() != 55914) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_inspect_snapshot() != 29778) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_library_census() != 57563) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_library_snapshot() != 10750) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4250,6 +4441,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_restore_leaf() != 48720) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_restore_library() != 57197) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_restore_shelf() != 11802) {

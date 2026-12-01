@@ -226,6 +226,35 @@ pub struct BulkOutcomeFfi {
     pub skipped: u32,
 }
 
+/// How many items a library holds — counts only, never content, so it can
+/// travel in diagnostics without saying anything about the notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LibraryCensusFfi {
+    pub live_leaves: u32,
+    pub composted_leaves: u32,
+    pub live_books: u32,
+    pub live_shelves: u32,
+}
+
+impl From<crate::infrastructure::library_file::LibraryCensus> for LibraryCensusFfi {
+    fn from(c: crate::infrastructure::library_file::LibraryCensus) -> Self {
+        Self {
+            live_leaves: c.live_leaves,
+            composted_leaves: c.composted_leaves,
+            live_books: c.live_books,
+            live_shelves: c.live_shelves,
+        }
+    }
+}
+
+/// Outcome of an in-app restore: what the library now holds, and where the
+/// library as it was just before was kept — a restore must be undoable.
+#[derive(Debug, Clone)]
+pub struct RestoreOutcomeFfi {
+    pub census: LibraryCensusFfi,
+    pub safety_copy_path: String,
+}
+
 /// Everything the library screen needs, fetched in one FFI crossing.
 #[derive(Debug, Clone)]
 pub struct LibrarySnapshotFfi {
