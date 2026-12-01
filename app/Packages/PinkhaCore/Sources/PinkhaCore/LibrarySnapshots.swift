@@ -141,6 +141,10 @@ public enum LibrarySnapshots {
             _ = try api.snapshotLibrary(dir: dir.path, keep: keep)
             defaults.set(now, forKey: derniereCleUserDefaults)
             defaults.set(dansICloud, forKey: derniereDestinationCleUserDefaults)
+            // Les couvertures suivent la base dans iCloud (PRO-147). Seules
+            // les nouvelles ou modifiées sont copiées : après la première
+            // fois, ce passage ne coûte presque rien.
+            if dansICloud { CoverBackup.mirrorToCloud() }
             return true
         } catch {
             Observability.capture(error)

@@ -59,6 +59,31 @@ impl SqliteLeafStore {
         Ok(std::fs::metadata(dest_path)?.len())
     }
 
+    /// Counts the items of the whole library. See [`library_file::census`].
+    ///
+    /// [`library_file::census`]: crate::infrastructure::library_file::census
+    pub fn census(
+        &self,
+    ) -> Result<crate::infrastructure::library_file::LibraryCensus, PinkhaError> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        crate::infrastructure::library_file::census(&conn)
+    }
+
+    /// Replaces the whole library with the snapshot at `src_path`, through
+    /// this store's live connection. See [`library_file::restore_into`].
+    ///
+    /// Lives on the leaf store only because it owns a connection: the three
+    /// stores share one file, so restoring through any of them restores all.
+    ///
+    /// [`library_file::restore_into`]: crate::infrastructure::library_file::restore_into
+    pub fn restore_from(
+        &self,
+        src_path: &str,
+    ) -> Result<crate::infrastructure::library_file::LibraryCensus, PinkhaError> {
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        crate::infrastructure::library_file::restore_into(&mut conn, src_path)
+    }
+
     pub fn in_memory() -> Result<Self, PinkhaError> {
         Self::new(":memory:")
     }

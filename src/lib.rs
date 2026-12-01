@@ -21,9 +21,9 @@ pub mod ffi;
 pub mod infrastructure;
 
 pub use ffi::{
-    BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, ImportResultFfi, LeafMetaFfi,
+    BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
     LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, PinkhaApi, PinkhaError,
-    ShelfMetaFfi, SuperSearchResultsFfi,
+    RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi,
 };
 
 uniffi::include_scaffolding!("pinkha");
