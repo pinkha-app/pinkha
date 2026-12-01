@@ -24,7 +24,7 @@ TOKEN=$(gh api -X POST repos/pinkha-app/pinkha/actions/runners/registration-toke
   --url https://github.com/pinkha-app/pinkha \
   --token "$TOKEN" \
   --name "$(scutil --get ComputerName | tr ' ' '-')-pinkha" \
-  --labels self-hosted,macOS,ARM64,xcode27 \
+  --labels self-hosted,macOS,ARM64,xcode27,swift-tests \
   --work _work
 
 ./svc.sh install && ./svc.sh start
@@ -95,6 +95,55 @@ if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.f
 n'importe qui pourrait ouvrir une PR et exécuter du code arbitraire sur une
 machine personnelle. Les contributeurs externes restent couverts par le job
 Rust ; leur code Swift se teste en poussant la branche dans ce dépôt.
+
+## Deux runners : un pour les tests, un pour la livraison
+
+Un runner ne prend **qu'un job à la fois**. Le 2026-12-01, la livraison vers
+TestFlight a attendu derrière cinq CI périmées (branches supprimées, PR
+Dependabot remplacées), chacune tenant la machine ~5 min pour ses tests Swift.
+
+D'où deux instances sur la même machine, séparées par un label :
+
+| Runner | Dossier | Labels | Prend |
+|---|---|---|---|
+| `macbook-pinkha` | `~/actions-runner-pinkha` | `…,xcode27,swift-tests` | les tests Swift (`ci.yml`) |
+| `macbook-pinkha-livraison` | `~/actions-runner-pinkha-livraison` | `…,xcode27,livraison` | la livraison (`livraison.yml`) |
+
+Elles ne se gênent pas : chacune a son `_work` (donc sa copie du dépôt et son
+DerivedData), la livraison n'utilise pas le simulateur, et le trousseau n'est
+que lu. Deux livraisons, elles, ne tournent jamais ensemble
+(`concurrency: apple-delivery`).
+
+**Ordre de mise en place** — les labels d'abord, le workflow ensuite. Un job
+qui réclame un label qu'aucun runner ne porte reste en attente sans erreur.
+
+```bash
+# 1. Ajouter `swift-tests` au runner existant (sans le réinscrire)
+ID=$(gh api repos/pinkha-app/pinkha/actions/runners \
+  --jq '.runners[] | select(.name=="macbook-pinkha") | .id')
+gh api -X POST repos/pinkha-app/pinkha/actions/runners/$ID/labels \
+  -f 'labels[]=swift-tests'
+
+# 2. Seconde instance, réservée à la livraison
+mkdir -p ~/actions-runner-pinkha-livraison && cd ~/actions-runner-pinkha-livraison
+# Archive fraîche : le premier runner ne garde pas la sienne, et ses `bin` /
+# `externals` sont des liens vers ses propres versions auto-mises à jour.
+V=$(gh api repos/actions/runner/releases/latest --jq .tag_name | tr -d v)
+curl -fsSL -o actions-runner.tar.gz \
+  "https://github.com/actions/runner/releases/download/v$V/actions-runner-osx-arm64-$V.tar.gz"
+tar xzf actions-runner.tar.gz && rm actions-runner.tar.gz
+cp ~/actions-runner-pinkha/.env .env           # PATH, LANG, LC_ALL
+./config.sh --unattended \
+  --url https://github.com/pinkha-app/pinkha \
+  --token "$(gh api -X POST \
+    repos/pinkha-app/pinkha/actions/runners/registration-token --jq .token)" \
+  --name macbook-pinkha-livraison \
+  --labels self-hosted,macOS,ARM64,xcode27,livraison --work _work
+./svc.sh install && ./svc.sh start
+```
+
+Un job déjà en file garde les labels qu'il avait à sa création : changer le
+workflow ne déplace pas une livraison déjà en attente.
 
 ## Runner offline
 
@@ -207,7 +256,7 @@ pour qu'on ne les reprenne pas :
 | Piste | Verdict |
 | --- | --- |
 | Erreurs `SocketException (89)` dans le log du runner | **Bruit normal** — c'est le recyclage du long-poll. Le runner de l'autre dépôt en a 887 et fonctionne. |
-| Runner hors ligne, occupé, ou mauvais label | Non — `online`, `busy:false`, `self-hosted,macOS,ARM64,xcode27` conforme. |
+| Runner hors ligne, occupé, ou mauvais label | Non — `online`, `busy:false`, `self-hosted,macOS,ARM64,xcode27,swift-tests` conforme. |
 | Décalage d'horloge (jetons rejetés) | Non — +0,01 s sur NTP. |
 | Version du runner périmée | Non — 2.336.0, la dernière. |
 | Garde anti-fork qui exclut le job | Non — PR interne au dépôt. |
@@ -250,7 +299,7 @@ cp .runner /tmp/pinkha-runner-backup.json        # labels + nom, au cas où
   --token "$(gh api -X POST \
     repos/pinkha-app/pinkha/actions/runners/registration-token --jq .token)" \
   --name macbook-pinkha \
-  --labels self-hosted,macOS,ARM64,xcode27 --work _work
+  --labels self-hosted,macOS,ARM64,xcode27,swift-tests --work _work
 
 ./svc.sh install && ./svc.sh start
 ```

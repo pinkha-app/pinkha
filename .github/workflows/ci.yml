@@ -149,9 +149,14 @@ jobs:
   #
   # `xcode27` est un label custom : quand la machine est éteinte, le job reste
   # en attente puis expire au timeout au lieu de bloquer la PR indéfiniment.
+  #
+  # `swift-tests` réserve ce job au runner des tests. La livraison a son propre
+  # runner (label `livraison`) : sans cette séparation, une livraison attendait
+  # derrière les tests Swift de chaque PR Dependabot — un seul job à la fois
+  # par runner (2026-12-01). Cf. utilities/docs/SELF-HOSTED-RUNNER.md.
   swift:
     name: Swift tests (self-hosted, Xcode 27)
-    runs-on: [self-hosted, macOS, ARM64, xcode27]
+    runs-on: [self-hosted, macOS, ARM64, xcode27, swift-tests]
     # Un job en attente sur un runner offline resterait pendu sans ça.
     timeout-minutes: 45
     # NE JAMAIS exécuter le code d'un fork sur une machine personnelle. Le repo
