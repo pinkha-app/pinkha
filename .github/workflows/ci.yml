@@ -104,6 +104,25 @@ jobs:
           cargo llvm-cov --workspace --summary-only --fail-under-lines 89 \
             --ignore-filename-regex '(src/main\.rs|src/bin/.*|src/extractors/mod\.rs|src/extractors/notion/.*|src/extractors/craft/.*|src/extractors/craft_combined/.*|src/extractors/craft_textbundle/.*|src/extractors/bear/mod\.rs|src/extractors/bear/reader\.rs|src/ffi/extractors\.rs|src/application/book_repository\.rs|src/application/shelf_repository\.rs|src/application/repository\.rs|src/application/unit_of_work\.rs|src/infrastructure/no_op_unit_of_work\.rs|crates/pinkha-mcp/src/main\.rs)'
 
+  # Les épreuves des scripts de livraison (`.github/scripts/epreuves.py`),
+  # sans aucun secret : un faux client rend ce qu'App Store Connect rendrait,
+  # et ce qui se mesure est le choix de la branche — quelle version reprendre,
+  # quel groupe viser, quand s'arrêter. C'est là que les défauts d'ONT du
+  # 31 août 2026 se tenaient, et aucun `py_compile` ne les attrape.
+  delivery-scripts:
+    name: Delivery scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Les dépendances
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      - name: Les épreuves
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s .github/scripts -p 'epreuves*.py' -v
+
   audit:
     name: Cargo audit (CVE scan)
     runs-on: ubuntu-latest

@@ -1,0 +1,58 @@
+# La fiche App Store : texte, adresses, captures — portée depuis ONTBibleApp.
+#
+# **Manuel seulement, jamais sur `push`.** Sinon chaque commit écraserait un
+# texte retouché entre-temps dans l'interface d'Apple. Et il ne soumet rien :
+# remplir la fiche se rejoue sans conséquence, la soumettre non. Les deux
+# restent donc séparés — la soumission est le travail de `soumettre.py`.
+#
+#     gh workflow run fiche.yml -f captures=true
+#
+# ⚠️ Le texte de `fiche.py` est un **brouillon** écrit le 2026-12-01 : à relire
+# par l'auteur avant le premier lancement.
+#
+# Restent à faire à la main, l'API d'Apple ne les expose pas :
+#   · les étiquettes de confidentialité (App Privacy) ;
+#   · le statut de commerçant (DSA, Trader Status).
+
+name: Fiche
+
+on:
+  workflow_dispatch:
+    inputs:
+      captures:
+        description: "Téléverser aussi les captures (app/Captures/)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fiche
+  cancel-in-progress: false
+
+jobs:
+  pousser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Les dépendances
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      - name: Pousser la fiche
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          PLATEFORME: IOS
+        run: |
+          set -euo pipefail
+          cd .github/scripts
+          if [ "${{ inputs.captures }}" = "true" ]; then
+            "$RUNNER_TEMP/venv/bin/python" fiche.py --captures
+          else
+            "$RUNNER_TEMP/venv/bin/python" fiche.py
+          fi
