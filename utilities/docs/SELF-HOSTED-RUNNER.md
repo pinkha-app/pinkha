@@ -110,6 +110,37 @@ n'importe qui pourrait ouvrir une PR et exécuter du code arbitraire sur une
 machine personnelle. Les contributeurs externes restent couverts par le job
 Rust ; leur code Swift se teste en poussant la branche dans ce dépôt.
 
+## Signer depuis le runner : `SessionCreate` doit valoir `false`
+
+Le plist que `svc.sh install` écrit porte `SessionCreate = true` : le service
+démarre dans **sa propre session de sécurité**, où le trousseau de session de
+l'utilisateur n'est pas déverrouillé. Les tests sur simulateur ne signent rien
+et ne le voient pas. La livraison, qui signe avec les identités nominatives
+du trousseau, échoue sur :
+
+```
+Pinkha.app/Frameworks/Sentry.framework: errSecInternalComponent
+Command CodeSign failed with a nonzero exit code
+```
+
+alors que le même `codesign` réussit depuis un terminal. fastlane ne le
+voyait pas non plus : `match` signait depuis un trousseau temporaire qu'il
+déverrouillait lui-même. Constaté le 2026-12-01.
+
+```bash
+P=~/Library/LaunchAgents/actions.runner.pinkha-app-pinkha.macbook-pinkha.plist
+cd ~/actions-runner-pinkha && ./svc.sh stop
+/usr/libexec/PlistBuddy -c 'Set :SessionCreate false' "$P"
+./svc.sh start
+launchctl print gui/$(id -u)/actions.runner.pinkha-app-pinkha.macbook-pinkha \
+  | grep properties          # ne doit plus contenir « creates session »
+```
+
+⚠️ **`svc.sh install` réécrit le plist** : à refaire après toute
+réinscription, et pour chaque instance (dont `macbook-pinkha-livraison`).
+Le service doit aussi tourner dans une session ouverte : écran verrouillé,
+ça passe ; utilisateur déconnecté, non.
+
 ## Deux runners : un pour les tests, un pour la livraison
 
 Un runner ne prend **qu'un job à la fois**. Le 2026-12-01, la livraison vers
@@ -153,7 +184,10 @@ cp ~/actions-runner-pinkha/.env .env           # PATH, LANG, LC_ALL
     repos/pinkha-app/pinkha/actions/runners/registration-token --jq .token)" \
   --name macbook-pinkha-livraison \
   --labels self-hosted,macOS,ARM64,xcode27,livraison --work _work
-./svc.sh install && ./svc.sh start
+./svc.sh install
+/usr/libexec/PlistBuddy -c 'Set :SessionCreate false' \
+  ~/Library/LaunchAgents/actions.runner.pinkha-app-pinkha.macbook-pinkha-livraison.plist
+./svc.sh start
 ```
 
 Un job déjà en file garde les labels qu'il avait à sa création : changer le
