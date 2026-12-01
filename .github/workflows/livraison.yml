@@ -326,6 +326,14 @@ jobs:
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>N49VNC2G57</string>
+            <!-- Écart avec ONT : signer avec le certificat de distribution
+                 du trousseau, pas dans le cloud. La signature cloud exige
+                 une clé d'API au rôle Admin ; celle de Pinkha, créée pour
+                 fastlane, ne l'a pas (« Cloud signing permission error »,
+                 2026-12-01). Xcode n'a plus qu'à obtenir un profil App
+                 Store, ce que la clé sait faire. -->
+            <key>signingStyle</key><string>automatic</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
             <!-- Les symboles partent avec le build : sans eux, une pile
                  d'appels de crash reste illisible dans Xcode Organizer. -->
             <key>uploadSymbols</key><true/>
