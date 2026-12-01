@@ -342,18 +342,32 @@ public struct BackupView: View {
                         return try api.restoreLibrary(sourcePath: file.path, safetyDir: safety.path)
                     }
                     // Les couvertures ne sont pas dans la base : on ramène
-                    // celles qui manquent, sans toucher aux présentes.
-                    CoverBackup.restoreFromCloud()
-                    return out
+                    // celles qui manquent, sans toucher aux présentes, dans
+                    // le même geste — l'utilisateur restaure SA bibliothèque,
+                    // pas une base de données.
+                    let covers = CoverBackup.restoreFromCloud()
+                    return (out, covers)
                 }
             }.value
             restoring = false
             switch result {
-            case .success(let out):
+            case .success(let (out, covers)):
                 store.load()
                 store.launchVerdict = nil
+                missingCovers = await Task.detached(priority: .utility) { CoverBackup.missingLocally() }.value
                 let c = out.census
-                outcome = "Your library now holds \(c.liveLeaves) leaves and \(c.liveBooks) books. The previous one was kept as a snapshot."
+                var text = "Your library now holds \(c.liveLeaves) leaves and \(c.liveBooks) books"
+                if let covers, covers.copied > 0 {
+                    text += ", and \(covers.copied) cover images came back with them"
+                }
+                text += ". The previous library was kept as a snapshot."
+                // Une image pas encore descendue d'iCloud n'est pas une
+                // perte : le bouton « Restore cover images » reste là pour
+                // finir le travail. Il faut juste le dire.
+                if let covers, covers.failed > 0 {
+                    text += " \(covers.failed) cover images are still downloading from iCloud — tap Restore cover images in a moment."
+                }
+                outcome = text
                 Haptic.success()
             case .failure(let error):
                 failure = (error as? PinkhaError)?.userMessage ?? error.localizedDescription
