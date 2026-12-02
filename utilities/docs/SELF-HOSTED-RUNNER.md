@@ -141,6 +141,39 @@ réinscription, et pour chaque instance (dont `macbook-pinkha-livraison`).
 Le service doit aussi tourner dans une session ouverte : écran verrouillé,
 ça passe ; utilisateur déconnecté, non.
 
+## Le profil App Store : créé une fois, depuis Xcode
+
+La clé d'API de Pinkha n'a pas le rôle **Admin**. Deux conséquences,
+constatées le 2026-12-01 :
+
+- pas de signature cloud (« Cloud signing permission error ») ;
+- pas de création de profil App Store par `-allowProvisioningUpdates` :
+  `No profiles for 'com.gloiiire.pinkha' were found`.
+
+Les profils `match AppStore` laissés par fastlane ne servent plus : ils
+datent de juin 2026, avant le droit iCloud.
+
+Remède appliqué : un export **local**, sans téléversement, avec le compte
+Apple connecté dans Xcode. Xcode crée alors « iOS Team Store Provisioning
+Profile: com.gloiiire.pinkha » et le range dans
+`~/Library/Developer/Xcode/UserData/Provisioning Profiles/`, où le runner (même
+utilisateur) le trouve.
+
+```bash
+# export.plist : method app-store-connect, destination export,
+# signingStyle automatic, signingCertificate "Apple Distribution"
+xcodebuild archive  -project app/Pinkha.xcodeproj -scheme PinkhaRelease \
+  -destination 'generic/platform=iOS' -archivePath /tmp/P.xcarchive \
+  -allowProvisioningUpdates
+xcodebuild -exportArchive -archivePath /tmp/P.xcarchive \
+  -exportOptionsPlist export.plist -exportPath /tmp/out -allowProvisioningUpdates
+```
+
+⚠️ **À refaire quand le profil expire (environ un an), ou après tout
+nouveau droit (entitlement) dans `Pinkha.entitlements`.** L'alternative
+durable : une clé d'API au rôle Admin, comme celle d'ONT. Xcode gère alors
+tout seul.
+
 ## Deux runners : un pour les tests, un pour la livraison
 
 Un runner ne prend **qu'un job à la fois**. Le 2026-12-01, la livraison vers
