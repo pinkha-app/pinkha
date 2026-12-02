@@ -760,6 +760,15 @@ Invariants hérités d'ONT, chacun payé une fois chez eux :
 4. Clé d'API en base 64 (`APP_STORE_CONNECT_API_KEY_CONTENT`), décodée en
    mémoire par `asc.cle_privee()`.
 
+**Captures** : `./utilities/scripts/captures.sh`, porté d'ONT (PRO-164). Il
+lance l'app avec `--store-screenshots --screen <library|leaf|book>` : base
+**éphémère** remplie par `seed_demo_library` (Rust, contenu inventé, refuse
+une bibliothèque non vide). Mode clair imposé (choix de l'auteur), 9:41,
+simulateurs « Pinkha Pro Max » et « Pinkha iPadOS », taille vérifiée sur une
+vraie capture, écran vide refusé. Sortie dans `app/Captures/`, que lit
+`fiche.py`. Les captures passent par `$TMPDIR` : le service des simulateurs
+n'a pas le droit d'écrire sur le SSD externe.
+
 **Première soumission App Store** : Pinkha n'y a jamais été. Restent à la main,
 car l'API ne les expose pas : étiquettes **App Privacy**, statut de
 **commerçant** (DSA), puis captures (`app/Captures/iphone-6.9`, `ipad-13`) et
