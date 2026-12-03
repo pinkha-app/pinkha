@@ -1036,6 +1036,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func searchShelves(query: String) throws  -> [ShelfMetaFfi]
     
     /**
+     * Fills an EMPTY library with invented content for the App Store
+     * screenshots. Refuses a library that already holds anything.
+     */
+    func seedDemoLibrary() throws  -> DemoLibraryFfi
+    
+    /**
      * Sets or clears the block's background color (Craft-style highlight).
      */
     func setBlockBackgroundColor(leafId: String, blockId: String, backgroundColor: String?) throws 
@@ -2471,6 +2477,19 @@ open func searchShelves(query: String)throws  -> [ShelfMetaFfi]  {
 }
     
     /**
+     * Fills an EMPTY library with invented content for the App Store
+     * screenshots. Refuses a library that already holds anything.
+     */
+open func seedDemoLibrary()throws  -> DemoLibraryFfi  {
+    return try  FfiConverterTypeDemoLibraryFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_seed_demo_library(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Sets or clears the block's background color (Craft-style highlight).
      */
 open func setBlockBackgroundColor(leafId: String, blockId: String, backgroundColor: String?)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
@@ -3162,6 +3181,63 @@ public func FfiConverterTypeBulkOutcomeFfi_lift(_ buf: RustBuffer) throws -> Bul
 #endif
 public func FfiConverterTypeBulkOutcomeFfi_lower(_ value: BulkOutcomeFfi) -> RustBuffer {
     return FfiConverterTypeBulkOutcomeFfi.lower(value)
+}
+
+
+/**
+ * What `seed_demo_library` created that the screenshots open.
+ */
+public struct DemoLibraryFfi: Equatable, Hashable {
+    public var showcaseLeafId: String
+    public var showcaseBookId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(showcaseLeafId: String, showcaseBookId: String) {
+        self.showcaseLeafId = showcaseLeafId
+        self.showcaseBookId = showcaseBookId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DemoLibraryFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDemoLibraryFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DemoLibraryFfi {
+        return
+            try DemoLibraryFfi(
+                showcaseLeafId: FfiConverterString.read(from: &buf), 
+                showcaseBookId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DemoLibraryFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.showcaseLeafId, into: &buf)
+        FfiConverterString.write(value.showcaseBookId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDemoLibraryFfi_lift(_ buf: RustBuffer) throws -> DemoLibraryFfi {
+    return try FfiConverterTypeDemoLibraryFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDemoLibraryFfi_lower(_ value: DemoLibraryFfi) -> RustBuffer {
+    return FfiConverterTypeDemoLibraryFfi.lower(value)
 }
 
 
@@ -4465,6 +4541,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_search_shelves() != 55408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_seed_demo_library() != 58618) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_block_background_color() != 35360) {

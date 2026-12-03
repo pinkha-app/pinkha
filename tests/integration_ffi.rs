@@ -2614,3 +2614,49 @@ fn snapshot_rotation_never_drops_the_last_snapshot_with_content() {
     assert_eq!(remaining.len(), 3);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ── Demo library (App Store screenshots) ────────────────────────────────────
+
+#[test]
+fn seed_demo_library_fills_an_empty_library() {
+    let api = api();
+    let demo = api.seed_demo_library().expect("seed");
+
+    let c = api.library_census().expect("census");
+    // 6 standalone leaves + 4 bound to the reading list.
+    assert_eq!(c.live_leaves, 10);
+    assert_eq!(c.live_books, 1);
+    assert_eq!(c.live_shelves, 3);
+    assert_eq!(c.composted_leaves, 0);
+
+    let snapshot = api.library_snapshot().expect("snapshot");
+    let showcase = snapshot
+        .all_leaves
+        .iter()
+        .find(|l| l.id == demo.showcase_leaf_id)
+        .expect("showcase leaf listed");
+    assert!(showcase.cover.is_some(), "the showcase leaf has a cover");
+    assert!(showcase.icon.is_some(), "the showcase leaf has an icon");
+    assert!(showcase.pinned_at.is_some(), "the showcase leaf is pinned");
+    assert!(snapshot.books.iter().any(|b| b.id == demo.showcase_book_id));
+
+    // The reading list's rows carry their titles, not "Untitled".
+    let book = api.get_book_json(demo.showcase_book_id).expect("book");
+    assert!(
+        book.contains("Piranesi"),
+        "the book rows carry their titles"
+    );
+    assert!(
+        book.contains("Susanna Clarke"),
+        "the author column is filled"
+    );
+}
+
+#[test]
+fn seed_demo_library_refuses_a_library_that_holds_anything() {
+    let api = api();
+    api.create_leaf("Mine".to_string()).expect("leaf");
+    assert!(api.seed_demo_library().is_err());
+    // Nothing was added next to the existing leaf.
+    assert_eq!(api.library_census().expect("census").live_leaves, 1);
+}
