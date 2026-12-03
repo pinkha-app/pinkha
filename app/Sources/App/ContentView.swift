@@ -224,6 +224,7 @@ struct ContentView: View {
                 if case .libraryVanished(let previous) = store.launchVerdict {
                     vanishedSince = previous
                 }
+                await openScreenshotScreen()
             }
             .alert(
                 "Your library is empty",
@@ -235,6 +236,42 @@ struct ContentView: View {
             } message: { previous in
                 Text("At its last launch on \(previous.date.formatted(date: .abbreviated, time: .shortened)), Pinkha held \(previous.liveLeaves) leaves and \(previous.liveBooks) books. Your snapshots can bring them back.")
             }
+    }
+
+    /// The screen an App Store screenshot shows, named by `--screen <name>`
+    /// next to `--store-screenshots` (PRO-164). A launch argument rather
+    /// than a URL: `simctl openurl` raises a system confirmation that ends
+    /// up in the screenshot (lesson from ONT's `captures.sh`).
+    ///
+    /// Through `.task`, like the alert above: navigating from `onAppear`
+    /// reopens the update recursion documented in CLAUDE.md.
+    private func openScreenshotScreen() async {
+        switch screenshotScreen {
+        case "leaf":
+            // After the splash : `LibraryView` consumes `pendingOpenLeaf`
+            // through `onChange`, which a value set before it exists never
+            // fires.
+            try? await Task.sleep(for: .seconds(1.5))
+            composer.pendingOpenLeaf = store.demoLibrary?.showcaseLeafId
+        case "book":
+            composer.selectedTab = .books
+        default:
+            break
+        }
+    }
+
+    /// The `--screen` value, under `--store-screenshots` only.
+    private var screenshotScreen: String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("--store-screenshots"),
+              let i = args.firstIndex(of: "--screen"), i + 1 < args.count
+        else { return nil }
+        return args[i + 1]
+    }
+
+    /// The demo book the Books tab opens for the `book` screenshot.
+    private var screenshotBookId: String? {
+        screenshotScreen == "book" ? store.demoLibrary?.showcaseBookId : nil
     }
 
     /// Relevé du lancement précédent quand la bibliothèque a disparu depuis.
@@ -293,7 +330,7 @@ struct ContentView: View {
             }
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
-                BooksHomeView(store: store)
+                BooksHomeView(store: store, openOnAppear: screenshotBookId)
             }
             Tab("Inbox",
                 systemImage: store.hasInboxNotification ? "tray.badge.fill" : "tray.fill",

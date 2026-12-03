@@ -82,6 +82,12 @@ dictionary RestoreOutcomeFfi {
     string safety_copy_path;
 };
 
+/// What `seed_demo_library` created that the screenshots open.
+dictionary DemoLibraryFfi {
+    string showcase_leaf_id;
+    string showcase_book_id;
+};
+
 dictionary LibrarySnapshotFfi {
     sequence<LeafMetaFfi> root_leaves;
     sequence<LeafMetaFfi> all_leaves;
@@ -374,6 +380,11 @@ interface PinkhaApi {
     /// the container from outside.
     [Throws=PinkhaError]
     RestoreOutcomeFfi restore_library(string source_path, string safety_dir);
+
+    /// Fills an EMPTY library with invented content for the App Store
+    /// screenshots. Refuses a library that already holds anything.
+    [Throws=PinkhaError]
+    DemoLibraryFfi seed_demo_library();
 
     /// Soft-deletes a mixed selection of leaves, books and shelves in one
     /// call, instead of one FFI crossing + one library reload per item.

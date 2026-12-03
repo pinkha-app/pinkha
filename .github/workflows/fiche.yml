@@ -7,8 +7,7 @@
 #
 #     gh workflow run fiche.yml -f captures=true
 #
-# ⚠️ Le texte de `fiche.py` est un **brouillon** écrit le 2026-12-01 : à relire
-# par l'auteur avant le premier lancement.
+# Le texte de `fiche.py` a été relu et validé par l'auteur le 2026-12-03.
 #
 # Restent à faire à la main, l'API d'Apple ne les expose pas :
 #   · les étiquettes de confidentialité (App Privacy) ;

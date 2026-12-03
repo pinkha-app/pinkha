@@ -81,9 +81,11 @@ FORMATS = {
 # Le texte de la fiche. Ici et non dans un formulaire : il se relit en diff,
 # il se corrige en pull request, et il ne se perd pas.
 #
-# ⚠️ BROUILLON, écrit le 2026-12-01 pendant l'absence de l'auteur, pour que la
-# chaîne soit complète. La voix d'une fiche est une décision de l'auteur — il
-# la relit et la réécrit avant le premier `gh workflow run fiche.yml`.
+# Écrit le 2026-12-01, relu et validé par l'auteur le 2026-12-03.
+#
+# **Aucun nom d'app concurrente dans les mots-clés** (règle 2.3.7 d'Apple, motif
+# de rejet courant). Les nommer dans la description reste permis quand on décrit
+# une vraie fonction, ici l'import.
 FICHE = {
     "subtitle": "Notes, books and shelves",
     "description": (
@@ -105,7 +107,7 @@ FICHE = {
         "BRING YOUR NOTES\n"
         "Import from Notion, Bear and Craft."
     ),
-    "keywords": "notes,notebook,writing,database,notion,bear,craft,journal,markdown",
+    "keywords": "notes,notebook,writing,database,journal,markdown,diary,planner,tasks,wiki,outline",
     "supportUrl": "https://pinkha.app",
     "marketingUrl": "https://pinkha.app",
 }
