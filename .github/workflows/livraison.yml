@@ -45,12 +45,20 @@
 # `CFBundleShortVersionString` — la version publique — reste celle de
 # `app/Sources/Info.plist`, et se monte à la main, dans une PR.
 #
-# ## Il porte les clés, donc il ne tourne jamais sur du code non relu
+# ## Il porte les clés, donc il ne tourne que sur les branches de livraison
 #
-# Ni `pull_request`, ni `pull_request_target` : uniquement `push` sur les trois
-# branches de livraison, plus le déclenchement manuel. Le code qui s'exécute
-# ici a déjà été fusionné, donc relu — et le dépôt étant public, c'est ce qui
-# empêche une proposition venue d'un fork d'atteindre la machine avec les clés.
+# Ni `pull_request`, ni `pull_request_target` : un fork ne peut rien déclencher
+# ici. Restent `push` sur les trois branches de livraison, dont le code a été
+# fusionné donc relu, et le déclenchement manuel — qui, lui, peut viser
+# **n'importe quelle branche**. La première étape de `livrer` refuse donc un
+# déclenchement manuel hors de `dev`, `beta-test` et `app-store`.
+#
+# Ce que cette garde ne fait pas : elle vit dans le fichier de la branche
+# visée, donc quelqu'un qui peut pousser une branche peut aussi la retirer.
+# Elle protège d'une erreur (livrer une branche de travail), pas d'un
+# collaborateur malveillant : contre celui-là, le périmètre est la liste des
+# personnes qui ont l'accès en écriture au dépôt. Signalé par la manageuse ONT
+# le 2026-12-03 (ONTBibleApp#361).
 #
 # ## Les secrets à poser
 #
@@ -115,6 +123,15 @@ jobs:
       groupe: ${{ steps.numeros.outputs.groupe }}
 
     steps:
+      # Avant le checkout : rien de la branche visée n'a encore tourné.
+      - name: Seulement depuis une branche de livraison
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          !contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'), github.ref)
+        run: |
+          echo "::error::Livraison refusée depuis ${GITHUB_REF} : seulement dev, beta-test ou app-store."
+          exit 1
+
       - name: L'app
         uses: actions/checkout@v7
 
