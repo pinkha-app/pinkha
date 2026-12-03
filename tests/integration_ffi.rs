@@ -2463,3 +2463,154 @@ fn snapshot_library_refuses_to_keep_nothing() {
         "garder zéro instantané n'est pas une sauvegarde"
     );
 }
+
+// ── Census, inspection and in-app restore (PRO-146) ─────────────────────────
+
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("pinkha_{tag}_{}", Uuid::new_v4()))
+}
+
+fn remove_db(path: &str) {
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{path}{suffix}"));
+    }
+}
+
+#[test]
+fn library_census_counts_live_items_and_compost_apart() {
+    let api = api();
+    let gardee = api.create_leaf("kept".to_string()).expect("leaf");
+    let jetee = api.create_leaf("discarded".to_string()).expect("leaf");
+    api.create_book("Book".to_string()).expect("book");
+    api.create_shelf("Shelf".to_string(), None).expect("shelf");
+    api.delete_leaf(jetee).expect("compost");
+    let _ = gardee;
+
+    let c = api.library_census().expect("census");
+    assert_eq!(c.live_leaves, 1);
+    assert_eq!(c.composted_leaves, 1);
+    assert_eq!(c.live_books, 1);
+    assert_eq!(c.live_shelves, 1);
+}
+
+#[test]
+fn inspect_snapshot_reports_what_a_snapshot_holds() {
+    let dir = temp_dir("inspect");
+    let api = api();
+    api.create_leaf("one".to_string()).expect("leaf");
+    api.create_leaf("two".to_string()).expect("leaf");
+    let snap = api
+        .snapshot_library(dir.to_string_lossy().into_owned(), 3)
+        .expect("snapshot");
+
+    let c = api.inspect_snapshot(snap).expect("inspect");
+    assert_eq!(c.live_leaves, 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn restore_library_swaps_the_content_and_keeps_a_safety_copy() {
+    let (dir, safety) = (temp_dir("restore_src"), temp_dir("restore_safety"));
+
+    // The library worth having: two leaves and a book.
+    let source = api();
+    source.create_leaf("first".to_string()).expect("leaf");
+    source.create_leaf("second".to_string()).expect("leaf");
+    source
+        .create_book("Reading list".to_string())
+        .expect("book");
+    let snap = source
+        .snapshot_library(dir.to_string_lossy().into_owned(), 3)
+        .expect("snapshot");
+
+    // The device after a wipe: one leaf written since.
+    let live_path = rand_path();
+    let live = PinkhaApi::new(live_path.clone()).expect("live api");
+    live.create_leaf("written after the wipe".to_string())
+        .expect("leaf");
+
+    let out = live
+        .restore_library(snap, safety.to_string_lossy().into_owned())
+        .expect("restore");
+    assert_eq!(out.census.live_leaves, 2);
+    assert_eq!(out.census.live_books, 1);
+
+    // The book store has its own connection: it must see the restored book
+    // without the api being reopened.
+    let books = live.list_books().expect("books");
+    assert_eq!(books.len(), 1);
+    assert_eq!(books[0].title_plain, "Reading list");
+
+    // The library as it was just before is kept, and holds that one leaf.
+    let kept = live
+        .inspect_snapshot(out.safety_copy_path.clone())
+        .expect("safety copy readable");
+    assert_eq!(kept.live_leaves, 1);
+
+    // And the restore can be undone the same way it was done.
+    let undone = live
+        .restore_library(out.safety_copy_path, safety.to_string_lossy().into_owned())
+        .expect("undo");
+    assert_eq!(undone.census.live_leaves, 1);
+    assert_eq!(undone.census.live_books, 0);
+
+    // Survives a reopen: the restore went to disk, not to a cache.
+    drop(live);
+    let reopened = PinkhaApi::new(live_path.clone()).expect("reopen");
+    assert_eq!(reopened.library_census().expect("census").live_leaves, 1);
+
+    remove_db(&live_path);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&safety);
+}
+
+#[test]
+fn restore_library_refuses_a_bad_file_and_writes_nothing() {
+    let safety = temp_dir("refuse_safety");
+    let bad = std::env::temp_dir().join(format!("pinkha-bad-{}.db", Uuid::new_v4()));
+    std::fs::write(&bad, b"not a database").expect("write");
+
+    let live = api();
+    live.create_leaf("untouched".to_string()).expect("leaf");
+    let err = live.restore_library(
+        bad.to_string_lossy().into_owned(),
+        safety.to_string_lossy().into_owned(),
+    );
+    assert!(matches!(err, Err(PinkhaError::InvalidOperation { .. })));
+    assert_eq!(live.library_census().expect("census").live_leaves, 1);
+    // Vetting comes first: a refused restore leaves no safety copy behind.
+    assert!(!safety.exists(), "nothing should have been written");
+    let _ = std::fs::remove_file(&bad);
+}
+
+/// After a wipe, automatic snapshots keep coming — valid, recent and empty.
+/// The rotation must never push the last snapshot with content out.
+#[test]
+fn snapshot_rotation_never_drops_the_last_snapshot_with_content() {
+    let dir = temp_dir("rotation_guard");
+    let d = || dir.to_string_lossy().into_owned();
+    let api = api();
+    let leaf = api.create_leaf("the only copy".to_string()).expect("leaf");
+    let healthy = api.snapshot_library(d(), 2).expect("healthy snapshot");
+
+    // The wipe, then three empty snapshots: enough to rotate it out.
+    api.delete_leaf(leaf).expect("wipe");
+    for _ in 0..3 {
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        api.snapshot_library(d(), 2).expect("empty snapshot");
+    }
+
+    let remaining = api.list_snapshots(d()).expect("list");
+    let healthy_name = std::path::Path::new(&healthy)
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        remaining.contains(&healthy_name),
+        "the last snapshot with content must survive: {remaining:?}"
+    );
+    // The two newest plus the spared one — the rule bends, it does not vanish.
+    assert_eq!(remaining.len(), 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}

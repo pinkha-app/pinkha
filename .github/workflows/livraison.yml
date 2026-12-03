@@ -1,0 +1,437 @@
+# La livraison, sur trois canaux — portée depuis ONTBibleApp.
+#
+# ## Une branche, une destination
+#
+# | branche | ce qui se passe | qui le voit |
+# |---|---|---|
+# | `dev` | le build monte ; le groupe **interne** « Dev » le reçoit de lui-même | soi, et les siens |
+# | `beta-test` | le build monte, rejoint le groupe **externe** « Beta-test », passe sa revue de bêta | les testeurs invités |
+# | `app-store` | le build monte et part à la **revue de l'App Store** | le public |
+#
+# `device` n'en fait pas partie : c'est la voie libre, qui ne coûte aucune
+# place de téléversement. La chaîne `device → dev → beta-test → app-store` est
+# tenue par `branch-policy.yml` : on ne saute pas un palier.
+#
+# ## D'où vient ce fichier
+#
+# De `ONTBibleApp/.github/workflows/livraison.yml`, qui livre réellement depuis
+# août 2026, et dont chaque garde a été payée une fois. La mécanique est la
+# même, tout comme les scripts de `.github/scripts/`. Il remplace
+# `testflight.yml` et `appstore.yml`, qui passaient par fastlane et n'avaient
+# jamais livré de bout en bout.
+#
+# Les écarts avec ONT sont nommés là où ils sont, et en voici la liste :
+#
+# 1. **Runner auto-hébergé** (la machine de l'auteur). Pinkha emploie des API
+#    d'iOS 27 (`.reorderable()`, `toolbarMinimizationBehavior`) ; il lui faut
+#    un Xcode 27 publié. Contrepartie : machine éteinte, livraison en attente.
+# 2. **Pas de ramassage des certificats « Created via API ».** ONT le fait à
+#    chaque livraison, à l'échelle de l'**équipe** (N49VNC2G57), que les deux
+#    dépôts partagent. Pinkha n'en crée donc aucun : il signe avec les
+#    identités nominatives du trousseau, et s'arrête si elles manquent — voir
+#    l'étape « Les identités de signature ».
+# 3. **Le cœur Rust.** `pinkha.xcframework` est construit ici, en release.
+# 4. **Les secrets de l'app** (DSN Sentry, proxy Notion) ne sont pas sur
+#    GitHub : ils sont lus sur la machine, hors du dépôt.
+# 5. **La clé d'API** est gardée en base 64 dans les secrets (format hérité de
+#    fastlane) ; `asc.py` la décode en mémoire.
+#
+# ## Le numéro de build est daté
+#
+# `CFBundleVersion` vaut `AAMMJJ.hhmm` en temps universel. Il croît tout seul et
+# ne dépend d'aucun compteur. ONT l'a d'abord tiré de `github.run_number`, qui
+# appartient au **fichier** de workflow : un renommage l'a remis à 1 alors que
+# les builds en ligne allaient jusqu'à 21, et Apple exige un numéro qui monte.
+# `CFBundleShortVersionString` — la version publique — reste celle de
+# `app/Sources/Info.plist`, et se monte à la main, dans une PR.
+#
+# ## Il porte les clés, donc il ne tourne jamais sur du code non relu
+#
+# Ni `pull_request`, ni `pull_request_target` : uniquement `push` sur les trois
+# branches de livraison, plus le déclenchement manuel. Le code qui s'exécute
+# ici a déjà été fusionné, donc relu — et le dépôt étant public, c'est ce qui
+# empêche une proposition venue d'un fork d'atteindre la machine avec les clés.
+#
+# ## Les secrets à poser
+#
+# | secret | rôle |
+# |---|---|
+# | `APP_STORE_CONNECT_API_KEY_ID` | ID de la clé d'API (rôle **App Manager**) |
+# | `APP_STORE_CONNECT_API_ISSUER_ID` | identifiant d'émetteur du compte |
+# | `APP_STORE_CONNECT_API_KEY_CONTENT` | le `.p8`, en base 64 |
+# | `ASC_CONTACT_EMAIL` | le contact que la revue App Store exige |
+# | `ASC_CONTACT_TELEPHONE` | idem, au format international — Apple refuse le reste |
+#
+# Les deux derniers ne servent qu'au canal `app-store`. Sans eux, la soumission
+# s'arrête avant d'attendre le build, en le disant — voir `soumettre.py`.
+
+name: Livraison
+
+on:
+  push:
+    branches: [dev, beta-test, app-store]
+    # **Ce qui ne peut pas changer le binaire ne déclenche pas de livraison.**
+    #
+    # Chez ONT, un correctif de CI poussé dans la branche de production faisait
+    # partir un build **et une soumission** — pendant qu'une revue était en
+    # cours. Et chaque téléversement consomme une place : Apple les compte par
+    # application, par plateforme et par jour.
+    #
+    # `paths-ignore` ne saute que si **tous** les fichiers touchés y sont : un
+    # changement mêlé à du code d'app livre toujours. `workflow_dispatch`
+    # reste là pour éprouver un changement de ce fichier même seul.
+    paths-ignore:
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - "**/*.md"
+      - "utilities/docs/**"
+      # Outillage interne : ne produit pas une ligne du binaire.
+      - "crates/pinkha-mcp/**"
+  workflow_dispatch:
+    inputs:
+      canal:
+        description: "Où livrer"
+        type: choice
+        options: [interne, beta, appstore]
+        default: interne
+
+permissions:
+  contents: read
+
+# Deux envois simultanés se disputeraient le même numéro de build. Le second
+# attend ; il n'annule pas le premier, qui a peut-être déjà téléversé — et un
+# téléversement annulé à mi-chemin peut avoir abouti chez Apple.
+concurrency:
+  group: apple-delivery
+  cancel-in-progress: false
+
+jobs:
+  livrer:
+    runs-on: [self-hosted, macOS, ARM64, xcode27]
+    timeout-minutes: 60
+    outputs:
+      build: ${{ steps.numeros.outputs.build }}
+      canal: ${{ steps.numeros.outputs.canal }}
+      groupe: ${{ steps.numeros.outputs.groupe }}
+
+    steps:
+      - name: L'app
+        uses: actions/checkout@v7
+
+      # Pas d'action de sélection d'Xcode : le runner n'en porte qu'un, et
+      # `setup-xcode` avec `latest-stable` a fait échouer la première livraison
+      # automatique du 2026-09-03. En contrepartie on **vérifie**.
+      #
+      # Apple refuse tout binaire construit avec un Xcode de pré-version —
+      # TestFlight compris, groupe interne compris (mesuré par ONT le
+      # 2026-08-31). Le refus tombe après l'archive et l'export ; ici il coûte
+      # quelques secondes. Le critère porte sur le fait : le suffixe en
+      # minuscule du numéro de build (`27A5218g`) marque une pré-version.
+      #
+      # Pas de `| head` sur `xcodebuild` : ONT l'a vu avorter sur SIGPIPE.
+      - name: Un Xcode publié
+        run: |
+          sortie="$(xcodebuild -version)"
+          version="$(echo "$sortie" | sed -n '1s/Xcode //p')"
+          build="$(echo "$sortie" | sed -n '2s/Build version //p')"
+          echo "Xcode $version (build $build)"
+          case "$build" in
+            *[a-z])
+              echo "::error::Xcode $version build $build est une pré-version — Apple refuserait le binaire."
+              exit 1 ;;
+            *) echo "✓ version publiée" ;;
+          esac
+
+      - name: Le numéro, le canal et le groupe
+        id: numeros
+        run: |
+          # Daté plutôt que compté : l'ordre est garanti par le temps lui-même.
+          echo "build=$(date -u +%y%m%d).$(date -u +%H%M)" >> "$GITHUB_OUTPUT"
+          # Le nom du groupe est celui d'App Store Connect. `beta.py` le cherche
+          # par ce nom plutôt que par un identifiant : un identifiant dans un
+          # fichier de CI ne se relit pas, et devient faux le jour où le groupe
+          # est recréé.
+          case "${{ github.ref }}" in
+            refs/heads/app-store) CANAL=appstore; GROUPE= ;;
+            refs/heads/beta-test) CANAL=beta;     GROUPE=Beta-test ;;
+            refs/heads/dev)       CANAL=interne;  GROUPE=Dev ;;
+            *)
+              CANAL="${{ inputs.canal || 'interne' }}"
+              case "$CANAL" in
+                appstore) GROUPE= ;;
+                beta)     GROUPE=Beta-test ;;
+                *)        GROUPE=Dev ;;
+              esac
+              ;;
+          esac
+          echo "canal=$CANAL" >> "$GITHUB_OUTPUT"
+          echo "groupe=$GROUPE" >> "$GITHUB_OUTPUT"
+          echo "Canal : $CANAL${GROUPE:+ — groupe « $GROUPE »}"
+
+      - name: Les dépendances des scripts
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+
+      # **Avant de dépenser**, pas au téléversement. ONT a perdu trois
+      # livraisons en quinze jours sur un numéro public déjà approuvé : le refus
+      # d'Apple arrive après la compilation et la signature. Voir
+      # `version_libre.py` pour ce que ce contrôle refuse de bloquer.
+      - name: Le numéro public est-il libre
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          PLATEFORME: IOS
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/version_libre.py
+
+      # ## Les identités de signature — écart avec ONT
+      #
+      # Sans identité dans le trousseau, `-allowProvisioningUpdates` en crée
+      # une chez Apple, nommée « Apple Development: Created via API ». Or les
+      # livraisons d'ONT **révoquent** tout certificat de ce nom, à l'échelle de
+      # l'équipe que les deux dépôts partagent — y compris pendant une
+      # compilation de Pinkha. Leur garde de concurrence ne sérialise que leur
+      # propre dépôt.
+      #
+      # Pinkha signe donc avec les identités nominatives du trousseau, et
+      # s'arrête si elles manquent. Le cas n'est pas théorique : le
+      # 2026-11-28, « Apple Development: Yannis Bikouta » a disparu du trousseau
+      # de cette machine (rapporté par la manageuse ONT). Sans cette garde, ce
+      # jour-là, la livraison aurait signé avec un certificat périssable sans
+      # rien dire.
+      - name: Les identités de signature
+        run: |
+          identites="$(security find-identity -v -p codesigning)"
+          dev=$(echo "$identites" | grep '"Apple Development:' | grep -vc 'Created via API' || true)
+          dist=$(echo "$identites" | grep '"Apple Distribution:' | grep -vc 'Created via API' || true)
+          echo "Apple Development nominative(s) : $dev — Apple Distribution nominative(s) : $dist"
+          if [ "$dev" -lt 1 ] || [ "$dist" -lt 1 ]; then
+            echo "::error::Identité de signature nominative absente du trousseau."
+            echo "Xcode en créerait une « Created via API », que les livraisons d'ONT révoquent."
+            echo "La récupérer : Xcode → Settings → Accounts → Manage Certificates."
+            exit 1
+          fi
+
+      # ## Les secrets de l'app — écart avec ONT
+      #
+      # `app/Config/Secrets.xcconfig` porte le DSN Sentry, l'URL et le secret
+      # du proxy Notion. Gitignoré, donc absent d'un checkout. La CI des tests
+      # y met des valeurs factices ; une **livraison** ne le peut pas : le build
+      # partirait sans rapports de plantage et avec un import Notion mort, et
+      # rien ne le dirait avant qu'un testeur essaie.
+      #
+      # Le runner est la machine de l'auteur : le fichier y vit hors du dépôt,
+      # et ne passe jamais par GitHub.
+      - name: Les secrets de l'app
+        run: |
+          source="$HOME/.config/pinkha/Secrets.xcconfig"
+          if [ ! -f "$source" ]; then
+            echo "::error::$source absent — un build livré n'aurait ni Sentry ni import Notion."
+            exit 1
+          fi
+          if grep -q "your-dsn-here" "$source"; then
+            echo "::error::$source porte encore les valeurs du modèle."
+            exit 1
+          fi
+          cp "$source" app/Config/Secrets.xcconfig
+          echo "✓ secrets posés ($(grep -c '=' app/Config/Secrets.xcconfig) clés)"
+
+      - name: Le cœur Rust
+        run: ./build-xcframework.sh release
+
+      # L'icône n'est pas facultative pour un binaire livré, contrairement aux
+      # tests : `patch-app-icon.rb` (lancé par xcodegen) réinjecte la
+      # référence à `app/Pinkha.icon`, que xcodegen ne conserve pas. On vérifie
+      # qu'elle y est plutôt que de livrer une app sans icône.
+      - name: Le projet Xcode
+        run: |
+          set -euo pipefail
+          cd app && xcodegen generate
+          if ! grep -q "ASSETCATALOG_COMPILER_APPICON_NAME = Pinkha" Pinkha.xcodeproj/project.pbxproj; then
+            echo "::error::L'icône n'est pas enregistrée dans le projet — patch-app-icon.rb n'a pas tourné."
+            exit 1
+          fi
+
+      # Posé **après** xcodegen, dans le fichier de la copie de travail et sans
+      # commit : committer un numéro à chaque livraison ne dirait rien, et
+      # redéclencherait le workflow.
+      - name: Poser le numéro de build
+        run: |
+          plutil -replace CFBundleVersion -string "${{ steps.numeros.outputs.build }}" app/Sources/Info.plist
+          plutil -p app/Sources/Info.plist | grep -E "CFBundleVersion|CFBundleShortVersionString"
+
+      # Dans le dossier temporaire du job et non dans `~/private_keys` : la
+      # machine est persistante, et un secret qu'on n'efface que lorsque c'est
+      # nécessaire finit par rester. Repris à la fin, quoi qu'il arrive.
+      # Décodée par `asc.cle_privee()`, comme partout ailleurs dans la chaîne,
+      # et non par `base64 --decode` : le 2026-12-01, le décodeur de macOS a
+      # refusé ce secret (« error decoding base64 input stream ») alors que
+      # l'étape « Le numéro public est-il libre » venait de le lire sans
+      # erreur avec Python, qui ignore les caractères hors alphabet base 64.
+      # Le secret a été écrit pour fastlane, dont le décodeur Ruby est tout
+      # aussi tolérant. Un seul décodeur dans la chaîne : le même résultat
+      # partout.
+      - name: La clé App Store Connect
+        env:
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/venv/bin/python" -c '
+          import sys; sys.path.insert(0, ".github/scripts")
+          from asc import cle_privee
+          cle = cle_privee()
+          if "BEGIN PRIVATE KEY" not in cle:
+              raise SystemExit("La clé décodée n'"'"'est pas une clé .p8.")
+          open(sys.argv[1], "w").write(cle)
+          ' "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: L'archive
+        run: |
+          set -o pipefail
+          xcodebuild archive -quiet \
+            -project app/Pinkha.xcodeproj \
+            -scheme PinkhaRelease \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Pinkha.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}"
+
+      # Les dSYM sont gardés quoi qu'il arrive : les symboles de **ce build
+      # précis** restent récupérables, même si leur envoi échouait plus loin.
+      - name: Garder les symboles
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dsym-${{ github.sha }}
+          path: ${{ runner.temp }}/Pinkha.xcarchive/dSYMs
+          if-no-files-found: warn
+          retention-days: 90
+
+      # `destination: upload` téléverse depuis `exportArchive`, sans `altool`
+      # (déprécié) ni fastlane (qui ajouterait Ruby pour la même chose).
+      - name: L'export et l'envoi
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/export.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>N49VNC2G57</string>
+            <!-- Écart avec ONT : signer avec le certificat de distribution
+                 du trousseau, pas dans le cloud. La signature cloud exige
+                 une clé d'API au rôle Admin ; celle de Pinkha, créée pour
+                 fastlane, ne l'a pas (« Cloud signing permission error »,
+                 2026-12-01). Xcode n'a plus qu'à obtenir un profil App
+                 Store, ce que la clé sait faire. -->
+            <key>signingStyle</key><string>automatic</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <!-- Les symboles partent avec le build : sans eux, une pile
+                 d'appels de crash reste illisible dans Xcode Organizer. -->
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Pinkha.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}"
+
+      - name: Reprendre la clé et les secrets
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8" app/Config/Secrets.xcconfig
+
+      # Apple traite le build en cinq à trente minutes ; il n'est pas
+      # distribuable avant. On n'attend pas ici : la suite tourne sur un
+      # runner de GitHub, et libère la machine de l'auteur.
+      - name: Ce qui suit
+        run: |
+          echo "### Build ${{ steps.numeros.outputs.build }} envoyé" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Apple le traite en 5 à 30 minutes." >> "$GITHUB_STEP_SUMMARY"
+          case "${{ steps.numeros.outputs.canal }}" in
+            appstore) echo "Il sera ensuite soumis à la revue de l'App Store." >> "$GITHUB_STEP_SUMMARY" ;;
+            *)        echo "Il rejoindra ensuite le groupe « ${{ steps.numeros.outputs.groupe }} »." >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
+
+  # ── Les testeurs ──────────────────────────────────────────────────────────
+  #
+  # Un seul job pour les deux groupes : rattacher le build, poser les notes. La
+  # revue de bêta ne concerne que les groupes externes, et `beta.py` le déduit
+  # du groupe lui-même plutôt que d'un drapeau qu'on pourrait poser à tort.
+  # Séparé de la livraison parce qu'il **attend** le traitement d'Apple ; un
+  # échec ici ne remet pas le build en cause, et relancer ce seul job suffit.
+  distribuer:
+    needs: livrer
+    if: needs.livrer.outputs.canal != 'appstore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Les dépendances
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      - name: Rattacher au groupe, et demander la revue s'il est externe
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          BUILD: ${{ needs.livrer.outputs.build }}
+          PLATEFORME: IOS
+          GROUPE_BETA: ${{ needs.livrer.outputs.groupe }}
+          # Ce que les testeurs lisent avant d'installer. `beta.py` n'en garde
+          # que le sujet : le reste du message s'adresse aux relecteurs du code.
+          NOTES_BETA: ${{ github.event.head_commit.message }}
+        run: |
+          cd .github/scripts
+          "$RUNNER_TEMP/venv/bin/python" beta.py
+
+  # ── La revue de l'App Store ───────────────────────────────────────────────
+  #
+  # iOS seulement : c'est la seule plateforme que Pinkha livre. ONT a payé
+  # cher la leçon inverse — un build macOS monté, signé, distribué à TestFlight
+  # et **jamais soumis**, parce que ce job portait `IOS` en dur. Le jour où
+  # Pinkha livre le Mac, ce job devient une matrice `[IOS, MAC_OS]` avec
+  # `max-parallel: 1`, comme chez ONT.
+  #
+  # `soumettre.py` s'arrête avant de soumettre si la fiche n'a pas de
+  # captures — Apple refuserait au bout de la chaîne.
+  soumettre:
+    needs: livrer
+    if: needs.livrer.outputs.canal == 'appstore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Les dépendances
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      - name: Soumettre à la revue
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          BUILD: ${{ needs.livrer.outputs.build }}
+          PLATEFORME: IOS
+          ASC_CONTACT_EMAIL: ${{ secrets.ASC_CONTACT_EMAIL }}
+          ASC_CONTACT_TELEPHONE: ${{ secrets.ASC_CONTACT_TELEPHONE }}
+        run: |
+          cd .github/scripts
+          "$RUNNER_TEMP/venv/bin/python" soumettre.py

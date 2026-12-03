@@ -122,7 +122,9 @@ app/                 — SwiftUI application
 - **Notion-like Book**: properties (Title, Text, Number, Selection, Date, Checkbox, URL, Relation, Rollup), views (Table, Kanban, Calendar, Gallery), filters, sorts, groups, rollups computed at read time
 - **Search**: title, full-text in blocks (recursive), text values of book entries
 - **Local-first SQLite storage**: leaf-as-JSON + indexed columns for listing, soft delete, `updated_at`, versioned migrations, WAL for concurrency, exponential backoff retry on transient errors
-- **Automatic snapshots**: `snapshot_library(dir, keep)` writes a timestamped copy and prunes all but the newest `keep`. Runs unattended when the app backgrounds — the real data loss that motivated this happened overnight, so a protection requiring deliberate action would have changed nothing
+- **Automatic snapshots**: `snapshot_library(dir, keep)` writes a timestamped copy and prunes all but the newest `keep` — except the newest snapshot that still holds something, which is never pruned: after a wipe, empty snapshots would otherwise push the last good copy out within two days. Runs unattended when the app backgrounds — the real data loss that motivated this happened overnight, so a protection requiring deliberate action would have changed nothing
+- **In-app restore**: `restore_library(source_path, safety_dir)` vets a snapshot, saves the current library as a snapshot first, then restores through SQLite's online backup API into the live connection. `inspect_snapshot(path)` reads a snapshot's counts without modifying it, so an empty snapshot is never mistaken for a good one
+- **Launch census**: `library_census()` counts leaves, books and shelves; each launch compares the disk and the counts with the previous launch and reports a vanished library to Sentry the same day
 - **Library export**: `export_library(dest_path)` writes a consistent standalone copy via SQLite's `VACUUM INTO`, folding the write-ahead log in. Copying `pinkha.db` from Swift would ship a database missing its most recent writes
 - **Typed errors** (`PinkhaError`): `NotFound`, `InvalidOperation`, `Io`, `Json`, `Db` — never `unwrap()` in production
 - **Import pipelines** (`src/extractors/`):
@@ -131,7 +133,7 @@ app/                 — SwiftUI application
 
 ### SwiftUI UI (iOS 26)
 
-- **Backup**: rolling snapshots to iCloud Drive every 6 hours (last 7 kept, falling back to on-device storage when iCloud is unavailable), visible in the Files app under *Pinkha*; plus Settings → *Export library* which produces a single `.zip` holding the database, the cover images and a plain-text README. The database inside is standard SQLite — readable in ten years without Pinkha
+- **Backup**: rolling snapshots to iCloud Drive every 6 hours (last 7 kept, falling back to on-device storage when iCloud is unavailable), visible in the Files app under *Pinkha*; the *Backup* view (Library overflow menu, between *Import from…* and *Compost*) lists every snapshot with what it holds and restores one from inside the app, and holds *Export library*, which produces a single `.zip` holding the database, the cover images and a plain-text README. The database inside is standard SQLite — readable in ten years without Pinkha
 - **Home screen**: list, FAB, dynamic greeting, relative date
 - **Import**: FAB menu → "Import from Notion" (integration token + DB URL/ID) + "Import from Bear" (file picker) — both delegate to the Rust extractor
 - **Editor**: Text / Heading×3 / Quote / Callout / Todo / Divider / BulletedListItem / NumberedListItem / Code blocks

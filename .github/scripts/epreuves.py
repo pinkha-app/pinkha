@@ -1,0 +1,471 @@
+"""Les épreuves des scripts de livraison, sans toucher à App Store Connect.
+
+## Pourquoi un faux client plutôt qu'un appel réel
+
+Ces scripts ne peuvent pas être éprouvés contre l'API : il faudrait une clé en
+CI, et une épreuve qui livre pour se vérifier n'est pas une épreuve. Le faux
+client rend ce qu'Apple rend — la **forme** des réponses, relevée sur des
+appels réels — et ce qu'on mesure est la branche, pas le réseau.
+
+Ce qu'elles couvrent est donc étroit et il faut le dire : **le choix d'un objet
+parmi plusieurs**. C'est là que les deux vrais défauts du 31 août 2026 se
+tenaient, et c'est ce qu'aucun `py_compile` n'attrape.
+
+    python3 -m unittest discover -s .github/scripts -p 'epreuves*.py'
+"""
+
+import contextlib
+import io
+import os
+import sys
+import types
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import asc
+import beta
+import fiche
+import soumettre
+import version_libre
+
+
+class Reponse:
+    """Ce que `requests` rend quand tout va bien."""
+    status_code = 200
+
+    def json(self):
+        return {}
+
+
+class FauxClient:
+    """Un App Store Connect de papier.
+
+    `reponses` associe un chemin — ou son suffixe — à ce que le vrai rendrait.
+    Tout appel non prévu rend une collection vide plutôt que de lever : c'est ce
+    que fait l'API pour une relation sans contenu, et une épreuve qui explose
+    sur un chemin qu'elle n'a pas anticipé mesure sa propre incomplétude.
+    """
+
+    def __init__(self, reponses=None):
+        self.reponses = reponses or {}
+        self.demandes = []   # (chemin, paramètres)
+        self.envois = []     # (chemin, corps)
+        self.session = types.SimpleNamespace(patch=lambda *a, **k: Reponse())
+
+    def _trouver(self, chemin):
+        if chemin in self.reponses:
+            return self.reponses[chemin]
+        for cle, valeur in self.reponses.items():
+            if chemin.endswith(cle):
+                return valeur
+        return {"data": []}
+
+    def get(self, chemin, **params):
+        self.demandes.append((chemin, params))
+        return self._trouver(chemin)
+
+    def post(self, chemin, corps, **k):
+        self.envois.append((chemin, corps))
+        return {"data": {"id": "cree", "attributes": {"state": "WAITING_FOR_REVIEW"}}}
+
+    def patch(self, chemin, corps):
+        self.envois.append((chemin, corps))
+        return {"data": {"id": "modifie", "attributes": {"state": "WAITING_FOR_REVIEW"}}}
+
+
+@contextlib.contextmanager
+def env(**valeurs):
+    """Les variables posées le temps d'une épreuve, et reprises après."""
+    avant = {c: os.environ.get(c) for c in valeurs}
+    os.environ.update({c: v for c, v in valeurs.items() if v is not None})
+    try:
+        yield
+    finally:
+        for c, v in avant.items():
+            if v is None:
+                os.environ.pop(c, None)
+            else:
+                os.environ[c] = v
+
+
+def taire(fonction):
+    """Ce que le script imprime, capté plutôt que déversé dans le rapport."""
+    sortie = io.StringIO()
+    with contextlib.redirect_stdout(sortie):
+        fonction()
+    return sortie.getvalue()
+
+
+class LaRechercheDUnBuild(unittest.TestCase):
+    """`attendre_le_build` — la plateforme doit être dans la requête."""
+
+    def test_la_plateforme_est_demandee_a_apple(self):
+        client = FauxClient({"builds": {"data": [
+            {"id": "b-1", "attributes": {"processingState": "VALID"}}]}})
+
+        asc.attendre_le_build(client, "app-1", "260831.1200", "MAC_OS")
+
+        chemin, params = client.demandes[0]
+        self.assertEqual(chemin, "builds")
+        self.assertEqual(params.get("filter[preReleaseVersion.platform]"), "MAC_OS")
+
+    def test_iOS_par_defaut(self):
+        """Le défaut reconduit ce que faisait l'appel avant que le Mac existe.
+
+        Un défaut qui change de comportement le jour où l'on ajoute un appelant
+        est un défaut que personne ne relit.
+        """
+        client = FauxClient({"builds": {"data": [
+            {"id": "b-1", "attributes": {"processingState": "VALID"}}]}})
+
+        asc.attendre_le_build(client, "app-1", "260831.1200")
+
+        self.assertEqual(
+            client.demandes[0][1].get("filter[preReleaseVersion.platform]"), "IOS")
+
+
+def groupe(nom, identifiant, interne=False):
+    return {"id": identifiant,
+            "attributes": {"name": nom, "isInternalGroup": interne}}
+
+
+class LeChoixDUnGroupeDeTesteurs(unittest.TestCase):
+    """`beta.py` — le groupe est cherché par son nom, qui peut être partagé."""
+
+    def executer(self, groupes, plateforme="IOS"):
+        client = FauxClient({"betaGroups": {"data": groupes}})
+        beta.Client = lambda: client
+        beta.application = lambda c: "app-1"
+        beta.attendre_le_build = lambda c, a, n, p="IOS": "b-1"
+        with env(BUILD="260831.1200", GROUPE_BETA="Dev",
+                 NOTES_BETA="un sujet", PLATEFORME=plateforme):
+            return taire(beta.main), client
+
+    def test_un_seul_groupe_le_build_est_rattache(self):
+        texte, client = self.executer([groupe("Dev", "g-1")])
+        self.assertIn("rattaché", texte)
+        self.assertTrue(
+            any("relationships/builds" in c for c, _ in client.envois),
+            "le build devrait être rattaché au groupe")
+
+    def test_aucun_groupe_les_noms_existants_sont_nommes(self):
+        with self.assertRaises(SystemExit) as bilan:
+            self.executer([groupe("Beta", "g-2")])
+        self.assertIn("Beta", str(bilan.exception))
+
+    def test_deux_homonymes_le_script_refuse_de_choisir(self):
+        """Le cas que l'achat universel rend possible.
+
+        Si App Store Connect range ses groupes par plateforme, deux « Dev »
+        coexistent. Prendre le premier rattacherait le build du Mac au groupe
+        de l'iPhone — sans un mot, les deux étant valides.
+        """
+        with self.assertRaises(SystemExit) as bilan:
+            self.executer([groupe("Dev", "g-ios"), groupe("Dev", "g-mac")])
+        message = str(bilan.exception)
+        self.assertIn("g-ios", message)
+        self.assertIn("g-mac", message)
+
+
+# L'état réel de la fiche « La Bible ONT » au 31 août 2026, une heure après que
+# la plateforme macOS y a été ajoutée. C'est ce qui a armé le défaut ci-dessous.
+FICHE_A_DEUX_PLATEFORMES = [
+    {"id": "v-ios-104", "attributes": {"platform": "IOS", "versionString": "1.0.4",
+                                       "appStoreState": "READY_FOR_SALE"}},
+    {"id": "v-mac-10", "attributes": {"platform": "MAC_OS", "versionString": "1.0",
+                                      "appStoreState": "PREPARE_FOR_SUBMISSION"}},
+]
+
+
+class LeChoixDUneVersionDeLaFiche(unittest.TestCase):
+    """`soumettre.py` — une fiche en achat universel porte deux plateformes."""
+
+    def executer(self, versions, plateforme):
+        client = FauxClient({
+            "appStoreVersions": {"data": versions},
+            "appStoreReviewDetail": {"data": {"id": "d-1",
+                                              "attributes": {"notes": "déjà écrites"}}},
+            # **Une capture, pour franchir la garde du 12 septembre 2026.**
+            #
+            # Ces quatre épreuves ont rougi quand elle a été posée : leur faux
+            # client ne portait aucune capture, la garde arrêtait donc `main`
+            # avant le choix de version — ce qu'elles mesurent.
+            #
+            # Le signe est bon : une garde neuve qui fait rougir les épreuves
+            # d'avant mord quelque part. Mais elles n'éprouvent pas les
+            # captures, donc on leur en donne une et on ne touche pas à ce
+            # qu'elles disent. `LesCapturesAvantDeSoumettre` s'en charge à part.
+            "appStoreVersionLocalizations": {
+                "data": [{"id": "loc-1",
+                          "attributes": {"locale": "fr-FR",
+                                         "whatsNew": "déjà écrites"}}]},
+            "appScreenshotSets": {"data": [{"id": "jeu-1"}]},
+            "appScreenshots": {"data": [{"id": "cap-1"}]},
+        })
+        soumettre.Client = lambda: client
+        soumettre.application = lambda c: "app-1"
+        soumettre.attendre_le_build = lambda c, a, n, p="IOS": "b-1"
+        soumettre.numero_de_version = lambda c, b: "1.0.5"
+        with env(BUILD="260831.1200", PLATEFORME=plateforme,
+                 ASC_CONTACT_EMAIL="x@exemple.fr",
+                 ASC_CONTACT_TELEPHONE="+33 6 00 00 00 00"):
+            return taire(soumettre.main), client
+
+    def test_une_livraison_iphone_ne_reprend_pas_la_version_du_mac(self):
+        """Le défaut du 31 août 2026, et la raison d'être de ce fichier.
+
+        La version macOS `1.0` est `PREPARE_FOR_SUBMISSION`, donc modifiable ;
+        l'iOS `1.0.4` est `READY_FOR_SALE` et ne l'est plus. « La première
+        modifiable » rendait donc celle du Mac à une livraison iPhone, qui y
+        aurait écrit ses informations de revue et rattaché son binaire.
+        """
+        texte, client = self.executer(FICHE_A_DEUX_PLATEFORMES, "IOS")
+
+        self.assertNotIn("version 1.0 reprise", texte)
+        creees = [c for c, _ in client.envois if c == "appStoreVersions"]
+        self.assertEqual(len(creees), 1, "une version iOS aurait dû être créée")
+        corps = next(b for c, b in client.envois if c == "appStoreVersions")
+        self.assertEqual(corps["data"]["attributes"]["platform"], "IOS")
+
+    def test_une_livraison_mac_reprend_bien_la_sienne(self):
+        texte, _ = self.executer(FICHE_A_DEUX_PLATEFORMES, "MAC_OS")
+        self.assertIn("version 1.0 reprise", texte)
+
+    def test_la_soumission_de_revue_porte_la_plateforme(self):
+        _, client = self.executer(FICHE_A_DEUX_PLATEFORMES, "MAC_OS")
+        corps = next(b for c, b in client.envois if c == "reviewSubmissions")
+        self.assertEqual(corps["data"]["attributes"]["platform"], "MAC_OS")
+
+    def test_sans_le_champ_plateforme_rien_n_est_ecarte(self):
+        """Le filtre dégrade vers « ne rien faire », pas vers « tout rejeter ».
+
+        Si Apple cessait de rendre `platform`, un filtre écrit « garder ce qui
+        correspond » viderait la liste, et la chaîne créerait une version de
+        plus à chaque passage — sans rien dire. Écrit « garder ce qui ne
+        contredit pas », il se contente de ne plus filtrer.
+        """
+        muette = [{"id": "v-muette",
+                   "attributes": {"versionString": "1.0.5",
+                                  "appStoreState": "PREPARE_FOR_SUBMISSION"}}]
+        texte, client = self.executer(muette, "MAC_OS")
+
+        self.assertIn("version 1.0.5 reprise", texte)
+        self.assertFalse([c for c, _ in client.envois if c == "appStoreVersions"],
+                         "aucune version ne devrait être créée en double")
+
+
+class LesCapturesAvantDeSoumettre(unittest.TestCase):
+    """`compter_les_captures` — poser la question avant de dépenser.
+
+    Apple refuse une version sans captures, **et le refus arrive au bout** :
+    compilation, signature, téléversement, puis le dernier appel casse. Même
+    forme que le numéro déjà approuvé, donc même remède — demander d'abord.
+
+    Le cas s'est ouvert le 12 septembre 2026 en ajoutant macOS à la matrice de
+    soumission : iOS avait ses captures depuis longtemps, la plateforme neuve
+    pouvait n'en avoir aucune, et seule la revue l'aurait dit.
+    """
+
+    def _client(self, captures_par_jeu):
+        """Une fiche d'une langue, un jeu, et autant de captures qu'on veut."""
+        return FauxClient({
+            "appStoreVersions/v-1/appStoreVersionLocalizations": {
+                "data": [{"id": "loc-1", "attributes": {"locale": "fr-FR"}}]},
+            "appStoreVersionLocalizations/loc-1/appScreenshotSets": {
+                "data": [{"id": "jeu-1"}]},
+            "appScreenshotSets/jeu-1/appScreenshots": {
+                "data": [{"id": f"cap-{i}"} for i in range(captures_par_jeu)]},
+        })
+
+    def test_une_fiche_garnie_laisse_passer(self):
+        self.assertEqual(soumettre.compter_les_captures(self._client(4), "v-1"), 4)
+
+    def test_une_fiche_vide_rend_zero_et_non_none(self):
+        """**Zéro et « non mesurable » ne disent pas la même chose**, et tout
+        l'intérêt de la garde est là : un jeu présent mais vide est un défaut de
+        la fiche ; une question sans réponse est un défaut de transport. Les
+        confondre ferait soit bloquer une soumission valide, soit laisser
+        passer celle qu'Apple refusera."""
+        self.assertEqual(soumettre.compter_les_captures(self._client(0), "v-1"), 0)
+
+    def test_une_panne_rend_none_et_ne_bloque_pas(self):
+        class Casse:
+            def get(self, *a, **k):
+                raise RuntimeError("502 depuis le bord")
+
+        self.assertIsNone(soumettre.compter_les_captures(Casse(), "v-1"))
+
+    def test_aucune_localisation_rend_zero(self):
+        """Une version sans localisation n'a pas de captures non plus — et ce
+        n'est pas une panne : l'API a répondu, elle a répondu vide."""
+        self.assertEqual(soumettre.compter_les_captures(FauxClient(), "v-1"), 0)
+
+
+class LaFicheDesMagasins(unittest.TestCase):
+    """`fiche.py` — le texte et les captures vont sur la bonne plateforme."""
+
+    def choisir(self, versions, plateforme):
+        client = FauxClient({"appStoreVersions": {"data": versions}})
+        return fiche.version_a_remplir(client, "app-1", plateforme), client
+
+    def test_la_fiche_de_l_iphone_ne_va_pas_sur_la_version_du_mac(self):
+        """Le même défaut que `soumettre.py` portait, et qui n'a jamais tiré.
+
+        `fiche.yml` est manuel et n'avait jamais tourné quand on l'a trouvé.
+        Une exécution après l'ajout de la plateforme macOS aurait écrit la
+        description, les mots-clés et les captures de l'iPhone sur la version
+        du Mac — la seule modifiable.
+        """
+        _, client = self.choisir(FICHE_A_DEUX_PLATEFORMES, "IOS")
+        creees = [b for c, b in client.envois if c == "appStoreVersions"]
+        self.assertEqual(len(creees), 1, "une version iOS aurait dû être créée")
+        self.assertEqual(creees[0]["data"]["attributes"]["platform"], "IOS")
+
+    def test_la_fiche_du_mac_reprend_la_sienne(self):
+        version, _ = self.choisir(FICHE_A_DEUX_PLATEFORMES, "MAC_OS")
+        self.assertEqual(version, "v-mac-10")
+
+    def test_chaque_plateforme_a_ses_formats_de_capture(self):
+        """Le Mac n'a qu'un format, et ce n'est pas celui de l'iPhone."""
+        self.assertIn("APP_DESKTOP", fiche.FORMATS["MAC_OS"].values())
+        self.assertNotIn("APP_DESKTOP", fiche.FORMATS["IOS"].values())
+
+
+
+def version(numero, etat):
+    return {"id": f"v-{numero}", "attributes":
+            {"versionString": numero, "appStoreState": etat}}
+
+
+class LeNumeroPublic(unittest.TestCase):
+    """`version_libre` — ce qui arrête la livraison, et ce qui la laisse passer.
+
+    Trois livraisons sont mortes en quinze jours faute de ce contrôle, et chaque
+    fois après la compilation et la signature de l'archive. Ce qui se mesure ici
+    est le **choix de la branche** : un état trop large bloquerait la correction
+    qu'un rejet appelle, un état trop étroit laisserait repartir la dépense.
+    """
+
+    def test_une_version_approuvee_arrete_tout(self):
+        client = FauxClient({"appStoreVersions": {
+            "data": [version("1.0.5", "READY_FOR_SALE")]}})
+
+        with self.assertRaises(SystemExit) as leve:
+            taire(lambda: version_libre.verifier(client, "app-1", "1.0.5", "IOS"))
+
+        self.assertIn("1.0.5", str(leve.exception))
+        self.assertIn("READY_FOR_SALE", str(leve.exception))
+
+    def test_en_attente_de_mise_en_vente_arrete_aussi(self):
+        """Le cas de l'auteur : Apple a validé, la version n'est pas encore en
+        vente. Le numéro est acquis quand même — c'est précisément l'état où
+        l'approbation « arrive sans prévenir »."""
+        client = FauxClient({"appStoreVersions": {
+            "data": [version("1.0.5", "PENDING_DEVELOPER_RELEASE")]}})
+
+        with self.assertRaises(SystemExit):
+            taire(lambda: version_libre.verifier(client, "app-1", "1.0.5", "IOS"))
+
+    def test_une_version_rejetee_laisse_passer(self):
+        """**Le défaut inverse, et il coûterait plus cher.** Un rejet appelle un
+        build de correction sous le même numéro public. Bloquer là empêcherait
+        exactement le geste qui répare — et c'est ce que ferait un contrôle
+        appuyé sur les releases GitHub, qui existent dès la soumission."""
+        for etat in ("PREPARE_FOR_SUBMISSION", "REJECTED", "DEVELOPER_REJECTED",
+                     "METADATA_REJECTED", "WAITING_FOR_REVIEW", "IN_REVIEW"):
+            with self.subTest(etat=etat):
+                client = FauxClient({"appStoreVersions": {
+                    "data": [version("1.0.6", etat)]}})
+                taire(lambda: version_libre.verifier(client, "app-1", "1.0.6", "IOS"))
+
+    def test_un_numero_inconnu_dApple_laisse_passer(self):
+        client = FauxClient()
+        taire(lambda: version_libre.verifier(client, "app-1", "9.9.9", "IOS"))
+
+    def test_la_plateforme_est_dans_la_requete(self):
+        """Le Mac et l'iOS portent des versions distinctes chez Apple. Sans ce
+        filtre, la livraison macOS s'arrêterait sur une version iOS approuvée —
+        un instrument exact qui répond à une autre question."""
+        client = FauxClient()
+        taire(lambda: version_libre.verifier(client, "app-1", "1.0.6", "MAC_OS"))
+
+        chemin, params = client.demandes[0]
+        self.assertEqual(chemin, "apps/app-1/appStoreVersions")
+        self.assertEqual(params.get("filter[platform]"), "MAC_OS")
+        self.assertEqual(params.get("filter[versionString]"), "1.0.6")
+
+    def test_la_version_se_lit_dans_l_info_plist(self):
+        """Chez Pinkha, la version publique vit dans `app/Sources/Info.plist` —
+        pas dans `project.yml` comme chez ONT. Lue pour de vrai, sur le
+        fichier du dépôt."""
+        racine = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        lue = version_libre.version_du_projet(
+            os.path.join(racine, "app", "Sources", "Info.plist"))
+
+        self.assertRegex(lue, r"^\d+\.\d+(\.\d+)?$")
+
+
+class LaCleDAPI(unittest.TestCase):
+    """`asc.cle_privee` — écart avec ONT : Pinkha garde sa clé en base 64."""
+
+    PEM = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n"
+
+    def test_la_cle_en_clair_passe_d_abord(self):
+        with env(ASC_PRIVATE_KEY=self.PEM, ASC_PRIVATE_KEY_BASE64="ignorée"):
+            self.assertEqual(asc.cle_privee(), self.PEM)
+
+    def test_la_cle_en_base_64_est_decodee(self):
+        import base64
+        encodee = base64.b64encode(self.PEM.encode()).decode()
+        avant = os.environ.pop("ASC_PRIVATE_KEY", None)
+        try:
+            with env(ASC_PRIVATE_KEY_BASE64=encodee):
+                self.assertEqual(asc.cle_privee(), self.PEM)
+        finally:
+            if avant is not None:
+                os.environ["ASC_PRIVATE_KEY"] = avant
+
+    def test_sans_cle_on_s_arrete_en_le_disant(self):
+        avant = {c: os.environ.pop(c, None)
+                 for c in ("ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_BASE64")}
+        try:
+            with self.assertRaises(SystemExit):
+                asc.cle_privee()
+        finally:
+            for c, v in avant.items():
+                if v is not None:
+                    os.environ[c] = v
+
+
+class LeContactDeRevue(unittest.TestCase):
+    """`soumettre.contact_de_revue` — écart avec ONT : vérifié avant la dépense.
+
+    Sans courriel ni téléphone, Apple refuse par un 409 muet. ONT ne le
+    découvrait qu'après avoir attendu le build. Ici, rien n'est appelé.
+    """
+
+    def test_sans_telephone_rien_n_est_demande_a_apple(self):
+        appels = []
+        soumettre.Client = lambda: appels.append("client") or FauxClient()
+        avant = os.environ.pop("ASC_CONTACT_TELEPHONE", None)
+        try:
+            with env(ASC_CONTACT_EMAIL="x@exemple.fr", BUILD="261201.1200"):
+                with self.assertRaises(SystemExit) as leve:
+                    taire(soumettre.main)
+        finally:
+            if avant is not None:
+                os.environ["ASC_CONTACT_TELEPHONE"] = avant
+        self.assertIn("ASC_CONTACT_TELEPHONE", str(leve.exception))
+        self.assertEqual(appels, [], "aucun client ne devait être créé")
+
+    def test_avec_les_deux_le_contact_est_rendu(self):
+        with env(ASC_CONTACT_EMAIL="x@exemple.fr",
+                 ASC_CONTACT_TELEPHONE="+33 6 00 00 00 00"):
+            self.assertEqual(soumettre.contact_de_revue(),
+                             ("x@exemple.fr", "+33 6 00 00 00 00"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

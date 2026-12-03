@@ -183,6 +183,7 @@ struct ContentView: View {
                     onNewBook: { composer.openNewBook() },
                     onNewShelf: { composer.openNewShelf() },
                     onShowTrash: { composer.showingTrash = true },
+                    onShowBackup: { composer.showingBackup = true },
                     onDeleteAll: { composer.showingDeleteAllConfirm = true },
                     hasItemsForDeleteAll: !store.items.isEmpty,
                     onImportNotion: { composer.showingNotionImport = true },
@@ -211,7 +212,33 @@ struct ContentView: View {
             .onAppear { store.connect() }
             .task { composer.bindQuickActions() }
             .errorAlert(message: $store.errorMessage, onRetry: store.load)
+            // Bibliothèque disparue depuis le lancement précédent (PRO-146) :
+            // le dire, et proposer la restauration, plutôt que de laisser
+            // l'utilisateur devant une bibliothèque vide sans explication.
+            //
+            // Par `.task` et non directement depuis le verdict : `connect()`
+            // tourne dans `onAppear`, et présenter quelque chose depuis ce
+            // tour-là rouvre la récursion de mise à jour documentée dans
+            // CLAUDE.md. `.task` s'exécute sur un tour de boucle neuf.
+            .task {
+                if case .libraryVanished(let previous) = store.launchVerdict {
+                    vanishedSince = previous
+                }
+            }
+            .alert(
+                "Your library is empty",
+                isPresented: Binding(get: { vanishedSince != nil }, set: { if !$0 { vanishedSince = nil } }),
+                presenting: vanishedSince
+            ) { _ in
+                Button("Choose a snapshot") { composer.showingBackup = true }
+                Button("Not now", role: .cancel) {}
+            } message: { previous in
+                Text("At its last launch on \(previous.date.formatted(date: .abbreviated, time: .shortened)), Pinkha held \(previous.liveLeaves) leaves and \(previous.liveBooks) books. Your snapshots can bring them back.")
+            }
     }
+
+    /// Relevé du lancement précédent quand la bibliothèque a disparu depuis.
+    @State private var vanishedSince: LaunchRecord?
 
     /// Whether the CreateBubble should render in the current context.
     /// Returns false when the user has the "Hide outside Library root"
@@ -374,6 +401,9 @@ private struct ContentSheets: ViewModifier {
             .sheet(isPresented: $composer.showingCreateLeaf) { createDocSheet }
             .sheet(isPresented: $composer.showingTrash) {
                 TrashView().environment(store)
+            }
+            .sheet(isPresented: $composer.showingBackup) {
+                BackupView().environment(store)
             }
             .fullScreenCover(isPresented: $composer.showingAllLeaves) {
                 AllLeavesSwitcher(store: store) { leafId in

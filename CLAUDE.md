@@ -544,10 +544,14 @@ La feuille de partage passe par `UIActivityViewController` et non par
 mémoire, et une bibliothèque avec ses couvertures pèse plusieurs dizaines de
 mégaoctets.
 
-> ⚠️ `SettingsView` reçoit le store par injection explicite
-> (`SettingsView().environment(store)`). Une feuille iOS 26 ne propage pas de
+> ⚠️ `BackupView` reçoit le store par injection explicite
+> (`BackupView().environment(store)`). Une feuille iOS 26 ne propage pas de
 > façon fiable l'environnement de la vue qui la présente ; sans cette ligne le
-> bouton d'export reste grisé, silencieusement.
+> bouton d'export reste grisé et la liste des instantanés vide, silencieusement.
+>
+> La sauvegarde vit dans le menu « … » de la Library, entre « Import from… »
+> et « Compost » (choix de l'auteur, 2026-12-01) — plus dans les Réglages.
+> Le menu est ancré en bas : l'ordre du code se lit de bas en haut.
 
 **Pourquoi cette fonctionnalité existe.** Le 2026-09-02, la base d'un appareil
 réel s'est retrouvée vide du jour au lendemain : fichier de 4 Ko, zéro ligne,
@@ -610,6 +614,76 @@ bloquante et doit rester hors du fil principal.
 > boucle neuf. Avec `onAppear`, l'app rendait un écran noir et XCUITest
 > n'obtenait jamais l'arbre d'accessibilité (`kAXErrorServerNotFound`).
 
+**La rotation ne détruit jamais le dernier instantané qui contient
+quelque chose.** Après un effacement, les instantanés continuent : valides,
+récents et vides. Sept d'entre eux poussaient la dernière copie saine hors de
+la rotation en 42 h. `prune_snapshots` l'épargne désormais (test
+`snapshot_rotation_never_drops_the_last_snapshot_with_content`).
+
+### Restaurer : depuis l'app, jamais par `devicectl` (PRO-146)
+
+La bibliothèque de l'iPhone réel a disparu **trois fois** (2026-09-02, entre
+le 2026-09-02 et le 2026-10-07, puis avant le 2026-11-30). Le sysdiagnose du
+2026-12-01 établit :
+
+- l'app n'avait pas été réinstallée depuis le 2026-09-02 (`MobileInstallation`) ;
+- c'est le **contenu** de `Library/` qui a disparu, pas le conteneur ;
+- ce conteneur avait été **créé par `com.apple.CoreDevice.dtfilesandboxd`**
+  (le service de fichiers de `devicectl`/Xcode) le 2026-06-27, pas par
+  `installd`, puis restauré par `devicectl` le 2026-09-02.
+
+Apple connaît un bug sur ce chemin précis : une app peut perdre ou mal lire
+ses données après un remplacement du contenu de son conteneur par Xcode ou
+`devicectl` (FB13253099 corrigé côté Xcode ; FB13800727 côté système, non
+confirmé corrigé — https://developer.apple.com/forums/thread/751689). Piste
+forte, **pas prouvée** : le journal qui aurait daté l'effacement était écrasé.
+
+D'où la règle : **on ne pousse plus jamais de base dans le conteneur depuis le
+Mac.** `restore_library(source_path, safety_dir)` restaure par l'API *online
+backup* de SQLite, à travers la connexion vivante — les trois stores voient le
+contenu restauré sans réouverture. Avant d'écrire, la source est vérifiée
+(`quick_check`, tables présentes, schéma pas plus récent), puis la
+bibliothèque courante est sauvée comme instantané `…-before-restore.db` :
+toute restauration s'annule depuis la même liste. Le nom de cette copie ne
+réutilise jamais un fichier existant — sinon annuler dans la même seconde
+écraserait la source avant de la lire (bug attrapé par le test d'intégration).
+
+`inspect_snapshot(path)` ouvre un instantané **en lecture seule** (pas de
+`-wal` qui irait se synchroniser dans iCloud) et rend ses compteurs :
+la vue Backup (`BackupView`, menu « … » de la Library) affiche « Empty » sur les instantanés vides et ne
+les laisse pas restaurer. Les fichiers iCloud passent par une lecture
+coordonnée (`SnapshotCatalog.withLocalFile`), qui télécharge un fantôme
+avant de le lire.
+
+**Les couvertures suivent la base (PRO-147).** Elles ne sont pas dans
+l'instantané SQLite : `CoverBackup` les réplique dans
+`Snapshots/Covers/` (iCloud) après chaque instantané réussi, en ne copiant
+que les nouvelles ou modifiées, et sans jamais rien effacer côté iCloud. Une
+restauration recopie les couvertures **manquantes** sans écraser celles de
+l'appareil ; la vue Backup propose « Restore cover images » quand iCloud en
+a que l'appareil n'a pas. La base les désigne par leur nom de fichier
+(`<uuid>.jpg`) : remettre le bon fichier au bon nom suffit.
+
+### Relevé au lancement (`LaunchCensus`)
+
+À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**
+d'ouvrir la base (l'ouverture recrée un fichier vide et effacerait l'indice),
+puis lit `library_census()`. Le verdict, fonction pure testée, compare au
+lancement précédent :
+
+| Verdict | Condition |
+|---|---|
+| `libraryVanished` | il y avait du contenu, il n'y en a plus |
+| `containerReset` | le marqueur `.pinkha-container` posé à côté de la base a disparu |
+
+Trois emplacements, choisis pour survivre à ce qu'on observe : le relevé
+précédent dans le **trousseau** (hors conteneur), le marqueur **dans** le
+conteneur (sa disparition est le symptôme), le journal dans iCloud Drive
+`Documents/Diagnostics/launches.jsonl` (visible dans Fichiers). Un verdict
+alarmant part chez Sentry en événement, et `libraryVanished` propose la
+restauration à l'écran. Compteurs, tailles et dates seulement — jamais de
+contenu.
+
 ### ⚠️ Les tests XCUITest ne passent plus — l'app ne se déclare jamais au repos
 
 Constaté le 2026-09-02 : XCUITest n'obtient plus l'arbre d'accessibilité de
@@ -637,49 +711,59 @@ hors service. Les fonctionnalités livrées entre-temps le sont avec une
 couverture unitaire et d'intégration seulement, et le test UI correspondant
 est à écrire une fois ce défaut corrigé.
 
-### Livraison : téléverser ne distribue pas
+### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
-Un build téléversé sur TestFlight n'est visible que des testeurs **internes**,
-qui reçoivent tout automatiquement. Un groupe **externe** ne reçoit rien tant
-que deux gestes ne sont pas faits :
+Un seul workflow, `.github/workflows/livraison.yml`, déclenché par un `push`
+sur `dev`, `beta-test` ou `app-store`, et des scripts Python dans
+`.github/scripts/` (`asc.py`, `version_libre.py`, `beta.py`, `soumettre.py`,
+`fiche.py`), éprouvés par `epreuves.py` dans la CI (job « Delivery scripts »).
+Copiés d'ONTBibleApp, qui livre réellement depuis août 2026 ; fastlane n'est
+plus dans la chaîne (`testflight.yml` et `appstore.yml` supprimés).
 
-1. le build lui est explicitement **rattaché** (`groups:` + `distribute_external`) ;
-2. il passe la **revue de bêta** d'Apple.
+| branche | effet |
+|---|---|
+| `dev` | build envoyé ; le groupe interne **Dev** le reçoit sans revue |
+| `beta-test` | build envoyé, rattaché au groupe externe **Beta-test**, revue de bêta demandée |
+| `app-store` | build envoyé, **soumis à la revue de l'App Store** (`releaseType: AFTER_APPROVAL`) |
 
-Sans eux, App Store Connect affiche « No Compatible Build » sur le groupe alors
-que les builds sont bien montés. C'est ce qui a fait attendre un testeur de
-`pinkha` du 2026-07-22 au 2026-09-03.
+Invariants hérités d'ONT, chacun payé une fois chez eux :
 
-Corollaire non évident : `skip_waiting_for_build_processing` doit valoir
-**`false`** dès qu'on distribue. Un build ne peut être rattaché à un groupe
-qu'une fois `VALID` côté Apple ; rendre la main plus tôt, c'est téléverser sans
-jamais distribuer.
+- **Build daté** `AAMMJJ.hhmm` UTC, jamais un compteur. La version publique
+  (`CFBundleShortVersionString`, dans `app/Sources/Info.plist`) se monte à la
+  main dans une PR ; `version_libre.py` arrête la livraison **avant** de
+  compiler si ce numéro est déjà approuvé.
+- **Téléverser ne distribue pas** : un groupe externe ne reçoit rien sans
+  rattachement explicite et revue de bêta (« No Compatible Build » sinon ;
+  un testeur a attendu du 2026-07-22 au 2026-09-03). La revue de bêta se
+  demande une fois par *version* : 409 toléré **sur le motif**, jamais sur le
+  code entier.
+- Groupes désignés **par leur nom**, jamais par identifiant.
+- `concurrency: apple-delivery`, `cancel-in-progress: false`.
+- `paths-ignore` : un changement de CI ou de doc seul ne livre rien.
+- `soumettre.py` refuse de soumettre une fiche **sans captures**, et (écart
+  Pinkha) sans `ASC_CONTACT_EMAIL` / `ASC_CONTACT_TELEPHONE` — vérifiés avant
+  d'attendre le build, car Apple répond par un 409 muet.
+- La fiche (`fiche.yml`) est **manuelle seulement**, et ne soumet rien.
 
-**La revue de bêta est demandée une fois par _version_**, pas par build. Une
-seconde demande rend 409 — état déjà atteint, pas échec. Deux motifs distincts
-s'y cachent (« déjà soumis » et « un autre build du même train est en revue ») ;
-tolérer le **motif**, jamais le code entier : un 422 dit qu'il manque une
-information de test, et celui-là ne se résout pas tout seul.
+Écarts propres à Pinkha, tous commentés dans `livraison.yml` :
 
-Le groupe est désigné **par son nom** (`vars.TESTFLIGHT_GROUPS`), jamais par un
-identifiant en dur — un identifiant dans un fichier de CI ne se relit pas et
-devient faux le jour où le groupe est recréé. Les groupes de `pinkha` :
-`Dev` (interne) et `Beta-test` (externe). Rattacher un groupe **interne** rend
-`422 Cannot add internal group to a build`.
+1. **Runner auto-hébergé** (API d'iOS 27, donc Xcode 27 publié) et garde
+   « Xcode publié » — Apple refuse tout binaire d'un Xcode de pré-version.
+2. **Aucun certificat « Created via API ».** Les livraisons d'ONT révoquent
+   ce nom à l'échelle de l'équipe N49VNC2G57, que les deux dépôts partagent —
+   leur `concurrency` ne protège que leur dépôt. Pinkha signe avec les
+   identités **nominatives** du trousseau et s'arrête si elles manquent (le
+   2026-11-28, l'identité de développement avait disparu de cette machine).
+3. **Secrets de l'app** lus dans `~/.config/pinkha/Secrets.xcconfig` sur la
+   machine, jamais sur GitHub ; la livraison refuse un fichier absent ou
+   factice.
+4. Clé d'API en base 64 (`APP_STORE_CONNECT_API_KEY_CONTENT`), décodée en
+   mémoire par `asc.cle_privee()`.
 
-**Concurrence : un seul groupe pour les deux workflows**, avec
-`cancel-in-progress: false`. La ressource partagée est la fiche App Store
-Connect, pas le fichier — les deux se disputent le même numéro de build.
-Annuler un téléversement en vol ne laisse pas un état propre : il peut avoir
-abouti côté Apple pendant que le job meurt côté GitHub, et le numéro suivant
-entre alors en collision.
-
-Le « What to Test » est posé **avant** le rattachement — un testeur peut être
-notifié dans la seconde qui suit — et tronqué à 4000 caractères, au-delà
-desquels Apple rend 409 *après* le téléversement.
-
-> Ces règles viennent de la session ONTBibleApp, qui livre réellement depuis
-> août 2026 ; chacune y a été payée une fois.
+**Première soumission App Store** : Pinkha n'y a jamais été. Restent à la main,
+car l'API ne les expose pas : étiquettes **App Privacy**, statut de
+**commerçant** (DSA), puis captures (`app/Captures/iphone-6.9`, `ipad-13`) et
+relecture du **brouillon** de fiche dans `fiche.py`.
 
 ## Roadmap
 
