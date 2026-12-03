@@ -20,6 +20,7 @@ import os
 import sys
 import types
 import unittest
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -465,6 +466,66 @@ class LeContactDeRevue(unittest.TestCase):
                  ASC_CONTACT_TELEPHONE="+33 6 00 00 00 00"):
             self.assertEqual(soumettre.contact_de_revue(),
                              ("x@exemple.fr", "+33 6 00 00 00 00"))
+
+
+class LeJetonSeRenouvelle(unittest.TestCase):
+    """Le jeton ne doit pas expirer pendant l'attente qu'il garde.
+
+    Porté d'ONTBibleApp#359. Une différence : la classe vit **avant** le
+    `unittest.main()` final. Placée après, comme chez ONT, elle n'est pas encore
+    définie quand le script lancé directement exécute ses épreuves.
+    """
+
+    def setUp(self) -> None:
+        # Une clé ES256 jetable : l'épreuve ne dépend d'aucun secret.
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode()
+        self._env = env(ASC_ISSUER_ID="issuer-d-epreuve", ASC_KEY_ID="kid-d-epreuve",
+                        ASC_PRIVATE_KEY=pem)
+        self._env.__enter__()
+
+    def tearDown(self) -> None:
+        self._env.__exit__(None, None, None)
+
+    def test_l_attente_depasse_la_vie_du_jeton(self):
+        """Si l'attente tenait dans le jeton, l'épreuve suivante ne mesurerait plus rien."""
+        import inspect
+        import re
+
+        source = inspect.getsource(asc.attendre_le_build)
+        tours = int(re.search(r"range\((\d+)\)", source).group(1))
+        pause = int(re.search(r"time\.sleep\((\d+)\)", source).group(1))
+        self.assertGreater(tours * pause, asc.VIE_DU_JETON.total_seconds())
+
+    def test_le_jeton_se_reforge_quand_l_echeance_approche(self):
+        """On recule l'échéance à la main : on mesure la décision, pas l'horloge."""
+        client = asc.Client.__new__(asc.Client)
+        client.session = types.SimpleNamespace(headers={})
+        client._forge()
+        premier = client.session.headers["Authorization"]
+
+        client.entetes()
+        self.assertEqual(premier, client.session.headers["Authorization"])
+
+        client._echeance = datetime.now(timezone.utc) + asc.MARGE / 2
+        with contextlib.redirect_stdout(io.StringIO()):
+            client.entetes()
+        self.assertNotEqual(premier, client.session.headers["Authorization"],
+                            "jeton non reforgé : une attente de plus de vingt "
+                            "minutes mourra en 401.")
+
+    def test_les_quatre_verbes_renouvellent(self):
+        import inspect
+
+        for verbe in ("get", "post", "patch", "delete"):
+            self.assertIn("self.entetes()", inspect.getsource(getattr(asc.Client, verbe)),
+                          f"Client.{verbe} ne renouvelle pas le jeton")
 
 
 if __name__ == "__main__":
