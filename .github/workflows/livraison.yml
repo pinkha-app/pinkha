@@ -107,7 +107,12 @@ concurrency:
 
 jobs:
   livrer:
-    runs-on: [self-hosted, macOS, ARM64, xcode27]
+    # Runner dédié (`livraison`), distinct de celui des tests Swift
+    # (`swift-tests`) : un runner ne prend qu'un job à la fois, et le
+    # 2026-12-01 la livraison a attendu derrière cinq CI périmées. Les deux
+    # instances vivent sur la même machine, chacune dans son dossier `_work`
+    # (DerivedData distincts) ; la livraison n'utilise pas le simulateur.
+    runs-on: [self-hosted, macOS, ARM64, xcode27, livraison]
     timeout-minutes: 60
     outputs:
       build: ${{ steps.numeros.outputs.build }}

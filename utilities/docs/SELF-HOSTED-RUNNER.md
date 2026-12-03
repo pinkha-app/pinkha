@@ -24,7 +24,7 @@ TOKEN=$(gh api -X POST repos/pinkha-app/pinkha/actions/runners/registration-toke
   --url https://github.com/pinkha-app/pinkha \
   --token "$TOKEN" \
   --name "$(scutil --get ComputerName | tr ' ' '-')-pinkha" \
-  --labels self-hosted,macOS,ARM64,xcode27 \
+  --labels self-hosted,macOS,ARM64,xcode27,swift-tests \
   --work _work
 
 ./svc.sh install && ./svc.sh start
@@ -41,7 +41,7 @@ Le runner lit un fichier `.env` à sa racine. Créer
 `~/actions-runner-pinkha/.env` :
 
 ```
-PATH=/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/<user>/.cargo/bin:/Users/<user>/.rbenv/shims:/usr/bin:/bin:/usr/sbin:/sbin
+PATH=/Users/<user>/.rbenv/shims:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/<user>/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin
 LANG=en_US.UTF-8
 LC_ALL=en_US.UTF-8
 ```
@@ -79,10 +79,24 @@ template commité — ses valeurs sont des placeholders, `Observability.start()`
 no-op sur un DSN contenant `your-dsn-here`, et Sentry est de toute façon coupé
 sous XCTest. Aucun secret réel n'a à exister sur le runner.
 
-**`patch-app-icon.rb`** dépend de la gem Ruby `xcodeproj`, absente de
-l'environnement du service. L'étape est donc best-effort : elle réinjecte la
-référence à `app/Pinkha.icon` que xcodegen ne conserve pas, ce qui compte pour
-un build qu'on expédie mais pas pour des tests.
+**Les shims rbenv passent EN PREMIER.** `patch-app-icon.rb` (lancé par
+xcodegen, `#!/usr/bin/env ruby`) dépend de la gem `xcodeproj`, installée dans
+le Ruby de rbenv. Homebrew installe aussi un Ruby (4.0.10 le 2026-11-28), sans
+cette gem : si `/opt/homebrew/bin` précède les shims, c'est lui qui répond, le
+patch est sauté en silence, et l'app perd son icône. Pour les tests c'est sans
+conséquence ; pour la livraison, `livraison.yml` refuse alors de continuer
+(« L'icône n'est pas enregistrée dans le projet »). C'est ce qui a arrêté la
+première livraison du 2026-12-01.
+
+Contrôle :
+
+```bash
+P=$(grep '^PATH=' ~/actions-runner-pinkha/.env | cut -d= -f2-)
+env -i PATH="$P" HOME=$HOME ruby -e 'require "xcodeproj"; puts :ok'
+```
+
+Le runner ne relit `.env` qu'au démarrage : `./svc.sh stop && ./svc.sh start`,
+runner au repos.
 
 ## Garde anti-fork — non négociable
 
@@ -95,6 +109,122 @@ if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.f
 n'importe qui pourrait ouvrir une PR et exécuter du code arbitraire sur une
 machine personnelle. Les contributeurs externes restent couverts par le job
 Rust ; leur code Swift se teste en poussant la branche dans ce dépôt.
+
+## Signer depuis le runner : `SessionCreate` doit valoir `false`
+
+Le plist que `svc.sh install` écrit porte `SessionCreate = true` : le service
+démarre dans **sa propre session de sécurité**, où le trousseau de session de
+l'utilisateur n'est pas déverrouillé. Les tests sur simulateur ne signent rien
+et ne le voient pas. La livraison, qui signe avec les identités nominatives
+du trousseau, échoue sur :
+
+```
+Pinkha.app/Frameworks/Sentry.framework: errSecInternalComponent
+Command CodeSign failed with a nonzero exit code
+```
+
+alors que le même `codesign` réussit depuis un terminal. fastlane ne le
+voyait pas non plus : `match` signait depuis un trousseau temporaire qu'il
+déverrouillait lui-même. Constaté le 2026-12-01.
+
+```bash
+P=~/Library/LaunchAgents/actions.runner.pinkha-app-pinkha.macbook-pinkha.plist
+cd ~/actions-runner-pinkha && ./svc.sh stop
+/usr/libexec/PlistBuddy -c 'Set :SessionCreate false' "$P"
+./svc.sh start
+launchctl print gui/$(id -u)/actions.runner.pinkha-app-pinkha.macbook-pinkha \
+  | grep properties          # ne doit plus contenir « creates session »
+```
+
+⚠️ **`svc.sh install` réécrit le plist** : à refaire après toute
+réinscription, et pour chaque instance (dont `macbook-pinkha-livraison`).
+Le service doit aussi tourner dans une session ouverte : écran verrouillé,
+ça passe ; utilisateur déconnecté, non.
+
+## Le profil App Store : créé une fois, depuis Xcode
+
+La clé d'API de Pinkha n'a pas le rôle **Admin**. Deux conséquences,
+constatées le 2026-12-01 :
+
+- pas de signature cloud (« Cloud signing permission error ») ;
+- pas de création de profil App Store par `-allowProvisioningUpdates` :
+  `No profiles for 'com.gloiiire.pinkha' were found`.
+
+Les profils `match AppStore` laissés par fastlane ne servent plus : ils
+datent de juin 2026, avant le droit iCloud.
+
+Remède appliqué : un export **local**, sans téléversement, avec le compte
+Apple connecté dans Xcode. Xcode crée alors « iOS Team Store Provisioning
+Profile: com.gloiiire.pinkha » et le range dans
+`~/Library/Developer/Xcode/UserData/Provisioning Profiles/`, où le runner (même
+utilisateur) le trouve.
+
+```bash
+# export.plist : method app-store-connect, destination export,
+# signingStyle automatic, signingCertificate "Apple Distribution"
+xcodebuild archive  -project app/Pinkha.xcodeproj -scheme PinkhaRelease \
+  -destination 'generic/platform=iOS' -archivePath /tmp/P.xcarchive \
+  -allowProvisioningUpdates
+xcodebuild -exportArchive -archivePath /tmp/P.xcarchive \
+  -exportOptionsPlist export.plist -exportPath /tmp/out -allowProvisioningUpdates
+```
+
+⚠️ **À refaire quand le profil expire (environ un an), ou après tout
+nouveau droit (entitlement) dans `Pinkha.entitlements`.** L'alternative
+durable : une clé d'API au rôle Admin, comme celle d'ONT. Xcode gère alors
+tout seul.
+
+## Deux runners : un pour les tests, un pour la livraison
+
+Un runner ne prend **qu'un job à la fois**. Le 2026-12-01, la livraison vers
+TestFlight a attendu derrière cinq CI périmées (branches supprimées, PR
+Dependabot remplacées), chacune tenant la machine ~5 min pour ses tests Swift.
+
+D'où deux instances sur la même machine, séparées par un label :
+
+| Runner | Dossier | Labels | Prend |
+|---|---|---|---|
+| `macbook-pinkha` | `~/actions-runner-pinkha` | `…,xcode27,swift-tests` | les tests Swift (`ci.yml`) |
+| `macbook-pinkha-livraison` | `~/actions-runner-pinkha-livraison` | `…,xcode27,livraison` | la livraison (`livraison.yml`) |
+
+Elles ne se gênent pas : chacune a son `_work` (donc sa copie du dépôt et son
+DerivedData), la livraison n'utilise pas le simulateur, et le trousseau n'est
+que lu. Deux livraisons, elles, ne tournent jamais ensemble
+(`concurrency: apple-delivery`).
+
+**Ordre de mise en place** — les labels d'abord, le workflow ensuite. Un job
+qui réclame un label qu'aucun runner ne porte reste en attente sans erreur.
+
+```bash
+# 1. Ajouter `swift-tests` au runner existant (sans le réinscrire)
+ID=$(gh api repos/pinkha-app/pinkha/actions/runners \
+  --jq '.runners[] | select(.name=="macbook-pinkha") | .id')
+gh api -X POST repos/pinkha-app/pinkha/actions/runners/$ID/labels \
+  -f 'labels[]=swift-tests'
+
+# 2. Seconde instance, réservée à la livraison
+mkdir -p ~/actions-runner-pinkha-livraison && cd ~/actions-runner-pinkha-livraison
+# Archive fraîche : le premier runner ne garde pas la sienne, et ses `bin` /
+# `externals` sont des liens vers ses propres versions auto-mises à jour.
+V=$(gh api repos/actions/runner/releases/latest --jq .tag_name | tr -d v)
+curl -fsSL -o actions-runner.tar.gz \
+  "https://github.com/actions/runner/releases/download/v$V/actions-runner-osx-arm64-$V.tar.gz"
+tar xzf actions-runner.tar.gz && rm actions-runner.tar.gz
+cp ~/actions-runner-pinkha/.env .env           # PATH, LANG, LC_ALL
+./config.sh --unattended \
+  --url https://github.com/pinkha-app/pinkha \
+  --token "$(gh api -X POST \
+    repos/pinkha-app/pinkha/actions/runners/registration-token --jq .token)" \
+  --name macbook-pinkha-livraison \
+  --labels self-hosted,macOS,ARM64,xcode27,livraison --work _work
+./svc.sh install
+/usr/libexec/PlistBuddy -c 'Set :SessionCreate false' \
+  ~/Library/LaunchAgents/actions.runner.pinkha-app-pinkha.macbook-pinkha-livraison.plist
+./svc.sh start
+```
+
+Un job déjà en file garde les labels qu'il avait à sa création : changer le
+workflow ne déplace pas une livraison déjà en attente.
 
 ## Runner offline
 
@@ -207,7 +337,7 @@ pour qu'on ne les reprenne pas :
 | Piste | Verdict |
 | --- | --- |
 | Erreurs `SocketException (89)` dans le log du runner | **Bruit normal** — c'est le recyclage du long-poll. Le runner de l'autre dépôt en a 887 et fonctionne. |
-| Runner hors ligne, occupé, ou mauvais label | Non — `online`, `busy:false`, `self-hosted,macOS,ARM64,xcode27` conforme. |
+| Runner hors ligne, occupé, ou mauvais label | Non — `online`, `busy:false`, `self-hosted,macOS,ARM64,xcode27,swift-tests` conforme. |
 | Décalage d'horloge (jetons rejetés) | Non — +0,01 s sur NTP. |
 | Version du runner périmée | Non — 2.336.0, la dernière. |
 | Garde anti-fork qui exclut le job | Non — PR interne au dépôt. |
@@ -250,7 +380,7 @@ cp .runner /tmp/pinkha-runner-backup.json        # labels + nom, au cas où
   --token "$(gh api -X POST \
     repos/pinkha-app/pinkha/actions/runners/registration-token --jq .token)" \
   --name macbook-pinkha \
-  --labels self-hosted,macOS,ARM64,xcode27 --work _work
+  --labels self-hosted,macOS,ARM64,xcode27,swift-tests --work _work
 
 ./svc.sh install && ./svc.sh start
 ```
