@@ -142,8 +142,20 @@ jobs:
       # Apple refuse tout binaire construit avec un Xcode de pré-version —
       # TestFlight compris, groupe interne compris (mesuré par ONT le
       # 2026-08-31). Le refus tombe après l'archive et l'export ; ici il coûte
-      # quelques secondes. Le critère porte sur le fait : le suffixe en
-      # minuscule du numéro de build (`27A5218g`) marque une pré-version.
+      # quelques secondes.
+      #
+      # Le critère était le suffixe en minuscule du numéro de build
+      # (`27A5218g`). Il se trompe **dans les deux sens**, mesuré le
+      # 2026-12-04 sur xcodereleases.com : `27A9269` est la bêta 1 d'Xcode
+      # 27.1, sans suffixe, et passait ; `27A266a` est Xcode 27.0 publié, et
+      # aurait été refusé. Le numéro de build ne dit pas le canal.
+      #
+      # Ce qui le dit : la liste des versions publiées (xcodereleases.com,
+      # tenue depuis 2019, champ `release.release`). Si elle est injoignable,
+      # repli sur le reçu du Mac App Store (`Contents/_MASReceipt/receipt`),
+      # qui ne distribue jamais de bêta. Ni l'un ni l'autre : on s'arrête.
+      # `licenseType = GM` dans `LicenseInfo.plist` ne sert pas : il vaut GM
+      # sur une bêta aussi (relevé par ONT).
       #
       # Pas de `| head` sur `xcodebuild` : ONT l'a vu avorter sur SIGPIPE.
       - name: Un Xcode publié
@@ -152,12 +164,24 @@ jobs:
           version="$(echo "$sortie" | sed -n '1s/Xcode //p')"
           build="$(echo "$sortie" | sed -n '2s/Build version //p')"
           echo "Xcode $version (build $build)"
-          case "$build" in
-            *[a-z])
-              echo "::error::Xcode $version build $build est une pré-version — Apple refuserait le binaire."
-              exit 1 ;;
-            *) echo "✓ version publiée" ;;
-          esac
+          refus="::error::Xcode $version build $build n'est pas une version publiée — Apple refuserait le binaire."
+          if liste="$(curl -fsSL --max-time 20 https://xcodereleases.com/data.json)"; then
+            if echo "$liste" | jq -e --arg b "$build" \
+                'any(.[]; .version.build == $b and .version.release.release == true)' >/dev/null; then
+              echo "✓ version publiée (xcodereleases.com)"
+            else
+              echo "$refus"
+              exit 1
+            fi
+          else
+            recu="$(xcode-select -p)/../_MASReceipt/receipt"
+            if [ -f "$recu" ]; then
+              echo "✓ installé par le Mac App Store, qui ne distribue pas de bêta (xcodereleases.com injoignable)"
+            else
+              echo "::error::xcodereleases.com injoignable et pas de reçu Mac App Store : impossible d'établir que Xcode $build est publié."
+              exit 1
+            fi
+          fi
 
       - name: Le numéro, le canal et le groupe
         id: numeros
