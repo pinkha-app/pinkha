@@ -25,6 +25,7 @@ tolère, parce que ce n'est pas un échec mais un état déjà atteint.
 
 import os
 import sys
+import time
 
 from asc import Client, application, attendre_le_build
 
@@ -52,6 +53,52 @@ def resumer(message: str) -> str:
     if len(sujet) > LIMITE_WHATS_NEW:
         sujet = sujet[: LIMITE_WHATS_NEW - 1].rstrip() + "…"
     return sujet
+
+
+# Le rattachement peut précéder la propagation du build chez Apple.
+TOURS_DE_RATTACHEMENT = 10
+PAUSE_DE_RATTACHEMENT = 30  # secondes : cinq minutes en tout
+
+# Le seul motif qu'on réessaie. Un 404 sur le **groupe**, ou toute autre
+# erreur, échoue tout de suite : attendre ne les réparerait pas.
+BUILD_PAS_ENCORE_PROPAGE = "There is no resource of type 'builds'"
+
+
+def rattacher(client, groupe: str, build: str, numero: str,
+              tours: int = TOURS_DE_RATTACHEMENT,
+              pause: int = PAUSE_DE_RATTACHEMENT) -> None:
+    """Rattacher le build au groupe externe, en attendant qu'Apple le voie.
+
+    ## Le 404 d'un build pourtant valide
+
+    `attendre_le_build` rend la main quand Apple dit le build `VALID`. Le
+    rattachement qui suit a pourtant répondu, deux fois (2026-12-03 et
+    2026-12-09) :
+
+        404 sur betaGroups/…/relationships/builds :
+          · There is no resource of type 'builds' with id '…'
+
+    Le service qui a dit `VALID` et celui qui gère les groupes ne voient pas
+    le build au même moment. Relancer le job à la main quelques minutes plus
+    tard suffisait chaque fois, sans retéléverser. Ce sont ces minutes qu'on
+    attend ici, plutôt que d'attendre qu'un humain le remarque.
+
+    409 toléré : le build est déjà dans le groupe, ce qui est le but.
+    """
+    for tour in range(1, tours + 1):
+        try:
+            client.post(
+                f"betaGroups/{groupe}/relationships/builds",
+                {"data": [{"type": "builds", "id": build}]},
+                tolerer=(409,),
+            )
+            return
+        except SystemExit as e:
+            if BUILD_PAS_ENCORE_PROPAGE not in str(e) or tour == tours:
+                raise
+            print(f"  build {numero} pas encore visible du groupe"
+                  f" ({tour}/{tours}), nouvel essai dans {pause} s")
+            time.sleep(pause)
 
 
 def main() -> None:
@@ -150,12 +197,7 @@ def main() -> None:
               " qu'on l'attribue, et sans revue")
         return
 
-    # 409 toléré : le build est déjà dans le groupe, ce qui est le but.
-    client.post(
-        f"betaGroups/{groupe['id']}/relationships/builds",
-        {"data": [{"type": "builds", "id": build}]},
-        tolerer=(409,),
-    )
+    rattacher(client, groupe["id"], build, numero)
     print(f"  build {numero} rattaché à « {nom_du_groupe} »")
 
     # ── La revue de bêta ─────────────────────────────────────────────────────

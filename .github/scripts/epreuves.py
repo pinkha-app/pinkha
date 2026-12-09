@@ -441,6 +441,46 @@ class LaVitrine(unittest.TestCase):
         self.assertEqual(bibliotheque.images_en_attente(client, "app-1"), ["img-tete"])
 
 
+
+class LeRattachementAttendLaPropagation(unittest.TestCase):
+    """`beta.py` — le 404 d'un build VALID se réessaie ; le reste non."""
+
+    PAS_PROPAGE = ("404 sur betaGroups/g/relationships/builds :\n"
+                   "  · The specified resource does not exist — There is no "
+                   "resource of type 'builds' with id 'b'")
+
+    def client(self, erreurs):
+        """Un client dont les premiers rattachements échouent."""
+        restantes = list(erreurs)
+        appels = []
+
+        class Client(FauxClient):
+            def post(self, chemin, corps, **k):
+                appels.append(chemin)
+                if restantes:
+                    raise SystemExit(restantes.pop(0))
+                return {}
+        return Client(), appels
+
+    def test_le_build_pas_encore_propage_est_reessaye(self):
+        client, appels = self.client([self.PAS_PROPAGE, self.PAS_PROPAGE])
+        taire(lambda: beta.rattacher(client, "g", "b", "1", tours=5, pause=0))
+        self.assertEqual(len(appels), 3)
+
+    def test_une_autre_erreur_echoue_tout_de_suite(self):
+        """Un 404 sur le groupe, un 403 : attendre ne les réparerait pas."""
+        client, appels = self.client(["404 sur betaGroups/g : group not found"])
+        with self.assertRaises(SystemExit):
+            taire(lambda: beta.rattacher(client, "g", "b", "1", tours=5, pause=0))
+        self.assertEqual(len(appels), 1)
+
+    def test_l_attente_a_une_fin(self):
+        client, appels = self.client([self.PAS_PROPAGE] * 10)
+        with self.assertRaises(SystemExit):
+            taire(lambda: beta.rattacher(client, "g", "b", "1", tours=3, pause=0))
+        self.assertEqual(len(appels), 3)
+
+
 def version(numero, etat):
     return {"id": f"v-{numero}", "attributes":
             {"versionString": numero, "appStoreState": etat}}
