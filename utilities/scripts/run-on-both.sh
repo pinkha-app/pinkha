@@ -103,13 +103,6 @@ if [[ $HAVE_SIM -eq 0 && $HAVE_DEVICE -eq 0 ]]; then
     exit 1
 fi
 
-# ── Build for whichever targets are available ─────────────────────────────
-if [[ $HAVE_SIM -eq 1 ]]; then
-    echo "-> Building for simulator $SIM_UDID..."
-    xcodebuild build -quiet \
-        -project app/Pinkha.xcodeproj \
-        -scheme Pinkha \
-        -destination "id=$SIM_UDID"
 # ── Résolution du .app ────────────────────────────────────────────────────
 # Demander le chemin à xcodebuild plutôt que de fouiller DerivedData.
 #
@@ -120,6 +113,11 @@ if [[ $HAVE_SIM -eq 1 ]]; then
 # un binaire périmé : le build réussit, l'app se lance, et le code qu'on vient
 # d'écrire n'est pas dedans. Le symptôme est indiscernable d'un changement qui
 # ne fonctionne pas, et fait conclure faux.
+#
+# **Définie ici, avant les deux builds.** Elle vivait à l'intérieur du bloc
+# simulateur : sans « Pinkha SIM » (simulateurs éphémères, 2026-12-09), le
+# bloc iPhone l'appelait sans qu'elle existe, et le script rendait 0 sans
+# rien installer — découvert le jour même.
 resolve_app_path() {
     local destination="$1" products_dir
     products_dir=$(xcodebuild -project app/Pinkha.xcodeproj -scheme Pinkha \
@@ -129,8 +127,19 @@ resolve_app_path() {
     printf '%s\n' "$products_dir/Pinkha.app"
 }
 
+# ── Build for whichever targets are available ─────────────────────────────
+if [[ $HAVE_SIM -eq 1 ]]; then
+    echo "-> Building for simulator $SIM_UDID..."
+    xcodebuild build -quiet \
+        -project app/Pinkha.xcodeproj \
+        -scheme Pinkha \
+        -destination "id=$SIM_UDID"
+
     SIM_APP=$(resolve_app_path "id=$SIM_UDID" || true)
-    if [[ -n "$SIM_APP" ]]; then
+    if [[ -z "$SIM_APP" ]]; then
+        echo "x Simulator build succeeded but Pinkha.app was not found." >&2
+        exit 1
+    else
         xcrun simctl terminate "$SIM_UDID" com.gloiiire.pinkha 2>/dev/null || true
         xcrun simctl install "$SIM_UDID" "$SIM_APP"
         xcrun simctl launch "$SIM_UDID" com.gloiiire.pinkha >/dev/null
@@ -146,7 +155,12 @@ if [[ $HAVE_DEVICE -eq 1 ]]; then
         -destination "id=$XCODE_DEVICE_ID" \
         -allowProvisioningUpdates
     DEV_APP=$(resolve_app_path "id=$DEVICE_ID" || true)
-    if [[ -n "$DEV_APP" ]]; then
+    # An app that can't be found is a failure, never a silent success: the
+    # caller would tell the author « installed » when nothing was.
+    if [[ -z "$DEV_APP" ]]; then
+        echo "x Device build succeeded but Pinkha.app was not found." >&2
+        exit 1
+    else
         xcrun devicectl device install app --device "$DEVICE_ID" "$DEV_APP" >/dev/null
         xcrun devicectl device process launch --device "$DEVICE_ID" com.gloiiire.pinkha >/dev/null
         echo "OK Launched on iPhone."
