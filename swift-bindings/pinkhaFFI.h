@@ -653,6 +653,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_resolve_duplicate_books(uint64_t pt
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_resolve_duplicate_leaves(uint64_t ptr, RustBuffer keep_id, RustBuffer discard_ids, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_resolve_near_duplicate_leaves(uint64_t ptr, RustBuffer keep_id, RustBuffer discard_ids, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BOOK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BOOK
 void uniffi_pinkha_fn_method_pinkhaapi_restore_book(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -1614,6 +1619,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_books(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_DUPLICATE_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_DUPLICATE_LEAVES
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_leaves(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_resolve_near_duplicate_leaves(void
     
 );
 #endif

@@ -255,6 +255,11 @@ impl PinkhaApi {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            near_leaves: use_cases::find_near_duplicate_leaves(&uow)
+                .map_err(PinkhaError::from)?
+                .into_iter()
+                .map(Into::into)
+                .collect(),
         })
     }
 
@@ -268,6 +273,24 @@ impl PinkhaApi {
         let keep = parse_uuid(&keep_id)?;
         let discard = parse_uuids(discard_ids)?;
         let out = use_cases::resolve_duplicate_leaves(&self.uow(), keep, &discard)
+            .map_err(PinkhaError::from)?;
+        Ok(BulkOutcomeFfi {
+            affected: out.affected,
+            skipped: out.skipped,
+        })
+    }
+
+    /// Keeps one leaf of a near group and composts the others. Refuses any
+    /// leaf whose title changed or whose content drifted below the near
+    /// threshold since the screen was drawn.
+    pub fn resolve_near_duplicate_leaves(
+        &self,
+        keep_id: String,
+        discard_ids: Vec<String>,
+    ) -> Result<BulkOutcomeFfi, PinkhaError> {
+        let keep = parse_uuid(&keep_id)?;
+        let discard = parse_uuids(discard_ids)?;
+        let out = use_cases::resolve_near_duplicate_leaves(&self.uow(), keep, &discard)
             .map_err(PinkhaError::from)?;
         Ok(BulkOutcomeFfi {
             affected: out.affected,
