@@ -56,7 +56,7 @@ import time
 import requests
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from asc import Client, application  # noqa: E402
+from asc import Client, application, localisation  # noqa: E402
 
 RACINE = pathlib.Path(__file__).resolve().parents[2]
 VITRINE = RACINE / "app" / "Captures" / "vitrine-app-store"
@@ -195,7 +195,14 @@ def localisation_a_garnir(c: Client, app: str) -> str | None:
     locs = c.get(
         f"appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations"
     )["data"]
-    return locs[0]["id"] if locs else None
+    # La vitrine est en anglais : sur la localisation en-US, choisie par son
+    # code (voir `asc.localisation`). Absente, le placement est remis à plus
+    # tard plutôt que posé sur une autre langue — ce script n'échoue jamais.
+    try:
+        return localisation(locs)["id"]
+    except SystemExit as e:
+        print(f"  {e}")
+        return None
 
 
 def corps_placement(image: str, type_de_place: str, loc: str) -> dict:

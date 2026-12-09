@@ -191,6 +191,30 @@ class Client:
             raise SystemExit(f"{r.status_code} sur {chemin} :\n{detailler(r)}")
 
 
+# La langue dans laquelle la fiche est écrite : le texte de `fiche.py`, les
+# captures et la vitrine sont en anglais.
+LANGUE_DE_LA_FICHE = "en-US"
+
+
+def localisation(localisations: list[dict], langue: str = LANGUE_DE_LA_FICHE) -> dict:
+    """La localisation de cette langue, choisie par son **code**, jamais par sa place.
+
+    Le code prenait `["data"][0]` à quatre endroits — captures, texte,
+    sous-titre, vitrine. Avec une seule langue sur la fiche, c'est la bonne ;
+    le jour où une seconde arrive, `[0]` peut être celle-là, et le texte
+    anglais part sur la fiche française sans que rien ne le dise. Relevé par
+    la manageuse ONT le 2026-12-09 : chez ONT, une docstring annonçait « la
+    localisation française » au-dessus d'un `[0]`.
+
+    Absente : on s'arrête plutôt que d'écrire dans une autre langue.
+    """
+    for loc in localisations:
+        if loc.get("attributes", {}).get("locale") == langue:
+            return loc
+    presentes = ", ".join(l.get("attributes", {}).get("locale", "?") for l in localisations)
+    raise SystemExit(f"Aucune localisation {langue} sur la fiche (présentes : {presentes or 'aucune'}).")
+
+
 def application(client: Client) -> str:
     """L'identifiant de l'app, depuis son bundle."""
     apps = client.get("apps", **{"filter[bundleId]": BUNDLE})["data"]
