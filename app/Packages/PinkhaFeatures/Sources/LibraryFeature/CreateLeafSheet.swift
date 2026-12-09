@@ -202,6 +202,8 @@ public struct CreateLeafSheet: View {
             ("cover.sunset", "Sunset", [.orange, .pink, .purple]),
             ("cover.ocean",  "Ocean",
              [.blue, .cyan, Color(red: 0.05, green: 0.08, blue: 0.25)]),
+            ("cover.clay",   "Clay",
+             [Color(red: 0.878, green: 0.678, blue: 0.494), Color(red: 0.659, green: 0.408, blue: 0.220), Color(red: 0.361, green: 0.196, blue: 0.102)]),
         ]
         VStack(alignment: .leading, spacing: 6) {
             Label("Cover", systemImage: "photo")

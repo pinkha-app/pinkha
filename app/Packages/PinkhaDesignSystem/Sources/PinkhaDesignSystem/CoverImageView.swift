@@ -57,6 +57,10 @@ public struct CoverImageView: View {
             case "cover.sunset":
                 LinearGradient(colors: [.orange, .pink, .purple],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
+            // The clay of the bowl and of pinkha.app (#E0AD7E → #A86838 → #5C321A).
+            case "cover.clay":
+                LinearGradient(colors: [Color(red: 0.878, green: 0.678, blue: 0.494), Color(red: 0.659, green: 0.408, blue: 0.220), Color(red: 0.361, green: 0.196, blue: 0.102)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
             case "cover.ocean":
                 LinearGradient(colors: [.blue, .cyan,
                                         Color(red: 0.05, green: 0.08, blue: 0.25)],

@@ -28,6 +28,7 @@ public struct BookHeaderView: View {
         ("cover.forest", "Forest"),
         ("cover.sunset", "Sunset"),
         ("cover.ocean",  "Ocean"),
+        ("cover.clay",   "Clay"),
     ]
 
     public var body: some View {
@@ -269,6 +270,10 @@ public struct BookHeaderView: View {
         case "cover.ocean":
             LinearGradient(
                 colors: [.blue, .cyan, Color(red: 0.05, green: 0.08, blue: 0.25)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "cover.clay":
+            LinearGradient(
+                colors: [Color(red: 0.878, green: 0.678, blue: 0.494), Color(red: 0.659, green: 0.408, blue: 0.220), Color(red: 0.361, green: 0.196, blue: 0.102)],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
         default:
             LinearGradient(
