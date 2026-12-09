@@ -150,7 +150,9 @@ const LEAVES: &[(&str, DemoLeaf)] = &[
         DemoLeaf {
             title: "Five days in Lisbon",
             icon: "✈️",
-            cover: Some("cover.ocean"),
+            // Clay, not Ocean: the screenshot sits under the App Store header,
+            // and a blue cover broke its cream-and-clay balance (2026-12-09).
+            cover: Some("cover.clay"),
             pinned: true,
             blocks: trip_blocks,
         },
@@ -318,5 +320,13 @@ mod tests {
     fn the_showcase_leaf_has_a_cover() {
         let (_, first) = &LEAVES[0];
         assert!(first.cover.is_some());
+    }
+
+    /// The showcase leaf is the second App Store screenshot, right under the
+    /// cream-and-clay header: its cover must stay in clay.
+    #[test]
+    fn the_showcase_leaf_wears_the_clay_cover() {
+        let (_, first) = &LEAVES[0];
+        assert_eq!(first.cover, Some("cover.clay"));
     }
 }

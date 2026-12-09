@@ -29,7 +29,8 @@ public struct LeafDecorView: View {
     // "All emojis" opens the full sheet.
     private let covers: [(String, String)] = [
         ("cover.nebula", "Nebula"), ("cover.aurora", "Aurora"),
-        ("cover.forest", "Forest"), ("cover.sunset", "Sunset"), ("cover.ocean", "Ocean")
+        ("cover.forest", "Forest"), ("cover.sunset", "Sunset"), ("cover.ocean", "Ocean"),
+        ("cover.clay", "Clay")
     ]
 
     public var body: some View {
@@ -215,6 +216,8 @@ public struct LeafDecorView: View {
                 LinearGradient(colors: [.orange, .pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
             case "cover.ocean":
                 LinearGradient(colors: [.blue, .cyan, Color(red: 0.05, green: 0.08, blue: 0.25)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case "cover.clay":
+                LinearGradient(colors: [Color(red: 0.878, green: 0.678, blue: 0.494), Color(red: 0.659, green: 0.408, blue: 0.220), Color(red: 0.361, green: 0.196, blue: 0.102)], startPoint: .topLeading, endPoint: .bottomTrailing)
             default:
                 ZStack {
                     LinearGradient(colors: [Color(red: 0.02, green: 0.02, blue: 0.09), Color(red: 0.16, green: 0.25, blue: 0.55), Color(red: 0.95, green: 0.58, blue: 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing)
