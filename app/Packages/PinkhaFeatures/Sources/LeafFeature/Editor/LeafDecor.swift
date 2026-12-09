@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import PinkhaDesignSystem
 
 /// Displays the leaf cover and emoji icon, with associated action menus.
 public struct LeafDecorView: View {
@@ -27,11 +28,6 @@ public struct LeafDecorView: View {
 
     // UIMenu does not scroll: the inline menu only shows recents.
     // "All emojis" opens the full sheet.
-    private let covers: [(String, String)] = [
-        ("cover.nebula", "Nebula"), ("cover.aurora", "Aurora"),
-        ("cover.forest", "Forest"), ("cover.sunset", "Sunset"), ("cover.ocean", "Ocean"),
-        ("cover.clay", "Clay")
-    ]
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -131,8 +127,8 @@ public struct LeafDecorView: View {
             Label("Choose a file", systemImage: "shelf")
         }
         Divider()
-        ForEach(covers, id: \.0) { id, nom in
-            Button(nom) { onCouverture(id) }
+        ForEach(CoverPreset.all) { preset in
+            Button(preset.label) { onCouverture(preset.id) }
         }
         if cover != nil {
             Divider()
@@ -206,31 +202,10 @@ public struct LeafDecorView: View {
                 }
             }
             .task(id: id) { await loadCoverCache(id: id) }
+        } else if let preset = CoverPreset.named(id) {
+            CoverGradient(preset)
         } else {
-            switch id {
-            case "cover.aurora":
-                LinearGradient(colors: [.green, .cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case "cover.forest":
-                LinearGradient(colors: [Color(red: 0.05, green: 0.20, blue: 0.14), .green, Color(red: 0.70, green: 0.84, blue: 0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case "cover.sunset":
-                LinearGradient(colors: [.orange, .pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case "cover.ocean":
-                LinearGradient(colors: [.blue, .cyan, Color(red: 0.05, green: 0.08, blue: 0.25)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case "cover.clay":
-                LinearGradient(colors: [Color(red: 0.878, green: 0.678, blue: 0.494), Color(red: 0.659, green: 0.408, blue: 0.220), Color(red: 0.361, green: 0.196, blue: 0.102)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            default:
-                ZStack {
-                    LinearGradient(colors: [Color(red: 0.02, green: 0.02, blue: 0.09), Color(red: 0.16, green: 0.25, blue: 0.55), Color(red: 0.95, green: 0.58, blue: 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Canvas { context, size in
-                        for i in 0..<48 {
-                            let x = CGFloat((i * 53) % 997) / 997 * size.width
-                            let y = CGFloat((i * 97) % 571) / 571 * size.height
-                            let d = CGFloat((i % 3) + 1)
-                            context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: d, height: d)), with: .color(.white.opacity(i % 5 == 0 ? 0.95 : 0.55)))
-                        }
-                    }
-                }
-            }
+            Color.secondary.opacity(0.1)
         }
     }
 

@@ -187,24 +187,6 @@ public struct CreateLeafSheet: View {
 
     @ViewBuilder
     private var coverPicker: some View {
-        // Same gradient catalogue as LeafDecor / BookHeader
-        // so a doc looks identical whether it was picked here or
-        // changed later from the editor.
-        let covers: [(String, String, [Color])] = [
-            ("cover.nebula",  "Nebula",
-             [Color(red: 0.02, green: 0.02, blue: 0.09),
-              Color(red: 0.16, green: 0.25, blue: 0.55),
-              Color(red: 0.95, green: 0.58, blue: 0.28)]),
-            ("cover.aurora", "Aurora", [.green, .cyan, .purple]),
-            ("cover.forest", "Forest",
-             [Color(red: 0.05, green: 0.20, blue: 0.14), .green,
-              Color(red: 0.70, green: 0.84, blue: 0.55)]),
-            ("cover.sunset", "Sunset", [.orange, .pink, .purple]),
-            ("cover.ocean",  "Ocean",
-             [.blue, .cyan, Color(red: 0.05, green: 0.08, blue: 0.25)]),
-            ("cover.clay",   "Clay",
-             [Color(red: 0.878, green: 0.678, blue: 0.494), Color(red: 0.659, green: 0.408, blue: 0.220), Color(red: 0.361, green: 0.196, blue: 0.102)]),
-        ]
         VStack(alignment: .leading, spacing: 6) {
             Label("Cover", systemImage: "photo")
                 .font(.subheadline)
@@ -283,21 +265,18 @@ public struct CreateLeafSheet: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    ForEach(covers, id: \.0) { id, name, colors in
+                    ForEach(CoverPreset.all) { preset in
                         coverSwatch(
-                            label: LocalizedStringKey(name),
-                            isSelected: standaloneStyle.cover == id
+                            label: preset.label,
+                            isSelected: standaloneStyle.cover == preset.id
                         ) {
                             // Picking a built-in gradient cancels
                             // any pending custom image — only one
                             // of the two can be active.
-                            standaloneStyle.cover = id
+                            standaloneStyle.cover = preset.id
                             standaloneStyle.customCoverData = nil
                         } overlay: {
-                            LinearGradient(
-                                colors: colors,
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing)
+                            CoverGradient(preset)
                                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                     }

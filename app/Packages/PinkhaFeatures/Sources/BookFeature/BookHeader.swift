@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import LeafFeature
+import PinkhaDesignSystem
 
 /// Doc-like header for a Book : cover banner (optional) + icon
 /// (optional) + large editable title + rich-text description. Mirrors
@@ -20,16 +21,6 @@ public struct BookHeaderView: View {
     @FocusState private var titleFocused: Bool
     @FocusState private var descriptionFocused: Bool
 
-    // Built-in cover gradients shared with leaves — keeps the
-    // visual vocabulary identical between docs and DBs.
-    private let covers: [(String, String)] = [
-        ("cover.nebula", "Nebula"),
-        ("cover.aurora", "Aurora"),
-        ("cover.forest", "Forest"),
-        ("cover.sunset", "Sunset"),
-        ("cover.ocean",  "Ocean"),
-        ("cover.clay",   "Clay"),
-    ]
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -187,8 +178,8 @@ public struct BookHeaderView: View {
             Label("Choose a file", systemImage: "shelf")
         }
         Divider()
-        ForEach(covers, id: \.0) { id, name in
-            Button(name) { vm.saveCover(id) }
+        ForEach(CoverPreset.all) { preset in
+            Button(preset.label) { vm.saveCover(preset.id) }
         }
         if vm.cover != nil {
             Divider()
@@ -234,8 +225,8 @@ public struct BookHeaderView: View {
                     Color.secondary.opacity(0.1)
                 }
             }
-        } else if id.hasPrefix("cover.") {
-            coverGradient(id)
+        } else if let preset = CoverPreset.named(id) {
+            CoverGradient(preset)
         } else {
             // Local file in the covers directory (reuse the leaf
             // covers directory — they share storage).
@@ -248,41 +239,4 @@ public struct BookHeaderView: View {
         }
     }
 
-    @ViewBuilder
-    private func coverGradient(_ id: String) -> some View {
-        switch id {
-        case "cover.aurora":
-            LinearGradient(
-                colors: [.green, .cyan, .purple],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        case "cover.forest":
-            LinearGradient(
-                colors: [
-                    Color(red: 0.05, green: 0.20, blue: 0.14),
-                    .green,
-                    Color(red: 0.70, green: 0.84, blue: 0.55),
-                ],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        case "cover.sunset":
-            LinearGradient(
-                colors: [.orange, .pink, .purple],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        case "cover.ocean":
-            LinearGradient(
-                colors: [.blue, .cyan, Color(red: 0.05, green: 0.08, blue: 0.25)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        case "cover.clay":
-            LinearGradient(
-                colors: [Color(red: 0.878, green: 0.678, blue: 0.494), Color(red: 0.659, green: 0.408, blue: 0.220), Color(red: 0.361, green: 0.196, blue: 0.102)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        default:
-            LinearGradient(
-                colors: [
-                    Color(red: 0.02, green: 0.02, blue: 0.09),
-                    Color(red: 0.16, green: 0.25, blue: 0.55),
-                    Color(red: 0.95, green: 0.58, blue: 0.28),
-                ],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
 }
