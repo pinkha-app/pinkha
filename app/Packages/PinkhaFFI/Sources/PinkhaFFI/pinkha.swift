@@ -788,14 +788,14 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * images are downloaded. When null, only the URL is stored — fine for
      * external covers but Notion-hosted ones expire after ~1h.
      */
-    func importFromNotion(token: String, bookId: String, coversDir: String?) throws  -> ImportResultFfi
+    func importFromNotion(token: String, bookId: String, coversDir: String?, updateExisting: Bool) throws  -> ImportResultFfi
     
     /**
      * Imports a single standalone Notion page (and any nested child-
      * pages) as Pinkha leaves. Same `covers_dir` semantics as
      * [`import_from_notion`].
      */
-    func importNotionPage(token: String, pageId: String, coversDir: String?) throws  -> ImportResultFfi
+    func importNotionPage(token: String, pageId: String, coversDir: String?, updateExisting: Bool) throws  -> ImportResultFfi
     
     /**
      * Indents a block: moves it under the previous sibling at the same level.
@@ -909,6 +909,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func moveLeafToShelf(leafId: String, shelfId: String?) throws 
     
     func moveShelfTo(id: String, newParentId: String?) throws 
+    
+    /**
+     * Which of these Notion page or database ids were already imported
+     * (PRO-235). Ask before importing; pass the answer as `update_existing`.
+     */
+    func notionAlreadyImported(ids: [String]) throws  -> [String]
     
     /**
      * Outdents a block: moves it out of its parent up to the grandparent
@@ -1827,14 +1833,15 @@ open func importFromCraftTextbundle(rootDir: String)async throws  -> ImportResul
      * images are downloaded. When null, only the URL is stored — fine for
      * external covers but Notion-hosted ones expire after ~1h.
      */
-open func importFromNotion(token: String, bookId: String, coversDir: String?)throws  -> ImportResultFfi  {
+open func importFromNotion(token: String, bookId: String, coversDir: String?, updateExisting: Bool)throws  -> ImportResultFfi  {
     return try  FfiConverterTypeImportResultFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_import_from_notion(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(token),
         FfiConverterString.lower(bookId),
-        FfiConverterOptionString.lower(coversDir),uniffiCallStatus
+        FfiConverterOptionString.lower(coversDir),
+        FfiConverterBool.lower(updateExisting),uniffiCallStatus
     )
 })
 }
@@ -1844,14 +1851,15 @@ open func importFromNotion(token: String, bookId: String, coversDir: String?)thr
      * pages) as Pinkha leaves. Same `covers_dir` semantics as
      * [`import_from_notion`].
      */
-open func importNotionPage(token: String, pageId: String, coversDir: String?)throws  -> ImportResultFfi  {
+open func importNotionPage(token: String, pageId: String, coversDir: String?, updateExisting: Bool)throws  -> ImportResultFfi  {
     return try  FfiConverterTypeImportResultFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_import_notion_page(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(token),
         FfiConverterString.lower(pageId),
-        FfiConverterOptionString.lower(coversDir),uniffiCallStatus
+        FfiConverterOptionString.lower(coversDir),
+        FfiConverterBool.lower(updateExisting),uniffiCallStatus
     )
 })
 }
@@ -2145,6 +2153,20 @@ open func moveShelfTo(id: String, newParentId: String?)throws   {try rustCallWit
         FfiConverterOptionString.lower(newParentId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Which of these Notion page or database ids were already imported
+     * (PRO-235). Ask before importing; pass the answer as `update_existing`.
+     */
+open func notionAlreadyImported(ids: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_notion_already_imported(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -4393,10 +4415,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_craft_textbundle() != 42783) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion() != 801) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion() != 14124) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_page() != 38053) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_page() != 57882) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_indent_block() != 18250) {
@@ -4466,6 +4488,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_move_shelf_to() != 11412) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_notion_already_imported() != 33095) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {

@@ -985,6 +985,7 @@ fn import_from_notion_with_empty_token_or_book_id_does_not_panic() {
         "invalid_token".to_string(),
         "00000000-0000-0000-0000-000000000000".to_string(),
         None,
+        true,
     );
     assert!(result.is_err());
 }
@@ -994,7 +995,7 @@ fn import_from_notion_token_too_large_fails() {
     let a = api();
     let huge = "a".repeat(70 * 1024);
     let err = a
-        .import_from_notion(huge, "db".to_string(), None)
+        .import_from_notion(huge, "db".to_string(), None, true)
         .unwrap_err();
     assert!(matches!(err, PinkhaError::InvalidOperation { .. }));
 }
@@ -1004,7 +1005,7 @@ fn import_from_notion_book_id_too_large_fails() {
     let a = api();
     let huge = "a".repeat(70 * 1024);
     let err = a
-        .import_from_notion("tok".to_string(), huge, None)
+        .import_from_notion("tok".to_string(), huge, None, true)
         .unwrap_err();
     assert!(matches!(err, PinkhaError::InvalidOperation { .. }));
 }
@@ -2659,4 +2660,58 @@ fn seed_demo_library_refuses_a_library_that_holds_anything() {
     assert!(api.seed_demo_library().is_err());
     // Nothing was added next to the existing leaf.
     assert_eq!(api.library_census().expect("census").live_leaves, 1);
+}
+
+// ── PRO-235 : « déjà importé ? », posé avant d'importer ─────────────────────
+
+/// The pre-check answers for pages (leaves) and databases (books), in every
+/// form Notion hands ids out, and returns them exactly as they were given so
+/// the app can match them back to the user's selection.
+#[test]
+fn notion_already_imported_finds_leaves_and_books_in_any_form() {
+    use pinkha::application::book_repository::BookRepository;
+    use pinkha::application::repository::LeafRepository;
+    use pinkha::domain::book::Book;
+    use pinkha::domain::leaf::{InlineText, Leaf};
+    use pinkha::infrastructure::sqlite_book_store::SqliteBookStore;
+    use pinkha::infrastructure::sqlite_leaf_store::SqliteLeafStore;
+
+    let path = rand_path();
+    let title = |s: &str| {
+        vec![InlineText {
+            content: s.to_string(),
+            styles: vec![],
+        }]
+    };
+    {
+        let docs = SqliteLeafStore::new(&path).unwrap();
+        let mut leaf = Leaf::new(title("Page importée"));
+        leaf.notion_id = Some("0123456789abcdef0123456789abcdef".into());
+        docs.save(&leaf).unwrap();
+
+        let dbs = SqliteBookStore::new(&path).unwrap();
+        let mut book = Book::new(title("Base importée"), vec![]);
+        book.notion_id = Some("fedcba9876543210fedcba9876543210".into());
+        dbs.save(&book).unwrap();
+    }
+
+    let a = PinkhaApi::new(path.clone()).unwrap();
+    let page_dashed = "01234567-89ab-cdef-0123-456789abcdef".to_string();
+    let book_url =
+        "https://www.notion.so/team/Base-fedcba9876543210fedcba9876543210?v=1".to_string();
+    let unknown = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+
+    let found = a
+        .notion_already_imported(vec![page_dashed.clone(), book_url.clone(), unknown])
+        .unwrap();
+    assert_eq!(found, vec![page_dashed, book_url]);
+}
+
+#[test]
+fn notion_already_imported_is_empty_on_a_fresh_library() {
+    let a = api();
+    let found = a
+        .notion_already_imported(vec!["0123456789abcdef0123456789abcdef".to_string()])
+        .unwrap();
+    assert!(found.is_empty());
 }
