@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaFFI
 
 /// App-level preferences sheet. Reached from the Library home view's
 /// 3-dot overflow menu. Sections grow as more settings get added — for
@@ -7,7 +8,6 @@ public struct SettingsView: View {
     @Environment(AppSettings.self) var settings
     @Environment(\.dismiss) private var dismiss
     @State private var showingResetConfirm = false
-
     public init() {}
 
     public var body: some View {
@@ -68,6 +68,20 @@ public struct SettingsView: View {
                             Text(theme.label).tag(theme)
                         }
                     } label: { Text("Theme") }
+                    // Right below the picker — sun ↔ moon toggle that
+                    // flips every leaf to the theme's dark palette.
+                    // Per-doc overrides from the reader sheet's
+                    // sun/moon button always win.
+                    Toggle(isOn: $settings.themeDarkVariant) {
+                        HStack(spacing: 8) {
+                            Image(systemName: settings.themeDarkVariant
+                                  ? "moon.stars.fill"
+                                  : "sun.horizon.fill")
+                                .foregroundStyle(.secondary)
+                            Text("Dark variant")
+                        }
+                    }
+                    .tint(settings.accentColor)
                 } header: {
                     Text("Theme")
                 } footer: {
@@ -115,6 +129,16 @@ public struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Link previews", isOn: $settings.linkPreviewsEnabled)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.linkPreviewsEnabled) { _, _ in Haptic.toggle() }
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text("On (default): embedded links load a title, image and icon from the site itself. Off: an embed shows only its address, and opening a leaf makes no network request.")
+                }
+
+                Section {
                     Toggle("Lock rotation", isOn: $settings.rotationLocked)
                         .tint(settings.accentColor)
                         .onChange(of: settings.rotationLocked) { _, _ in Haptic.toggle() }
@@ -132,6 +156,38 @@ public struct SettingsView: View {
                     Text("Search spotlight")
                 } footer: {
                     Text("When you open a leaf from search, the rest of the page is blurred. Turn this on to also paint a soft tint behind the matched block.")
+                }
+
+                Section {
+                    Toggle("Hide bubble outside Library root", isOn: $settings.hidesAccessoryOutsideLibraryRoot)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.hidesAccessoryOutsideLibraryRoot) { _, _ in Haptic.toggle() }
+                } header: {
+                    Text("Create bubble")
+                } footer: {
+                    Text("Off (default): the create bubble stays visible everywhere. On: it only appears on the Library home view — quieter chrome inside shelves, leaves and books.")
+                }
+
+                Section {
+                    Toggle("Long-press gesture", isOn: $settings.readerLongPressEnabled)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.readerLongPressEnabled) { _, _ in Haptic.toggle() }
+                    Picker(selection: $settings.readerLongPressFingerCount) {
+                        Text("2 fingers").tag(2)
+                        Text("3 fingers").tag(3)
+                    } label: {
+                        Text("Fingers")
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!settings.readerLongPressEnabled)
+                    .onChange(of: settings.readerLongPressFingerCount) { _, _ in Haptic.tap() }
+                    Toggle("Hide status bar", isOn: $settings.readerHidesStatusBar)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.readerHidesStatusBar) { _, _ in Haptic.toggle() }
+                } header: {
+                    Text("Reader mode")
+                } footer: {
+                    Text("Hides every chrome element (tab bar, accessory bubble, toolbar) so you can just read. Trigger with a multi-finger long-press anywhere, or via the eyeglasses entry in the bubble's ⋯ menu. A floating ⊘ button always brings the chrome back.")
                 }
             }
             .navigationTitle("Settings")

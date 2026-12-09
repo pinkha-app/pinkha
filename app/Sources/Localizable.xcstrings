@@ -85,28 +85,6 @@
         }
       }
     },
-    "•": {
-      "extractionState": "stale",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "•"
-          }
-        }
-      }
-    },
-    "^[%@ leaf](inflect: true)": {
-      "extractionState": "stale",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "^[%@ feuille](inflect: true)"
-          }
-        }
-      }
-    },
     "1.": {
       "extractionState": "stale",
       "localizations": {
@@ -114,6 +92,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "1."
+          }
+        }
+      }
+    },
+    "API Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API Token"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeton API"
           }
         }
       }
@@ -152,6 +147,23 @@
         }
       }
     },
+    "Accessibility & Layout Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility & Layout Options"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibilité et options de présentation"
+          }
+        }
+      }
+    },
     "Add": {
       "extractionState": "manual",
       "localizations": {
@@ -165,6 +177,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajouter"
+          }
+        }
+      }
+    },
+    "Add Link": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Link"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un lien"
           }
         }
       }
@@ -397,19 +427,13 @@
         }
       }
     },
-    "API Token": {
+    "Already imported": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API Token"
-          }
-        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeton API"
+            "value": "Déjà importé"
           }
         }
       }
@@ -465,6 +489,23 @@
         }
       }
     },
+    "Ascending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ascending"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Croissant"
+          }
+        }
+      }
+    },
     "Attention": {
       "extractionState": "manual",
       "localizations": {
@@ -478,6 +519,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Attention"
+          }
+        }
+      }
+    },
+    "Aurora": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurore"
           }
         }
       }
@@ -557,6 +609,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Le livre de Bear se trouve à :\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/book.sqlite"
+          }
+        }
+      }
+    },
+    "Block Background": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block Background"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fond du bloc"
+          }
+        }
+      }
+    },
+    "Block Colour": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block Colour"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur du bloc"
           }
         }
       }
@@ -681,6 +769,23 @@
         }
       }
     },
+    "Brightness": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brightness"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luminosité"
+          }
+        }
+      }
+    },
     "Brown": {
       "extractionState": "manual",
       "localizations": {
@@ -694,6 +799,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marron"
+          }
+        }
+      }
+    },
+    "Bulleted list": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste à puces"
+          }
+        }
+      }
+    },
+    "CHARACTER SPACING": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CHARACTER SPACING"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESPACEMENT DES CARACTÈRES"
           }
         }
       }
@@ -817,6 +950,23 @@
         }
       }
     },
+    "Choose Craft book…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Craft book…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir la base Craft…"
+          }
+        }
+      }
+    },
     "Choose a file": {
       "extractionState": "manual",
       "localizations": {
@@ -847,23 +997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choisir book.sqlite…"
-          }
-        }
-      }
-    },
-    "Choose Craft book…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Craft book…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisir la base Craft…"
           }
         }
       }
@@ -909,6 +1042,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choisir…"
+          }
+        }
+      }
+    },
+    "Clay": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Argile"
           }
         }
       }
@@ -1065,6 +1209,17 @@
         }
       }
     },
+    "Comparing titles and content…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparaison des titres et du contenu…"
+          }
+        }
+      }
+    },
     "Connect with Notion": {
       "extractionState": "manual",
       "localizations": {
@@ -1089,6 +1244,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Convertir en embed"
+          }
+        }
+      }
+    },
+    "Copies are leaves or books with the same title **and** the same content. In each group, pick the one to keep; the others go to the Compost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les copies sont des leaves ou des livres qui ont le même titre **et** le même contenu. Dans chaque groupe, choisis celle à garder ; les autres vont au Compost."
+          }
+        }
+      }
+    },
+    "Couldn't look for duplicates": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de chercher les doublons"
+          }
+        }
+      }
+    },
+    "Cover": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couverture"
           }
         }
       }
@@ -1161,6 +1349,23 @@
         }
       }
     },
+    "Created": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créé"
+          }
+        }
+      }
+    },
     "Cursor follows accent": {
       "extractionState": "manual",
       "localizations": {
@@ -1185,6 +1390,51 @@
           "stringUnit": {
             "state": "translated",
             "value": "Personnalisé"
+          }
+        }
+      }
+    },
+    "Custom publish date": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date de publication personnalisée"
+          }
+        }
+      }
+    },
+    "Customize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customize"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnaliser"
+          }
+        }
+      }
+    },
+    "Customize Theme": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customize Theme"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnaliser le thème"
           }
         }
       }
@@ -1219,6 +1469,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sombre"
+          }
+        }
+      }
+    },
+    "Dark Theme": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark Theme"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thème sombre"
+          }
+        }
+      }
+    },
+    "Decrease Brightness": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease Brightness"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire la luminosité"
+          }
+        }
+      }
+    },
+    "Decrease Font Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease Font Size"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diminuer la taille de la police"
           }
         }
       }
@@ -1258,13 +1559,13 @@
         }
       }
     },
-    "Delete all": {
+    "Delete All": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete all"
+            "value": "Delete All"
           }
         },
         "fr": {
@@ -1275,13 +1576,13 @@
         }
       }
     },
-    "Delete All": {
+    "Delete all": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete All"
+            "value": "Delete all"
           }
         },
         "fr": {
@@ -1394,6 +1695,40 @@
         }
       }
     },
+    "Deleted leaves, books and shelves will appear here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted leaves, books and shelves will appear here."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles, livres et étagères supprimés apparaîtront ici."
+          }
+        }
+      }
+    },
+    "Descending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descending"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Décroissant"
+          }
+        }
+      }
+    },
     "Divider": {
       "extractionState": "manual",
       "localizations": {
@@ -1436,6 +1771,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dupliquer"
+          }
+        }
+      }
+    },
+    "Duplicates": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doublons"
+          }
+        }
+      }
+    },
+    "Edited %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifiée le %@"
           }
         }
       }
@@ -1542,6 +1899,84 @@
         }
       }
     },
+    "Find duplicates": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver les doublons"
+          }
+        }
+      }
+    },
+    "Font": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Police"
+          }
+        }
+      }
+    },
+    "Font Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font Size"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille de la police"
+          }
+        }
+      }
+    },
+    "Forest": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forêt"
+          }
+        }
+      }
+    },
+    "From Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis Fichiers"
+          }
+        }
+      }
+    },
+    "From Photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis Photos"
+          }
+        }
+      }
+    },
     "Good afternoon.": {
       "extractionState": "manual",
       "localizations": {
@@ -1628,6 +2063,23 @@
         }
       }
     },
+    "Group by": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group by"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grouper par"
+          }
+        }
+      }
+    },
     "Grouping": {
       "extractionState": "stale",
       "localizations": {
@@ -1669,6 +2121,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titre…"
+          }
+        }
+      }
+    },
+    "Hide Keyboard": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Keyboard"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer le clavier"
+          }
+        }
+      }
+    },
+    "Highlight": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surligneur"
+          }
+        }
+      }
+    },
+    "How many leaves appear in the horizontal strip at the top of the Library home. Bounded between 5 and 20.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How many leaves appear in the horizontal strip at the top of the Library home. Bounded between 5 and 20."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combien de feuilles apparaissent dans la bande horizontale en haut de la Bibliothèque. Borné entre 5 et 20."
           }
         }
       }
@@ -1792,6 +2297,23 @@
         }
       }
     },
+    "Imported items, quick captures and shared leaves\nwill appear here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported items, quick captures and shared leaves\nwill appear here."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les éléments importés, captures rapides et feuilles partagées\napparaîtront ici."
+          }
+        }
+      }
+    },
     "Importing %@ of %@…": {
       "extractionState": "stale",
       "localizations": {
@@ -1805,6 +2327,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import de %1$@ sur %2$@…"
+          }
+        }
+      }
+    },
+    "Importing leaves…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing leaves…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import des feuilles…"
           }
         }
       }
@@ -1860,6 +2399,69 @@
         }
       }
     },
+    "Include this group": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inclure ce groupe"
+          }
+        }
+      }
+    },
+    "Increase Brightness": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase Brightness"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Augmenter la luminosité"
+          }
+        }
+      }
+    },
+    "Increase Font Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase Font Size"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Augmenter la taille de la police"
+          }
+        }
+      }
+    },
+    "Indent": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indent"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Augmenter le retrait"
+          }
+        }
+      }
+    },
     "It will move to the trash.": {
       "extractionState": "manual",
       "localizations": {
@@ -1894,6 +2496,96 @@
         }
       }
     },
+    "Justify Text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Justify Text"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Justifier le texte"
+          }
+        }
+      }
+    },
+    "Keep": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder"
+          }
+        }
+      }
+    },
+    "Kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gardée"
+          }
+        }
+      }
+    },
+    "LINE SPACING": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LINE SPACING"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESPACEMENT DES LIGNES"
+          }
+        }
+      }
+    },
+    "Last opened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last opened"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier ouvert"
+          }
+        }
+      }
+    },
+    "Leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaf"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuille"
+          }
+        }
+      }
+    },
     "Leaf title": {
       "extractionState": "manual",
       "localizations": {
@@ -1906,7 +2598,24 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titre du leaf"
+            "value": "Titre de la feuille"
+          }
+        }
+      }
+    },
+    "Leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuilles"
           }
         }
       }
@@ -1918,6 +2627,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "De gauche à droite"
+          }
+        }
+      }
+    },
+    "Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothèque"
           }
         }
       }
@@ -1935,6 +2661,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clair"
+          }
+        }
+      }
+    },
+    "Light Theme": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light Theme"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thème clair"
+          }
+        }
+      }
+    },
+    "Line Break": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line Break"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saut de ligne"
           }
         }
       }
@@ -2015,6 +2776,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verrouiller la rotation"
+          }
+        }
+      }
+    },
+    "MARGINS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MARGINS"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MARGES"
           }
         }
       }
@@ -2104,6 +2882,28 @@
         }
       }
     },
+    "Nearly the same": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presque identiques"
+          }
+        }
+      }
+    },
+    "Nebula": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nébuleuse"
+          }
+        }
+      }
+    },
     "New": {
       "extractionState": "manual",
       "localizations": {
@@ -2121,23 +2921,6 @@
         }
       }
     },
-    "New block": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New block"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouveau bloc"
-          }
-        }
-      }
-    },
     "New Book": {
       "extractionState": "manual",
       "localizations": {
@@ -2151,23 +2934,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nouveau Livre"
-          }
-        }
-      }
-    },
-    "New column": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New column"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouvelle colonne"
           }
         }
       }
@@ -2207,23 +2973,6 @@
         }
       }
     },
-    "New row": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New row"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouvelle ligne"
-          }
-        }
-      }
-    },
     "New Shelf": {
       "extractionState": "manual",
       "localizations": {
@@ -2237,6 +2986,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nouvelle Étagère"
+          }
+        }
+      }
+    },
+    "New block": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New block"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau bloc"
+          }
+        }
+      }
+    },
+    "New column": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New column"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle colonne"
+          }
+        }
+      }
+    },
+    "New row": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New row"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle ligne"
           }
         }
       }
@@ -2286,6 +3086,17 @@
         }
       }
     },
+    "No duplicates": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun doublon"
+          }
+        }
+      }
+    },
     "No entries for this day.": {
       "extractionState": "stale",
       "localizations": {
@@ -2308,6 +3119,40 @@
         }
       }
     },
+    "No leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune feuille"
+          }
+        }
+      }
+    },
+    "No leaves in this shelf yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No leaves in this shelf yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune feuille dans cette étagère pour le moment."
+          }
+        }
+      }
+    },
     "No results for \"%@\"": {
       "extractionState": "stale",
       "localizations": {
@@ -2315,6 +3160,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aucun résultat pour « %@ »"
+          }
+        }
+      }
+    },
+    "No two leaves or books share both a title and their content.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune leaf ni aucun livre ne partagent à la fois un titre et un contenu."
           }
         }
       }
@@ -2406,6 +3262,67 @@
         }
       }
     },
+    "Notion origin": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Origine Notion"
+          }
+        }
+      }
+    },
+    "Numbered list": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste numérotée"
+          }
+        }
+      }
+    },
+    "OK": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Ocean": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Océan"
+          }
+        }
+      }
+    },
+    "Off (default): creates a stand-alone leaf. On: file the leaf as a row of an existing book — pick which one and fill the columns inline.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé (par défaut) : crée une feuille volante. Activé : relie la feuille à un livre existant — choisis-le et remplis les colonnes ici-même."
+          }
+        }
+      }
+    },
     "Off (default): creates a stand-alone note. On: file the note as a row of an existing book — pick which one and fill the columns inline.": {
       "extractionState": "stale",
       "localizations": {
@@ -2430,23 +3347,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Désactivé (défaut) : l'app pivote entre portrait et paysage avec l'appareil. Activé : reste en portrait quoi qu'il arrive — pratique sur iPhone quand on lit au lit."
-          }
-        }
-      }
-    },
-    "OK": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OK"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OK"
           }
         }
       }
@@ -2485,6 +3385,17 @@
         }
       }
     },
+    "On a shelf": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur une étagère"
+          }
+        }
+      }
+    },
     "Options": {
       "extractionState": "manual",
       "localizations": {
@@ -2498,23 +3409,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Options"
-          }
-        }
-      }
-    },
-    "Or paste a private integration token from notion.so/my-integrations.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Or paste a private integration token from notion.so/my-integrations."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ou collez un jeton d'intégration privée depuis notion.so/my-integrations."
           }
         }
       }
@@ -2536,6 +3430,23 @@
         }
       }
     },
+    "Or paste a private integration token from notion.so/my-integrations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or paste a private integration token from notion.so/my-integrations."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ou collez un jeton d'intégration privée depuis notion.so/my-integrations."
+          }
+        }
+      }
+    },
     "Orange": {
       "extractionState": "manual",
       "localizations": {
@@ -2553,6 +3464,59 @@
         }
       }
     },
+    "Order": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordre"
+          }
+        }
+      }
+    },
+    "Original": {
+      "comment": "First entry of the reader font picker: inherit the theme's own typeface. Books labels it \"Original\" in both languages.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        }
+      }
+    },
+    "Outdent": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outdent"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire le retrait"
+          }
+        }
+      }
+    },
     "Papier": {
       "extractionState": "manual",
       "localizations": {
@@ -2566,6 +3530,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Papier"
+          }
+        }
+      }
+    },
+    "Part of your selection was imported before (^[%lld item](inflect: true)). Update it with its Notion content, or import only what is new? Shelf, pin and order are kept either way.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une partie de la sélection a déjà été importée (^[%lld élément](inflect: true)). La mettre à jour avec le contenu de Notion, ou n'importer que les nouveautés ? L'étagère, l'épingle et l'ordre sont gardés dans les deux cas."
+          }
+        }
+      }
+    },
+    "Paste": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coller"
           }
         }
       }
@@ -2621,13 +3614,13 @@
         }
       }
     },
-    "pinkha note": {
-      "extractionState": "stale",
+    "Properties": {
+      "extractionState": "manual",
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "note pinkha"
+            "value": "Propriétés"
           }
         }
       }
@@ -2639,6 +3632,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date de publication"
+          }
+        }
+      }
+    },
+    "Published": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Published"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publié"
           }
         }
       }
@@ -2780,6 +3790,24 @@
         }
       }
     },
+    "Redo": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rétablir"
+          }
+        }
+      }
+    },
     "Remove cover": {
       "extractionState": "manual",
       "localizations": {
@@ -2861,6 +3889,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Réinitialiser"
+          }
+        }
+      }
+    },
+    "Reset Font Size to Default": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Font Size to Default"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rétablir la taille de police par défaut"
+          }
+        }
+      }
+    },
+    "Reset Theme": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Theme"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser le thème"
           }
         }
       }
@@ -2972,6 +4034,17 @@
         }
       }
     },
+    "Same title, but a few blocks differ — a word changed, a link added. Left out unless you include them: open each one to compare.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Même titre, mais quelques blocs diffèrent : un mot changé, un lien ajouté. Laissés de côté sauf si tu les inclus : ouvre chacun pour comparer."
+          }
+        }
+      }
+    },
     "Save": {
       "extractionState": "manual",
       "localizations": {
@@ -3075,6 +4148,50 @@
         }
       }
     },
+    "Send ^[%lld copy](inflect: true) to the Compost": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer ^[%lld copie](inflect: true) au Compost"
+          }
+        }
+      }
+    },
+    "Send ^[%lld copy](inflect: true) to the Compost?": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer ^[%lld copie](inflect: true) au Compost ?"
+          }
+        }
+      }
+    },
+    "Send to Compost": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer au Compost"
+          }
+        }
+      }
+    },
+    "Sent to Compost": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyée au Compost"
+          }
+        }
+      }
+    },
     "Settings": {
       "extractionState": "manual",
       "localizations": {
@@ -3144,6 +4261,23 @@
         }
       }
     },
+    "Show": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher"
+          }
+        }
+      }
+    },
     "Sign in to import any book you've granted access to.": {
       "extractionState": "manual",
       "localizations": {
@@ -3157,6 +4291,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connectez-vous pour importer toute base à laquelle vous avez donné accès."
+          }
+        }
+      }
+    },
+    "Skip them": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les ignorer"
+          }
+        }
+      }
+    },
+    "Sort by": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trier par"
           }
         }
       }
@@ -3191,6 +4353,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Barré"
+          }
+        }
+      }
+    },
+    "Style": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Style"
+          }
+        }
+      }
+    },
+    "Sub-page": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sous-page"
+          }
+        }
+      }
+    },
+    "Sunset": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coucher de soleil"
           }
         }
       }
@@ -3240,6 +4435,40 @@
         }
       }
     },
+    "Tap Book below to open your first one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Book below to open your first one."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez Livre ci-dessous pour ouvrir votre premier livre."
+          }
+        }
+      }
+    },
+    "Tap Leaf below to take your first one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Leaf below to take your first one."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez Feuille ci-dessous pour prendre votre première feuille."
+          }
+        }
+      }
+    },
     "Tap a row to rename. Title can't be deleted.": {
       "extractionState": "stale",
       "localizations": {
@@ -3264,6 +4493,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Touchez le bouton en bas à droite\npour créer votre première base."
+          }
+        }
+      }
+    },
+    "Tap the button at the bottom right\nto create your first leaf.": {
+      "comment": "Vouvoiement to match Apple iOS French.",
+      "extractionState": "stale",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the button at the bottom right\nto create your first leaf."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez le bouton en bas à droite\npour créer votre première feuille."
           }
         }
       }
@@ -3303,6 +4550,24 @@
         }
       }
     },
+    "Text Style": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Style"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Style de texte"
+          }
+        }
+      }
+    },
     "Text direction": {
       "extractionState": "stale",
       "localizations": {
@@ -3327,23 +4592,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saisie de texte"
-          }
-        }
-      }
-    },
-    "Text…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Texte…"
           }
         }
       }
@@ -3399,6 +4647,34 @@
         }
       }
     },
+    "Text…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texte…"
+          }
+        }
+      }
+    },
+    "The copy you kept in each group stays where it is. The others can be restored from the Compost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copie gardée dans chaque groupe reste où elle est. Les autres pourront être restaurées depuis le Compost."
+          }
+        }
+      }
+    },
     "The created date stays as a fingerprint of when the leaf came into being. The publish date is what controls how the doc surfaces in date-sorted views.": {
       "extractionState": "stale",
       "localizations": {
@@ -3434,6 +4710,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thème"
+          }
+        }
+      }
+    },
+    "Theme preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme preview"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu du thème"
+          }
+        }
+      }
+    },
+    "Themes & Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Themes & Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thèmes et réglages"
           }
         }
       }
@@ -3703,6 +5013,24 @@
         }
       }
     },
+    "Undo": {
+      "comment": "Editor toolbar button — VoiceOver label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        }
+      }
+    },
     "Unlock": {
       "extractionState": "manual",
       "localizations": {
@@ -3737,6 +5065,34 @@
         }
       }
     },
+    "Update from Notion": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre à jour depuis Notion"
+          }
+        }
+      }
+    },
+    "Updated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifié"
+          }
+        }
+      }
+    },
     "Use default": {
       "extractionState": "stale",
       "localizations": {
@@ -3761,6 +5117,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Utile pour les bases pas encore partagées avec cette intégration."
+          }
+        }
+      }
+    },
+    "WORD SPACING": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WORD SPACING"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESPACEMENT DES MOTS"
           }
         }
       }
@@ -3816,121 +5189,46 @@
         }
       }
     },
-    "How many leaves appear in the horizontal strip at the top of the Library home. Bounded between 5 and 20.": {
-      "extractionState": "manual",
+    "^[%@ leaf](inflect: true)": {
+      "extractionState": "stale",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How many leaves appear in the horizontal strip at the top of the Library home. Bounded between 5 and 20."
-          }
-        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Combien de feuilles apparaissent dans la bande horizontale en haut de la Bibliothèque. Borné entre 5 et 20."
+            "value": "^[%@ feuille](inflect: true)"
           }
         }
       }
     },
-    "Imported items, quick captures and shared leaves\nwill appear here.": {
+    "^[%lld block](inflect: true) differ from the first copy": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imported items, quick captures and shared leaves\nwill appear here."
-          }
-        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les éléments importés, captures rapides et feuilles partagées\napparaîtront ici."
+            "value": "Diffère de la première copie : ^[%lld bloc](inflect: true)"
           }
         }
       }
     },
-    "Deleted leaves, books and shelves will appear here.": {
+    "^[%lld copy](inflect: true)": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted leaves, books and shelves will appear here."
-          }
-        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les feuilles, livres et étagères supprimés apparaîtront ici."
+            "value": "^[%lld copie](inflect: true)"
           }
         }
       }
     },
-    "No leaves in this shelf yet.": {
+    "^[%lld copy](inflect: true) sent to the Compost.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No leaves in this shelf yet."
-          }
-        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune feuille dans cette étagère pour le moment."
-          }
-        }
-      }
-    },
-    "Importing leaves…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importing leaves…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import des feuilles…"
-          }
-        }
-      }
-    },
-    "No leaves": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No leaves"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune feuille"
-          }
-        }
-      }
-    },
-    "Leaves": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leaves"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Feuilles"
+            "value": "Envoyé au Compost : ^[%lld copie](inflect: true)."
           }
         }
       }
@@ -3969,258 +5267,24 @@
         }
       }
     },
-    "Tap the button at the bottom right\nto create your first leaf.": {
-      "comment": "Vouvoiement to match Apple iOS French.",
+    "pinkha note": {
       "extractionState": "stale",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the button at the bottom right\nto create your first leaf."
-          }
-        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touchez le bouton en bas à droite\npour créer votre première feuille."
+            "value": "note pinkha"
           }
         }
       }
     },
-    "Library": {
-      "extractionState": "manual",
+    "•": {
+      "extractionState": "stale",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Library"
-          }
-        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bibliothèque"
-          }
-        }
-      }
-    },
-    "Leaf": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leaf"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Feuille"
-          }
-        }
-      }
-    },
-    "Tap Leaf below to take your first one.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap Leaf below to take your first one."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez Feuille ci-dessous pour prendre votre première feuille."
-          }
-        }
-      }
-    },
-    "Tap Book below to open your first one.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap Book below to open your first one."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez Livre ci-dessous pour ouvrir votre premier livre."
-          }
-        }
-      }
-    },
-    "Sort by": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sort by"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trier par"
-          }
-        }
-      }
-    },
-    "Order": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Order"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ordre"
-          }
-        }
-      }
-    },
-    "Group by": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Group by"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grouper par"
-          }
-        }
-      }
-    },
-    "Show": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Afficher"
-          }
-        }
-      }
-    },
-    "Ascending": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ascending"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Croissant"
-          }
-        }
-      }
-    },
-    "Descending": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descending"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Décroissant"
-          }
-        }
-      }
-    },
-    "Last opened": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last opened"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dernier ouvert"
-          }
-        }
-      }
-    },
-    "Created": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Created"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créé"
-          }
-        }
-      }
-    },
-    "Updated": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updated"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifié"
-          }
-        }
-      }
-    },
-    "Published": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Published"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Publié"
+            "value": "•"
           }
         }
       }

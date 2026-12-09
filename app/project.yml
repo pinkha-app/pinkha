@@ -1,8 +1,17 @@
 name: Pinkha
 options:
   bundleIdPrefix: com.gloiiire
+  # L'icone est un bundle Icon Composer (app/Pinkha.icon), pas une entree
+  # d'Assets.xcassets. xcodegen ne sait ni enregistrer un bundle .icon ni
+  # poser ASSETCATALOG_COMPILER_APPICON_NAME, donc le projet genere embarque
+  # l'icone blanche tant qu'on ne repasse pas derriere.
+  #
+  # Le brancher ici plutot que de le rappeler en commentaire : xcodegen
+  # l'execute lui-meme, donc l'oubli devient impossible — y compris quand
+  # `xcodegen generate` est lance a la main, hors des scripts run-on-*.
+  postGenCommand: ../utilities/scripts/patch-app-icon.rb
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "26.1"
   createIntermediateGroups: true
 
 # Project-wide build settings. Apply to every target unless overridden.
@@ -42,6 +51,9 @@ schemes:
       config: Debug
     test:
       config: Debug
+      testPlans:
+        - path: Pinkha.xctestplan
+          defaultPlan: true
       targets:
         - PinkhaTests
         - PinkhaIntegrationTests
@@ -63,7 +75,7 @@ targets:
   Pinkha:
     type: application
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "26.1"
     configFiles:
       Debug: Config/Secrets.xcconfig
       Release: Config/Secrets.xcconfig
@@ -73,18 +85,39 @@ targets:
           # iCloud Drive conflict copies ("Foo 2.swift", "Foo 3.swift") must
           # never enter the build — they're not real source files.
           - "**/* [2-9].swift"
+      # Fontes embarquees sous SIL OFL (redistribuables) : Newsreader
+      # pour le theme Tranquille, Playfair Display pour Calme. Elles
+      # remplacent Publico et Canela, qui appartiennent a Commercial
+      # Type et ne peuvent pas vivre dans un depot public.
+      # Listees ici (pas sous `resources:`) parce que le bloc
+      # resources les laissait tomber silencieusement.
+      - path: Resources/Fonts/OFL/Newsreader-Regular.ttf
+        buildPhase: resources
+      - path: Resources/Fonts/OFL/Newsreader-Italic.ttf
+        buildPhase: resources
+      - path: Resources/Fonts/OFL/Newsreader-Bold.ttf
+        buildPhase: resources
+      - path: Resources/Fonts/OFL/Newsreader-BoldItalic.ttf
+        buildPhase: resources
+      - path: Resources/Fonts/OFL/PlayfairDisplay-Regular.ttf
+        buildPhase: resources
+      - path: Resources/Fonts/OFL/PlayfairDisplay-Italic.ttf
+        buildPhase: resources
+      - path: Resources/Fonts/OFL/PlayfairDisplay-Bold.ttf
+        buildPhase: resources
+      - path: Resources/Fonts/OFL/PlayfairDisplay-BoldItalic.ttf
+        buildPhase: resources
     resources:
       # The app icon is an Icon Composer bundle (Xcode 26) living at
       # app/Pinkha.icon — NOT inside Assets.xcassets. AppIcon.appiconset
-      # there is an intentionally empty fallback. xcodegen cannot register
-      # .icon bundles nor set ASSETCATALOG_COMPILER_APPICON_NAME, so every
-      # `xcodegen generate` MUST be followed by ./scripts/patch-app-icon.rb
-      # (run-on-device.sh runs it automatically) — otherwise the built app
-      # ships the blank placeholder icon.
+      # there is an intentionally empty fallback. The patch that registers
+      # it runs automatically via `options.postGenCommand` at the top of
+      # this file — nothing to remember after `xcodegen generate`.
       - path: Sources/Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gloiiire.pinkha
+        CODE_SIGN_ENTITLEMENTS: Sources/Pinkha.entitlements
         INFOPLIST_FILE: Sources/Info.plist
         SWIFT_VERSION: "5.0"
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
@@ -122,7 +155,7 @@ targets:
   PinkhaTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "26.1"
     sources:
       - path: Tests/Unit
     settings:
@@ -138,7 +171,7 @@ targets:
   PinkhaIntegrationTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "26.1"
     sources:
       - path: Tests/Integration
     settings:
@@ -154,7 +187,7 @@ targets:
   PinkhaUITests:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "26.1"
     sources:
       - path: Tests/UI
     settings:

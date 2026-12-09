@@ -8,11 +8,15 @@
 
 mod assets;
 pub mod client;
+pub(crate) mod diagnostics;
 pub mod mapper;
 mod mentions;
+mod reimport;
+use self::reimport::{Claim, Reimport, claim_leaf};
 pub mod schema;
 
 pub use mentions::{normalize_notion_id, rewrite_notion_mentions, rewrite_notion_mentions_logged};
+pub use reimport::ReimportPolicy;
 
 use self::assets::{download_cover, download_or_keep_icon, notion_icon_identifier};
 
@@ -25,11 +29,12 @@ use uuid::Uuid;
 
 use crate::application::book_repository::BookRepository;
 use crate::application::book_use_cases;
-use crate::application::shelf_repository::ShelfRepository;
 use crate::application::repository::LeafRepository;
+use crate::application::shelf_repository::ShelfRepository;
 use crate::application::use_cases;
 use crate::domain::book::{PAGE_LINK_PROPERTY, Property, PropertyType, PropertyValue};
 use crate::domain::leaf::InlineText;
+use crate::domain::parser::parse_inline;
 use crate::extractors::traits::Extractor;
 use crate::extractors::{ExtractorError, ImportResult};
 use crate::infrastructure::no_op_unit_of_work::NoOpUnitOfWork;
@@ -62,6 +67,8 @@ pub struct NotionConfig {
     /// downloaded. When `None`, covers are stored as their original URL —
     /// fine for external covers, but Notion-hosted ones expire after ~1h.
     pub covers_dir: Option<String>,
+    /// What to do with pages and databases already imported (PRO-235).
+    pub policy: ReimportPolicy,
 }
 
 // ── Extractor ─────────────────────────────────────────────────────────────────
@@ -89,6 +96,20 @@ pub struct NotionDatabaseSummary {
     pub icon_emoji: Option<String>,
     /// ISO 8601 last-edited timestamp from Notion (`"2026-06-01T…"`). The
     /// picker sorts recent-first; an empty string sorts to the bottom.
+    pub last_edited: String,
+}
+
+/// Public summary of a Notion *page* (i.e. a non-database leaf), returned
+/// by [`list_pages`] for the picker UI. Pages whose parent is a database
+/// row are filtered out — those should be imported via the book path so
+/// their typed properties land in a Pinkha Book row.
+pub struct NotionPageSummary {
+    /// 32-char hex ID (dashed UUID format).
+    pub id: String,
+    /// Concatenated plain-text title. Falls back to `"Untitled"` when
+    /// the page has no title property or it's empty.
+    pub title: String,
+    pub icon_emoji: Option<String>,
     pub last_edited: String,
 }
 
@@ -141,9 +162,7 @@ pub async fn list_books(token: &str) -> Result<Vec<NotionDatabaseSummary>, Extra
 /// existing legacy `import_from_notion` flow usable as-is. SOLID :
 /// extend, don't modify ; the original `list_books` is left
 /// untouched for any caller that wants the strict legacy behaviour.
-pub async fn list_books_v2025(
-    token: &str,
-) -> Result<Vec<NotionDatabaseSummary>, ExtractorError> {
+pub async fn list_books_v2025(token: &str) -> Result<Vec<NotionDatabaseSummary>, ExtractorError> {
     let client = NotionClient::new(token)?;
 
     let mut by_id: std::collections::HashMap<String, NotionDatabaseSummary> =
@@ -232,6 +251,132 @@ pub async fn list_books_v2025(
     Ok(summaries)
 }
 
+/// Lists every standalone Notion page the OAuth token can see.
+///
+/// "Standalone" = the page's `parent.type` is not `database_id`. Pages
+/// whose parent is a database are *rows* in disguise — they belong to
+/// the database-import path so their typed properties survive. The
+/// picker calls this for the second list section ("Pages") shown
+/// alongside the existing "Databases" section.
+pub async fn list_pages(token: &str) -> Result<Vec<NotionPageSummary>, ExtractorError> {
+    use self::schema::NotionPageParent;
+    let client = NotionClient::new(token)?;
+    let hits = client.list_accessible_pages().await?;
+    let mut summaries: Vec<NotionPageSummary> = hits
+        .into_iter()
+        .filter(|hit| !hit.archived && !hit.in_trash)
+        .filter(|hit| !matches!(hit.parent, Some(NotionPageParent::DatabaseId { .. })))
+        .map(|hit| {
+            // Title lives in whichever property has `type: title`.
+            let title: String = hit
+                .properties
+                .values()
+                .find_map(|v| {
+                    if let self::schema::NotionPagePropValue::Title { title } = v {
+                        Some(
+                            title
+                                .iter()
+                                .map(|run| run.plain_text.as_str())
+                                .collect::<String>(),
+                        )
+                    } else {
+                        None
+                    }
+                })
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Untitled".to_string());
+            let icon_emoji = match hit.icon {
+                Some(schema::NotionPageIcon::Emoji { emoji }) => Some(emoji),
+                _ => None,
+            };
+            NotionPageSummary {
+                id: hit.id,
+                title,
+                icon_emoji,
+                last_edited: hit.last_edited_time,
+            }
+        })
+        .collect();
+    summaries.sort_by(|a, b| b.last_edited.cmp(&a.last_edited));
+    Ok(summaries)
+}
+
+/// Imports a single Notion page as a standalone Pinkha leaf — no book
+/// row, no enclosing database. The page's child_pages recurse through
+/// the same machinery as the DB-row import path, so a nested hierarchy
+/// is preserved with `parent_leaf_id` links.
+///
+/// Returns the freshly-created leaf id so the caller can navigate to
+/// it after the import. Skipped block counts are aggregated through the
+/// returned [`ImportResult`].
+pub async fn import_standalone_page(
+    token: &str,
+    page_id: &str,
+    covers_dir: Option<&str>,
+    policy: ReimportPolicy,
+    docs: &(dyn LeafRepository + Send + Sync),
+) -> Result<(Uuid, ImportResult), ExtractorError> {
+    let client = NotionClient::new(token)?;
+    let reimport = Reimport::new(policy);
+    // Pull the full page metadata first — we need it for title, icon
+    // and cover before creating the leaf.
+    let page = client.get_page(page_id).await?;
+    let title = page
+        .properties
+        .values()
+        .find_map(|v| {
+            if let self::schema::NotionPagePropValue::Title { title } = v {
+                Some(
+                    title
+                        .iter()
+                        .map(|r| r.plain_text.as_str())
+                        .collect::<String>(),
+                )
+            } else {
+                None
+            }
+        })
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Untitled".to_string());
+
+    let notion_to_pinkha: Mutex<HashMap<String, Uuid>> = Mutex::new(HashMap::new());
+    let leaf_id = import_child_page(
+        &client,
+        &page.id,
+        &title,
+        None,
+        docs,
+        &notion_to_pinkha,
+        covers_dir,
+        &reimport,
+    )
+    .await?;
+
+    // Rewrite Notion mentions inside every leaf we just imported so
+    // sibling links resolve to pinkha leaves instead of notion.so URLs.
+    let map = notion_to_pinkha
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    for &pinkha_id in map.values() {
+        if let Err(err) = rewrite_notion_mentions(docs, pinkha_id, &map) {
+            eprintln!("[notion import] mention rewrite failed for {pinkha_id}: {err:?}");
+        }
+    }
+
+    // Best-effort block count — we don't bubble it back from
+    // `import_child_page` today, so report `0` rather than mislead.
+    let result = ImportResult {
+        app: "Notion",
+        book_id: None,
+        leaves: map.len(),
+        entries: 0,
+        blocks: 0,
+        skipped: 0,
+    };
+    Ok((leaf_id, result))
+}
+
 impl Default for NotionExtractor {
     fn default() -> Self {
         Self::new()
@@ -265,66 +410,102 @@ impl Extractor for NotionExtractor {
         let schema = client.get_book(&book_id).await?;
         let book_title = schema.title_plain();
 
-        // 4. Build the full property list for the Pinkha book.
-        //
-        //    Two synthetic properties are always added first:
-        //      - "__pinkha_page__" (Text)  — Pinkha leaf UUID for back-linking
-        //      - "Name" (Title)            — the Notion page title
-        //
-        //    Then all Notion properties (except the built-in "title" type, which
-        //    we already handle through the "Name" column) are appended.
+        // 4. Find or create the Pinkha book (PRO-235). A book imported before
+        //    carries the database's normalised Notion id; the user's policy
+        //    then decides whether its header is refreshed. Its rows are
+        //    matched page by page below, whatever the policy: Skip leaves the
+        //    existing ones alone but still brings in the new ones.
+        let reimport = Reimport::new(config.policy);
+        let book_key = normalize_notion_id(&book_id);
+        let resolution = reimport::resolve(dbs.find_by_notion_id(&book_key)?, config.policy);
 
-        let page_prop = Property::new(PAGE_LINK_PROPERTY, PropertyType::Text);
-        let page_prop_id: Uuid = page_prop.id;
-
-        let name_prop = Property::new("Name", PropertyType::Title);
-        let name_prop_id: Uuid = name_prop.id;
-
-        let mut all_properties: Vec<Property> = vec![page_prop, name_prop];
-
-        // Map from Notion property name → Pinkha property UUID.
-        let mut prop_map: HashMap<String, Uuid> = HashMap::new();
-
-        for (notion_name, def) in &schema.properties {
-            // Skip the built-in title column — it is handled via "Name" above.
-            if def.type_ == "title" {
-                continue;
-            }
-            let pinkha_type = map_property_type(def);
-            let prop = Property::new(notion_name.clone(), pinkha_type);
-            prop_map.insert(notion_name.clone(), prop.id);
-            all_properties.push(prop);
-        }
-
-        // 5. Create the Pinkha book with all properties at once. Thread
-        // Notion's `created_time` (when present) so the home view's
-        // sort-by-creation reflects the real Notion date, not the
-        // import time — empty fallback keeps fixtures lean.
         let title_inlines = vec![InlineText {
             content: book_title,
             styles: vec![],
         }];
-        let pinkha_book = {
-            let uow = NoOpUnitOfWork::with_leaves_books(docs, dbs);
-            if schema.created_time.is_empty() {
-                book_use_cases::create_book(&uow, title_inlines, all_properties)?
-            } else {
-                book_use_cases::create_book_with_created_at(
-                    &uow,
-                    title_inlines,
-                    all_properties,
-                    schema.created_time.clone(),
-                )?
-            }
-        };
-        let pinkha_book_id = pinkha_book.id;
 
-        // 5b. Carry over the Notion-side cover / icon / description so
-        // the imported book opens with the same hero the user
-        // configured in Notion. Each field is optional and is only
-        // applied when present — silent no-ops for books without
-        // a banner or icon.
-        {
+        let (pinkha_book_id, book_created) = match resolution {
+            reimport::Resolution::Create => {
+                // Two synthetic properties are always added first:
+                //   - "__pinkha_page__" (Text)  — Pinkha leaf UUID for back-linking
+                //   - "Name" (Title)            — the Notion page title
+                // Then every Notion property except the built-in "title" type
+                // (handled through "Name").
+                let mut all_properties = vec![
+                    Property::new(PAGE_LINK_PROPERTY, PropertyType::Text),
+                    Property::new("Name", PropertyType::Title),
+                ];
+                for (notion_name, def) in &schema.properties {
+                    if def.type_ != "title" {
+                        all_properties
+                            .push(Property::new(notion_name.clone(), map_property_type(def)));
+                    }
+                }
+                // Thread Notion's `created_time` (when present) so the home
+                // view's sort-by-creation reflects the real Notion date.
+                let uow = NoOpUnitOfWork::with_leaves_books(docs, dbs);
+                let mut book = if schema.created_time.is_empty() {
+                    book_use_cases::create_book(&uow, title_inlines, all_properties)?
+                } else {
+                    book_use_cases::create_book_with_created_at(
+                        &uow,
+                        title_inlines,
+                        all_properties,
+                        schema.created_time.clone(),
+                    )?
+                };
+                book.notion_id = Some(book_key.clone());
+                dbs.save(&book)?;
+                (book.id, true)
+            }
+            reimport::Resolution::Update(id) => {
+                let mut book = dbs.load(id)?;
+                book.title = title_inlines;
+                dbs.save(&book)?;
+                (id, false)
+            }
+            reimport::Resolution::Skip(id) => (id, false),
+        };
+
+        // 4b. Resolve the property ids the rows are written with, by name, on
+        //     the book as it is now: a re-imported book keeps its own ids.
+        //     A Notion column the book doesn't have yet is added — new data,
+        //     which even Skip brings in.
+        let (name_prop_id, page_prop_id, prop_map) = {
+            let uow = NoOpUnitOfWork::with_leaves_books(docs, dbs);
+            let find = |name: &str| {
+                dbs.load(pinkha_book_id)
+                    .map(|b| b.properties.iter().find(|p| p.name == name).map(|p| p.id))
+            };
+            let ensure = |name: &str, kind: PropertyType| -> Result<Uuid, ExtractorError> {
+                if let Some(id) = find(name)? {
+                    return Ok(id);
+                }
+                let prop = Property::new(name, kind);
+                let id = prop.id;
+                book_use_cases::add_property(&uow, pinkha_book_id, prop)?;
+                Ok(id)
+            };
+            let page_prop_id = ensure(PAGE_LINK_PROPERTY, PropertyType::Text)?;
+            let name_prop_id = ensure("Name", PropertyType::Title)?;
+            // Map from Notion property name → Pinkha property UUID.
+            let mut prop_map: HashMap<String, Uuid> = HashMap::new();
+            for (notion_name, def) in &schema.properties {
+                if def.type_ == "title" {
+                    continue;
+                }
+                let id = ensure(notion_name, map_property_type(def))?;
+                prop_map.insert(notion_name.clone(), id);
+            }
+            (name_prop_id, page_prop_id, prop_map)
+        };
+
+        // 5. Carry over the Notion-side cover / icon / description so the
+        // imported book opens with the same hero the user configured in
+        // Notion. Each field is only applied when Notion has it — a
+        // re-import never wipes a cover the user chose in Pinkha. Skip
+        // leaves an existing header as it is.
+        if !matches!(resolution, reimport::Resolution::Skip(_)) {
             let uow = NoOpUnitOfWork::with_leaves_books(docs, dbs);
             if let Some(cover_url) = schema.cover.as_ref().and_then(|c| c.url()) {
                 let _ = book_use_cases::update_book_cover(
@@ -334,8 +515,7 @@ impl Extractor for NotionExtractor {
                 );
             }
             if let Some(icon_value) = schema.icon.as_ref().and_then(notion_icon_identifier) {
-                let _ =
-                    book_use_cases::update_book_icon(&uow, pinkha_book_id, Some(icon_value));
+                let _ = book_use_cases::update_book_icon(&uow, pinkha_book_id, Some(icon_value));
             }
             if !schema.description.is_empty() {
                 let desc = schema
@@ -348,11 +528,12 @@ impl Extractor for NotionExtractor {
                     .collect::<Vec<_>>();
                 let _ = book_use_cases::update_book_description(&uow, pinkha_book_id, desc);
             }
-            // Imported books land locked by default — Notion data
-            // is read-only state we don't want to accidentally edit
-            // before the user has reviewed the import. They can flip
-            // the lock off from the DB header lock button.
-            let _ = book_use_cases::update_book_locked(&uow, pinkha_book_id, true);
+            // A new book lands locked — Notion data is read-only state we
+            // don't want to accidentally edit before the user has reviewed
+            // the import. A re-imported one keeps the lock the user chose.
+            if book_created {
+                let _ = book_use_cases::update_book_locked(&uow, pinkha_book_id, true);
+            }
         }
 
         // 6. Paginate through all Notion pages (rows) and import each one.
@@ -399,6 +580,7 @@ impl Extractor for NotionExtractor {
                         dbs,
                         config.covers_dir.as_deref(),
                         &notion_to_pinkha,
+                        &reimport,
                     )
                 })
                 .collect();
@@ -412,30 +594,55 @@ impl Extractor for NotionExtractor {
                 // doc is created) so the rollback is complete.
                 if crate::extractors::cancel::requested() {
                     drop(imported);
-                    purge_partial_import(docs, dbs, pinkha_book_id, &notion_to_pinkha);
+                    purge_partial_import(
+                        docs,
+                        dbs,
+                        book_created.then_some(pinkha_book_id),
+                        &reimport,
+                    );
                     return Err(ExtractorError::Cancelled);
                 }
                 let page = result?;
+                // The row this leaf already has, if any: entries point at
+                // their leaf, and the leaf carries the Notion origin.
+                let existing_entry = dbs
+                    .load(pinkha_book_id)?
+                    .entries
+                    .iter()
+                    .find(|e| e.leaf_id == Some(page.leaf_id) && e.deleted_at.is_none())
+                    .map(|e| e.id);
                 {
                     let uow = NoOpUnitOfWork::with_leaves_books(docs, dbs);
-                    if page.created_time.is_empty() {
-                        book_use_cases::add_entry_with_leaf(
-                            &uow,
-                            pinkha_book_id,
-                            page.values,
-                            page.leaf_id,
-                        )?;
-                    } else {
-                        book_use_cases::add_entry_with_leaf_and_created_at(
-                            &uow,
-                            pinkha_book_id,
-                            page.values,
-                            page.leaf_id,
-                            page.created_time.clone(),
-                        )?;
+                    match (existing_entry, page.claim) {
+                        // Skip: the row stays as the user left it.
+                        (Some(_), Claim::Skipped(_)) => {}
+                        (Some(entry_id), _) => {
+                            book_use_cases::update_entry(
+                                &uow,
+                                pinkha_book_id,
+                                entry_id,
+                                page.values,
+                            )?;
+                        }
+                        (None, _) if page.created_time.is_empty() => {
+                            book_use_cases::add_entry_with_leaf(
+                                &uow,
+                                pinkha_book_id,
+                                page.values,
+                                page.leaf_id,
+                            )?;
+                        }
+                        (None, _) => {
+                            book_use_cases::add_entry_with_leaf_and_created_at(
+                                &uow,
+                                pinkha_book_id,
+                                page.values,
+                                page.leaf_id,
+                                page.created_time.clone(),
+                            )?;
+                        }
                     }
                 }
-
                 // The book row contributes the page itself; nested
                 // child_page blocks turn into additional pinkha leaves
                 // counted here so the import summary stays truthful.
@@ -497,26 +704,31 @@ impl Extractor for NotionExtractor {
     }
 }
 
-/// Rolls back a cancelled import: hard-deletes every leaf the run
-/// created (top pages and nested child pages — all registered in
-/// `notion_to_pinkha`) plus the freshly created book. Best-effort on
-/// purpose — a rollback must never surface an error of its own.
+/// Rolls back a cancelled import: hard-deletes every leaf **this run
+/// created** (top pages and nested child pages) and the book if this run
+/// created it. Best-effort on purpose — a rollback must never surface an
+/// error of its own.
+///
+/// Only what this run created (PRO-235). The id map also holds leaves that
+/// existed before — refreshed or skipped on a re-import — and purging those
+/// would destroy notes the user already had.
 fn purge_partial_import(
     docs: &(dyn LeafRepository + Send + Sync),
     dbs: &(dyn BookRepository + Send + Sync),
-    book_id: Uuid,
-    notion_to_pinkha: &Mutex<HashMap<String, Uuid>>,
+    created_book: Option<Uuid>,
+    reimport: &Reimport,
 ) {
     let uow = NoOpUnitOfWork::with_leaves_books(docs, dbs);
-    let map = notion_to_pinkha.lock().unwrap_or_else(|e| e.into_inner());
-    for leaf_id in map.values() {
+    for leaf_id in reimport.created_ids() {
         // Soft-delete first (purge only touches trashed rows), then purge —
         // a cancelled import should leave no trace, not fill the trash.
-        let _ = use_cases::delete_leaf(&uow, *leaf_id);
-        let _ = use_cases::purge_leaf(&uow, *leaf_id);
+        let _ = use_cases::delete_leaf(&uow, leaf_id);
+        let _ = use_cases::purge_leaf(&uow, leaf_id);
     }
-    let _ = book_use_cases::delete_book(&uow, book_id);
-    let _ = book_use_cases::purge_book(&uow, book_id);
+    if let Some(book_id) = created_book {
+        let _ = book_use_cases::delete_book(&uow, book_id);
+        let _ = book_use_cases::purge_book(&uow, book_id);
+    }
 }
 
 // ── Page import helper ────────────────────────────────────────────────────────
@@ -526,6 +738,9 @@ fn purge_partial_import(
 /// rows sequentially, in order, outside the concurrent fetch window.
 struct ImportedPage {
     leaf_id: Uuid,
+    /// Whether the leaf was created, refreshed or left alone (PRO-235):
+    /// decides whether the book row is added, updated or kept.
+    claim: Claim,
     values: HashMap<Uuid, PropertyValue>,
     block_count: usize,
     skipped_count: usize,
@@ -552,6 +767,7 @@ async fn import_page(
     dbs: &(dyn BookRepository + Send + Sync),
     covers_dir: Option<&str>,
     notion_to_pinkha: &Mutex<HashMap<String, Uuid>>,
+    reimport: &Reimport,
 ) -> Result<ImportedPage, ExtractorError> {
     // Extract the page title from the "title" property type.
     let plain_title = page
@@ -571,18 +787,19 @@ async fn import_page(
         })
         .unwrap_or_else(|| "Untitled".to_string());
 
-    // Create the Pinkha leaf, threading Notion's `created_time`
-    // through so the imported doc keeps its real creation date in the
-    // SQLite row's `created_at` column. Falls back to `now()` (the
-    // default `create_leaf` path) when Notion didn't send a
-    // timestamp.
+    // Find or create the Pinkha leaf (PRO-235). A new one threads Notion's
+    // `created_time` through so the imported doc keeps its real creation
+    // date in the SQLite row's `created_at` column; `now()` otherwise.
     let uow = NoOpUnitOfWork::with_leaves_books(docs, dbs);
-    let doc = if page.created_time.is_empty() {
-        use_cases::create_leaf(&uow, &plain_title)?
-    } else {
-        use_cases::create_leaf_with_created_at(&uow, &plain_title, page.created_time.clone())?
-    };
-    let leaf_id = doc.id;
+    let claim = claim_leaf(
+        docs,
+        reimport,
+        &page.id,
+        parse_inline(&plain_title),
+        &page.created_time,
+        None,
+    )?;
+    let leaf_id = claim.id();
     // Register the mapping immediately: if the user cancels while this
     // future is still in flight, the rollback walks the map — a leaf
     // created but not yet registered would leak.
@@ -593,67 +810,38 @@ async fn import_page(
 
     // Debug log : record the Notion-side timestamp + what we forwarded
     // so we can verify the createdAt round-trip after import.
-    if let Some(dir) = covers_dir {
-        use std::io::Write;
-        let line = format!(
-            "[createdAt] page={} title={:?} notion_created_time={:?} leaf_id={} leaf_created_at={:?}\n",
-            page.id, plain_title, page.created_time, leaf_id, doc.created_at
+    // Carries the page title verbatim — debug-only, see `diagnostics`.
+    if diagnostics::enabled() {
+        diagnostics::log(
+            covers_dir,
+            &format!(
+                "[createdAt] page={} title={:?} notion_created_time={:?} leaf_id={} claim={:?}",
+                page.id, plain_title, page.created_time, leaf_id, claim
+            ),
         );
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(format!("{dir}/notion-debug.log"))
-        {
-            let _ = f.write_all(line.as_bytes());
-        }
     }
 
-    // Imports default to locked = true so the user reads the extracted
-    // content (which they didn't write themselves) before editing it.
-    // They can unlock from the toolbar.
-    use_cases::update_leaf_locked(&uow, leaf_id, true)?;
-
-    // Carry the Notion cover over to the new Pinkha leaf. When a covers
-    // directory is provided, the image is downloaded and stored locally —
-    // critical for Notion-hosted URLs which expire after ~1h. Otherwise we
-    // fall back to storing the raw URL (the SwiftUI renderer resolves it
-    // via AsyncImage but it'll break once the URL dies).
-    if let Some(url) = page.cover.as_ref().and_then(|c| c.url()) {
-        let stored = if let Some(dir) = covers_dir {
-            download_cover(client, url, dir, leaf_id)
-                .await
-                .unwrap_or_else(|_| url.to_string())
-        } else {
-            url.to_string()
-        };
-        use_cases::update_leaf_cover(&uow, leaf_id, Some(stored))?;
-    }
-
-    // Icons are independent of covers in Notion (a page can have both, one,
-    // or neither). Emojis stay as-is (the renderer prints them directly);
-    // URL-shaped icons get downloaded with a `_icon` suffix so they don't
-    // collide with the cover file on disk.
-    if let Some(icon) = page.icon.as_ref() {
-        let stored = match icon {
-            schema::NotionPageIcon::Emoji { emoji } => Some(emoji.clone()),
-            schema::NotionPageIcon::External { external } => {
-                Some(download_or_keep_icon(client, &external.url, covers_dir, leaf_id).await)
-            }
-            schema::NotionPageIcon::File { file } => {
-                Some(download_or_keep_icon(client, &file.url, covers_dir, leaf_id).await)
-            }
-            schema::NotionPageIcon::Unknown => None,
-        };
-        if let Some(value) = stored {
-            use_cases::update_leaf_icon(&uow, leaf_id, Some(value))?;
-        }
-    }
-
-    // Fetch and add all blocks to the leaf efficiently (bulk in-memory, one save).
-    // Child_page blocks encountered along the way materialise as nested
-    // pinkha leaves linked to this one via `parent_leaf_id`.
-    let (block_count, skipped_count, child_leaf_count) =
-        fetch_and_add_blocks(client, &page.id, leaf_id, docs, notion_to_pinkha, covers_dir).await?;
+    // New leaves are locked by `claim_leaf` (the user reads the extracted
+    // content before editing it); a refreshed one keeps the user's choice.
+    //
+    // With Skip, an already-imported page keeps everything: no decoration,
+    // no content fetch. Its book row is still built below, in case the row
+    // itself went missing.
+    let (block_count, skipped_count, child_leaf_count) = if claim.writes() {
+        decorate_and_fill(
+            client,
+            page,
+            leaf_id,
+            &uow,
+            docs,
+            covers_dir,
+            notion_to_pinkha,
+            reimport,
+        )
+        .await?
+    } else {
+        (0, 0, 0)
+    };
 
     // Build the book entry values.
     let mut values: HashMap<Uuid, PropertyValue> = HashMap::new();
@@ -679,12 +867,77 @@ async fn import_page(
 
     Ok(ImportedPage {
         leaf_id,
+        claim,
         values,
         block_count,
         skipped_count,
         child_leaf_count,
         created_time: page.created_time.clone(),
     })
+}
+
+/// Cover, icon and content of one database row's leaf — what a fresh or a
+/// refreshed page receives from Notion. Returns the block counts.
+#[allow(clippy::too_many_arguments)]
+async fn decorate_and_fill(
+    client: &NotionClient,
+    page: &schema::NotionPageResult,
+    leaf_id: Uuid,
+    uow: &NoOpUnitOfWork<'_>,
+    docs: &(dyn LeafRepository + Send + Sync),
+    covers_dir: Option<&str>,
+    notion_to_pinkha: &Mutex<HashMap<String, Uuid>>,
+    reimport: &Reimport,
+) -> Result<(usize, usize, usize), ExtractorError> {
+    // Carry the Notion cover over to the new Pinkha leaf. When a covers
+    // directory is provided, the image is downloaded and stored locally —
+    // critical for Notion-hosted URLs which expire after ~1h. Otherwise we
+    // fall back to storing the raw URL (the SwiftUI renderer resolves it
+    // via AsyncImage but it'll break once the URL dies).
+    if let Some(url) = page.cover.as_ref().and_then(|c| c.url()) {
+        let stored = if let Some(dir) = covers_dir {
+            download_cover(client, url, dir, leaf_id)
+                .await
+                .unwrap_or_else(|_| url.to_string())
+        } else {
+            url.to_string()
+        };
+        use_cases::update_leaf_cover(uow, leaf_id, Some(stored))?;
+    }
+
+    // Icons are independent of covers in Notion (a page can have both, one,
+    // or neither). Emojis stay as-is (the renderer prints them directly);
+    // URL-shaped icons get downloaded with a `_icon` suffix so they don't
+    // collide with the cover file on disk.
+    if let Some(icon) = page.icon.as_ref() {
+        let stored = match icon {
+            schema::NotionPageIcon::Emoji { emoji } => Some(emoji.clone()),
+            schema::NotionPageIcon::External { external } => {
+                Some(download_or_keep_icon(client, &external.url, covers_dir, leaf_id).await)
+            }
+            schema::NotionPageIcon::File { file } => {
+                Some(download_or_keep_icon(client, &file.url, covers_dir, leaf_id).await)
+            }
+            schema::NotionPageIcon::Unknown => None,
+        };
+        if let Some(value) = stored {
+            use_cases::update_leaf_icon(uow, leaf_id, Some(value))?;
+        }
+    }
+
+    // Fetch and set all blocks on the leaf efficiently (bulk in-memory, one
+    // save). Child_page blocks encountered along the way materialise as
+    // nested pinkha leaves linked to this one via `parent_leaf_id`.
+    fetch_and_add_blocks(
+        client,
+        &page.id,
+        leaf_id,
+        docs,
+        notion_to_pinkha,
+        covers_dir,
+        reimport,
+    )
+    .await
 }
 
 /// Paginates through a page's block children, fetches nested children
@@ -701,15 +954,28 @@ async fn fetch_and_add_blocks(
     docs: &(dyn LeafRepository + Send + Sync),
     notion_to_pinkha: &Mutex<HashMap<String, Uuid>>,
     covers_dir: Option<&str>,
+    reimport: &Reimport,
 ) -> Result<(usize, usize, usize), ExtractorError> {
-    let (root_blocks, skipped, child_leaves) =
-        fetch_blocks_recursive(client, page_id, leaf_id, docs, notion_to_pinkha, covers_dir).await?;
+    let (root_blocks, skipped, child_leaves) = fetch_blocks_recursive(
+        client,
+        page_id,
+        leaf_id,
+        docs,
+        notion_to_pinkha,
+        covers_dir,
+        reimport,
+    )
+    .await?;
 
     let count = count_blocks_recursive(&root_blocks);
 
-    // Bulk in-memory update: load → extend root blocks → save once.
+    // Bulk in-memory update: load → set root blocks → save once.
+    //
+    // **Assigned, not extended.** A fresh leaf has no blocks, so the two
+    // were the same — until a re-import updates a leaf that already holds
+    // the previous content: extending would show every block twice.
     let mut doc = docs.load(leaf_id)?;
-    doc.blocks.extend(root_blocks);
+    doc.blocks = root_blocks;
     docs.save(&doc)?;
 
     Ok((count, skipped, child_leaves))
@@ -732,6 +998,7 @@ async fn fetch_blocks_recursive(
     docs: &(dyn LeafRepository + Send + Sync),
     notion_to_pinkha: &Mutex<HashMap<String, Uuid>>,
     covers_dir: Option<&str>,
+    reimport: &Reimport,
 ) -> Result<(Vec<crate::domain::leaf::Block>, usize, usize), ExtractorError> {
     use crate::domain::leaf::{Block, BlockContent};
 
@@ -761,10 +1028,11 @@ async fn fetch_blocks_recursive(
                     client,
                     &notion_block.id,
                     &title,
-                    owning_leaf_id,
+                    Some(owning_leaf_id),
                     docs,
                     notion_to_pinkha,
                     covers_dir,
+                    reimport,
                 )
                 .await?;
                 child_leaves_created += 1;
@@ -796,6 +1064,7 @@ async fn fetch_blocks_recursive(
                                 docs,
                                 notion_to_pinkha,
                                 covers_dir,
+                                reimport,
                             ))
                             .await?;
                         total_skipped += child_skipped;
@@ -831,38 +1100,46 @@ async fn fetch_blocks_recursive(
     Ok((root_blocks, total_skipped, child_leaves_created))
 }
 
-/// Creates a pinkha leaf for a Notion `child_page` and fetches its own
-/// block tree (which may itself contain further nested pages). Returns the
-/// new pinkha leaf id, ready to be embedded in the parent via a
-/// [`BlockContent::Leaf`] block.
+/// Finds or creates the pinkha leaf for a Notion `child_page` (or a page
+/// picked on its own) and fetches its block tree (which may itself contain
+/// further nested pages). Returns the leaf id, ready to be embedded in the
+/// parent via a [`BlockContent::Leaf`] block.
+///
+/// A page already imported goes through the user's policy (PRO-235): with
+/// Skip, it is left as it is and its content is not fetched at all.
+#[allow(clippy::too_many_arguments)]
 async fn import_child_page(
     client: &NotionClient,
     notion_id: &str,
     title: &str,
-    parent_leaf_id: Uuid,
+    parent_leaf_id: Option<Uuid>,
     docs: &(dyn LeafRepository + Send + Sync),
     notion_to_pinkha: &Mutex<HashMap<String, Uuid>>,
     covers_dir: Option<&str>,
+    reimport: &Reimport,
 ) -> Result<Uuid, ExtractorError> {
-    use crate::domain::leaf::{Leaf, InlineText};
-
-    // Build the child leaf up front so we have its id before fetching
-    // any nested content (a grand-child page that mentions us should rewrite
-    // to a known id).
-    let mut child = Leaf::new(vec![InlineText {
-        content: title.to_string(),
-        styles: Vec::new(),
-    }]);
-    child.parent_leaf_id = Some(parent_leaf_id);
-    // Imports always default to locked: the user should read the imported
-    // content before mutating it. Mirrors `import_page`'s top-level pages.
-    child.locked = true;
-    let child_id = child.id;
-    docs.save(&child)?;
+    // Claim the leaf up front so we have its id before fetching any nested
+    // content (a grand-child page that mentions us should rewrite to a known
+    // id). New leaves are locked: the user reads imported content first.
+    let claim = claim_leaf(
+        docs,
+        reimport,
+        notion_id,
+        vec![InlineText {
+            content: title.to_string(),
+            styles: Vec::new(),
+        }],
+        "",
+        parent_leaf_id,
+    )?;
+    let child_id = claim.id();
     notion_to_pinkha
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .insert(normalize_notion_id(notion_id), child_id);
+    if !claim.writes() {
+        return Ok(child_id);
+    }
 
     // Fetch the page metadata to recover the icon and cover, which the
     // `child_page` block payload doesn't carry. A failed fetch shouldn't
@@ -878,17 +1155,9 @@ async fn import_child_page(
         ),
         Err(err) => format!("FAIL '{}' (id={}): {err:?}\n", title, notion_id),
     };
-    eprintln!("[notion import] {}", log_line.trim_end());
-    if let Some(dir) = covers_dir {
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(format!("{dir}/notion-debug.log"))
-        {
-            let _ = f.write_all(log_line.as_bytes());
-        }
-    }
+    // `log_line` embeds the page title — debug-only, see `diagnostics`.
+    diagnostics::console(&format!("[notion import] {}", log_line.trim_end()));
+    diagnostics::log(covers_dir, &log_line);
     if let Ok(meta) = get_page_result {
         // Cover: same download path as `import_page` so Notion-hosted
         // covers don't expire on us.
@@ -934,6 +1203,7 @@ async fn import_child_page(
         docs,
         notion_to_pinkha,
         covers_dir,
+        reimport,
     ))
     .await?;
 
@@ -949,17 +1219,13 @@ async fn import_child_page(
 /// actually returns (in particular whether `child_page` shows up at all
 /// from `get_page_blocks`).
 fn log_block_type(covers_dir: Option<&str>, parent_id: &str, block_type: &str) {
-    eprintln!("[notion blocks] parent={parent_id} type={block_type}");
-    if let Some(dir) = covers_dir {
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(format!("{dir}/notion-debug.log"))
-        {
-            let _ = writeln!(f, "[blocks] parent={parent_id} type={block_type}");
-        }
-    }
+    diagnostics::console(&format!(
+        "[notion blocks] parent={parent_id} type={block_type}"
+    ));
+    diagnostics::log(
+        covers_dir,
+        &format!("[blocks] parent={parent_id} type={block_type}"),
+    );
 }
 
 /// Counts blocks at all levels of the tree (recursive).

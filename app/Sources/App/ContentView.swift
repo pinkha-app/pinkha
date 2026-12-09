@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaDesignSystem
 import PinkhaFFI
 import PinkhaCore
 import PinkhaComposer
@@ -18,26 +19,137 @@ struct ContentView: View {
     @State private var store = PinkhaStore()
     @State private var composer = Composer()
     @State private var tabManager = TabManager()
+    @State private var readerMode = ReaderMode()
+    /// App-wide ambient-light monitor — drives `ReaderAppearance.ambient`
+    /// ("Match Surroundings"). One instance for the whole app, injected
+    /// via `@Environment` so any leaf can read its `isDark` derived
+    /// value without spinning up its own brightness observer.
+    @State private var ambientLight = AmbientLight()
     @Environment(AppSettings.self) private var settings
+    /// Live device color scheme (post AppSettings window override).
+    /// Used as the fallback when no leaf is forcing a scheme via
+    /// `readerMode.activeLeafColorScheme` — keeps the accessory bar
+    /// matched to the global appearance instead of hard-coding light.
+    @Environment(\.colorScheme) private var systemColorScheme
 
     /// Tracks crossing of the swipe-up haptic threshold so we fire
     /// the "ready to commit" tap exactly once per drag, not on every
     /// pixel past the line.
     @State private var swipeUpHapticFired = false
 
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
+        ZStack(alignment: .topTrailing) {
+            tabsChrome
+            // Floating exit button — only visible in reader mode. Sits
+            // in the top-right safe-area so it doesn't overlap the leaf
+            // content the user is reading. Glass capsule mirrors the
+            // CreateBubble's surface vocabulary.
+            if readerMode.isActive {
+                readerExitButton
+                    .padding(.trailing, 16)
+                    .padding(.top, 8)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: readerMode.isActive)
+        // Multi-finger long-press gesture installed at the window
+        // level — sees every touch without participating in hit-testing.
+        // Reader mode is a leaf-only affordance : entering it from the
+        // library home or a book picker would just hide a tab bar with
+        // nothing to read. We guard on `composer.currentContext` here
+        // so the gesture is a no-op outside a leaf ; the same guard
+        // applies to the toggle from LeafView's overflow menu (the
+        // menu is simply absent on non-leaf surfaces).
+        .multiFingerLongPress(
+            enabled: settings.readerLongPressEnabled,
+            fingerCount: settings.readerLongPressFingerCount
+        ) {
+            switch composer.currentContext {
+            case .leaf:               readerMode.toggle()
+            case .root, .shelf, .book:
+                // Exit gesture still works even when not "in" a leaf
+                // — if the user somehow ended up in reader mode and
+                // navigated away, they can always come out.
+                if readerMode.isActive { readerMode.deactivate() }
+            }
+        }
+        // Status bar hide is opt-in — most users want time/battery
+        // visible while reading, but Lecteur-Safari fans can opt into
+        // full immersion via the setting.
+        .statusBarHidden(readerMode.isActive && settings.readerHidesStatusBar)
+        .environment(readerMode)
+        .environment(ambientLight)
+    }
+
+    /// Wraps the existing tab-view + chrome stack. Extracted so the
+    /// reader-mode overlay can live alongside it without having to
+    /// thread all the modifiers through a second branch.
+    @ViewBuilder
+    private var tabsChrome: some View {
         rootTabs
             // iOS 26 tab-bar morphing : the tab bar collapses when the user
             // scrolls down so the content gets more breathing room, and
-            // reappears on scroll-up. Search (role: .search) automatically
-            // detaches into its own glass bubble on the right.
+            // reappears on scroll-up.
             .tabBarMinimizeBehavior(.onScrollDown)
+            // What actually detaches Search into its own bubble. iOS 27
+            // reserves that "prominent" treatment — UITabBarController.h:
+            // "…a UISearchTab that could become prominent (when
+            // automaticallyActivatesSearch = true)". UISearchTab.h documents
+            // that flag's default as NO, so the role alone is not enough.
+            // This modifier is SwiftUI's spelling of setting it to YES.
+            .tabViewSearchActivation(.searchTabSelection)
+            // Tab-bar hiding in reader mode is owned by `LeafView` (the
+            // only context where reader mode is meaningful). Applying
+            // it here AND there would double-toggle ; the leaf-level
+            // modifier propagates up the NavigationStack / TabView
+            // chain reliably.
             // Tint applied right on the TabView (BEFORE the .alert/.sheet
             // modifiers below) so only the selected-tab indicator picks up
             // the accent. Placing it later in the chain would have caused
             // the alerts/sheets attached afterwards to inherit the orange
             // env and repaint their default Buttons.
             .tint(settings.accentColor)
+            // Lifts every screen off pure black in dark mode by
+            // putting the window at UIKit's elevated interface
+            // level — the same rung the app's own sheets already
+            // sit on. Page and rows move together, so their
+            // separation survives. Cf. ElevatedInterfaceLevel.
+            .pinkhaElevatedSurfaces()
+            // Sauvegarde automatique au passage en arrière-plan.
+            //
+            // Ce moment est le bon pour trois raisons : l'utilisateur ne
+            // regarde plus l'écran, aucune frappe n'est en cours (donc la
+            // base est cohérente), et iOS accorde encore un court sursis
+            // d'exécution. `runIfDue` ne fait rien si l'intervalle n'est pas
+            // écoulé, donc l'appel est bon marché à chaque bascule.
+            //
+            // Détaché du fil principal : l'écriture est bloquante et n'a
+            // aucune raison de retarder la mise en veille de l'interface.
+            // Préparer le conteneur iCloud dès le démarrage, hors du fil
+            // principal. Le premier accès au conteneur est ce qui déclenche
+            // sa mise à disposition par iOS ; attendre le premier instantané
+            // pour le faire, c'est garantir que celui-là partira en local.
+            .task {
+                await Task.detached(priority: .utility) {
+                    LibrarySnapshots.warmUpCloudContainer()
+                }.value
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .background, let api = store.api else { return }
+                Task.detached(priority: .utility) {
+                    LibrarySnapshots.runIfDue(api: api)
+                }
+            }
+            // When a leaf is open with a Books-style theme override
+            // (e.g. dark "Tranquille" while the app is in light mode),
+            // mirror its effective `ColorScheme` onto the entire
+            // TabView so the bottom-accessory bar (CreateBubble) and
+            // the tab bar's own glass chrome render with matching
+            // icon colors. Nil = no leaf is forcing a scheme right
+            // now ; the tab bar follows the global appearance.
+            .preferredColorScheme(readerMode.activeLeafColorScheme)
             // Inject the Composer so deep navigation destinations
             // (ShelfView, LeafView) can flip the creation context
             // when they appear / disappear without having to be passed
@@ -50,12 +162,29 @@ struct ContentView: View {
             // entry points — new leaf, new book, new shelf and an
             // overflow menu (trash + imports). Stays visible across all tabs
             // so creation is always one tap away, à la Apple Music mini-player.
-            .tabViewBottomAccessory {
+            // Hidden in reader mode (PRO-59) and, per PRO-60, when the
+            // user is not at the library root. Toggleable in Settings →
+            // Create bubble.
+            //
+            // **Use the official `isEnabled:` overload, NOT a custom helper.**
+            // SwiftUI ships two overloads of `tabViewBottomAccessory` —
+            // one without `isEnabled` and one with — both at the same type
+            // signature. The `isEnabled` overload collapses the slot
+            // properly without rebuilding the TabView subtree. A previous
+            // custom `tabViewBottomAccessory(when:)` helper that swapped
+            // between `self.tabViewBottomAccessory{...}` and bare `self`
+            // landed in SwiftUI's `_ConditionalContent` which treats the
+            // branch swap as a view replacement — that tore down the
+            // inner NavigationStack mid-push and dropped the user back
+            // on the home view after every tap.
+            .tabViewBottomAccessory(isEnabled: !readerMode.isActive && shouldShowAccessory) {
                 CreateBubble(
                     onNewLeaf: { composer.openNewLeaf() },
                     onNewBook: { composer.openNewBook() },
                     onNewShelf: { composer.openNewShelf() },
                     onShowTrash: { composer.showingTrash = true },
+                    onShowBackup: { composer.showingBackup = true },
+                    onShowDuplicates: { composer.showingDuplicates = true },
                     onDeleteAll: { composer.showingDeleteAllConfirm = true },
                     hasItemsForDeleteAll: !store.items.isEmpty,
                     onImportNotion: { composer.showingNotionImport = true },
@@ -64,12 +193,115 @@ struct ContentView: View {
                     onImportCraftCombined: { composer.showingCraftCombinedImport = true },
                     onShowAllLeaves: { openSwitcher() }
                 )
+                // `.tabViewBottomAccessory` hosts its content in a
+                // UIKit-bridged container that doesn't pick up the
+                // TabView's outer `.preferredColorScheme` (preference
+                // values bubble UP the tree ; the hosting wrapper
+                // doesn't republish them downward into the closure).
+                //
+                // The reliable fix per Apple's docs is to write
+                // `\.colorScheme` directly into the environment of
+                // the accessory subtree — that overrides SwiftUI's
+                // `Color.primary` / `.secondary` resolution down here
+                // without depending on preference propagation.
+                .environment(\.colorScheme,
+                             readerMode.activeLeafColorScheme
+                                ?? systemColorScheme)
             }
             .modifier(ContentSheets(composer: composer, store: store, settings: settings, tabManager: tabManager))
             .modifier(ContentAlerts(composer: composer, store: store))
             .onAppear { store.connect() }
             .task { composer.bindQuickActions() }
             .errorAlert(message: $store.errorMessage, onRetry: store.load)
+            // Bibliothèque disparue depuis le lancement précédent (PRO-146) :
+            // le dire, et proposer la restauration, plutôt que de laisser
+            // l'utilisateur devant une bibliothèque vide sans explication.
+            //
+            // Par `.task` et non directement depuis le verdict : `connect()`
+            // tourne dans `onAppear`, et présenter quelque chose depuis ce
+            // tour-là rouvre la récursion de mise à jour documentée dans
+            // CLAUDE.md. `.task` s'exécute sur un tour de boucle neuf.
+            .task {
+                if case .libraryVanished(let previous) = store.launchVerdict {
+                    vanishedSince = previous
+                }
+                await openScreenshotScreen()
+            }
+            .alert(
+                "Your library is empty",
+                isPresented: Binding(get: { vanishedSince != nil }, set: { if !$0 { vanishedSince = nil } }),
+                presenting: vanishedSince
+            ) { _ in
+                Button("Choose a snapshot") { composer.showingBackup = true }
+                Button("Not now", role: .cancel) {}
+            } message: { previous in
+                Text("At its last launch on \(previous.date.formatted(date: .abbreviated, time: .shortened)), Pinkha held \(previous.liveLeaves) leaves and \(previous.liveBooks) books. Your snapshots can bring them back.")
+            }
+    }
+
+    /// The screen an App Store screenshot shows, named by `--screen <name>`
+    /// next to `--store-screenshots` (PRO-164). A launch argument rather
+    /// than a URL: `simctl openurl` raises a system confirmation that ends
+    /// up in the screenshot (lesson from ONT's `captures.sh`).
+    ///
+    /// Through `.task`, like the alert above: navigating from `onAppear`
+    /// reopens the update recursion documented in CLAUDE.md.
+    private func openScreenshotScreen() async {
+        switch screenshotScreen {
+        case "leaf":
+            // After the splash : `LibraryView` consumes `pendingOpenLeaf`
+            // through `onChange`, which a value set before it exists never
+            // fires.
+            try? await Task.sleep(for: .seconds(1.5))
+            composer.pendingOpenLeaf = store.demoLibrary?.showcaseLeafId
+        case "book":
+            composer.selectedTab = .books
+        default:
+            break
+        }
+    }
+
+    /// The `--screen` value, under `--store-screenshots` only.
+    private var screenshotScreen: String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("--store-screenshots"),
+              let i = args.firstIndex(of: "--screen"), i + 1 < args.count
+        else { return nil }
+        return args[i + 1]
+    }
+
+    /// The demo book the Books tab opens for the `book` screenshot.
+    private var screenshotBookId: String? {
+        screenshotScreen == "book" ? store.demoLibrary?.showcaseBookId : nil
+    }
+
+    /// Relevé du lancement précédent quand la bibliothèque a disparu depuis.
+    @State private var vanishedSince: LaunchRecord?
+
+    /// Whether the CreateBubble should render in the current context.
+    /// Returns false when the user has the "Hide outside Library root"
+    /// setting on (default) AND is anywhere deeper than the library
+    /// home (inside a shelf / leaf / book). Always true when the user
+    /// has opted out.
+    private var shouldShowAccessory: Bool {
+        guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
+        return composer.currentContext == .root
+    }
+
+    /// The discoverable escape hatch — top-right floating capsule with
+    /// the `eyeglasses.slash` glyph. Tap = exit reader mode. Pairs with
+    /// the multi-finger long-press for users who forget the gesture.
+    private var readerExitButton: some View {
+        Button { readerMode.deactivate() } label: {
+            Image(systemName: "eyeglasses.slash")
+                .font(.title3.weight(.regular))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
+        .accessibilityLabel("Exit reader mode")
     }
 
     // ── Root tabs ────────────────────────────────────────────────────────
@@ -99,7 +331,7 @@ struct ContentView: View {
             }
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
-                BooksHomeView(store: store)
+                BooksHomeView(store: store, openOnAppear: screenshotBookId)
             }
             Tab("Inbox",
                 systemImage: store.hasInboxNotification ? "tray.badge.fill" : "tray.fill",
@@ -208,6 +440,14 @@ private struct ContentSheets: ViewModifier {
             .sheet(isPresented: $composer.showingTrash) {
                 TrashView().environment(store)
             }
+            .sheet(isPresented: $composer.showingBackup) {
+                BackupView().environment(store)
+            }
+            // Explicit `.environment(store)`, as for Backup: an iOS 26 sheet
+            // doesn't reliably inherit the presenter's environment.
+            .sheet(isPresented: $composer.showingDuplicates) {
+                DuplicatesView().environment(store)
+            }
             .fullScreenCover(isPresented: $composer.showingAllLeaves) {
                 AllLeavesSwitcher(store: store) { leafId in
                     composer.showingAllLeaves = false
@@ -301,7 +541,8 @@ private struct ContentSheets: ViewModifier {
                                          in: composer.currentContext,
                                          style: standaloneStyle)
             }
-            if case .leaf(let parentId) = composer.currentContext, let newId {
+            switch (composer.currentContext, newId) {
+            case (.leaf(let parentId), let id?):
                 // For `.leaf` context, the active editor's VM
                 // owns the in-memory blocks. Signal it via the
                 // composer so *it* performs the `addBlock` for the
@@ -310,13 +551,22 @@ private struct ContentSheets: ViewModifier {
                 // and get overwritten.
                 composer.pendingChildPage = Composer.PendingChildPage(
                     parentLeafId: parentId,
-                    childLeafId: newId
+                    childLeafId: id
                 )
-            } else if let newId {
-                // Root or shelf context — open the doc right after
-                // the sheet dismisses so the user lands in the
-                // editor (Apple Leafs / Bear pattern).
-                composer.pendingOpenLeaf = newId
+            case (.book, _):
+                // Inside a book : we just inserted a new row. Stay on
+                // the BookView so the user sees the row land in the
+                // table — opening the editor would queue a Library-
+                // side push that only fires on tab switch (only
+                // LibraryView consumes `pendingOpenLeaf`).
+                break
+            case (.root, let id?), (.shelf, let id?):
+                // Open the doc right after the sheet dismisses so
+                // the user lands in the editor (Apple Notes / Bear
+                // pattern).
+                composer.pendingOpenLeaf = id
+            default:
+                break
             }
         case .book:
             store.createBook(title: composer.newTitle, in: composer.currentContext)

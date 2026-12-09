@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaComposer
 import PinkhaDesignSystem
 import LeafFeature
 
@@ -18,6 +19,7 @@ public struct BookView: View {
 
     @Environment(AppSettings.self) private var settings
     @Environment(TabManager.self) private var tabManager
+    @Environment(Composer.self) private var composer
     @State private var searchVisible = false
     @State private var recentEmojis: [String] = []
 
@@ -35,6 +37,12 @@ public struct BookView: View {
                     body(for: vm.activeView?.type ?? .list)
                 } header: {
                     BookToolbarView(vm: vm, searchVisible: $searchVisible)
+                        // `.bar` (not `.glassEffect`) is deliberate : this is a
+                        // full-width pinned header, and the toolbar's search
+                        // field already carries its own glass. Liquid Glass is
+                        // a floating-controls treatment — stacking glass on
+                        // glass is explicitly discouraged, and edge-to-edge
+                        // pinned surfaces use the bar material system-wide.
                         .background(.bar)
                 }
             }
@@ -42,7 +50,7 @@ public struct BookView: View {
         // Dim base behind the cards so each row's
         // `.secondarySystemGroupedBackground` reads as elevated,
         // matching the inset-grouped vocabulary of `LibraryView`.
-        .background(Color(.systemGroupedBackground))
+        .background(Color.pinkhaGrouped)
         .scrollContentBackground(.hidden)
         // Mirror the leaf treatment : when a cover is present, let
         // the scroll content extend behind the status bar / nav-bar so
@@ -80,8 +88,20 @@ public struct BookView: View {
             // — no phantom leaf tab is created, the DB stays
             // identifiable as a book in `WorkspaceItem`.
             tabManager.markRecentlyViewed(id: vm.bookId)
+            // Tells the create bubble "you're inside a book" so the
+            // next "New leaf" tap lands as a row of THIS book instead
+            // of a loose leaf at the library root.
+            composer.currentContext = .book(id: vm.bookId)
         }
-        .onDisappear { onDisappear?() }
+        .onDisappear {
+            onDisappear?()
+            // Only flip back to root when WE are the current owner —
+            // a deeper pushed leaf may have overridden the context
+            // before we disappear, and we don't want to stomp it.
+            if composer.currentContext == .book(id: vm.bookId) {
+                composer.currentContext = .root
+            }
+        }
         .errorAlert(message: $vm.errorMessage, onRetry: vm.load)
     }
 

@@ -1,0 +1,156 @@
+import Foundation
+
+// ── Couvertures dans la sauvegarde ────────────────────────────────────────
+//
+// Les instantanés ne contiennent que la base. Le 2026-12-01, le vidage du
+// conteneur a emporté les 323 images de `Covers/` : la restauration a ramené
+// les leaves, sans leurs couvertures (PRO-147).
+//
+// Les couvertures sont donc répliquées à côté des instantanés, dans iCloud
+// Drive, et recopiées dans l'app à la restauration. Ce sont des fichiers, et
+// rien de plus : la base les désigne par leur nom (`<uuid>.jpg`), si bien
+// que remettre le bon fichier au bon nom suffit à les faire réapparaître.
+//
+// Pas en Rust : ce n'est pas de la donnée de la base, c'est du système de
+// fichiers — et la lecture d'un fichier iCloud non téléchargé ne passe que
+// par Foundation. Même couche que `CoverImageStorage`.
+
+public enum CoverBackup {
+
+    /// Ce qu'une copie a fait — pour l'afficher, et pour les tests.
+    public struct Outcome: Equatable, Sendable {
+        public var copied: Int
+        public var alreadyThere: Int
+        public var failed: Int
+    }
+
+    /// `<conteneur iCloud>/Documents/Snapshots/Covers/`, ou `nil` sans iCloud.
+    ///
+    /// Sans iCloud, pas de réplique : la copier à côté de l'originale, dans
+    /// le même conteneur, ne protégerait contre rien de ce qu'on a vu.
+    static func cloudDirectory() -> URL? {
+        guard let snapshots = LibrarySnapshots.cloudDirectory() else { return nil }
+        let dir = snapshots.appendingPathComponent("Covers", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: Décision — pure, testée
+
+    /// Nom réel d'une image de couverture, y compris sous sa forme fantôme
+    /// iCloud (`.<nom>.icloud`). `nil` pour tout ce qui n'en est pas une.
+    static func canonicalName(_ raw: String) -> String? {
+        var name = raw
+        if name.hasPrefix("."), name.hasSuffix(".icloud") {
+            name = String(name.dropFirst().dropLast(".icloud".count))
+        }
+        guard !name.hasPrefix(".") else { return nil }
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) ? name : nil
+    }
+
+    /// Faut-il copier ? Oui si la cible manque, ou si la source a changé
+    /// depuis : une couverture remplacée garde son nom (celui de la leaf).
+    static func needsCopy(source: URL, target: URL) -> Bool {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: target.path) else { return true }
+        let s = try? fm.attributesOfItem(atPath: source.path)
+        let t = try? fm.attributesOfItem(atPath: target.path)
+        let sSize = (s?[.size] as? NSNumber)?.int64Value
+        let tSize = (t?[.size] as? NSNumber)?.int64Value
+        if sSize != tSize { return true }
+        let sDate = s?[.modificationDate] as? Date ?? .distantPast
+        let tDate = t?[.modificationDate] as? Date ?? .distantPast
+        return sDate > tDate
+    }
+
+    // MARK: Copies — bloquantes, jamais sur le fil principal
+
+    /// Réplique les couvertures de l'app vers `cloud`. N'efface jamais
+    /// rien côté iCloud : une couverture absente de l'app est peut-être
+    /// justement celle qu'une restauration future viendra chercher.
+    @discardableResult
+    static func mirror(from local: URL, to cloud: URL) -> Outcome {
+        var out = Outcome(copied: 0, alreadyThere: 0, failed: 0)
+        let fm = FileManager.default
+        let names = ((try? fm.contentsOfDirectory(atPath: local.path)) ?? []).compactMap(canonicalName)
+        for name in names {
+            let source = local.appendingPathComponent(name)
+            let target = cloud.appendingPathComponent(name)
+            guard needsCopy(source: source, target: target) else {
+                out.alreadyThere += 1
+                continue
+            }
+            do {
+                if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                try fm.copyItem(at: source, to: target)
+                out.copied += 1
+            } catch {
+                out.failed += 1
+            }
+        }
+        return out
+    }
+
+    /// Recopie dans l'app les couvertures de `cloud` qui y manquent. Ne
+    /// remplace jamais une couverture présente : celle de l'app est la plus
+    /// récente qu'on connaisse.
+    ///
+    /// Un fichier iCloud non téléchargé est lu par lecture coordonnée, qui
+    /// le télécharge d'abord.
+    @discardableResult
+    static func restoreMissing(from cloud: URL, to local: URL) -> Outcome {
+        var out = Outcome(copied: 0, alreadyThere: 0, failed: 0)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: local, withIntermediateDirectories: true)
+        let names = Set(((try? fm.contentsOfDirectory(atPath: cloud.path)) ?? []).compactMap(canonicalName))
+        for name in names.sorted() {
+            let target = local.appendingPathComponent(name)
+            if fm.fileExists(atPath: target.path) {
+                out.alreadyThere += 1
+                continue
+            }
+            let source = cloud.appendingPathComponent(name)
+            try? fm.startDownloadingUbiquitousItem(at: source)
+            var coordinationError: NSError?
+            var copyError: Error?
+            NSFileCoordinator(filePresenter: nil).coordinate(
+                readingItemAt: source, options: [], error: &coordinationError
+            ) { readable in
+                do { try fm.copyItem(at: readable, to: target) } catch { copyError = error }
+            }
+            if coordinationError == nil, copyError == nil { out.copied += 1 } else { out.failed += 1 }
+        }
+        return out
+    }
+
+    // MARK: Points d'entrée de l'app
+
+    /// Après un instantané : répliquer les couvertures dans iCloud.
+    @discardableResult
+    public static func mirrorToCloud() -> Outcome? {
+        guard let cloud = cloudDirectory(), let local = try? CoverImageStorage.directory() else { return nil }
+        return mirror(from: local, to: cloud)
+    }
+
+    /// Après une restauration, ou à la demande : ramener les couvertures
+    /// manquantes depuis iCloud.
+    @discardableResult
+    public static func restoreFromCloud() -> Outcome? {
+        guard let cloud = cloudDirectory(), let local = try? CoverImageStorage.directory() else { return nil }
+        return restoreMissing(from: cloud, to: local)
+    }
+
+    /// Combien de couvertures iCloud manquent dans l'app — pour savoir s'il
+    /// faut proposer le bouton.
+    public static func missingLocally() -> Int {
+        guard let cloud = cloudDirectory(), let local = try? CoverImageStorage.directory() else { return 0 }
+        let fm = FileManager.default
+        let names = Set(((try? fm.contentsOfDirectory(atPath: cloud.path)) ?? []).compactMap(canonicalName))
+        return names.filter { !fm.fileExists(atPath: local.appendingPathComponent($0).path) }.count
+    }
+}

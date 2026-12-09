@@ -16,8 +16,16 @@ public struct BooksHomeView: View {
 
     @Bindable public var store: PinkhaStore
 
-    public init(store: PinkhaStore) {
+    /// Book to open once the list is on screen — App Store screenshots
+    /// only (`--store-screenshots --screen book`, PRO-164). The rows push
+    /// through `NavigationLink(destination:)`, which nothing outside can
+    /// trigger; this goes through `navigationDestination(item:)` instead.
+    private let openOnAppear: String?
+    @State private var openedBookId: String?
+
+    public init(store: PinkhaStore, openOnAppear: String? = nil) {
         self.store = store
+        self.openOnAppear = openOnAppear
     }
     /// Apple-Music-style zoom transition source ; the destination
     /// `BookView` pairs it with `.navigationTransition(.zoom(...))`
@@ -72,6 +80,18 @@ public struct BooksHomeView: View {
             // accessory bar — matches the Library home and the system look.
             .scrollEdgeEffectStyle(.soft, for: .all)
             .databaseDeleteDialog(pending: $pendingDeletion, store: store)
+            .navigationDestination(item: $openedBookId) { id in
+                if let api = store.api {
+                    BookView(bookId: id, api: api, onDisappear: store.load)
+                }
+            }
+            .task {
+                // `.task`, not `onAppear` : a push from `onAppear` reopens
+                // the update recursion documented in CLAUDE.md.
+                guard let id = openOnAppear, openedBookId == nil else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                openedBookId = id
+            }
         }
     }
 }
@@ -126,17 +146,10 @@ private struct BookRow: View {
 
 private struct BooksEmptyState: View {
     public var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "book")
-                .font(.system(size: 48))
-                .foregroundStyle(.tertiary)
-            VStack(spacing: 6) {
-                Text("No books").font(.headline)
-                Text("Tap Book below to open your first one.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-        }
+        ContentUnavailableView(
+            "No books",
+            systemImage: "book",
+            description: Text("Tap Book below to open your first one.")
+        )
     }
 }

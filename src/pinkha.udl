@@ -59,6 +59,66 @@ dictionary BlockSearchHitFfi {
 
 /// Bundle of search results across every library surface, returned by
 /// `super_search`. Empty arrays mean "no match in that category".
+/// Result of a bulk delete / restore / purge. `skipped` counts ids that no
+/// longer existed — a stale selection, not an error.
+/// One copy in a duplicate group (PRO-236).
+dictionary DuplicateMemberFfi {
+    string id;
+    string? created_at;
+    string updated_at;
+    string? shelf_id;
+    boolean is_sub_page;
+    boolean pinned;
+    boolean has_notion_origin;
+    u32 differing_blocks;
+};
+
+/// Copies of one leaf or book, the one to keep by default first.
+dictionary DuplicateGroupFfi {
+    string title;
+    sequence<DuplicateMemberFfi> members;
+};
+
+dictionary DuplicateReportFfi {
+    sequence<DuplicateGroupFfi> leaves;
+    sequence<DuplicateGroupFfi> books;
+    sequence<DuplicateGroupFfi> near_leaves;
+};
+
+dictionary BulkOutcomeFfi {
+    u32 affected;
+    u32 skipped;
+};
+
+/// Everything the library screen renders, fetched in one FFI crossing.
+/// How many items a library holds. Counts only, never content.
+dictionary LibraryCensusFfi {
+    u32 live_leaves;
+    u32 composted_leaves;
+    u32 live_books;
+    u32 live_shelves;
+};
+
+/// What the library holds after a restore, and where the library as it was
+/// just before was kept, so the restore can be undone.
+dictionary RestoreOutcomeFfi {
+    LibraryCensusFfi census;
+    string safety_copy_path;
+};
+
+/// What `seed_demo_library` created that the screenshots open.
+dictionary DemoLibraryFfi {
+    string showcase_leaf_id;
+    string showcase_book_id;
+};
+
+dictionary LibrarySnapshotFfi {
+    sequence<LeafMetaFfi> root_leaves;
+    sequence<LeafMetaFfi> all_leaves;
+    sequence<BookMetaFfi> books;
+    sequence<ShelfMetaFfi> shelves;
+};
+
 dictionary SuperSearchResultsFfi {
     sequence<LeafMetaFfi> leaves_by_title;
     sequence<BlockSearchHitFfi> leaves_by_content;
@@ -85,6 +145,16 @@ dictionary ImportResultFfi {
 /// Summary of a Notion book returned by `list_notion_databases` for
 /// the picker UI.
 dictionary NotionDatabaseSummaryFfi {
+    string id;
+    string title;
+    string? icon_emoji;
+    string last_edited;
+};
+
+/// Summary of a standalone Notion page returned by `list_notion_pages`.
+/// Same shape as the database summary — the UDL keeps them distinct so
+/// the Swift picker can render two clearly separate sections.
+dictionary NotionPageSummaryFfi {
     string id;
     string title;
     string? icon_emoji;
@@ -168,6 +238,9 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     string add_block(string leaf_id, string block_content_json);
 
+    [Throws=PinkhaError]
+    void insert_block_tree(string leaf_id, string block_json, string? parent_id, u32 index);
+
     /// Replaces the content of an existing block (BlockContent JSON).
     [Throws=PinkhaError]
     void update_block(string leaf_id, string block_id, string content_json);
@@ -196,6 +269,15 @@ interface PinkhaApi {
     /// `null` = inherit from AppSettings.theme.
     [Throws=PinkhaError]
     void update_leaf_theme(string id, string? theme);
+
+    /// Persists the leaf's reader-settings bundle (font scale +
+    /// family + bold + 4 spacing values + justify + dark variant +
+    /// custom-layout flag). Pass the JSON-serialised
+    /// `ReaderSettings` shape, or `null` to clear and fall back to
+    /// the theme's factory defaults. Cf. `domain::leaf::ReaderSettings`
+    /// and `utilities/docs/BOOKS-READER-SETTINGS-RE.md`.
+    [Throws=PinkhaError]
+    void update_leaf_reader_settings(string id, string? settings_json);
 
     [Throws=PinkhaError]
     void delete_block(string leaf_id, string block_id);
@@ -276,8 +358,85 @@ interface PinkhaApi {
 
     /// Permanently purges every soft-deleted leaf, book and shelf.
     /// Returns the total number of items removed.
+    /// Root leaves + all leaves + books + shelves in one call, instead of
+    /// the four separate listings `PinkhaStore.load()` used to issue.
+    [Throws=PinkhaError]
+    LibrarySnapshotFfi library_snapshot();
+
     [Throws=PinkhaError]
     u32 empty_trash();
+
+    /// Writes a self-contained copy of the whole library to `dest_path`
+    /// and returns its size in bytes.
+    ///
+    /// Made from the live connection via `VACUUM INTO`, so the write-ahead
+    /// log is folded in. A Swift-side copy of `pinkha.db` would ship a
+    /// database missing its most recent writes.
+    [Throws=PinkhaError]
+    u64 export_library(string dest_path);
+
+    /// Écrit un instantané horodaté dans `dir` et n'y garde que les `keep`
+    /// plus récents. Renvoie le chemin écrit.
+    ///
+    /// Conçu pour tourner sans intervention : la perte du 2026-09-02 est
+    /// survenue pendant la nuit, une protection volontaire n'aurait rien
+    /// changé.
+    [Throws=PinkhaError]
+    string snapshot_library(string dir, u32 keep);
+
+    /// Instantanés présents dans `dir`, du plus récent au plus ancien.
+    [Throws=PinkhaError]
+    sequence<string> list_snapshots(string dir);
+
+    /// What the live library holds, as counts. Read at every launch to
+    /// notice a library that vanished between two launches.
+    [Throws=PinkhaError]
+    LibraryCensusFfi library_census();
+
+    /// What the snapshot at `path` holds, read without modifying it. Dates
+    /// alone mislead: after a wipe, the newest snapshots are empty.
+    [Throws=PinkhaError]
+    LibraryCensusFfi inspect_snapshot(string path);
+
+    /// Replaces the whole library with the snapshot at `source_path`, after
+    /// saving the current one as a snapshot in `safety_dir`. Done by the app
+    /// itself, through its live connection — never by copying files into
+    /// the container from outside.
+    [Throws=PinkhaError]
+    RestoreOutcomeFfi restore_library(string source_path, string safety_dir);
+
+    /// Fills an EMPTY library with invented content for the App Store
+    /// screenshots. Refuses a library that already holds anything.
+    [Throws=PinkhaError]
+    DemoLibraryFfi seed_demo_library();
+
+    /// Copies left by old Notion re-imports, by title and content (PRO-236).
+    [Throws=PinkhaError]
+    DuplicateReportFfi find_duplicates();
+
+    /// Keeps one copy, composts the others; refuses a non-copy.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_duplicate_leaves(string keep_id, sequence<string> discard_ids);
+
+    /// Same for a near group: refuses another title or a drifted text.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_near_duplicate_leaves(string keep_id, sequence<string> discard_ids);
+
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_duplicate_books(string keep_id, sequence<string> discard_ids);
+
+    /// Soft-deletes a mixed selection of leaves, books and shelves in one
+    /// call, instead of one FFI crossing + one library reload per item.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi delete_items(sequence<string> leaf_ids, sequence<string> book_ids, sequence<string> shelf_ids);
+
+    /// Restores a mixed selection out of Compost.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi restore_items(sequence<string> leaf_ids, sequence<string> book_ids, sequence<string> shelf_ids);
+
+    /// Permanently removes a mixed selection.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi purge_items(sequence<string> leaf_ids, sequence<string> book_ids, sequence<string> shelf_ids);
 
     // ── Books ─────────────────────────────────────────────
 
@@ -547,7 +706,7 @@ interface PinkhaApi {
     /// images are downloaded. When null, only the URL is stored — fine for
     /// external covers but Notion-hosted ones expire after ~1h.
     [Throws=PinkhaError]
-    ImportResultFfi import_from_notion(string token, string book_id, string? covers_dir);
+    ImportResultFfi import_from_notion(string token, string book_id, string? covers_dir, boolean update_existing);
 
     /// Lists the Notion books reachable with the given token. Used by
     /// the Swift-side picker so the user never has to paste URLs.
@@ -560,6 +719,24 @@ interface PinkhaApi {
     /// prefer this version.
     [Throws=PinkhaError]
     sequence<NotionDatabaseSummaryFfi> list_notion_databases_v2025(string token);
+
+    /// Lists the standalone Notion pages reachable with the given token
+    /// (i.e. pages whose parent is NOT a database row). Same Tokio-
+    /// reactor caveats as [`list_notion_databases`] — dispatch off the
+    /// main thread.
+    [Throws=PinkhaError]
+    sequence<NotionPageSummaryFfi> list_notion_pages(string token);
+
+    /// Imports a single standalone Notion page (and any nested child-
+    /// pages) as Pinkha leaves. Same `covers_dir` semantics as
+    /// [`import_from_notion`].
+    [Throws=PinkhaError]
+    ImportResultFfi import_notion_page(string token, string page_id, string? covers_dir, boolean update_existing);
+
+    /// Which of these Notion page or database ids were already imported
+    /// (PRO-235). Ask before importing; pass the answer as `update_existing`.
+    [Throws=PinkhaError]
+    sequence<string> notion_already_imported(sequence<string> ids);
 
     /// Imports Bear notes from Bear's local SQLite book.
     /// `db_path` is the absolute path to Bear's `book.sqlite`.

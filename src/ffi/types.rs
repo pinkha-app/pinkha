@@ -106,6 +106,17 @@ pub struct NotionDatabaseSummaryFfi {
     pub last_edited: String,
 }
 
+/// Standalone Notion page summary returned by `list_notion_pages`. Same
+/// shape as the database summary — separate type so the UDL can model
+/// the two list endpoints with distinct sequences.
+#[derive(Debug, Clone)]
+pub struct NotionPageSummaryFfi {
+    pub id: String,
+    pub title: String,
+    pub icon_emoji: Option<String>,
+    pub last_edited: String,
+}
+
 /// One match from a block-content search. Carries the leaf metadata
 /// plus a short snippet of the matching block so the UI can preview
 /// where the hit occurs, Notion-style.
@@ -203,6 +214,112 @@ pub struct SuperSearchResultsFfi {
     pub leaves_by_title: Vec<LeafMetaFfi>,
     /// Block-level hits for leaves that did not already match by title.
     pub leaves_by_content: Vec<BlockSearchHitFfi>,
+    pub books: Vec<BookMetaFfi>,
+    pub shelves: Vec<ShelfMetaFfi>,
+}
+
+/// How many items a bulk lifecycle call actually touched, and how many ids
+/// it skipped because they were already gone.
+#[derive(Debug, Clone)]
+pub struct BulkOutcomeFfi {
+    pub affected: u32,
+    pub skipped: u32,
+}
+
+/// One copy in a duplicate group (PRO-236). Dates are RFC 3339.
+#[derive(Debug, Clone)]
+pub struct DuplicateMemberFfi {
+    pub id: String,
+    pub created_at: Option<String>,
+    pub updated_at: String,
+    pub shelf_id: Option<String>,
+    /// Nested under another leaf (a Notion sub-page).
+    pub is_sub_page: bool,
+    pub pinned: bool,
+    pub has_notion_origin: bool,
+    /// Blocks that differ from the group's first copy; 0 in an exact group.
+    pub differing_blocks: u32,
+}
+
+/// Copies of one leaf or book, the one to keep by default first.
+#[derive(Debug, Clone)]
+pub struct DuplicateGroupFfi {
+    pub title: String,
+    pub members: Vec<DuplicateMemberFfi>,
+}
+
+/// Every duplicate group in the library, leaves and books apart.
+#[derive(Debug, Clone)]
+pub struct DuplicateReportFfi {
+    pub leaves: Vec<DuplicateGroupFfi>,
+    pub books: Vec<DuplicateGroupFfi>,
+    /// Same title, nearly the same content: offered, never pre-selected.
+    pub near_leaves: Vec<DuplicateGroupFfi>,
+}
+
+impl From<crate::application::use_cases::DuplicateGroup> for DuplicateGroupFfi {
+    fn from(g: crate::application::use_cases::DuplicateGroup) -> Self {
+        Self {
+            title: g.title,
+            members: g
+                .members
+                .into_iter()
+                .map(|m| DuplicateMemberFfi {
+                    id: m.id.to_string(),
+                    created_at: m.created_at,
+                    updated_at: m.updated_at,
+                    shelf_id: m.shelf_id.map(|u| u.to_string()),
+                    is_sub_page: m.parent_leaf_id.is_some(),
+                    pinned: m.pinned,
+                    has_notion_origin: m.has_notion_origin,
+                    differing_blocks: m.differing_blocks,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// How many items a library holds — counts only, never content, so it can
+/// travel in diagnostics without saying anything about the notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LibraryCensusFfi {
+    pub live_leaves: u32,
+    pub composted_leaves: u32,
+    pub live_books: u32,
+    pub live_shelves: u32,
+}
+
+impl From<crate::infrastructure::library_file::LibraryCensus> for LibraryCensusFfi {
+    fn from(c: crate::infrastructure::library_file::LibraryCensus) -> Self {
+        Self {
+            live_leaves: c.live_leaves,
+            composted_leaves: c.composted_leaves,
+            live_books: c.live_books,
+            live_shelves: c.live_shelves,
+        }
+    }
+}
+
+/// Outcome of an in-app restore: what the library now holds, and where the
+/// library as it was just before was kept — a restore must be undoable.
+#[derive(Debug, Clone)]
+pub struct RestoreOutcomeFfi {
+    pub census: LibraryCensusFfi,
+    pub safety_copy_path: String,
+}
+
+/// What the demo library created that the App Store screenshots open.
+#[derive(Debug, Clone)]
+pub struct DemoLibraryFfi {
+    pub showcase_leaf_id: String,
+    pub showcase_book_id: String,
+}
+
+/// Everything the library screen needs, fetched in one FFI crossing.
+#[derive(Debug, Clone)]
+pub struct LibrarySnapshotFfi {
+    pub root_leaves: Vec<LeafMetaFfi>,
+    pub all_leaves: Vec<LeafMetaFfi>,
     pub books: Vec<BookMetaFfi>,
     pub shelves: Vec<ShelfMetaFfi>,
 }

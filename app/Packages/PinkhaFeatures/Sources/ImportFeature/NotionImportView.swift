@@ -27,12 +27,20 @@ public struct NotionImportView: View {
 
     @State private var token = ""
     @State private var availableBooks: [NotionDatabaseSummaryFfi] = []
+    @State private var availablePages: [NotionPageSummaryFfi] = []
     @State private var selectedIds: Set<String> = []
+    @State private var selectedPageIds: Set<String> = []
     @State private var extraUrls: [String] = []
     @State private var databasesError: String? = nil
+    @State private var pagesError: String? = nil
     @State private var isFetchingBooks = false
+    @State private var isFetchingPages = false
     @State private var state: ImportState = .idle
     @State private var oauth = NotionOAuth2()
+    /// How many of the selected items were imported before — set when the
+    /// user presses Import and some were (PRO-235). Drives the « update or
+    /// skip » question; `nil` when there is nothing to ask.
+    @State private var alreadyImported: Int? = nil
     @Environment(\.dismiss) private var dismiss
 
     private func loadStoredToken() {
@@ -81,6 +89,9 @@ public struct NotionImportView: View {
                 // animation to the state keeps the rest of the form from
                 // animating along.
                 .animation(.spring(response: 0.32, dampingFraction: 0.82), value: isRunning)
+                .reimportQuestion(alreadyImported: $alreadyImported) { updateExisting in
+                    runImport(updateExisting: updateExisting)
+                }
                 .navigationTitle("Import from Notion")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -136,6 +147,7 @@ public struct NotionImportView: View {
             tokenSection
             if !token.isEmpty {
                 pickerSection
+                pagesPickerSection
                 manualUrlsSection
             }
             statusSection
@@ -234,6 +246,54 @@ public struct NotionImportView: View {
         }
     }
 
+    /// Standalone-page picker. Same shape as the database picker but
+    /// pulls non-database pages — useful when the user has a "Project
+    /// notes" hub or a one-off page they want to migrate without
+    /// wrapping it in a database first. Pages with a database parent
+    /// are filtered out upstream (they belong to the DB import path).
+    @ViewBuilder
+    private var pagesPickerSection: some View {
+        Section {
+            if isFetchingPages {
+                HStack(spacing: 12) {
+                    ProgressView().scaleEffect(0.8)
+                    Text("Loading your pages…")
+                        .foregroundStyle(.secondary)
+                }
+            } else if let err = pagesError {
+                Text(err)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            } else if availablePages.isEmpty {
+                Text("No standalone page visible. Share a page with \(integrationName) from its ⋯ menu in Notion.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(availablePages, id: \.id) { page in
+                    PagePickerRow(
+                        page: page,
+                        isSelected: selectedPageIds.contains(page.id),
+                        onTap: {
+                            if selectedPageIds.contains(page.id) { selectedPageIds.remove(page.id) }
+                            else { selectedPageIds.insert(page.id) }
+                        }
+                    )
+                }
+            }
+        } header: {
+            HStack {
+                Text("Pick pages")
+                Spacer()
+                if !selectedPageIds.isEmpty {
+                    Text("\(selectedPageIds.count) selected")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                }
+            }
+        }
+    }
+
     /// Fallback for books the integration hasn't been granted access to
     /// yet — the user can paste their URL and import them in the same run.
     @ViewBuilder
@@ -291,7 +351,7 @@ public struct NotionImportView: View {
                     .ignoresSafeArea()
                 SystemAlertCard(
                     title: "Importing from Notion",
-                    message: "Book \(current + 1) of \(total)",
+                    message: "Item \(current + 1) of \(total)",
                     showsProgress: true,
                     actions: [
                         .destructive("Cancel import") { api?.cancelImport() },
@@ -308,24 +368,24 @@ public struct NotionImportView: View {
         if case .running = state {
             ProgressView().scaleEffect(0.8)
         } else {
-            Button(importButtonLabel) { runImport() }
+            Button(importButtonLabel) { startImport() }
                 .fontWeight(.semibold)
                 .disabled(!canImport)
         }
     }
 
-    /// Total = picked books + non-empty extra URLs. Drives the button
-    /// label so the user sees "Import 3 books" instead of just "Import".
+    /// Total = picked books + picked pages + non-empty extra URLs.
+    /// Drives the button label so the user sees "Import 3 items"
+    /// instead of just "Import".
     private var totalToImport: Int {
         let urls = extraUrls.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        return selectedIds.count + urls.count
+        return selectedIds.count + selectedPageIds.count + urls.count
     }
 
     private var importButtonLabel: String {
         switch totalToImport {
-        case 0: return "Import"
-        case 1: return "Import"
-        case let n: return "Import \(n) books"
+        case 0, 1: return "Import"
+        case let n: return "Import \(n) items"
         }
     }
 
@@ -382,10 +442,14 @@ public struct NotionImportView: View {
         let cleaned = rawToken.trimmingCharacters(in: .whitespaces)
         guard !cleaned.isEmpty, let api else {
             availableBooks = []
+            availablePages = []
             selectedIds = []
+            selectedPageIds = []
             databasesError = nil
+            pagesError = nil
             return
         }
+        fetchPages(token: cleaned, api: api)
         isFetchingBooks = true
         databasesError = nil
         Task.detached(priority: .userInitiated) {
@@ -424,20 +488,67 @@ public struct NotionImportView: View {
         }
     }
 
+    /// Loads the standalone-page list. Runs in parallel with the
+    /// database fetch — each picker manages its own spinner so the
+    /// slower one doesn't gate the faster.
+    private func fetchPages(token cleaned: String, api: PinkhaApi) {
+        isFetchingPages = true
+        pagesError = nil
+        Task.detached(priority: .userInitiated) {
+            do {
+                let pages = try api.listNotionPages(token: cleaned)
+                await MainActor.run {
+                    availablePages = pages
+                    isFetchingPages = false
+                    let validIds = Set(pages.map(\.id))
+                    selectedPageIds = selectedPageIds.intersection(validIds)
+                }
+            } catch let err as PinkhaError {
+                let message = err.userMessage
+                await MainActor.run {
+                    availablePages = []
+                    pagesError = message
+                    isFetchingPages = false
+                }
+            } catch {
+                let message = error.localizedDescription
+                await MainActor.run {
+                    availablePages = []
+                    pagesError = message
+                    isFetchingPages = false
+                }
+            }
+        }
+    }
+
     // ── Import ────────────────────────────────────────────────────────────────
 
-    private func runImport() {
+    /// Everything the user picked, in import order.
+    private var targets: [NotionImportTarget] {
+        NotionImportTarget.list(
+            databases: Array(selectedIds),
+            manualUrls: extraUrls,
+            pages: Array(selectedPageIds))
+    }
+
+    /// The Import button. Asks the library first whether some of the
+    /// selection was imported before — a local lookup, no network — and only
+    /// then asks the user (PRO-235). Nothing imported before: straight in.
+    private func startImport() {
+        guard let api else { return }
+        let ids = targets.map(\.id)
+        let found = (try? api.notionAlreadyImported(ids: ids)) ?? []
+        if found.isEmpty {
+            runImport(updateExisting: true)
+        } else {
+            alreadyImported = found.count
+        }
+    }
+
+    private func runImport(updateExisting: Bool) {
         guard let api else { return }
         let t = token.trimmingCharacters(in: .whitespaces)
-        let manualUrls = extraUrls
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        // Selection first (likely most-recent ordering from the picker), then
-        // manual URLs in the order the user typed them. De-duplication is
-        // best-effort — if the same DB is both picked and pasted, it imports
-        // twice. Cheap to avoid: we'd need to normalise URLs to IDs, future
-        // refinement if it matters in practice.
-        let targets = Array(selectedIds) + manualUrls
+        let targets = self.targets
         let total = targets.count
         guard total > 0 else { return }
 
@@ -451,11 +562,23 @@ public struct NotionImportView: View {
                     state = .running(current: index, total: total)
                 }
                 do {
-                    let result = try api.importFromNotion(
-                        token: t,
-                        bookId: target,
-                        coversDir: coversDir
-                    )
+                    let result: ImportResultFfi
+                    switch target {
+                    case .database(let id):
+                        result = try api.importFromNotion(
+                            token: t,
+                            bookId: id,
+                            coversDir: coversDir,
+                            updateExisting: updateExisting
+                        )
+                    case .page(let id):
+                        result = try api.importNotionPage(
+                            token: t,
+                            pageId: id,
+                            coversDir: coversDir,
+                            updateExisting: updateExisting
+                        )
+                    }
                     totals.add(result)
                 } catch let err as PinkhaError {
                     // Cancellation is a user action, not a failure — show a
@@ -478,10 +601,17 @@ public struct NotionImportView: View {
             }
             // All imports succeeded — persist the token for future runs.
             Keychain.save(t, for: KeychainKey.notionToken)
-            // Copy the Rust-side debug log into Leaves/ so it shows up
-            // in Files.app for inspection. Best-effort — we silently swallow
-            // file-system errors because the visible import shouldn't fail
-            // for a missing log file.
+            // Surface the Rust-side debug log in Files.app for inspection.
+            //
+            // DEBUG ONLY. That log carries verbatim note titles and
+            // paragraph text, and Documents/ is user-visible (Info.plist
+            // sets `UIFileSharingEnabled`) as well as included in device
+            // backups. Shipping it would put note content somewhere the
+            // Files app, iTunes backups and support-bound sysdiagnose
+            // bundles can all reach. The Rust writer is gated the same way
+            // (`extractors::notion::diagnostics`), so in release there is
+            // nothing to copy — this guard is the second line of defence.
+            #if DEBUG
             if let coversDir {
                 let src = URL(fileURLWithPath: coversDir).appendingPathComponent("notion-debug.log")
                 if let docs = try? FileManager.default.url(for: .documentDirectory,
@@ -493,11 +623,67 @@ public struct NotionImportView: View {
                     try? FileManager.default.copyItem(at: src, to: dst)
                 }
             }
+            #endif
             // Copy before hopping to the main actor — capturing the mutable
             // `totals` var in concurrently-executing code is an error in
             // Swift 6 language mode.
             let aggregated = totals
             await MainActor.run { state = .done(aggregated: aggregated) }
+        }
+    }
+}
+
+// ── Targets and the re-import question (PRO-235) ─────────────────────────────
+
+/// One thing to import: a database (picked, or pasted as a URL) or a page
+/// picked on its own. Databases go through `importFromNotion`, pages through
+/// `importNotionPage`; one queue so the progress card counts every step.
+public enum NotionImportTarget: Equatable, Sendable {
+    case database(id: String)
+    case page(id: String)
+
+    public var id: String {
+        switch self {
+        case .database(let id), .page(let id): return id
+        }
+    }
+
+    /// The picked databases, then the pasted URLs (trimmed, blanks dropped),
+    /// then the picked pages.
+    public static func list(
+        databases: [String], manualUrls: [String], pages: [String]
+    ) -> [NotionImportTarget] {
+        let urls = manualUrls
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return (databases + urls).map(NotionImportTarget.database)
+            + pages.map(NotionImportTarget.page)
+    }
+}
+
+extension View {
+    /// « N items were already imported: update them from Notion, or skip
+    /// them? » — asked before importing, never during (author's decision,
+    /// 2026-12-09). `onChoice(true)` refreshes them, `onChoice(false)` brings
+    /// only what is new; Cancel imports nothing.
+    func reimportQuestion(
+        alreadyImported: Binding<Int?>,
+        onChoice: @escaping (Bool) -> Void
+    ) -> some View {
+        confirmationDialog(
+            "Already imported",
+            isPresented: Binding(
+                get: { alreadyImported.wrappedValue != nil },
+                set: { if !$0 { alreadyImported.wrappedValue = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: alreadyImported.wrappedValue
+        ) { _ in
+            Button("Update from Notion") { onChoice(true) }
+            Button("Skip them") { onChoice(false) }
+            Button("Cancel", role: .cancel) {}
+        } message: { count in
+            Text("Part of your selection was imported before (^[\(count) item](inflect: true)). Update it with its Notion content, or import only what is new? Shelf, pin and order are kept either way.")
         }
     }
 }
@@ -538,6 +724,43 @@ private struct BookPickerRow: View {
 
     private var displayTitle: String {
         let trimmed = db.title.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "Untitled" : trimmed
+    }
+}
+
+/// Single row in the standalone-page picker. Same shape as
+/// [`BookPickerRow`] but defaults to a document glyph instead of the
+/// `tablecells` book icon. Kept as a sibling type so the two rows can
+/// drift apart without needing a generic protocol.
+private struct PagePickerRow: View {
+    @Environment(AppSettings.self) private var settings
+    let page: NotionPageSummaryFfi
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                if let emoji = page.iconEmoji, !emoji.isEmpty {
+                    Text(emoji).font(.title3)
+                } else {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(.secondary)
+                }
+                Text(displayTitle)
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? settings.accentColor : Color.secondary)
+                    .imageScale(.large)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var displayTitle: String {
+        let trimmed = page.title.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? "Untitled" : trimmed
     }
 }
