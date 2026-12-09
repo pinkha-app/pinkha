@@ -156,6 +156,19 @@ serie() {
 }
 
 etape "Les simulateurs"
+# **Éphémères** (décision de l'auteur, 2026-12-09) : créés pour la série,
+# supprimés après, quoi qu'il arrive. Le rangement est posé AVANT de les
+# prendre : posé après, une interruption entre les deux le manquerait.
+# `--rendre` ne supprime que ce que `--prendre` a créé — un « Pinkha Pro Max »
+# qui existait déjà est emprunté et laissé en place.
+JETABLE=./utilities/scripts/simulateur-jetable.sh
+rendre_les_simulateurs() {
+  "$JETABLE" --rendre "Pinkha Pro Max" || true
+  "$JETABLE" --rendre "Pinkha iPadOS" || true
+}
+trap rendre_les_simulateurs EXIT INT TERM
+"$JETABLE" --prendre "Pinkha Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max >/dev/null
+"$JETABLE" --prendre "Pinkha iPadOS" com.apple.CoreSimulator.SimDeviceType.iPad-Air-13-inch-M4 >/dev/null
 # Mesurés AVANT de construire : un mauvais appareil se dit en dix secondes.
 IPHONE=$(./utilities/scripts/simulateur.py "Pinkha Pro Max" 1320x2868)
 IPAD=$(./utilities/scripts/simulateur.py "Pinkha iPadOS" 2064x2752 2048x2732)
