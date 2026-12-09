@@ -4,7 +4,7 @@ use crate::application::resilience::retry_with_backoff;
 use crate::domain::book::{Book, BookMeta};
 use crate::domain::leaf::InlineText;
 use crate::infrastructure::migrations::apply_book_migrations;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -37,6 +37,27 @@ impl SqliteBookStore {
 }
 
 impl BookRepository for SqliteBookStore {
+    fn find_by_notion_id(&self, notion_id: &str) -> Result<Option<Uuid>, PinkhaError> {
+        retry_with_backoff(|| {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            // Most recently touched first: should two live rows ever share an
+            // origin (an import from before this lookup existed), the one the
+            // user last worked on wins.
+            let found: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM books WHERE notion_id = ?1 AND deleted_at IS NULL
+                      ORDER BY updated_at DESC LIMIT 1",
+                    params![notion_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            found
+                .map(|s| Uuid::parse_str(&s).map_err(|e| PinkhaError::Db(e.to_string())))
+                .transpose()
+        })
+    }
+
     fn save(&self, db: &Book) -> Result<(), PinkhaError> {
         // Pre-compute outside the retry closure: no extra cost on retries.
         let data = serde_json::to_string(db)?;
@@ -58,11 +79,12 @@ impl BookRepository for SqliteBookStore {
         // (e.g. Notion's `created_time`) — `None` falls back to `now()`
         // for native pinkha books.
         let created_at = db.created_at.clone().unwrap_or_else(|| now.clone());
+        let notion_id = db.notion_id.clone();
         retry_with_backoff(|| {
             let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
-                "INSERT INTO books (id, title_text, title_json, cover, icon, updated_at, created_at, data)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                "INSERT INTO books (id, title_text, title_json, cover, icon, updated_at, created_at, data, notion_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT(id) DO UPDATE SET
                     title_text = excluded.title_text,
                     title_json = excluded.title_json,
@@ -70,8 +92,9 @@ impl BookRepository for SqliteBookStore {
                     icon       = excluded.icon,
                     updated_at = excluded.updated_at,
                     data       = excluded.data,
+                    notion_id  = excluded.notion_id,
                     deleted_at = NULL",
-                params![id, title_text, title_json, cover, icon, now, created_at, data],
+                params![id, title_text, title_json, cover, icon, now, created_at, data, notion_id],
             )
             .map_err(|e| PinkhaError::Db(e.to_string()))?;
             Ok(())
@@ -245,6 +268,34 @@ mod tests {
 
     fn db(name: &str) -> Book {
         Book::new(title(name), vec![])
+    }
+
+    // ── PRO-235 : find a re-imported book by its Notion origin ──────────
+
+    #[test]
+    fn an_imported_book_is_found_by_its_notion_id() {
+        let store = store();
+        let mut book = db("De Notion");
+        book.notion_id = Some("db42".into());
+        store.save(&book).unwrap();
+        store.save(&db("Natif")).unwrap();
+
+        assert_eq!(store.find_by_notion_id("db42").unwrap(), Some(book.id));
+        assert_eq!(
+            store.load(book.id).unwrap().notion_id.as_deref(),
+            Some("db42")
+        );
+        assert_eq!(store.find_by_notion_id("inconnu").unwrap(), None);
+    }
+
+    #[test]
+    fn a_composted_book_is_not_found_by_its_notion_id() {
+        let store = store();
+        let mut book = db("Jeté");
+        book.notion_id = Some("db42".into());
+        store.save(&book).unwrap();
+        store.delete(book.id).unwrap();
+        assert_eq!(store.find_by_notion_id("db42").unwrap(), None);
     }
 
     #[test]

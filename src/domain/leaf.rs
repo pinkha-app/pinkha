@@ -311,6 +311,13 @@ pub struct Leaf {
     /// shape grows ; `#[serde(default)]` for backward compat.
     #[serde(default)]
     pub reader_settings: Option<ReaderSettings>,
+    /// Normalised id of the Notion page this leaf was imported from
+    /// (`mentions::normalize_notion_id`: lowercase, no dashes). `None` for
+    /// everything not imported from Notion. A re-import looks leaves up by
+    /// it instead of creating them again (PRO-235). Mirrored in the indexed
+    /// `notion_id` column, like the other denormalised fields.
+    #[serde(default)]
+    pub notion_id: Option<String>,
 }
 
 /// Per-leaf typography overrides bundled together. Stored as a single
@@ -420,6 +427,7 @@ impl Leaf {
             pinned_at: None,
             manual_order: None,
             reader_settings: None,
+            notion_id: None,
         }
     }
 

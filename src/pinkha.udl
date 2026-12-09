@@ -667,7 +667,7 @@ interface PinkhaApi {
     /// images are downloaded. When null, only the URL is stored — fine for
     /// external covers but Notion-hosted ones expire after ~1h.
     [Throws=PinkhaError]
-    ImportResultFfi import_from_notion(string token, string book_id, string? covers_dir);
+    ImportResultFfi import_from_notion(string token, string book_id, string? covers_dir, boolean update_existing);
 
     /// Lists the Notion books reachable with the given token. Used by
     /// the Swift-side picker so the user never has to paste URLs.
@@ -692,7 +692,12 @@ interface PinkhaApi {
     /// pages) as Pinkha leaves. Same `covers_dir` semantics as
     /// [`import_from_notion`].
     [Throws=PinkhaError]
-    ImportResultFfi import_notion_page(string token, string page_id, string? covers_dir);
+    ImportResultFfi import_notion_page(string token, string page_id, string? covers_dir, boolean update_existing);
+
+    /// Which of these Notion page or database ids were already imported
+    /// (PRO-235). Ask before importing; pass the answer as `update_existing`.
+    [Throws=PinkhaError]
+    sequence<string> notion_already_imported(sequence<string> ids);
 
     /// Imports Bear notes from Bear's local SQLite book.
     /// `db_path` is the absolute path to Bear's `book.sqlite`.
