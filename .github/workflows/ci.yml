@@ -145,8 +145,9 @@ jobs:
   # Les runners GitHub (`macos-15`) n'ont que Xcode 16.4 / iOS 18.5 SDK, alors
   # que le projet cible iOS 26 et utilise `UIGlassEffect` / `.glassEffect()`.
   # Plutôt que d'attendre Xcode 26 sur les runners hébergés, on exécute ce job
-  # sur la machine de dev, qui a le bon Xcode. Il teste sur sa propre copie du
-  # simulateur "Pinkha SIM", jamais sur l'original (voir l'étape Simulateur).
+  # sur la machine de dev, qui a le bon Xcode. Il teste sur son propre simulateur,
+  # créé vierge sur le modèle de "Pinkha SIM", jamais sur l'original (voir l'étape
+  # Simulateur).
   #
   # `xcode27` est un label custom : quand la machine est éteinte, le job reste
   # en attente puis expire au timeout au lieu de bloquer la PR indéfiniment.
@@ -214,9 +215,10 @@ jobs:
 
       - name: Simulateur
         id: sim
-        # **« Pinkha SIM » reste à l'auteur.** La CI travaille sur sa propre
-        # copie, `Pinkha SIM · <runner>`, du même modèle et du même runtime,
-        # créée ici et détruite en fin de job (étape « Rendre le simulateur »).
+        # **« Pinkha SIM » reste à l'auteur.** La CI travaille sur son propre
+        # appareil, `Pinkha SIM · <runner>`, **créé vierge** avec le même modèle
+        # et le même runtime, puis détruit en fin de job (étape « Rendre le
+        # simulateur »).
         #
         # Avant, la CI démarrait le simulateur de l'auteur, celui où l'agent
         # lui installe l'app pour qu'il la regarde, et deux jobs simultanés se
@@ -228,8 +230,15 @@ jobs:
         #   Nommer une ressource unique la rend partagée. Dupliquer plutôt
         #   que partager : il n'y a plus de conflit à arbitrer.
         #
+        # **`simctl create`, jamais `simctl clone`.** Un clone copierait le
+        # conteneur de données de « Pinkha SIM » : l'app installée, ses
+        # préférences, le thème, ce que la dernière séance manuelle y a laissé.
+        # Chaque job dépendrait alors de ce qu'un humain a fait la veille. ONT
+        # l'a payé le 2026-09-18 : un même jeu de captures rendu dans deux
+        # thèmes. Seuls le modèle et le runtime sont relevés sur l'original.
+        #
         # Le modèle et le runtime sont lus sur « Pinkha SIM », pas devinés :
-        # si l'auteur change son simulateur de référence, la copie suit.
+        # si l'auteur change son simulateur de référence, celui de la CI suit.
         #
         # **On nettoie en entrant autant qu'en sortant.** Le ménage de sortie
         # ne passe pas pour un job tué net (coupure, runner arrêté) ; celui
@@ -239,23 +248,23 @@ jobs:
         # ce qui évite la course "Unable to lookup in current state: Shutdown".
         run: |
           BASE="Pinkha SIM"
-          COPIE="$BASE · ${RUNNER_NAME:?runner sans nom}"
+          CI_SIM="$BASE · ${RUNNER_NAME:?runner sans nom}"
 
-          xcrun simctl shutdown "$COPIE" 2>/dev/null || true
-          xcrun simctl delete "$COPIE" 2>/dev/null || true
+          xcrun simctl shutdown "$CI_SIM" 2>/dev/null || true
+          xcrun simctl delete "$CI_SIM" 2>/dev/null || true
 
           ORIGINAL=$(xcrun simctl list devices available --json \
             | jq -c --arg n "$BASE" '[.devices | to_entries[] | .key as $rt
                 | .value[] | select(.name == $n) | {rt: $rt, type: .deviceTypeIdentifier}] | first')
           if [ -z "$ORIGINAL" ] || [ "$ORIGINAL" = "null" ]; then
-            echo "::error::simulateur '$BASE' introuvable sur ce runner : la copie de la CI se fait à partir de lui"
+            echo "::error::simulateur '$BASE' introuvable sur ce runner : la CI relève sur lui le modèle et le runtime du sien"
             exit 1
           fi
           RUNTIME=$(echo "$ORIGINAL" | jq -r .rt)
           MODELE=$(echo "$ORIGINAL" | jq -r .type)
 
-          UDID=$(xcrun simctl create "$COPIE" "$MODELE" "$RUNTIME")
-          echo "copie : $COPIE ($UDID) — $MODELE sur $RUNTIME"
+          UDID=$(xcrun simctl create "$CI_SIM" "$MODELE" "$RUNTIME")
+          echo "créé vierge : $CI_SIM ($UDID) — $MODELE sur $RUNTIME"
           xcrun simctl boot "$UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
@@ -282,12 +291,12 @@ jobs:
       # **En DERNIÈRE position, et ce n'est pas cosmétique.** `if: always()`
       # ne dit pas *quand* une étape tourne, il dit *malgré quoi* : c'est sa
       # place dans la liste qui décide du moment. Chez ONT, placée juste après
-      # la sélection du simulateur, elle a supprimé la copie avant que les
+      # la sélection du simulateur, elle a supprimé le simulateur de la CI avant que les
       # tests ne s'en servent (« Unable to find a device matching the
       # destination », 2026-12-04).
       #
       # `if: always()` : le ménage passe aussi quand les tests échouent ou
-      # qu'on annule le job. Sans lui, chaque échec laisserait une copie, et
+      # qu'on annule le job. Sans lui, chaque échec laisserait un simulateur, et
       # la machine se remplirait d'un simulateur par rouge.
       #
       # `|| true` partout : un ménage qui échoue ne doit pas teindre en rouge
@@ -296,9 +305,9 @@ jobs:
         if: always()
         run: |
           [ -n "${RUNNER_NAME:-}" ] || exit 0
-          COPIE="Pinkha SIM · $RUNNER_NAME"
-          xcrun simctl shutdown "$COPIE" 2>/dev/null || true
-          xcrun simctl delete "$COPIE" 2>/dev/null || true
-          echo "rendu : $COPIE"
+          CI_SIM="Pinkha SIM · $RUNNER_NAME"
+          xcrun simctl shutdown "$CI_SIM" 2>/dev/null || true
+          xcrun simctl delete "$CI_SIM" 2>/dev/null || true
+          echo "rendu : $CI_SIM"
           echo "il reste :"
           xcrun simctl list devices 2>/dev/null | grep -E "Pinkha " || true
