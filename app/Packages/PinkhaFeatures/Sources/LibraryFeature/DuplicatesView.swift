@@ -21,7 +21,9 @@ public struct DuplicatePlan: Equatable {
         group.members.first?.id ?? group.title
     }
 
-    /// By default every group is included, keeping the copy Rust ranked first.
+    /// By default every exact group is included, keeping the copy Rust
+    /// ranked first. Near groups are left out: only the user can tell
+    /// whether the blocks that differ matter.
     public static func defaults(for groups: [DuplicateGroupFfi]) -> DuplicatePlan {
         var plan = DuplicatePlan()
         for group in groups {
@@ -56,7 +58,7 @@ public struct DuplicatesView: View {
     @State private var composted: Int?
 
     private var allGroups: [DuplicateGroupFfi] {
-        (report?.books ?? []) + (report?.leaves ?? [])
+        (report?.books ?? []) + (report?.leaves ?? []) + (report?.nearLeaves ?? [])
     }
 
     public var body: some View {
@@ -112,6 +114,15 @@ public struct DuplicatesView: View {
                 if let leaves = report?.leaves, !leaves.isEmpty {
                     Section("Leaves") { ForEach(leaves, id: \.self) { groupView($0) } }
                 }
+                if let near = report?.nearLeaves, !near.isEmpty {
+                    Section {
+                        ForEach(near, id: \.self) { groupView($0) }
+                    } header: {
+                        Text("Nearly the same")
+                    } footer: {
+                        Text("Same title, but a few blocks differ — a word changed, a link added. Left out unless you include them: open each one to compare.")
+                    }
+                }
             }
         }
     }
@@ -154,6 +165,11 @@ public struct DuplicatesView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(kept ? "Keep" : "Compost")
                     .font(.subheadline.weight(.semibold))
+                if member.differingBlocks > 0 {
+                    Text("^[\(Int(member.differingBlocks)) block](inflect: true) differ from the first copy")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
                 Text("Edited \(Self.date(member.updatedAt))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -220,6 +236,7 @@ public struct DuplicatesView: View {
                 try api.findDuplicates()
             }.value
             report = found
+            // Near groups are left out of the defaults on purpose.
             plan = DuplicatePlan.defaults(for: found.books + found.leaves)
             loadError = nil
         } catch let error as PinkhaError {
@@ -243,6 +260,11 @@ public struct DuplicatesView: View {
                 let discard = plan.discards(in: group)
                 guard let keep = plan.keep[DuplicatePlan.key(of: group)], !discard.isEmpty else { continue }
                 done += Int(try api.resolveDuplicateLeaves(keepId: keep, discardIds: discard).affected)
+            }
+            for group in report.nearLeaves {
+                let discard = plan.discards(in: group)
+                guard let keep = plan.keep[DuplicatePlan.key(of: group)], !discard.isEmpty else { continue }
+                done += Int(try api.resolveNearDuplicateLeaves(keepId: keep, discardIds: discard).affected)
             }
         } catch let error as PinkhaError {
             loadError = error.userMessage

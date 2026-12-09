@@ -2882,6 +2882,17 @@
         }
       }
     },
+    "Nearly the same": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presque identiques"
+          }
+        }
+      }
+    },
     "Nebula": {
       "extractionState": "manual",
       "localizations": {
@@ -4019,6 +4030,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les rangées prennent leur date de publication dans cette colonne — le tri Publié la suit, et modifier une date redate la rangée. Aucune : la date de publication suit la date de création."
+          }
+        }
+      }
+    },
+    "Same title, but a few blocks differ — a word changed, a link added. Left out unless you include them: open each one to compare.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Même titre, mais quelques blocs diffèrent : un mot changé, un lien ajouté. Laissés de côté sauf si tu les inclus : ouvre chacun pour comparer."
           }
         }
       }
@@ -5174,6 +5196,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "^[%@ feuille](inflect: true)"
+          }
+        }
+      }
+    },
+    "^[%lld block](inflect: true) differ from the first copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diffère de la première copie : ^[%lld bloc](inflect: true)"
           }
         }
       }

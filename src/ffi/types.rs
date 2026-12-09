@@ -237,6 +237,8 @@ pub struct DuplicateMemberFfi {
     pub is_sub_page: bool,
     pub pinned: bool,
     pub has_notion_origin: bool,
+    /// Blocks that differ from the group's first copy; 0 in an exact group.
+    pub differing_blocks: u32,
 }
 
 /// Copies of one leaf or book, the one to keep by default first.
@@ -251,6 +253,8 @@ pub struct DuplicateGroupFfi {
 pub struct DuplicateReportFfi {
     pub leaves: Vec<DuplicateGroupFfi>,
     pub books: Vec<DuplicateGroupFfi>,
+    /// Same title, nearly the same content: offered, never pre-selected.
+    pub near_leaves: Vec<DuplicateGroupFfi>,
 }
 
 impl From<crate::application::use_cases::DuplicateGroup> for DuplicateGroupFfi {
@@ -268,6 +272,7 @@ impl From<crate::application::use_cases::DuplicateGroup> for DuplicateGroupFfi {
                     is_sub_page: m.parent_leaf_id.is_some(),
                     pinned: m.pinned,
                     has_notion_origin: m.has_notion_origin,
+                    differing_blocks: m.differing_blocks,
                 })
                 .collect(),
         }

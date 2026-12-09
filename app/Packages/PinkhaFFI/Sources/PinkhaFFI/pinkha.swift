@@ -985,6 +985,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func resolveDuplicateLeaves(keepId: String, discardIds: [String]) throws  -> BulkOutcomeFfi
     
     /**
+     * Same for a near group: refuses another title or a drifted text.
+     */
+    func resolveNearDuplicateLeaves(keepId: String, discardIds: [String]) throws  -> BulkOutcomeFfi
+    
+    /**
      * Restores a book from the trash.
      */
     func restoreBook(id: String) throws 
@@ -2374,6 +2379,20 @@ open func resolveDuplicateLeaves(keepId: String, discardIds: [String])throws  ->
 }
     
     /**
+     * Same for a near group: refuses another title or a drifted text.
+     */
+open func resolveNearDuplicateLeaves(keepId: String, discardIds: [String])throws  -> BulkOutcomeFfi  {
+    return try  FfiConverterTypeBulkOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_resolve_near_duplicate_leaves(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(keepId),
+        FfiConverterSequenceString.lower(discardIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Restores a book from the trash.
      */
 open func restoreBook(id: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
@@ -3378,10 +3397,11 @@ public struct DuplicateMemberFfi: Equatable, Hashable {
     public var isSubPage: Bool
     public var pinned: Bool
     public var hasNotionOrigin: Bool
+    public var differingBlocks: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, createdAt: String?, updatedAt: String, shelfId: String?, isSubPage: Bool, pinned: Bool, hasNotionOrigin: Bool) {
+    public init(id: String, createdAt: String?, updatedAt: String, shelfId: String?, isSubPage: Bool, pinned: Bool, hasNotionOrigin: Bool, differingBlocks: UInt32) {
         self.id = id
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -3389,6 +3409,7 @@ public struct DuplicateMemberFfi: Equatable, Hashable {
         self.isSubPage = isSubPage
         self.pinned = pinned
         self.hasNotionOrigin = hasNotionOrigin
+        self.differingBlocks = differingBlocks
     }
 
     
@@ -3413,7 +3434,8 @@ public struct FfiConverterTypeDuplicateMemberFfi: FfiConverterRustBuffer {
                 shelfId: FfiConverterOptionString.read(from: &buf), 
                 isSubPage: FfiConverterBool.read(from: &buf), 
                 pinned: FfiConverterBool.read(from: &buf), 
-                hasNotionOrigin: FfiConverterBool.read(from: &buf)
+                hasNotionOrigin: FfiConverterBool.read(from: &buf), 
+                differingBlocks: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -3425,6 +3447,7 @@ public struct FfiConverterTypeDuplicateMemberFfi: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isSubPage, into: &buf)
         FfiConverterBool.write(value.pinned, into: &buf)
         FfiConverterBool.write(value.hasNotionOrigin, into: &buf)
+        FfiConverterUInt32.write(value.differingBlocks, into: &buf)
     }
 }
 
@@ -3447,12 +3470,14 @@ public func FfiConverterTypeDuplicateMemberFfi_lower(_ value: DuplicateMemberFfi
 public struct DuplicateReportFfi: Equatable, Hashable {
     public var leaves: [DuplicateGroupFfi]
     public var books: [DuplicateGroupFfi]
+    public var nearLeaves: [DuplicateGroupFfi]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(leaves: [DuplicateGroupFfi], books: [DuplicateGroupFfi]) {
+    public init(leaves: [DuplicateGroupFfi], books: [DuplicateGroupFfi], nearLeaves: [DuplicateGroupFfi]) {
         self.leaves = leaves
         self.books = books
+        self.nearLeaves = nearLeaves
     }
 
     
@@ -3472,13 +3497,15 @@ public struct FfiConverterTypeDuplicateReportFfi: FfiConverterRustBuffer {
         return
             try DuplicateReportFfi(
                 leaves: FfiConverterSequenceTypeDuplicateGroupFfi.read(from: &buf), 
-                books: FfiConverterSequenceTypeDuplicateGroupFfi.read(from: &buf)
+                books: FfiConverterSequenceTypeDuplicateGroupFfi.read(from: &buf), 
+                nearLeaves: FfiConverterSequenceTypeDuplicateGroupFfi.read(from: &buf)
         )
     }
 
     public static func write(_ value: DuplicateReportFfi, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeDuplicateGroupFfi.write(value.leaves, into: &buf)
         FfiConverterSequenceTypeDuplicateGroupFfi.write(value.books, into: &buf)
+        FfiConverterSequenceTypeDuplicateGroupFfi.write(value.nearLeaves, into: &buf)
     }
 }
 
@@ -4821,6 +4848,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_leaves() != 53673) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_resolve_near_duplicate_leaves() != 62879) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_restore_book() != 13460) {

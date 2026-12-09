@@ -9,7 +9,7 @@ struct DuplicatePlanTests {
     private func member(_ id: String) -> DuplicateMemberFfi {
         DuplicateMemberFfi(
             id: id, createdAt: nil, updatedAt: "2026-12-09T10:00:00Z", shelfId: nil,
-            isSubPage: false, pinned: false, hasNotionOrigin: false)
+            isSubPage: false, pinned: false, hasNotionOrigin: false, differingBlocks: 0)
     }
 
     private func group(_ title: String, _ ids: [String]) -> DuplicateGroupFfi {
@@ -47,5 +47,14 @@ struct DuplicatePlanTests {
         let g = group("A", ["a1", "a2", "a3"])
         let plan = DuplicatePlan.defaults(for: [g])
         #expect(!plan.discards(in: g).contains("a1"))
+    }
+
+    @Test("a group left out of the defaults (a near group) composts nothing")
+    func groupsOutsideTheDefaultsAreLeftAlone() {
+        let exact = group("A", ["a1", "a2"])
+        let near = group("B", ["b1", "b2"])
+        let plan = DuplicatePlan.defaults(for: [exact])
+        #expect(plan.discards(in: near).isEmpty)
+        #expect(plan.count(in: [exact, near]) == 1)
     }
 }

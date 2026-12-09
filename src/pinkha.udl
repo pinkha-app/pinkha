@@ -70,6 +70,7 @@ dictionary DuplicateMemberFfi {
     boolean is_sub_page;
     boolean pinned;
     boolean has_notion_origin;
+    u32 differing_blocks;
 };
 
 /// Copies of one leaf or book, the one to keep by default first.
@@ -81,6 +82,7 @@ dictionary DuplicateGroupFfi {
 dictionary DuplicateReportFfi {
     sequence<DuplicateGroupFfi> leaves;
     sequence<DuplicateGroupFfi> books;
+    sequence<DuplicateGroupFfi> near_leaves;
 };
 
 dictionary BulkOutcomeFfi {
@@ -415,6 +417,10 @@ interface PinkhaApi {
     /// Keeps one copy, composts the others; refuses a non-copy.
     [Throws=PinkhaError]
     BulkOutcomeFfi resolve_duplicate_leaves(string keep_id, sequence<string> discard_ids);
+
+    /// Same for a near group: refuses another title or a drifted text.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_near_duplicate_leaves(string keep_id, sequence<string> discard_ids);
 
     [Throws=PinkhaError]
     BulkOutcomeFfi resolve_duplicate_books(string keep_id, sequence<string> discard_ids);
