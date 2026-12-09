@@ -45,6 +45,7 @@ d'échouer et de demander de relancer.
 import os
 import sys
 
+import bibliotheque
 from asc import API, Client, application, attendre_le_build, detailler
 
 # Ce que le relecteur doit savoir avant d'ouvrir l'app. Écrit pour lever les
@@ -365,6 +366,22 @@ def main() -> None:
                 "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": soumission}},
                 "appStoreVersion": {"data": {"type": "appStoreVersions", "id": version}}}}})
         print("  version déposée dans la soumission")
+
+    # La vitrine part dans la MÊME soumission : Apple n'en accepte qu'une
+    # ouverte par plateforme. `fiche.yml` a monté et placé les images ; ici on
+    # les joint. Décision de l'auteur (2026-12-09) : la première soumission
+    # part avec sa vitrine. Une panne ici ne retient pas la version — elle
+    # part seule, et le journal le dit.
+    if plateforme == "IOS":
+        images = bibliotheque.images_en_attente(client, app)
+        if images:
+            try:
+                print(f"  vitrine : {bibliotheque.deposer(client, soumission, images)}"
+                      " image(s) jointe(s)")
+            except BaseException as e:  # noqa: BLE001 — SystemExit compris
+                print(f"::warning::Vitrine non jointe, la version part seule : {e}")
+        else:
+            print("  vitrine : rien à joindre")
 
     etat = client.patch(f"reviewSubmissions/{soumission}",
                         {"data": {"type": "reviewSubmissions", "id": soumission,
