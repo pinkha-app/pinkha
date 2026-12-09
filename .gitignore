@@ -54,3 +54,4 @@ fastlane/README.md
 # jamais redistribuables. Cf. utilities/docs/FONT-SUBSTITUTION.md
 app/Resources/Fonts/Bundled/
 *.ttc
+__pycache__/

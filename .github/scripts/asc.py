@@ -45,18 +45,28 @@ def cle_privee() -> str:
     return base64.b64decode(encodee).decode("utf-8")
 
 
+#: La durée de vie d'un jeton, **imposée par Apple** et non choisie : l'API
+#: refuse un `exp` à plus de vingt minutes. Ce n'est pas un réglage qu'on peut
+#: monter pour couvrir une attente plus longue, c'est le plafond.
+VIE_DU_JETON = timedelta(minutes=20)
+
+#: On reforge avec cette avance, pour qu'une requête partie juste avant
+#: l'échéance n'arrive pas après.
+MARGE = timedelta(minutes=2)
+
+
 def jeton() -> str:
     """Le jeton JWT qu'attend App Store Connect.
 
-    Vingt minutes de validité : Apple refuse au-delà, et il n'y a aucune raison
-    d'aller au maximum autorisé.
+    Vingt minutes de validité, le maximum qu'Apple accepte. Voir
+    `VIE_DU_JETON`, et `Client.entetes` pour ce que cette limite impose.
     """
     maintenant = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "iss": os.environ["ASC_ISSUER_ID"],
             "iat": int(maintenant.timestamp()),
-            "exp": int((maintenant + timedelta(minutes=20)).timestamp()),
+            "exp": int((maintenant + VIE_DU_JETON).timestamp()),
             "aud": "appstoreconnect-v1",
         },
         cle_privee(),
@@ -85,11 +95,48 @@ def detailler(reponse) -> str:
 
 
 class Client:
+    """Le client d'App Store Connect, et son jeton qui se renouvelle.
+
+    ## Ce que le renouvellement répare
+
+    Le jeton était forgé **une fois**, à la construction, et vit vingt minutes.
+    `attendre_le_build` attend jusqu'à **trente** minutes : toute attente plus
+    longue que le jeton mourait donc en `401 Unauthorized`, et son message de
+    fin (« pas prêt après trente minutes ») ne pouvait jamais s'afficher. Du
+    code mort qui a la forme d'une garde.
+
+    Le coût réel tient à **qui le 401 accuse** : les identifiants, qui sont
+    valides. Celui qui déboguera ira fouiller le secret ASC et n'y trouvera rien.
+
+    Raccourcir l'attente aurait fait taire le 401, mais Apple met parfois plus
+    de vingt minutes à traiter un build, et abandonner coûte une place de
+    quota. On répare l'authentification, pas l'horloge.
+
+    Mesuré chez ONT le 2026-12-01 (run 46656397690, 401 après vingt-deux
+    minutes), corrigé par ONTBibleApp#359 ; porté ici le 2026-12-03.
+    """
+
     def __init__(self) -> None:
         self.session = requests.Session()
+        self._forge()
+
+    def _forge(self) -> None:
+        self._echeance = datetime.now(timezone.utc) + VIE_DU_JETON
         self.session.headers["Authorization"] = f"Bearer {jeton()}"
 
+    def entetes(self) -> None:
+        """Reforge le jeton si son échéance approche.
+
+        Appelée avant **chaque** requête, pas seulement dans la boucle
+        d'attente : `soumettre.py` enchaîne aussi des `post`, qui peuvent tomber
+        de l'autre côté de l'échéance.
+        """
+        if datetime.now(timezone.utc) + MARGE >= self._echeance:
+            print("  jeton renouvelé")
+            self._forge()
+
     def get(self, chemin: str, **params) -> dict:
+        self.entetes()
         r = self.session.get(f"{API}/{chemin}", params=params, timeout=30)
         r.raise_for_status()
         return r.json()
@@ -114,6 +161,7 @@ class Client:
         qui se résout tout seul, que « il manque une information de test », qui
         ne se résout jamais. Tolérer le code entier masquerait la seconde.
         """
+        self.entetes()
         r = self.session.post(f"{API}/{chemin}", json=corps, timeout=30)
         if r.status_code in tolerer:
             return {}
@@ -127,6 +175,7 @@ class Client:
         return r.json() if r.content else {}
 
     def patch(self, chemin: str, corps: dict) -> dict:
+        self.entetes()
         r = self.session.patch(f"{API}/{chemin}", json=corps, timeout=30)
         if r.status_code >= 400:
             raise SystemExit(f"{r.status_code} sur {chemin} :\n{detailler(r)}")
@@ -134,6 +183,7 @@ class Client:
 
     def delete(self, chemin: str) -> None:
         """404 est toléré : l'objet qu'on voulait absent l'est déjà."""
+        self.entetes()
         r = self.session.delete(f"{API}/{chemin}", timeout=30)
         if r.status_code == 404:
             return

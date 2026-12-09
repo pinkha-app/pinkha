@@ -20,6 +20,7 @@ import os
 import sys
 import types
 import unittest
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -333,6 +334,43 @@ class LaFicheDesMagasins(unittest.TestCase):
 
 
 
+class LaCategorieLAgeEtLePrix(unittest.TestCase):
+    """`fiche.py` — les trois réglages que l'API permet, posés par elle."""
+
+    def test_le_palier_gratuit_se_reconnait_a_sa_valeur(self):
+        """Apple écrit `"0.0"` ou `"0"` : c'est le nombre qui compte."""
+        points = [
+            {"id": "p-099", "attributes": {"customerPrice": "0.99"}},
+            {"id": "p-0", "attributes": {"customerPrice": "0.0"}},
+        ]
+        self.assertEqual(fiche.point_gratuit(points), "p-0")
+
+    def test_sans_palier_gratuit_on_s_arrete(self):
+        """Mieux vaut ne rien poser qu'un prix au hasard."""
+        with self.assertRaises(SystemExit):
+            fiche.point_gratuit([{"id": "p", "attributes": {"customerPrice": "1.99"}}])
+
+    def test_la_grille_relie_le_prix_au_palier(self):
+        corps = fiche.corps_gratuit("app-1", "p-0")
+        reference = corps["data"]["relationships"]["manualPrices"]["data"][0]["id"]
+        inclus = corps["included"][0]
+        self.assertEqual(inclus["id"], reference, "le prix inclus doit être celui référencé")
+        self.assertEqual(inclus["relationships"]["appPricePoint"]["data"]["id"], "p-0")
+
+    def test_le_questionnaire_ne_declare_rien(self):
+        """Toutes les réponses à « aucun » : chaîne NONE ou booléen faux."""
+        for cle, valeur in fiche.AGE.items():
+            self.assertIn(valeur, ("NONE", False), cle)
+
+    def test_categorie_et_age_vont_sur_la_fiche_modifiable(self):
+        client = FauxClient({"appInfos/info-1/ageRatingDeclaration": {"data": {"id": "age-1"}}})
+        taire(lambda: fiche.poser_categorie_et_age(client, "info-1"))
+        chemins = [c for c, _ in client.envois]
+        self.assertEqual(chemins, ["appInfos/info-1", "ageRatingDeclarations/age-1"])
+        categorie = client.envois[0][1]["data"]["relationships"]["primaryCategory"]
+        self.assertEqual(categorie["data"]["id"], "PRODUCTIVITY")
+
+
 def version(numero, etat):
     return {"id": f"v-{numero}", "attributes":
             {"versionString": numero, "appStoreState": etat}}
@@ -465,6 +503,66 @@ class LeContactDeRevue(unittest.TestCase):
                  ASC_CONTACT_TELEPHONE="+33 6 00 00 00 00"):
             self.assertEqual(soumettre.contact_de_revue(),
                              ("x@exemple.fr", "+33 6 00 00 00 00"))
+
+
+class LeJetonSeRenouvelle(unittest.TestCase):
+    """Le jeton ne doit pas expirer pendant l'attente qu'il garde.
+
+    Porté d'ONTBibleApp#359. Une différence : la classe vit **avant** le
+    `unittest.main()` final. Placée après, comme chez ONT, elle n'est pas encore
+    définie quand le script lancé directement exécute ses épreuves.
+    """
+
+    def setUp(self) -> None:
+        # Une clé ES256 jetable : l'épreuve ne dépend d'aucun secret.
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode()
+        self._env = env(ASC_ISSUER_ID="issuer-d-epreuve", ASC_KEY_ID="kid-d-epreuve",
+                        ASC_PRIVATE_KEY=pem)
+        self._env.__enter__()
+
+    def tearDown(self) -> None:
+        self._env.__exit__(None, None, None)
+
+    def test_l_attente_depasse_la_vie_du_jeton(self):
+        """Si l'attente tenait dans le jeton, l'épreuve suivante ne mesurerait plus rien."""
+        import inspect
+        import re
+
+        source = inspect.getsource(asc.attendre_le_build)
+        tours = int(re.search(r"range\((\d+)\)", source).group(1))
+        pause = int(re.search(r"time\.sleep\((\d+)\)", source).group(1))
+        self.assertGreater(tours * pause, asc.VIE_DU_JETON.total_seconds())
+
+    def test_le_jeton_se_reforge_quand_l_echeance_approche(self):
+        """On recule l'échéance à la main : on mesure la décision, pas l'horloge."""
+        client = asc.Client.__new__(asc.Client)
+        client.session = types.SimpleNamespace(headers={})
+        client._forge()
+        premier = client.session.headers["Authorization"]
+
+        client.entetes()
+        self.assertEqual(premier, client.session.headers["Authorization"])
+
+        client._echeance = datetime.now(timezone.utc) + asc.MARGE / 2
+        with contextlib.redirect_stdout(io.StringIO()):
+            client.entetes()
+        self.assertNotEqual(premier, client.session.headers["Authorization"],
+                            "jeton non reforgé : une attente de plus de vingt "
+                            "minutes mourra en 401.")
+
+    def test_les_quatre_verbes_renouvellent(self):
+        import inspect
+
+        for verbe in ("get", "post", "patch", "delete"):
+            self.assertIn("self.entetes()", inspect.getsource(getattr(asc.Client, verbe)),
+                          f"Client.{verbe} ne renouvelle pas le jeton")
 
 
 if __name__ == "__main__":
