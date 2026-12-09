@@ -56,8 +56,10 @@ def resumer(message: str) -> str:
 
 
 # Le rattachement peut précéder la propagation du build chez Apple.
-TOURS_DE_RATTACHEMENT = 10
-PAUSE_DE_RATTACHEMENT = 30  # secondes : cinq minutes en tout
+# Dix minutes. Cinq ont suffi le 3 et le 9 décembre au matin ; le 9 au soir,
+# le build 261209.1555 n'était toujours pas visible au neuvième essai.
+TOURS_DE_RATTACHEMENT = 20
+PAUSE_DE_RATTACHEMENT = 30  # secondes
 
 # Le seul motif qu'on réessaie. Un 404 sur le **groupe**, ou toute autre
 # erreur, échoue tout de suite : attendre ne les réparerait pas.
