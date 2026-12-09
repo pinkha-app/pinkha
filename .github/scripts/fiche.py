@@ -32,7 +32,9 @@ côté des images.
 |---|---|
 | sous-titre, description, mots-clés, adresses | ✅ |
 | droits sur le contenu | ✅ |
-| classement d'âge | ✅ |
+| catégorie (Productivité) | ✅ |
+| classement d'âge (questionnaire, 4+) | ✅ — absent jusqu'au 2026-12-09 malgré cette ligne |
+| prix (gratuit) | ✅ |
 | **captures d'écran** | ✅ — les huit, aux deux tailles |
 | **confidentialité** (les étiquettes) | ❌ interface web seulement |
 | **statut de commerçant** (DSA) | ❌ interface web seulement |
@@ -114,6 +116,50 @@ FICHE = {
 
 # En ligne et vérifiée le 2026-12-01 (`pinkha.app/privacy` → `/fr/privacy`, 200).
 POLITIQUE_DE_CONFIDENTIALITE = "https://pinkha.app/privacy"
+
+# La catégorie : un identifiant d'Apple, pas un libellé.
+CATEGORIE = "PRODUCTIVITY"
+
+# Le questionnaire d'âge, tel que l'API le nomme (ageRatingDeclarations, relu
+# le 2026-12-09). Pinkha est un carnet personnel : rien n'y est montré que
+# l'utilisateur n'ait écrit ou importé lui-même, rien n'est partagé avec
+# d'autres, aucune publicité, aucun achat. Les liens s'ouvrent dans Safari,
+# hors de l'app (`UIApplication.open`, `openURL`) : il n'y a pas de navigateur
+# intégré, donc pas d'accès web illimité au sens d'Apple. Contenu des
+# utilisateurs : au sens d'Apple, celui que d'autres voient ; personne ne voit
+# les notes d'un autre. Toutes les réponses à « aucun » donnent 4+.
+AGE = {
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "contests": "NONE",
+    "gamblingSimulated": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "horrorOrFearThemes": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "medicalOrTreatmentInformation": "NONE",
+    "profanityOrCrudeHumor": "NONE",
+    "sexualContentGraphicAndNudity": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealistic": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "advertising": False,
+    "ageAssurance": False,
+    "datingAndRelationships": False,
+    "gambling": False,
+    "healthOrWellnessTopics": False,
+    "lootBox": False,
+    "messagingAndChat": False,
+    "parentalControls": False,
+    "sharedLocation": False,
+    "socialMedia": False,
+    "socialMediaAgeRestricted": False,
+    "unrestrictedWebAccess": False,
+    "userGeneratedContent": False,
+}
+
+# Le territoire de référence du prix. Pour une app gratuite il ne change rien
+# au montant ; c'est celui de l'auteur.
+TERRITOIRE = "FRA"
 
 
 def numero_du_projet() -> str:
@@ -279,6 +325,85 @@ def televerser_captures(c: Client, version: str, plateforme: str) -> None:
             print(f"  {dossier}/{image.name} téléversée")
 
 
+def point_gratuit(points: list[dict]) -> str:
+    """L'identifiant du palier à zéro, parmi les paliers d'un territoire.
+
+    Apple écrit le prix en texte (`"0.0"`, `"0"`) : on compare la valeur, pas
+    la chaîne. Aucun palier à zéro, c'est une réponse inattendue : on
+    s'arrête plutôt que de poser un prix au hasard.
+    """
+    for p in points:
+        try:
+            if float(p["attributes"]["customerPrice"]) == 0:
+                return p["id"]
+        except (KeyError, TypeError, ValueError):
+            continue
+    raise SystemExit("Aucun palier de prix à zéro : impossible de rendre l'app gratuite.")
+
+
+def corps_gratuit(app: str, point: str) -> dict:
+    """La grille de prix d'une app gratuite, de maintenant à toujours."""
+    prix = "${prix-gratuit}"
+    return {
+        "data": {
+            "type": "appPriceSchedules",
+            "relationships": {
+                "app": {"data": {"type": "apps", "id": app}},
+                "baseTerritory": {"data": {"type": "territories", "id": TERRITOIRE}},
+                "manualPrices": {"data": [{"type": "appPrices", "id": prix}]},
+            },
+        },
+        "included": [
+            {
+                "type": "appPrices",
+                "id": prix,
+                "attributes": {"startDate": None},
+                "relationships": {
+                    "appPricePoint": {"data": {"type": "appPricePoints", "id": point}}
+                },
+            }
+        ],
+    }
+
+
+def poser_categorie_et_age(c: Client, info: str) -> None:
+    """Catégorie et questionnaire d'âge vivent sur la fiche (`appInfos`)."""
+    c.patch(
+        f"appInfos/{info}",
+        {
+            "data": {
+                "type": "appInfos",
+                "id": info,
+                "relationships": {
+                    "primaryCategory": {"data": {"type": "appCategories", "id": CATEGORIE}}
+                },
+            }
+        },
+    )
+    print(f"  catégorie {CATEGORIE} posée")
+
+    declaration = c.get(f"appInfos/{info}/ageRatingDeclaration")["data"]
+    c.patch(
+        f"ageRatingDeclarations/{declaration['id']}",
+        {
+            "data": {
+                "type": "ageRatingDeclarations",
+                "id": declaration["id"],
+                "attributes": AGE,
+            }
+        },
+    )
+    print("  questionnaire d'âge posé (tout à « aucun », soit 4+)")
+
+
+def poser_gratuit(c: Client, app: str) -> None:
+    points = c.get(
+        f"apps/{app}/appPricePoints", **{"filter[territory]": TERRITOIRE, "limit": 200}
+    )["data"]
+    c.post("appPriceSchedules", corps_gratuit(app, point_gratuit(points)))
+    print("  prix : gratuit")
+
+
 def main() -> None:
     arguments = argparse.ArgumentParser()
     arguments.add_argument("--captures", action="store_true", help="téléverser les captures")
@@ -325,7 +450,7 @@ def main() -> None:
         (i for i in infos if i["attributes"]["appStoreState"] in MODIFIABLES), None
     )
     if modifiable is None:
-        print("  sous-titre : aucune fiche modifiable, sauté")
+        print("  sous-titre, catégorie et âge : aucune fiche modifiable, sautés")
     else:
         info_loc = c.get(f"appInfos/{modifiable['id']}/appInfoLocalizations")["data"][0]
         c.patch(
@@ -342,6 +467,7 @@ def main() -> None:
             },
         )
         print("  sous-titre et politique de confidentialité posés")
+        poser_categorie_et_age(c, modifiable["id"])
 
     # Les droits sur le contenu. Pinkha ne montre que ce que l'utilisateur
     # écrit ou importe de ses propres comptes : aucun contenu de tiers.
@@ -358,6 +484,8 @@ def main() -> None:
         },
     )
     print("  droits sur le contenu déclarés")
+
+    poser_gratuit(c, app)
 
     if options.captures:
         televerser_captures(c, version, plateforme)
