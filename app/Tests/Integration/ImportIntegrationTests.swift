@@ -208,4 +208,27 @@ struct ImportIntegrationTests {
             _ = try api.notionAlreadyImported(ids: [huge])
         }
     }
+
+    // ── PRO-236 : duplicates through the real FFI ───────────────────────────
+
+    @Test func findDuplicates_groups_by_title_and_content() async throws {
+        let (api, _) = try makeApi()
+        func make(_ title: String, _ body: String) throws -> String {
+            let id = try api.createLeaf(title: title)
+            let block = #"{"Text":[{"content":"\#(body)","styles":[]}]}"#
+            _ = try api.addBlock(leafId: id, blockContentJson: block)
+            return id
+        }
+        let a = try make("Lisbonne", "Cinq jours.")
+        let b = try make("Lisbonne", "Cinq jours.")
+        _ = try make("Lisbonne", "Autre texte.")
+
+        let report = try api.findDuplicates()
+        #expect(report.leaves.count == 1, "same title, other text: not a copy")
+        #expect(Set(report.leaves[0].members.map(\.id)) == [a, b])
+
+        let outcome = try api.resolveDuplicateLeaves(keepId: a, discardIds: [b])
+        #expect(outcome.affected == 1)
+        #expect(try api.findDuplicates().leaves.isEmpty)
+    }
 }

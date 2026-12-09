@@ -2715,3 +2715,56 @@ fn notion_already_imported_is_empty_on_a_fresh_library() {
         .unwrap();
     assert!(found.is_empty());
 }
+
+// ── PRO-236 : les doublons des anciens réimports ────────────────────────────
+
+/// Through the real API: two leaves with the same title and the same text
+/// are found; a third with the same title and other text is not; resolving
+/// sends the copy to the Compost and keeps the other.
+#[test]
+fn duplicates_are_found_by_title_and_content_then_composted() {
+    let a = api();
+    let make = |title: &str, body: &str| {
+        let id = a.create_leaf(title.to_string()).expect("create");
+        a.add_block(id.clone(), text_block_json(body))
+            .expect("block");
+        id
+    };
+    let first = make("Lisbonne", "Cinq jours, pas de voiture.");
+    let second = make("Lisbonne", "Cinq jours, pas de voiture.");
+    let other = make("Lisbonne", "Un autre texte.");
+
+    let report = a.find_duplicates().expect("find");
+    assert_eq!(report.leaves.len(), 1, "same title, other text: not a copy");
+    let ids: Vec<String> = report.leaves[0]
+        .members
+        .iter()
+        .map(|m| m.id.clone())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&first) && ids.contains(&second) && !ids.contains(&other));
+
+    let keep = ids[0].clone();
+    let discard = ids[1].clone();
+    let out = a
+        .resolve_duplicate_leaves(keep.clone(), vec![discard.clone()])
+        .expect("resolve");
+    assert_eq!(out.affected, 1);
+    assert!(a.find_duplicates().unwrap().leaves.is_empty());
+    assert!(a.get_leaf_json(keep).is_ok());
+    assert!(
+        a.get_leaf_json(discard).is_err(),
+        "the copy went to the Compost"
+    );
+}
+
+#[test]
+fn resolving_duplicates_refuses_a_leaf_that_is_not_a_copy() {
+    let a = api();
+    let x = a.create_leaf("Journal".to_string()).unwrap();
+    a.add_block(x.clone(), text_block_json("Lundi")).unwrap();
+    let y = a.create_leaf("Journal".to_string()).unwrap();
+    a.add_block(y.clone(), text_block_json("Mardi")).unwrap();
+    assert!(a.resolve_duplicate_leaves(x, vec![y.clone()]).is_err());
+    assert!(a.get_leaf_json(y).is_ok(), "nothing was composted");
+}
