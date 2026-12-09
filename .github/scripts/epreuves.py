@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import asc
 import beta
+import bibliotheque
 import fiche
 import soumettre
 import version_libre
@@ -369,6 +370,115 @@ class LaCategorieLAgeEtLePrix(unittest.TestCase):
         self.assertEqual(chemins, ["appInfos/info-1", "ageRatingDeclarations/age-1"])
         categorie = client.envois[0][1]["data"]["relationships"]["primaryCategory"]
         self.assertEqual(categorie["data"]["id"], "PRODUCTIVITY")
+
+
+class LaVitrine(unittest.TestCase):
+    """`bibliotheque.py` — les pièges qu'ONT a payés le 8 décembre 2026."""
+
+    def test_la_reservation_porte_les_noms_qu_apple_a_donnes(self):
+        """`category` et `assetLibrary`, pas `assetCategory` ni `appAssetLibrary`."""
+        corps = bibliotheque.corps_reservation("en-tete-3840x1646.png", 42, "lib-1")
+        donnees = corps["data"]
+        self.assertEqual(donnees["attributes"]["category"], "CREATIVE_ASSETS")
+        self.assertNotIn("assetCategory", donnees["attributes"])
+        self.assertIn("assetLibrary", donnees["relationships"])
+        self.assertNotIn("appAssetLibrary", donnees["relationships"])
+
+    def test_aucune_empreinte(self):
+        """Les captures exigent une empreinte ; cette API refuse celle qu'on lui donne."""
+        corps = bibliotheque.corps_reservation("x.png", 1, "lib-1")
+        self.assertNotIn("sourceFileChecksum", corps["data"]["attributes"])
+
+    def test_le_placement_dit_ou(self):
+        """Une image sans localisation de version n'est posée nulle part."""
+        corps = bibliotheque.corps_placement("img-1", "PRODUCT_PAGE_HEADER_ASSET", "loc-1")
+        relations = corps["data"]["relationships"]
+        self.assertEqual(relations["appStoreVersionLocalization"]["data"]["id"], "loc-1")
+        self.assertEqual(relations["image"]["data"]["id"], "img-1")
+
+    def test_chaque_image_a_un_emplacement(self):
+        self.assertEqual(
+            set(bibliotheque.PLACEMENTS.values()),
+            {"PRODUCT_PAGE_HEADER_ASSET", "APP_STORE_SEARCH_RESULTS_ASSET"},
+        )
+
+    def test_une_image_deja_partie_ne_repart_pas(self):
+        connues = {
+            "a": {"id": "neuve", "etat": "PREPARE_FOR_SUBMISSION"},
+            "b": {"id": "en-revue", "etat": "WAITING_FOR_REVIEW"},
+            "c": {"id": "approuvee", "etat": "APPROVED"},
+        }
+        self.assertEqual(bibliotheque.a_soumettre(connues), ["neuve"])
+
+    def test_la_relation_est_au_singulier_et_sans_doublon(self):
+        deja = [{"relationships": {"appAssetLibraryImage": {"data": {"id": "img-1"}}}}]
+        items = bibliotheque.items_d_images("sub-1", ["img-1", "img-2"], deja)
+        self.assertEqual(len(items), 1)
+        relations = items[0]["data"]["relationships"]
+        self.assertEqual(relations["appAssetLibraryImage"]["data"]["id"], "img-2")
+        self.assertNotIn("appStoreVersion", relations)
+
+    def test_une_bibliotheque_en_panne_ne_retient_pas_la_version(self):
+        """`SystemExit` compris : c'est ce que lève `asc.Client` sur une erreur."""
+        class EnPanne(FauxClient):
+            def get(self, chemin, **params):
+                raise SystemExit("500 sur apps/app-1/assetLibrary")
+        images = []
+        taire(lambda: images.extend(bibliotheque.images_en_attente(EnPanne(), "app-1")))
+        self.assertEqual(images, [])
+
+    def test_seules_les_images_de_la_vitrine_sont_jointes(self):
+        """Une image étrangère de la bibliothèque ne part pas avec la version."""
+        client = FauxClient({
+            "apps/app-1/assetLibrary": {"data": {"id": "lib-1"}},
+            "appAssetLibraries/lib-1/images": {"data": [
+                {"id": "img-tete", "attributes": {
+                    "fileName": "en-tete-3840x1646.png", "state": "PREPARE_FOR_SUBMISSION"}},
+                {"id": "img-autre", "attributes": {
+                    "fileName": "autre.png", "state": "PREPARE_FOR_SUBMISSION"}},
+            ]},
+        })
+        self.assertEqual(bibliotheque.images_en_attente(client, "app-1"), ["img-tete"])
+
+
+
+class LeRattachementAttendLaPropagation(unittest.TestCase):
+    """`beta.py` — le 404 d'un build VALID se réessaie ; le reste non."""
+
+    PAS_PROPAGE = ("404 sur betaGroups/g/relationships/builds :\n"
+                   "  · The specified resource does not exist — There is no "
+                   "resource of type 'builds' with id 'b'")
+
+    def client(self, erreurs):
+        """Un client dont les premiers rattachements échouent."""
+        restantes = list(erreurs)
+        appels = []
+
+        class Client(FauxClient):
+            def post(self, chemin, corps, **k):
+                appels.append(chemin)
+                if restantes:
+                    raise SystemExit(restantes.pop(0))
+                return {}
+        return Client(), appels
+
+    def test_le_build_pas_encore_propage_est_reessaye(self):
+        client, appels = self.client([self.PAS_PROPAGE, self.PAS_PROPAGE])
+        taire(lambda: beta.rattacher(client, "g", "b", "1", tours=5, pause=0))
+        self.assertEqual(len(appels), 3)
+
+    def test_une_autre_erreur_echoue_tout_de_suite(self):
+        """Un 404 sur le groupe, un 403 : attendre ne les réparerait pas."""
+        client, appels = self.client(["404 sur betaGroups/g : group not found"])
+        with self.assertRaises(SystemExit):
+            taire(lambda: beta.rattacher(client, "g", "b", "1", tours=5, pause=0))
+        self.assertEqual(len(appels), 1)
+
+    def test_l_attente_a_une_fin(self):
+        client, appels = self.client([self.PAS_PROPAGE] * 10)
+        with self.assertRaises(SystemExit):
+            taire(lambda: beta.rattacher(client, "g", "b", "1", tours=3, pause=0))
+        self.assertEqual(len(appels), 3)
 
 
 def version(numero, etat):

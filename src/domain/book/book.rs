@@ -79,6 +79,13 @@ pub struct Book {
     /// `created_at` is immutable (mirrors the leaf treatment).
     #[serde(default)]
     pub created_at: Option<String>,
+    /// Normalised id of the Notion page database this book was imported from
+    /// (`mentions::normalize_notion_id`: lowercase, no dashes). `None` for
+    /// everything not imported from Notion. A re-import looks books up by
+    /// it instead of creating them again (PRO-235). Mirrored in the indexed
+    /// `notion_id` column, like the other denormalised fields.
+    #[serde(default)]
+    pub notion_id: Option<String>,
 }
 
 impl Book {
@@ -100,6 +107,7 @@ impl Book {
             entries: vec![],
             views: vec![default_view],
             created_at: None,
+            notion_id: None,
         }
     }
 

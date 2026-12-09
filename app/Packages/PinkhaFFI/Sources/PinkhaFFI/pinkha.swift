@@ -729,6 +729,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func exportLibrary(destPath: String) throws  -> UInt64
     
     /**
+     * Copies left by old Notion re-imports, by title and content (PRO-236).
+     */
+    func findDuplicates() throws  -> DuplicateReportFfi
+    
+    /**
      * Returns the full book serialized as JSON (with entries and views).
      */
     func getBookJson(id: String) throws  -> String
@@ -788,14 +793,14 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * images are downloaded. When null, only the URL is stored — fine for
      * external covers but Notion-hosted ones expire after ~1h.
      */
-    func importFromNotion(token: String, bookId: String, coversDir: String?) throws  -> ImportResultFfi
+    func importFromNotion(token: String, bookId: String, coversDir: String?, updateExisting: Bool) throws  -> ImportResultFfi
     
     /**
      * Imports a single standalone Notion page (and any nested child-
      * pages) as Pinkha leaves. Same `covers_dir` semantics as
      * [`import_from_notion`].
      */
-    func importNotionPage(token: String, pageId: String, coversDir: String?) throws  -> ImportResultFfi
+    func importNotionPage(token: String, pageId: String, coversDir: String?, updateExisting: Bool) throws  -> ImportResultFfi
     
     /**
      * Indents a block: moves it under the previous sibling at the same level.
@@ -911,6 +916,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func moveShelfTo(id: String, newParentId: String?) throws 
     
     /**
+     * Which of these Notion page or database ids were already imported
+     * (PRO-235). Ask before importing; pass the answer as `update_existing`.
+     */
+    func notionAlreadyImported(ids: [String]) throws  -> [String]
+    
+    /**
      * Outdents a block: moves it out of its parent up to the grandparent
      * level, right after the former parent. `InvalidOperation` when the
      * block is already at the root.
@@ -965,6 +976,18 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Reorders the direct children of a parent block.
      */
     func reorderChildBlocks(leafId: String, parentId: String, order: [String]) throws 
+    
+    func resolveDuplicateBooks(keepId: String, discardIds: [String]) throws  -> BulkOutcomeFfi
+    
+    /**
+     * Keeps one copy, composts the others; refuses a non-copy.
+     */
+    func resolveDuplicateLeaves(keepId: String, discardIds: [String]) throws  -> BulkOutcomeFfi
+    
+    /**
+     * Same for a near group: refuses another title or a drifted text.
+     */
+    func resolveNearDuplicateLeaves(keepId: String, discardIds: [String]) throws  -> BulkOutcomeFfi
     
     /**
      * Restores a book from the trash.
@@ -1670,6 +1693,18 @@ open func exportLibrary(destPath: String)throws  -> UInt64  {
 }
     
     /**
+     * Copies left by old Notion re-imports, by title and content (PRO-236).
+     */
+open func findDuplicates()throws  -> DuplicateReportFfi  {
+    return try  FfiConverterTypeDuplicateReportFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_find_duplicates(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the full book serialized as JSON (with entries and views).
      */
 open func getBookJson(id: String)throws  -> String  {
@@ -1827,14 +1862,15 @@ open func importFromCraftTextbundle(rootDir: String)async throws  -> ImportResul
      * images are downloaded. When null, only the URL is stored — fine for
      * external covers but Notion-hosted ones expire after ~1h.
      */
-open func importFromNotion(token: String, bookId: String, coversDir: String?)throws  -> ImportResultFfi  {
+open func importFromNotion(token: String, bookId: String, coversDir: String?, updateExisting: Bool)throws  -> ImportResultFfi  {
     return try  FfiConverterTypeImportResultFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_import_from_notion(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(token),
         FfiConverterString.lower(bookId),
-        FfiConverterOptionString.lower(coversDir),uniffiCallStatus
+        FfiConverterOptionString.lower(coversDir),
+        FfiConverterBool.lower(updateExisting),uniffiCallStatus
     )
 })
 }
@@ -1844,14 +1880,15 @@ open func importFromNotion(token: String, bookId: String, coversDir: String?)thr
      * pages) as Pinkha leaves. Same `covers_dir` semantics as
      * [`import_from_notion`].
      */
-open func importNotionPage(token: String, pageId: String, coversDir: String?)throws  -> ImportResultFfi  {
+open func importNotionPage(token: String, pageId: String, coversDir: String?, updateExisting: Bool)throws  -> ImportResultFfi  {
     return try  FfiConverterTypeImportResultFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_import_notion_page(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(token),
         FfiConverterString.lower(pageId),
-        FfiConverterOptionString.lower(coversDir),uniffiCallStatus
+        FfiConverterOptionString.lower(coversDir),
+        FfiConverterBool.lower(updateExisting),uniffiCallStatus
     )
 })
 }
@@ -2148,6 +2185,20 @@ open func moveShelfTo(id: String, newParentId: String?)throws   {try rustCallWit
 }
     
     /**
+     * Which of these Notion page or database ids were already imported
+     * (PRO-235). Ask before importing; pass the answer as `update_existing`.
+     */
+open func notionAlreadyImported(ids: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_notion_already_imported(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Outdents a block: moves it out of its parent up to the grandparent
      * level, right after the former parent. `InvalidOperation` when the
      * block is already at the root.
@@ -2300,6 +2351,45 @@ open func reorderChildBlocks(leafId: String, parentId: String, order: [String])t
         FfiConverterSequenceString.lower(order),uniffiCallStatus
     )
 }
+}
+    
+open func resolveDuplicateBooks(keepId: String, discardIds: [String])throws  -> BulkOutcomeFfi  {
+    return try  FfiConverterTypeBulkOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_resolve_duplicate_books(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(keepId),
+        FfiConverterSequenceString.lower(discardIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Keeps one copy, composts the others; refuses a non-copy.
+     */
+open func resolveDuplicateLeaves(keepId: String, discardIds: [String])throws  -> BulkOutcomeFfi  {
+    return try  FfiConverterTypeBulkOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_resolve_duplicate_leaves(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(keepId),
+        FfiConverterSequenceString.lower(discardIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Same for a near group: refuses another title or a drifted text.
+     */
+open func resolveNearDuplicateLeaves(keepId: String, discardIds: [String])throws  -> BulkOutcomeFfi  {
+    return try  FfiConverterTypeBulkOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_resolve_near_duplicate_leaves(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(keepId),
+        FfiConverterSequenceString.lower(discardIds),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -3124,12 +3214,6 @@ public func FfiConverterTypeBookMetaFfi_lower(_ value: BookMetaFfi) -> RustBuffe
 }
 
 
-/**
- * Bundle of search results across every library surface, returned by
- * `super_search`. Empty arrays mean "no match in that category".
- * Result of a bulk delete / restore / purge. `skipped` counts ids that no
- * longer existed — a stale selection, not an error.
- */
 public struct BulkOutcomeFfi: Equatable, Hashable {
     public var affected: UInt32
     public var skipped: UInt32
@@ -3238,6 +3322,206 @@ public func FfiConverterTypeDemoLibraryFfi_lift(_ buf: RustBuffer) throws -> Dem
 #endif
 public func FfiConverterTypeDemoLibraryFfi_lower(_ value: DemoLibraryFfi) -> RustBuffer {
     return FfiConverterTypeDemoLibraryFfi.lower(value)
+}
+
+
+/**
+ * Copies of one leaf or book, the one to keep by default first.
+ */
+public struct DuplicateGroupFfi: Equatable, Hashable {
+    public var title: String
+    public var members: [DuplicateMemberFfi]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, members: [DuplicateMemberFfi]) {
+        self.title = title
+        self.members = members
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicateGroupFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateGroupFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateGroupFfi {
+        return
+            try DuplicateGroupFfi(
+                title: FfiConverterString.read(from: &buf), 
+                members: FfiConverterSequenceTypeDuplicateMemberFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicateGroupFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterSequenceTypeDuplicateMemberFfi.write(value.members, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateGroupFfi_lift(_ buf: RustBuffer) throws -> DuplicateGroupFfi {
+    return try FfiConverterTypeDuplicateGroupFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateGroupFfi_lower(_ value: DuplicateGroupFfi) -> RustBuffer {
+    return FfiConverterTypeDuplicateGroupFfi.lower(value)
+}
+
+
+/**
+ * Bundle of search results across every library surface, returned by
+ * `super_search`. Empty arrays mean "no match in that category".
+ * Result of a bulk delete / restore / purge. `skipped` counts ids that no
+ * longer existed — a stale selection, not an error.
+ * One copy in a duplicate group (PRO-236).
+ */
+public struct DuplicateMemberFfi: Equatable, Hashable {
+    public var id: String
+    public var createdAt: String?
+    public var updatedAt: String
+    public var shelfId: String?
+    public var isSubPage: Bool
+    public var pinned: Bool
+    public var hasNotionOrigin: Bool
+    public var differingBlocks: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, createdAt: String?, updatedAt: String, shelfId: String?, isSubPage: Bool, pinned: Bool, hasNotionOrigin: Bool, differingBlocks: UInt32) {
+        self.id = id
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.shelfId = shelfId
+        self.isSubPage = isSubPage
+        self.pinned = pinned
+        self.hasNotionOrigin = hasNotionOrigin
+        self.differingBlocks = differingBlocks
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicateMemberFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateMemberFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateMemberFfi {
+        return
+            try DuplicateMemberFfi(
+                id: FfiConverterString.read(from: &buf), 
+                createdAt: FfiConverterOptionString.read(from: &buf), 
+                updatedAt: FfiConverterString.read(from: &buf), 
+                shelfId: FfiConverterOptionString.read(from: &buf), 
+                isSubPage: FfiConverterBool.read(from: &buf), 
+                pinned: FfiConverterBool.read(from: &buf), 
+                hasNotionOrigin: FfiConverterBool.read(from: &buf), 
+                differingBlocks: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicateMemberFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.createdAt, into: &buf)
+        FfiConverterString.write(value.updatedAt, into: &buf)
+        FfiConverterOptionString.write(value.shelfId, into: &buf)
+        FfiConverterBool.write(value.isSubPage, into: &buf)
+        FfiConverterBool.write(value.pinned, into: &buf)
+        FfiConverterBool.write(value.hasNotionOrigin, into: &buf)
+        FfiConverterUInt32.write(value.differingBlocks, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateMemberFfi_lift(_ buf: RustBuffer) throws -> DuplicateMemberFfi {
+    return try FfiConverterTypeDuplicateMemberFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateMemberFfi_lower(_ value: DuplicateMemberFfi) -> RustBuffer {
+    return FfiConverterTypeDuplicateMemberFfi.lower(value)
+}
+
+
+public struct DuplicateReportFfi: Equatable, Hashable {
+    public var leaves: [DuplicateGroupFfi]
+    public var books: [DuplicateGroupFfi]
+    public var nearLeaves: [DuplicateGroupFfi]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(leaves: [DuplicateGroupFfi], books: [DuplicateGroupFfi], nearLeaves: [DuplicateGroupFfi]) {
+        self.leaves = leaves
+        self.books = books
+        self.nearLeaves = nearLeaves
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicateReportFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateReportFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateReportFfi {
+        return
+            try DuplicateReportFfi(
+                leaves: FfiConverterSequenceTypeDuplicateGroupFfi.read(from: &buf), 
+                books: FfiConverterSequenceTypeDuplicateGroupFfi.read(from: &buf), 
+                nearLeaves: FfiConverterSequenceTypeDuplicateGroupFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicateReportFfi, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeDuplicateGroupFfi.write(value.leaves, into: &buf)
+        FfiConverterSequenceTypeDuplicateGroupFfi.write(value.books, into: &buf)
+        FfiConverterSequenceTypeDuplicateGroupFfi.write(value.nearLeaves, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateReportFfi_lift(_ buf: RustBuffer) throws -> DuplicateReportFfi {
+    return try FfiConverterTypeDuplicateReportFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateReportFfi_lower(_ value: DuplicateReportFfi) -> RustBuffer {
+    return FfiConverterTypeDuplicateReportFfi.lower(value)
 }
 
 
@@ -4119,6 +4403,56 @@ fileprivate struct FfiConverterSequenceTypeBookMetaFfi: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDuplicateGroupFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [DuplicateGroupFfi]
+
+    public static func write(_ value: [DuplicateGroupFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDuplicateGroupFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DuplicateGroupFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DuplicateGroupFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDuplicateGroupFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDuplicateMemberFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [DuplicateMemberFfi]
+
+    public static func write(_ value: [DuplicateMemberFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDuplicateMemberFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DuplicateMemberFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DuplicateMemberFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDuplicateMemberFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLeafMetaFfi: FfiConverterRustBuffer {
     typealias SwiftType = [LeafMetaFfi]
 
@@ -4366,6 +4700,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_export_library() != 4934) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates() != 54987) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_get_book_json() != 33136) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4393,10 +4730,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_craft_textbundle() != 42783) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion() != 801) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion() != 14124) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_page() != 38053) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_page() != 57882) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_indent_block() != 18250) {
@@ -4468,6 +4805,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_move_shelf_to() != 11412) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_notion_already_imported() != 33095) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4502,6 +4842,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_reorder_child_blocks() != 19826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_books() != 31938) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_leaves() != 53673) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_resolve_near_duplicate_leaves() != 62879) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_restore_book() != 13460) {

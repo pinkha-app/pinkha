@@ -60,10 +60,16 @@ elif [[ -n "${SIM_NAME:-}" ]]; then
 else
     SIM_TARGET=$(udid_for_name "$DEFAULT_SIM")
     if [[ -z "$SIM_TARGET" ]]; then
-        echo "⚠ '${DEFAULT_SIM}' not found — falling back to any booted simulator." >&2
-        SIM_TARGET=$(xcrun simctl list devices --json \
-            | jq -r '.devices | to_entries[] | .value[] | select(.state == "Booted") | .udid' \
-            | head -1)
+        # Simulators are ephemeral (author's decision, 2026-12-09): none is
+        # kept between jobs. Create one for this run rather than borrowing
+        # "any booted simulator" — that could be another project's, and
+        # installing Pinkha there mixes two apps' data.
+        #
+        # Not rendered automatically: the caller usually wants to look at the
+        # app once it launches. Delete it when done:
+        #     ./utilities/scripts/simulateur-jetable.sh --rendre "Pinkha SIM"
+        SIM_TARGET=$(./utilities/scripts/simulateur-jetable.sh --prendre "$DEFAULT_SIM")
+        echo "  → when you're done: utilities/scripts/simulateur-jetable.sh --rendre \"$DEFAULT_SIM\"" >&2
     fi
 fi
 

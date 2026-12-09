@@ -3,7 +3,7 @@ use crate::application::repository::LeafRepository;
 use crate::application::resilience::retry_with_backoff;
 use crate::domain::leaf::{InlineText, Leaf, LeafMeta};
 use crate::infrastructure::migrations::apply_leaf_migrations;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -90,6 +90,27 @@ impl SqliteLeafStore {
 }
 
 impl LeafRepository for SqliteLeafStore {
+    fn find_by_notion_id(&self, notion_id: &str) -> Result<Option<Uuid>, PinkhaError> {
+        retry_with_backoff(|| {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            // Most recently touched first: should two live rows ever share an
+            // origin (an import from before this lookup existed), the one the
+            // user last worked on wins.
+            let found: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM leaves WHERE notion_id = ?1 AND deleted_at IS NULL
+                      ORDER BY updated_at DESC LIMIT 1",
+                    params![notion_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            found
+                .map(|s| Uuid::parse_str(&s).map_err(|e| PinkhaError::Db(e.to_string())))
+                .transpose()
+        })
+    }
+
     fn save(&self, doc: &Leaf) -> Result<(), PinkhaError> {
         // Pre-compute outside the retry closure: no extra cost on retries.
         let data = serde_json::to_string(doc)?;
@@ -133,11 +154,12 @@ impl LeafRepository for SqliteLeafStore {
         let published_at = doc.published_at.clone();
         let pinned_at = doc.pinned_at.clone();
         let manual_order = doc.manual_order;
+        let notion_id = doc.notion_id.clone();
         retry_with_backoff(|| {
             let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
             conn.execute(
-                "INSERT INTO leaves (id, title_text, title_json, cover, updated_at, created_at, published_at, shelf_id, parent_leaf_id, icon, data, pinned_at, manual_order, reader_settings_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, CASE WHEN ?7 = '' THEN ?6 ELSE ?7 END, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                "INSERT INTO leaves (id, title_text, title_json, cover, updated_at, created_at, published_at, shelf_id, parent_leaf_id, icon, data, pinned_at, manual_order, reader_settings_json, notion_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, CASE WHEN ?7 = '' THEN ?6 ELSE ?7 END, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
                  ON CONFLICT(id) DO UPDATE SET
                     title_text    = excluded.title_text,
                     title_json    = excluded.title_json,
@@ -151,8 +173,9 @@ impl LeafRepository for SqliteLeafStore {
                     pinned_at     = excluded.pinned_at,
                     manual_order  = excluded.manual_order,
                     reader_settings_json = excluded.reader_settings_json,
+                    notion_id     = excluded.notion_id,
                     deleted_at    = NULL",
-                params![id, title_text, title_json, cover, now, created_at, published_at, shelf_id, parent_leaf_id, icon, data, pinned_at, manual_order, reader_settings_json],
+                params![id, title_text, title_json, cover, now, created_at, published_at, shelf_id, parent_leaf_id, icon, data, pinned_at, manual_order, reader_settings_json, notion_id],
             )
             .map_err(|e| PinkhaError::Db(e.to_string()))?;
             Ok(())
@@ -551,6 +574,44 @@ mod tests {
 
     fn store() -> SqliteLeafStore {
         SqliteLeafStore::in_memory().unwrap()
+    }
+
+    // ── PRO-235 : find a re-imported leaf by its Notion origin ──────────
+
+    #[test]
+    fn an_imported_leaf_is_found_by_its_notion_id() {
+        let store = store();
+        let mut leaf = doc("De Notion");
+        leaf.notion_id = Some("abc123".into());
+        store.save(&leaf).unwrap();
+        store.save(&doc("Native")).unwrap();
+
+        assert_eq!(store.find_by_notion_id("abc123").unwrap(), Some(leaf.id));
+        assert_eq!(store.find_by_notion_id("inconnu").unwrap(), None);
+    }
+
+    #[test]
+    fn the_notion_id_survives_a_reload() {
+        let store = store();
+        let mut leaf = doc("De Notion");
+        leaf.notion_id = Some("abc123".into());
+        store.save(&leaf).unwrap();
+        assert_eq!(
+            store.load(leaf.id).unwrap().notion_id.as_deref(),
+            Some("abc123")
+        );
+    }
+
+    /// A composted copy is one the user threw away: a re-import must not
+    /// update it in the Compost, it brings a fresh one.
+    #[test]
+    fn a_composted_leaf_is_not_found_by_its_notion_id() {
+        let store = store();
+        let mut leaf = doc("Jetée");
+        leaf.notion_id = Some("abc123".into());
+        store.save(&leaf).unwrap();
+        store.delete(leaf.id).unwrap();
+        assert_eq!(store.find_by_notion_id("abc123").unwrap(), None);
     }
 
     fn temp_path(name: &str) -> String {

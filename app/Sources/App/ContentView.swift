@@ -184,6 +184,7 @@ struct ContentView: View {
                     onNewShelf: { composer.openNewShelf() },
                     onShowTrash: { composer.showingTrash = true },
                     onShowBackup: { composer.showingBackup = true },
+                    onShowDuplicates: { composer.showingDuplicates = true },
                     onDeleteAll: { composer.showingDeleteAllConfirm = true },
                     hasItemsForDeleteAll: !store.items.isEmpty,
                     onImportNotion: { composer.showingNotionImport = true },
@@ -441,6 +442,11 @@ private struct ContentSheets: ViewModifier {
             }
             .sheet(isPresented: $composer.showingBackup) {
                 BackupView().environment(store)
+            }
+            // Explicit `.environment(store)`, as for Backup: an iOS 26 sheet
+            // doesn't reliably inherit the presenter's environment.
+            .sheet(isPresented: $composer.showingDuplicates) {
+                DuplicatesView().environment(store)
             }
             .fullScreenCover(isPresented: $composer.showingAllLeaves) {
                 AllLeavesSwitcher(store: store) { leafId in

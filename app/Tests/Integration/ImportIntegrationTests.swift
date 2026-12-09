@@ -84,7 +84,7 @@ struct ImportIntegrationTests {
         // 70_000 chars > MAX_STRING_BYTES (64 KB) — validate_string returns InvalidOperation.
         let hugeToken = String(repeating: "x", count: 70_000)
         do {
-            _ = try api.importFromNotion(token: hugeToken, bookId: "abc", coversDir: nil)
+            _ = try api.importFromNotion(token: hugeToken, bookId: "abc", coversDir: nil, updateExisting: true)
             Issue.record("Expected PinkhaError.InvalidOperation for oversized token")
         } catch PinkhaError.InvalidOperation {
             #expect(Bool(true))
@@ -98,7 +98,7 @@ struct ImportIntegrationTests {
 
         let hugeId = String(repeating: "y", count: 70_000)
         do {
-            _ = try api.importFromNotion(token: "secret_test", bookId: hugeId, coversDir: nil)
+            _ = try api.importFromNotion(token: "secret_test", bookId: hugeId, coversDir: nil, updateExisting: true)
             Issue.record("Expected PinkhaError.InvalidOperation for oversized bookId")
         } catch PinkhaError.InvalidOperation {
             #expect(Bool(true))
@@ -114,7 +114,7 @@ struct ImportIntegrationTests {
         // The test verifies no crash and that a typed PinkhaError is returned.
         var caught = false
         do {
-            _ = try api.importFromNotion(token: "", bookId: "abc", coversDir: nil)
+            _ = try api.importFromNotion(token: "", bookId: "abc", coversDir: nil, updateExisting: true)
             Issue.record("Expected PinkhaError for an empty token, got success")
         } catch is PinkhaError {
             caught = true
@@ -131,7 +131,7 @@ struct ImportIntegrationTests {
         let hugeToken = String(repeating: "z", count: 70_000)
         var wasInvalidOperation = false
         do {
-            _ = try api.importFromNotion(token: hugeToken, bookId: "test", coversDir: nil)
+            _ = try api.importFromNotion(token: hugeToken, bookId: "test", coversDir: nil, updateExisting: true)
         } catch PinkhaError.InvalidOperation {
             wasInvalidOperation = true
         } catch {
@@ -188,5 +188,47 @@ struct ImportIntegrationTests {
         } catch {
             Issue.record("Expected PinkhaError, got \(type(of: error)): \(error)")
         }
+    }
+
+    // ── PRO-235 : the pre-check behind « already imported » ─────────────────
+
+    @Test func notionAlreadyImported_is_empty_on_a_fresh_library() async throws {
+        let (api, _) = try makeApi()
+        let found = try api.notionAlreadyImported(ids: [
+            "0123456789abcdef0123456789abcdef",
+            "https://www.notion.so/team/Base-fedcba9876543210fedcba9876543210",
+        ])
+        #expect(found.isEmpty, "nothing was imported, so nothing to ask about")
+    }
+
+    @Test func notionAlreadyImported_rejects_an_oversized_id() async throws {
+        let (api, _) = try makeApi()
+        let huge = String(repeating: "a", count: 70_000)
+        #expect(throws: PinkhaError.self) {
+            _ = try api.notionAlreadyImported(ids: [huge])
+        }
+    }
+
+    // ── PRO-236 : duplicates through the real FFI ───────────────────────────
+
+    @Test func findDuplicates_groups_by_title_and_content() async throws {
+        let (api, _) = try makeApi()
+        func make(_ title: String, _ body: String) throws -> String {
+            let id = try api.createLeaf(title: title)
+            let block = #"{"Text":[{"content":"\#(body)","styles":[]}]}"#
+            _ = try api.addBlock(leafId: id, blockContentJson: block)
+            return id
+        }
+        let a = try make("Lisbonne", "Cinq jours.")
+        let b = try make("Lisbonne", "Cinq jours.")
+        _ = try make("Lisbonne", "Autre texte.")
+
+        let report = try api.findDuplicates()
+        #expect(report.leaves.count == 1, "same title, other text: not a copy")
+        #expect(Set(report.leaves[0].members.map(\.id)) == [a, b])
+
+        let outcome = try api.resolveDuplicateLeaves(keepId: a, discardIds: [b])
+        #expect(outcome.affected == 1)
+        #expect(try api.findDuplicates().leaves.isEmpty)
     }
 }
