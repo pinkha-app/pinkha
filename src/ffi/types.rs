@@ -255,6 +255,13 @@ pub struct RestoreOutcomeFfi {
     pub safety_copy_path: String,
 }
 
+/// What the demo library created that the App Store screenshots open.
+#[derive(Debug, Clone)]
+pub struct DemoLibraryFfi {
+    pub showcase_leaf_id: String,
+    pub showcase_book_id: String,
+}
+
 /// Everything the library screen needs, fetched in one FFI crossing.
 #[derive(Debug, Clone)]
 pub struct LibrarySnapshotFfi {

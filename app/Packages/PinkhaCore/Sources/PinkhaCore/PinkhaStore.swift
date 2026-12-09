@@ -38,6 +38,10 @@ public final class PinkhaStore {
     /// bibliothèque vide sans explication.
     public var launchVerdict: LaunchVerdict?
 
+    /// What the demo library created, under `--store-screenshots` only —
+    /// the screenshots open its showcase leaf.
+    public var demoLibrary: DemoLibraryFfi?
+
     @ObservationIgnored public private(set) var api: PinkhaApi?
 
     public init() {}
@@ -63,7 +67,11 @@ public final class PinkhaStore {
         tryCatch(into: &errorMessage) {
             // UI-test modes: ephemeral DB for reproducibility.
             let args = ProcessInfo.processInfo.arguments
+            // `--store-screenshots` too: the App Store screenshots run on an
+            // ephemeral database filled with invented content, never on the
+            // author's library (PRO-164, `utilities/scripts/captures.sh`).
             let isUITest = args.contains("--ui-test-data") || args.contains("--ui-test-clean")
+                || args.contains("--store-screenshots")
             // Application Support, not Documents — the database holds every
             // note in plaintext and Documents is exposed in the Files app by
             // `UIFileSharingEnabled`. `databasePath()` also relocates a
@@ -84,6 +92,9 @@ public final class PinkhaStore {
             if args.contains("--ui-test-data") {
                 _ = try api?.createLeaf(title: "Seeded Leaf 2")
                 _ = try api?.createLeaf(title: "Seeded Leaf 1")
+            }
+            if args.contains("--store-screenshots") {
+                demoLibrary = try api?.seedDemoLibrary()
             }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
