@@ -24,6 +24,9 @@ public final class Composer {
     public var showingTrash = false
     /// Whether the Backup view (export, snapshots, restore) is on screen.
     public var showingBackup = false
+    /// Whether the Duplicates view (copies left by old Notion re-imports,
+    /// PRO-236) is on screen.
+    public var showingDuplicates = false
     /// Whether the Safari-tab-style "All leaves" full-screen
     /// switcher is on screen — opened from the overflow menu in the
     /// bottom accessory.

@@ -22,6 +22,7 @@ public struct CreateBubble: View {
         onNewShelf: @escaping () -> Void,
         onShowTrash: @escaping () -> Void = {},
         onShowBackup: @escaping () -> Void = {},
+        onShowDuplicates: @escaping () -> Void = {},
         onDeleteAll: @escaping () -> Void = {},
         hasItemsForDeleteAll: Bool = false,
         onImportNotion: @escaping () -> Void = {},
@@ -35,6 +36,7 @@ public struct CreateBubble: View {
         self.onNewShelf = onNewShelf
         self.onShowTrash = onShowTrash
         self.onShowBackup = onShowBackup
+        self.onShowDuplicates = onShowDuplicates
         self.onDeleteAll = onDeleteAll
         self.hasItemsForDeleteAll = hasItemsForDeleteAll
         self.onImportNotion = onImportNotion
@@ -52,6 +54,8 @@ public struct CreateBubble: View {
     public var onShowTrash: () -> Void = {}
     /// Opens the Backup view: export, automatic snapshots, restore.
     public var onShowBackup: () -> Void = {}
+    /// Opens the Duplicates view: copies left by old Notion re-imports.
+    public var onShowDuplicates: () -> Void = {}
     public var onDeleteAll: () -> Void = {}
     public var hasItemsForDeleteAll: Bool = false
     public var onImportNotion: () -> Void = {}
@@ -250,6 +254,10 @@ public struct CreateBubble: View {
             // menu is bottom-anchored, so source order reads bottom-up.
             Button { onShowBackup() } label: {
                 Label("Backup", systemImage: "externaldrive.badge.timemachine")
+            }
+            // Next to Backup: both look after the library as a whole.
+            Button { onShowDuplicates() } label: {
+                Label("Find duplicates", systemImage: "square.on.square")
             }
             Divider()
             Menu {
