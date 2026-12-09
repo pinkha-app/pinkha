@@ -427,6 +427,17 @@
         }
       }
     },
+    "Already imported": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà importé"
+          }
+        }
+      }
+    },
     "Appearance": {
       "extractionState": "manual",
       "localizations": {
@@ -3369,6 +3380,17 @@
         }
       }
     },
+    "Part of your selection was imported before (^[%lld item](inflect: true)). Update it with its Notion content, or import only what is new? Shelf, pin and order are kept either way.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une partie de la sélection a déjà été importée (^[%lld élément](inflect: true)). La mettre à jour avec le contenu de Notion, ou n'importer que les nouveautés ? L'étagère, l'épingle et l'ordre sont gardés dans les deux cas."
+          }
+        }
+      }
+    },
     "Paste": {
       "comment": "Editor toolbar button — VoiceOver label",
       "extractionState": "manual",
@@ -4060,6 +4082,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connectez-vous pour importer toute base à laquelle vous avez donné accès."
+          }
+        }
+      }
+    },
+    "Skip them": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les ignorer"
           }
         }
       }
@@ -4797,6 +4830,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sans titre"
+          }
+        }
+      }
+    },
+    "Update from Notion": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre à jour depuis Notion"
           }
         }
       }
