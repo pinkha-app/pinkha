@@ -61,6 +61,30 @@ dictionary BlockSearchHitFfi {
 /// `super_search`. Empty arrays mean "no match in that category".
 /// Result of a bulk delete / restore / purge. `skipped` counts ids that no
 /// longer existed — a stale selection, not an error.
+/// One copy in a duplicate group (PRO-236).
+dictionary DuplicateMemberFfi {
+    string id;
+    string? created_at;
+    string updated_at;
+    string? shelf_id;
+    boolean is_sub_page;
+    boolean pinned;
+    boolean has_notion_origin;
+    u32 differing_blocks;
+};
+
+/// Copies of one leaf or book, the one to keep by default first.
+dictionary DuplicateGroupFfi {
+    string title;
+    sequence<DuplicateMemberFfi> members;
+};
+
+dictionary DuplicateReportFfi {
+    sequence<DuplicateGroupFfi> leaves;
+    sequence<DuplicateGroupFfi> books;
+    sequence<DuplicateGroupFfi> near_leaves;
+};
+
 dictionary BulkOutcomeFfi {
     u32 affected;
     u32 skipped;
@@ -386,6 +410,21 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     DemoLibraryFfi seed_demo_library();
 
+    /// Copies left by old Notion re-imports, by title and content (PRO-236).
+    [Throws=PinkhaError]
+    DuplicateReportFfi find_duplicates();
+
+    /// Keeps one copy, composts the others; refuses a non-copy.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_duplicate_leaves(string keep_id, sequence<string> discard_ids);
+
+    /// Same for a near group: refuses another title or a drifted text.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_near_duplicate_leaves(string keep_id, sequence<string> discard_ids);
+
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_duplicate_books(string keep_id, sequence<string> discard_ids);
+
     /// Soft-deletes a mixed selection of leaves, books and shelves in one
     /// call, instead of one FFI crossing + one library reload per item.
     [Throws=PinkhaError]
@@ -667,7 +706,7 @@ interface PinkhaApi {
     /// images are downloaded. When null, only the URL is stored — fine for
     /// external covers but Notion-hosted ones expire after ~1h.
     [Throws=PinkhaError]
-    ImportResultFfi import_from_notion(string token, string book_id, string? covers_dir);
+    ImportResultFfi import_from_notion(string token, string book_id, string? covers_dir, boolean update_existing);
 
     /// Lists the Notion books reachable with the given token. Used by
     /// the Swift-side picker so the user never has to paste URLs.
@@ -692,7 +731,12 @@ interface PinkhaApi {
     /// pages) as Pinkha leaves. Same `covers_dir` semantics as
     /// [`import_from_notion`].
     [Throws=PinkhaError]
-    ImportResultFfi import_notion_page(string token, string page_id, string? covers_dir);
+    ImportResultFfi import_notion_page(string token, string page_id, string? covers_dir, boolean update_existing);
+
+    /// Which of these Notion page or database ids were already imported
+    /// (PRO-235). Ask before importing; pass the answer as `update_existing`.
+    [Throws=PinkhaError]
+    sequence<string> notion_already_imported(sequence<string> ids);
 
     /// Imports Bear notes from Bear's local SQLite book.
     /// `db_path` is the absolute path to Bear's `book.sqlite`.

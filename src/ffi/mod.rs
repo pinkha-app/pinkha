@@ -21,9 +21,10 @@ mod validation;
 
 pub use error::PinkhaError;
 pub use types::{
-    BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, ImportResultFfi, LeafMetaFfi,
-    LibraryCensusFfi, LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,
-    RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi,
+    BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,
+    DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
+    LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
+    ShelfMetaFfi, SuperSearchResultsFfi,
 };
 
 use uuid::Uuid;

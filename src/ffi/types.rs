@@ -226,6 +226,59 @@ pub struct BulkOutcomeFfi {
     pub skipped: u32,
 }
 
+/// One copy in a duplicate group (PRO-236). Dates are RFC 3339.
+#[derive(Debug, Clone)]
+pub struct DuplicateMemberFfi {
+    pub id: String,
+    pub created_at: Option<String>,
+    pub updated_at: String,
+    pub shelf_id: Option<String>,
+    /// Nested under another leaf (a Notion sub-page).
+    pub is_sub_page: bool,
+    pub pinned: bool,
+    pub has_notion_origin: bool,
+    /// Blocks that differ from the group's first copy; 0 in an exact group.
+    pub differing_blocks: u32,
+}
+
+/// Copies of one leaf or book, the one to keep by default first.
+#[derive(Debug, Clone)]
+pub struct DuplicateGroupFfi {
+    pub title: String,
+    pub members: Vec<DuplicateMemberFfi>,
+}
+
+/// Every duplicate group in the library, leaves and books apart.
+#[derive(Debug, Clone)]
+pub struct DuplicateReportFfi {
+    pub leaves: Vec<DuplicateGroupFfi>,
+    pub books: Vec<DuplicateGroupFfi>,
+    /// Same title, nearly the same content: offered, never pre-selected.
+    pub near_leaves: Vec<DuplicateGroupFfi>,
+}
+
+impl From<crate::application::use_cases::DuplicateGroup> for DuplicateGroupFfi {
+    fn from(g: crate::application::use_cases::DuplicateGroup) -> Self {
+        Self {
+            title: g.title,
+            members: g
+                .members
+                .into_iter()
+                .map(|m| DuplicateMemberFfi {
+                    id: m.id.to_string(),
+                    created_at: m.created_at,
+                    updated_at: m.updated_at,
+                    shelf_id: m.shelf_id.map(|u| u.to_string()),
+                    is_sub_page: m.parent_leaf_id.is_some(),
+                    pinned: m.pinned,
+                    has_notion_origin: m.has_notion_origin,
+                    differing_blocks: m.differing_blocks,
+                })
+                .collect(),
+        }
+    }
+}
+
 /// How many items a library holds — counts only, never content, so it can
 /// travel in diagnostics without saying anything about the notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

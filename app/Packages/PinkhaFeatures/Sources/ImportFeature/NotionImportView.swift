@@ -37,6 +37,10 @@ public struct NotionImportView: View {
     @State private var isFetchingPages = false
     @State private var state: ImportState = .idle
     @State private var oauth = NotionOAuth2()
+    /// How many of the selected items were imported before — set when the
+    /// user presses Import and some were (PRO-235). Drives the « update or
+    /// skip » question; `nil` when there is nothing to ask.
+    @State private var alreadyImported: Int? = nil
     @Environment(\.dismiss) private var dismiss
 
     private func loadStoredToken() {
@@ -85,6 +89,9 @@ public struct NotionImportView: View {
                 // animation to the state keeps the rest of the form from
                 // animating along.
                 .animation(.spring(response: 0.32, dampingFraction: 0.82), value: isRunning)
+                .reimportQuestion(alreadyImported: $alreadyImported) { updateExisting in
+                    runImport(updateExisting: updateExisting)
+                }
                 .navigationTitle("Import from Notion")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -361,7 +368,7 @@ public struct NotionImportView: View {
         if case .running = state {
             ProgressView().scaleEffect(0.8)
         } else {
-            Button(importButtonLabel) { runImport() }
+            Button(importButtonLabel) { startImport() }
                 .fontWeight(.semibold)
                 .disabled(!canImport)
         }
@@ -516,23 +523,32 @@ public struct NotionImportView: View {
 
     // ── Import ────────────────────────────────────────────────────────────────
 
-    private func runImport() {
+    /// Everything the user picked, in import order.
+    private var targets: [NotionImportTarget] {
+        NotionImportTarget.list(
+            databases: Array(selectedIds),
+            manualUrls: extraUrls,
+            pages: Array(selectedPageIds))
+    }
+
+    /// The Import button. Asks the library first whether some of the
+    /// selection was imported before — a local lookup, no network — and only
+    /// then asks the user (PRO-235). Nothing imported before: straight in.
+    private func startImport() {
+        guard let api else { return }
+        let ids = targets.map(\.id)
+        let found = (try? api.notionAlreadyImported(ids: ids)) ?? []
+        if found.isEmpty {
+            runImport(updateExisting: true)
+        } else {
+            alreadyImported = found.count
+        }
+    }
+
+    private func runImport(updateExisting: Bool) {
         guard let api else { return }
         let t = token.trimmingCharacters(in: .whitespaces)
-        let manualUrls = extraUrls
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        // Two kinds of targets: databases (selected + manually pasted
-        // URLs both go through `importFromNotion`) and standalone
-        // pages (`importNotionPage`). We thread them through one
-        // unified queue so the progress card counts every step.
-        enum ImportTarget {
-            case database(id: String)
-            case page(id: String)
-        }
-        let dbTargets = (Array(selectedIds) + manualUrls).map(ImportTarget.database)
-        let pageTargets = Array(selectedPageIds).map(ImportTarget.page)
-        let targets = dbTargets + pageTargets
+        let targets = self.targets
         let total = targets.count
         guard total > 0 else { return }
 
@@ -552,13 +568,15 @@ public struct NotionImportView: View {
                         result = try api.importFromNotion(
                             token: t,
                             bookId: id,
-                            coversDir: coversDir
+                            coversDir: coversDir,
+                            updateExisting: updateExisting
                         )
                     case .page(let id):
                         result = try api.importNotionPage(
                             token: t,
                             pageId: id,
-                            coversDir: coversDir
+                            coversDir: coversDir,
+                            updateExisting: updateExisting
                         )
                     }
                     totals.add(result)
@@ -611,6 +629,61 @@ public struct NotionImportView: View {
             // Swift 6 language mode.
             let aggregated = totals
             await MainActor.run { state = .done(aggregated: aggregated) }
+        }
+    }
+}
+
+// ── Targets and the re-import question (PRO-235) ─────────────────────────────
+
+/// One thing to import: a database (picked, or pasted as a URL) or a page
+/// picked on its own. Databases go through `importFromNotion`, pages through
+/// `importNotionPage`; one queue so the progress card counts every step.
+public enum NotionImportTarget: Equatable, Sendable {
+    case database(id: String)
+    case page(id: String)
+
+    public var id: String {
+        switch self {
+        case .database(let id), .page(let id): return id
+        }
+    }
+
+    /// The picked databases, then the pasted URLs (trimmed, blanks dropped),
+    /// then the picked pages.
+    public static func list(
+        databases: [String], manualUrls: [String], pages: [String]
+    ) -> [NotionImportTarget] {
+        let urls = manualUrls
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return (databases + urls).map(NotionImportTarget.database)
+            + pages.map(NotionImportTarget.page)
+    }
+}
+
+extension View {
+    /// « N items were already imported: update them from Notion, or skip
+    /// them? » — asked before importing, never during (author's decision,
+    /// 2026-12-09). `onChoice(true)` refreshes them, `onChoice(false)` brings
+    /// only what is new; Cancel imports nothing.
+    func reimportQuestion(
+        alreadyImported: Binding<Int?>,
+        onChoice: @escaping (Bool) -> Void
+    ) -> some View {
+        confirmationDialog(
+            "Already imported",
+            isPresented: Binding(
+                get: { alreadyImported.wrappedValue != nil },
+                set: { if !$0 { alreadyImported.wrappedValue = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: alreadyImported.wrappedValue
+        ) { _ in
+            Button("Update from Notion") { onChoice(true) }
+            Button("Skip them") { onChoice(false) }
+            Button("Cancel", role: .cancel) {}
+        } message: { count in
+            Text("Part of your selection was imported before (^[\(count) item](inflect: true)). Update it with its Notion content, or import only what is new? Shelf, pin and order are kept either way.")
         }
     }
 }

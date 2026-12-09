@@ -267,6 +267,32 @@ pub fn apply_migrations(conn: &mut Connection) -> Result<(), PinkhaError> {
     conn.pragma_update(None, "user_version", 17)
         .map_err(|e| PinkhaError::Db(e.to_string()))?;
 
+    // ── v18 (PRO-235) : Notion origin of imported leaves and books ───────
+    //
+    // A re-import used to create everything again: the Notion → Pinkha id
+    // map only lived in memory for the length of one import. The origin
+    // now lives on the row, so a re-import can find what it made before.
+    //
+    // The field is in the JSON `data` blob (the source of truth, written by
+    // every `save()`) and mirrored in an indexed column for the lookup.
+    // Partial indexes: only imported rows carry an id, and only live rows
+    // are ever looked up (a composted copy is a copy the user threw away).
+    add_column_if_missing(conn, "leaves", "notion_id", "TEXT")?;
+    add_column_if_missing(conn, "books", "notion_id", "TEXT")?;
+    conn.execute_batch(
+        "UPDATE leaves SET notion_id = json_extract(data, '$.notion_id')
+          WHERE notion_id IS NULL AND json_extract(data, '$.notion_id') IS NOT NULL;
+         UPDATE books SET notion_id = json_extract(data, '$.notion_id')
+          WHERE notion_id IS NULL AND json_extract(data, '$.notion_id') IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS idx_leaves_notion
+             ON leaves(notion_id) WHERE notion_id IS NOT NULL AND deleted_at IS NULL;
+         CREATE INDEX IF NOT EXISTS idx_books_notion
+             ON books(notion_id) WHERE notion_id IS NOT NULL AND deleted_at IS NULL;",
+    )
+    .map_err(|e| PinkhaError::Db(e.to_string()))?;
+    conn.pragma_update(None, "user_version", 18)
+        .map_err(|e| PinkhaError::Db(e.to_string()))?;
+
     Ok(())
 }
 
@@ -406,7 +432,9 @@ mod tests {
         let names = index_names(&conn);
         for expected in [
             "idx_books_active_updated",
+            "idx_books_notion",
             "idx_leaves_active_updated",
+            "idx_leaves_notion",
             "idx_leaves_parent",
             "idx_leaves_pinned",
             "idx_leaves_shelf",
@@ -457,11 +485,11 @@ mod tests {
         for _ in 0..3 {
             apply_migrations(&mut conn).expect("re-apply");
         }
-        assert_eq!(index_names(&conn).len(), 7);
+        assert_eq!(index_names(&conn).len(), 9);
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .expect("read user_version");
-        assert_eq!(version, 17);
+        assert_eq!(version, 18);
     }
 
     /// A leaf whose `shelf_id` column and JSON blob disagree gets healed,

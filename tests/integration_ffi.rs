@@ -985,6 +985,7 @@ fn import_from_notion_with_empty_token_or_book_id_does_not_panic() {
         "invalid_token".to_string(),
         "00000000-0000-0000-0000-000000000000".to_string(),
         None,
+        true,
     );
     assert!(result.is_err());
 }
@@ -994,7 +995,7 @@ fn import_from_notion_token_too_large_fails() {
     let a = api();
     let huge = "a".repeat(70 * 1024);
     let err = a
-        .import_from_notion(huge, "db".to_string(), None)
+        .import_from_notion(huge, "db".to_string(), None, true)
         .unwrap_err();
     assert!(matches!(err, PinkhaError::InvalidOperation { .. }));
 }
@@ -1004,7 +1005,7 @@ fn import_from_notion_book_id_too_large_fails() {
     let a = api();
     let huge = "a".repeat(70 * 1024);
     let err = a
-        .import_from_notion("tok".to_string(), huge, None)
+        .import_from_notion("tok".to_string(), huge, None, true)
         .unwrap_err();
     assert!(matches!(err, PinkhaError::InvalidOperation { .. }));
 }
@@ -2659,4 +2660,111 @@ fn seed_demo_library_refuses_a_library_that_holds_anything() {
     assert!(api.seed_demo_library().is_err());
     // Nothing was added next to the existing leaf.
     assert_eq!(api.library_census().expect("census").live_leaves, 1);
+}
+
+// ── PRO-235 : « déjà importé ? », posé avant d'importer ─────────────────────
+
+/// The pre-check answers for pages (leaves) and databases (books), in every
+/// form Notion hands ids out, and returns them exactly as they were given so
+/// the app can match them back to the user's selection.
+#[test]
+fn notion_already_imported_finds_leaves_and_books_in_any_form() {
+    use pinkha::application::book_repository::BookRepository;
+    use pinkha::application::repository::LeafRepository;
+    use pinkha::domain::book::Book;
+    use pinkha::domain::leaf::{InlineText, Leaf};
+    use pinkha::infrastructure::sqlite_book_store::SqliteBookStore;
+    use pinkha::infrastructure::sqlite_leaf_store::SqliteLeafStore;
+
+    let path = rand_path();
+    let title = |s: &str| {
+        vec![InlineText {
+            content: s.to_string(),
+            styles: vec![],
+        }]
+    };
+    {
+        let docs = SqliteLeafStore::new(&path).unwrap();
+        let mut leaf = Leaf::new(title("Page importée"));
+        leaf.notion_id = Some("0123456789abcdef0123456789abcdef".into());
+        docs.save(&leaf).unwrap();
+
+        let dbs = SqliteBookStore::new(&path).unwrap();
+        let mut book = Book::new(title("Base importée"), vec![]);
+        book.notion_id = Some("fedcba9876543210fedcba9876543210".into());
+        dbs.save(&book).unwrap();
+    }
+
+    let a = PinkhaApi::new(path.clone()).unwrap();
+    let page_dashed = "01234567-89ab-cdef-0123-456789abcdef".to_string();
+    let book_url =
+        "https://www.notion.so/team/Base-fedcba9876543210fedcba9876543210?v=1".to_string();
+    let unknown = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+
+    let found = a
+        .notion_already_imported(vec![page_dashed.clone(), book_url.clone(), unknown])
+        .unwrap();
+    assert_eq!(found, vec![page_dashed, book_url]);
+}
+
+#[test]
+fn notion_already_imported_is_empty_on_a_fresh_library() {
+    let a = api();
+    let found = a
+        .notion_already_imported(vec!["0123456789abcdef0123456789abcdef".to_string()])
+        .unwrap();
+    assert!(found.is_empty());
+}
+
+// ── PRO-236 : les doublons des anciens réimports ────────────────────────────
+
+/// Through the real API: two leaves with the same title and the same text
+/// are found; a third with the same title and other text is not; resolving
+/// sends the copy to the Compost and keeps the other.
+#[test]
+fn duplicates_are_found_by_title_and_content_then_composted() {
+    let a = api();
+    let make = |title: &str, body: &str| {
+        let id = a.create_leaf(title.to_string()).expect("create");
+        a.add_block(id.clone(), text_block_json(body))
+            .expect("block");
+        id
+    };
+    let first = make("Lisbonne", "Cinq jours, pas de voiture.");
+    let second = make("Lisbonne", "Cinq jours, pas de voiture.");
+    let other = make("Lisbonne", "Un autre texte.");
+
+    let report = a.find_duplicates().expect("find");
+    assert_eq!(report.leaves.len(), 1, "same title, other text: not a copy");
+    let ids: Vec<String> = report.leaves[0]
+        .members
+        .iter()
+        .map(|m| m.id.clone())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&first) && ids.contains(&second) && !ids.contains(&other));
+
+    let keep = ids[0].clone();
+    let discard = ids[1].clone();
+    let out = a
+        .resolve_duplicate_leaves(keep.clone(), vec![discard.clone()])
+        .expect("resolve");
+    assert_eq!(out.affected, 1);
+    assert!(a.find_duplicates().unwrap().leaves.is_empty());
+    assert!(a.get_leaf_json(keep).is_ok());
+    assert!(
+        a.get_leaf_json(discard).is_err(),
+        "the copy went to the Compost"
+    );
+}
+
+#[test]
+fn resolving_duplicates_refuses_a_leaf_that_is_not_a_copy() {
+    let a = api();
+    let x = a.create_leaf("Journal".to_string()).unwrap();
+    a.add_block(x.clone(), text_block_json("Lundi")).unwrap();
+    let y = a.create_leaf("Journal".to_string()).unwrap();
+    a.add_block(y.clone(), text_block_json("Mardi")).unwrap();
+    assert!(a.resolve_duplicate_leaves(x, vec![y.clone()]).is_err());
+    assert!(a.get_leaf_json(y).is_ok(), "nothing was composted");
 }

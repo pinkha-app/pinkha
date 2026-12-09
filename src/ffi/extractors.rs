@@ -147,14 +147,40 @@ impl PinkhaApi {
             .collect())
     }
 
+    /// Which of these Notion ids (pages or databases, in any form Notion
+    /// hands out) already have a live leaf or book in the library — the
+    /// pre-check behind the « already imported » question (PRO-235). Returns
+    /// the ids as they were given, so the caller can match them back.
+    pub fn notion_already_imported(&self, ids: Vec<String>) -> Result<Vec<String>, PinkhaError> {
+        use crate::application::book_repository::BookRepository;
+        use crate::application::repository::LeafRepository;
+        use crate::extractors::notion::normalize_notion_id;
+        let mut found = Vec::new();
+        for id in ids {
+            validate_string(&id, "id")?;
+            let key = normalize_notion_id(&crate::extractors::notion::mapper::extract_book_id(&id));
+            if self.docs.find_by_notion_id(&key)?.is_some()
+                || self.dbs.find_by_notion_id(&key)?.is_some()
+            {
+                found.push(id);
+            }
+        }
+        Ok(found)
+    }
+
     /// Imports a single standalone Notion page (and its nested
     /// child-pages) as Pinkha leaves. Returns the root leaf id so the
     /// caller can navigate to the freshly-imported note.
+    ///
+    /// `update_existing` is the user's answer when the page was imported
+    /// before (PRO-235): `true` refreshes it from Notion, `false` leaves it
+    /// as it is. Ask with [`Self::notion_already_imported`] first.
     pub fn import_notion_page(
         &self,
         token: String,
         page_id: String,
         covers_dir: Option<String>,
+        update_existing: bool,
     ) -> Result<ImportResultFfi, PinkhaError> {
         validate_string(&token, "token")?;
         validate_string(&page_id, "page_id")?;
@@ -166,17 +192,21 @@ impl PinkhaApi {
                 &token,
                 &page_id,
                 covers_dir.as_deref(),
+                reimport_policy(update_existing),
                 &self.docs as &(dyn crate::application::repository::LeafRepository + Send + Sync),
             ))
             .map(|(_leaf_id, r)| ffi_import_result(r))
             .map_err(extractor_err_to_ffi)
     }
 
+    /// `update_existing`: same meaning as in [`Self::import_notion_page`],
+    /// for the database and every row in it.
     pub fn import_from_notion(
         &self,
         token: String,
         book_id: String,
         covers_dir: Option<String>,
+        update_existing: bool,
     ) -> Result<ImportResultFfi, PinkhaError> {
         use crate::extractors::notion::{NotionConfig, NotionExtractor};
         use crate::extractors::traits::Extractor;
@@ -190,6 +220,7 @@ impl PinkhaApi {
             token,
             book_id,
             covers_dir,
+            policy: reimport_policy(update_existing),
         };
         tokio_runtime()
             .block_on(extractor.run(
@@ -332,5 +363,15 @@ fn extractor_err_to_ffi(e: ExtractorError) -> PinkhaError {
         ExtractorError::Cancelled => PinkhaError::InvalidOperation {
             detail: "import cancelled".to_string(),
         },
+    }
+}
+
+/// The user's answer to « already imported », as the extractor speaks it.
+fn reimport_policy(update_existing: bool) -> crate::extractors::notion::ReimportPolicy {
+    use crate::extractors::notion::ReimportPolicy;
+    if update_existing {
+        ReimportPolicy::Update
+    } else {
+        ReimportPolicy::Skip
     }
 }

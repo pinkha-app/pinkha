@@ -5,8 +5,10 @@ use crate::application::use_cases;
 use super::types::{
     BlockSearchHitFfi, SuperSearchResultsFfi, book_meta_to_ffi, leaf_meta_to_ffi, shelf_meta_to_ffi,
 };
-use super::types::{BulkOutcomeFfi, LibraryCensusFfi, LibrarySnapshotFfi, RestoreOutcomeFfi};
-use super::validation::{parse_uuids, validate_string};
+use super::types::{
+    BulkOutcomeFfi, DuplicateReportFfi, LibraryCensusFfi, LibrarySnapshotFfi, RestoreOutcomeFfi,
+};
+use super::validation::{parse_uuid, parse_uuids, validate_string};
 use super::{PinkhaApi, PinkhaError};
 use crate::infrastructure::library_file;
 
@@ -231,6 +233,81 @@ impl PinkhaApi {
             parse_uuids(shelf_ids)?,
         );
         let out = use_cases::delete_items(&self.uow(), &l, &b, &s).map_err(PinkhaError::from)?;
+        Ok(BulkOutcomeFfi {
+            affected: out.affected,
+            skipped: out.skipped,
+        })
+    }
+
+    /// Copies left by Notion re-imports before PRO-235, found by title
+    /// **and** content (PRO-236). Read-only: nothing moves until the user
+    /// picks what to keep.
+    pub fn find_duplicates(&self) -> Result<DuplicateReportFfi, PinkhaError> {
+        let uow = self.uow();
+        Ok(DuplicateReportFfi {
+            leaves: use_cases::find_duplicate_leaves(&uow)
+                .map_err(PinkhaError::from)?
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            books: use_cases::find_duplicate_books(&uow)
+                .map_err(PinkhaError::from)?
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            near_leaves: use_cases::find_near_duplicate_leaves(&uow)
+                .map_err(PinkhaError::from)?
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        })
+    }
+
+    /// Keeps one leaf of a duplicate group and sends the others to the
+    /// Compost. Refuses if any of them is not a copy of the kept one.
+    pub fn resolve_duplicate_leaves(
+        &self,
+        keep_id: String,
+        discard_ids: Vec<String>,
+    ) -> Result<BulkOutcomeFfi, PinkhaError> {
+        let keep = parse_uuid(&keep_id)?;
+        let discard = parse_uuids(discard_ids)?;
+        let out = use_cases::resolve_duplicate_leaves(&self.uow(), keep, &discard)
+            .map_err(PinkhaError::from)?;
+        Ok(BulkOutcomeFfi {
+            affected: out.affected,
+            skipped: out.skipped,
+        })
+    }
+
+    /// Keeps one leaf of a near group and composts the others. Refuses any
+    /// leaf whose title changed or whose content drifted below the near
+    /// threshold since the screen was drawn.
+    pub fn resolve_near_duplicate_leaves(
+        &self,
+        keep_id: String,
+        discard_ids: Vec<String>,
+    ) -> Result<BulkOutcomeFfi, PinkhaError> {
+        let keep = parse_uuid(&keep_id)?;
+        let discard = parse_uuids(discard_ids)?;
+        let out = use_cases::resolve_near_duplicate_leaves(&self.uow(), keep, &discard)
+            .map_err(PinkhaError::from)?;
+        Ok(BulkOutcomeFfi {
+            affected: out.affected,
+            skipped: out.skipped,
+        })
+    }
+
+    /// Same as [`Self::resolve_duplicate_leaves`], for books.
+    pub fn resolve_duplicate_books(
+        &self,
+        keep_id: String,
+        discard_ids: Vec<String>,
+    ) -> Result<BulkOutcomeFfi, PinkhaError> {
+        let keep = parse_uuid(&keep_id)?;
+        let discard = parse_uuids(discard_ids)?;
+        let out = use_cases::resolve_duplicate_books(&self.uow(), keep, &discard)
+            .map_err(PinkhaError::from)?;
         Ok(BulkOutcomeFfi {
             affected: out.affected,
             skipped: out.skipped,

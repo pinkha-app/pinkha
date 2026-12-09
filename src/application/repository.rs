@@ -7,6 +7,16 @@ use uuid::Uuid;
 /// Any storage backend (SQLite, JSON, in-memory mock) must implement this trait.
 /// Use cases depend exclusively on this abstraction — never on a concrete store.
 pub trait LeafRepository: Send + Sync {
+    /// The live leaf imported from this Notion id, if any (PRO-235).
+    ///
+    /// `notion_id` is normalised (`normalize_notion_id`). Composted copies
+    /// are ignored: the user threw them away, a re-import brings a fresh one.
+    /// The default answers "never imported", which is what the in-memory
+    /// test doubles mean; the SQLite store overrides it.
+    fn find_by_notion_id(&self, _notion_id: &str) -> Result<Option<Uuid>, PinkhaError> {
+        Ok(None)
+    }
+
     /// Persists a leaf, creating or replacing it as needed.
     fn save(&self, doc: &Leaf) -> Result<(), PinkhaError>;
 

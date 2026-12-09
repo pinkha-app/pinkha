@@ -145,7 +145,8 @@ jobs:
   # Les runners GitHub (`macos-15`) n'ont que Xcode 16.4 / iOS 18.5 SDK, alors
   # que le projet cible iOS 26 et utilise `UIGlassEffect` / `.glassEffect()`.
   # Plutôt que d'attendre Xcode 26 sur les runners hébergés, on exécute ce job
-  # sur la machine de dev, qui a le bon Xcode et le simulateur "Pinkha SIM".
+  # sur la machine de dev, qui a le bon Xcode. Il teste sur son propre simulateur,
+  # créé vierge pour le job et supprimé après (voir l'étape Simulateur).
   #
   # `xcode27` est un label custom : quand la machine est éteinte, le job reste
   # en attente puis expire au timeout au lieu de bloquer la PR indéfiniment.
@@ -213,17 +214,47 @@ jobs:
 
       - name: Simulateur
         id: sim
-        # Résolu par nom, comme les scripts locaux. `bootstatus -b` bloque
-        # jusqu'à ce qu'il soit réellement utilisable, ce qui évite la course
-        # "Unable to lookup in current state: Shutdown" au démarrage à froid.
+        # La CI travaille sur son propre appareil, `Pinkha SIM · <runner>`,
+        # **créé vierge**, puis détruit en fin de job (étape « Rendre le
+        # simulateur »).
+        #
+        # Avant, la CI démarrait le simulateur de l'auteur, celui où l'agent
+        # lui installe l'app pour qu'il la regarde, et deux jobs simultanés se
+        # le seraient disputé. ONT a payé ce partage le 2026-12-04 : un second
+        # job a réinitialisé le simulateur pendant que le premier s'y
+        # connectait (« Test crashed with signal kill before establishing
+        # connection »).
+        #
+        #   Nommer une ressource unique la rend partagée. Dupliquer plutôt
+        #   que partager : il n'y a plus de conflit à arbitrer.
+        #
+        # **`simctl create`, jamais `simctl clone`.** Un clone copierait le
+        # conteneur de données de sa source : l'app installée, ses
+        # préférences, le thème, ce que la dernière séance manuelle y a laissé.
+        # Chaque job dépendrait alors de ce qu'un humain a fait la veille. ONT
+        # l'a payé le 2026-09-18 : un même jeu de captures rendu dans deux
+        # thèmes.
+        #
+        # **Aucun simulateur permanent n'est requis** (décision de l'auteur,
+        # 2026-12-09 : zéro simulateur entre deux travaux). Le modèle et le
+        # runtime viennent de `simulateur-jetable.sh` : iPhone 17 Pro, sur le
+        # plus récent runtime iOS générique installé — pas un numéro écrit en
+        # dur, qui casserait à la mise à jour d'Xcode.
+        #
+        # **On nettoie en entrant autant qu'en sortant.** Le ménage de sortie
+        # ne passe pas pour un job tué net (coupure, runner arrêté) ; celui
+        # d'entrée passe toujours. Après lui, plus rien ne porte ce nom :
+        # `--prendre` crée donc toujours un appareil neuf.
+        #
+        # `bootstatus -b` bloque jusqu'à ce qu'il soit réellement utilisable,
+        # ce qui évite la course "Unable to lookup in current state: Shutdown".
         run: |
-          UDID=$(xcrun simctl list devices --json \
-            | jq -r '.devices | to_entries[] | .value[] | select(.name == "Pinkha SIM") | .udid' \
-            | head -1)
-          if [ -z "$UDID" ]; then
-            echo "::error::simulateur 'Pinkha SIM' introuvable sur ce runner"
-            exit 1
-          fi
+          CI_SIM="Pinkha SIM · ${RUNNER_NAME:?runner sans nom}"
+
+          xcrun simctl shutdown "$CI_SIM" 2>/dev/null || true
+          xcrun simctl delete "$CI_SIM" 2>/dev/null || true
+
+          UDID=$(./utilities/scripts/simulateur-jetable.sh --prendre "$CI_SIM")
           xcrun simctl boot "$UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
@@ -246,3 +277,27 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -only-testing:PinkhaTests \
             -only-testing:PinkhaIntegrationTests
+
+      # **En DERNIÈRE position, et ce n'est pas cosmétique.** `if: always()`
+      # ne dit pas *quand* une étape tourne, il dit *malgré quoi* : c'est sa
+      # place dans la liste qui décide du moment. Chez ONT, placée juste après
+      # la sélection du simulateur, elle a supprimé le simulateur de la CI avant que les
+      # tests ne s'en servent (« Unable to find a device matching the
+      # destination », 2026-12-04).
+      #
+      # `if: always()` : le ménage passe aussi quand les tests échouent ou
+      # qu'on annule le job. Sans lui, chaque échec laisserait un simulateur, et
+      # la machine se remplirait d'un simulateur par rouge.
+      #
+      # `|| true` partout : un ménage qui échoue ne doit pas teindre en rouge
+      # un job qui a réussi.
+      - name: Rendre le simulateur, quoi qu'il arrive
+        if: always()
+        run: |
+          [ -n "${RUNNER_NAME:-}" ] || exit 0
+          CI_SIM="Pinkha SIM · $RUNNER_NAME"
+          xcrun simctl shutdown "$CI_SIM" 2>/dev/null || true
+          xcrun simctl delete "$CI_SIM" 2>/dev/null || true
+          echo "rendu : $CI_SIM"
+          echo "il reste :"
+          xcrun simctl list devices 2>/dev/null | grep -E "Pinkha " || true
