@@ -13,12 +13,13 @@ de ses gardes. Un seul écart : un emplacement de l'App Store accepte parfois
 **plusieurs** tailles — l'iPad 13″ prend 2064 × 2752 (iPad Pro) comme
 2048 × 2732 (iPad Air) — d'où une liste au lieu d'une paire.
 
-## Pourquoi des simulateurs nommés, et pas des jetables
+## Des simulateurs nommés, et jetables
 
-Un simulateur jetable, c'est un conteneur de plusieurs gigaoctets de plus pour
-rendre ce que ceux de la machine rendent déjà. « Pinkha Pro Max » et
-« Pinkha iPadOS » sont deux simulateurs existants, renommés pour ce rôle le
-2026-12-02.
+« Pinkha Pro Max » et « Pinkha iPadOS » sont créés pour la série par
+`simulateur-jetable.sh` et supprimés après (`captures.sh`), depuis la décision
+de l'auteur du 2026-12-09 : aucun simulateur ne reste entre deux travaux. Ce
+script les retrouve **par leur nom**, comme avant ; un simulateur que
+quelqu'un aurait créé sous ce nom est emprunté, pas remplacé.
 
 ## Pourquoi on vérifie quand même la taille
 
