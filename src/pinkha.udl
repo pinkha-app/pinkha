@@ -61,6 +61,28 @@ dictionary BlockSearchHitFfi {
 /// `super_search`. Empty arrays mean "no match in that category".
 /// Result of a bulk delete / restore / purge. `skipped` counts ids that no
 /// longer existed — a stale selection, not an error.
+/// One copy in a duplicate group (PRO-236).
+dictionary DuplicateMemberFfi {
+    string id;
+    string? created_at;
+    string updated_at;
+    string? shelf_id;
+    boolean is_sub_page;
+    boolean pinned;
+    boolean has_notion_origin;
+};
+
+/// Copies of one leaf or book, the one to keep by default first.
+dictionary DuplicateGroupFfi {
+    string title;
+    sequence<DuplicateMemberFfi> members;
+};
+
+dictionary DuplicateReportFfi {
+    sequence<DuplicateGroupFfi> leaves;
+    sequence<DuplicateGroupFfi> books;
+};
+
 dictionary BulkOutcomeFfi {
     u32 affected;
     u32 skipped;
@@ -385,6 +407,17 @@ interface PinkhaApi {
     /// screenshots. Refuses a library that already holds anything.
     [Throws=PinkhaError]
     DemoLibraryFfi seed_demo_library();
+
+    /// Copies left by old Notion re-imports, by title and content (PRO-236).
+    [Throws=PinkhaError]
+    DuplicateReportFfi find_duplicates();
+
+    /// Keeps one copy, composts the others; refuses a non-copy.
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_duplicate_leaves(string keep_id, sequence<string> discard_ids);
+
+    [Throws=PinkhaError]
+    BulkOutcomeFfi resolve_duplicate_books(string keep_id, sequence<string> discard_ids);
 
     /// Soft-deletes a mixed selection of leaves, books and shelves in one
     /// call, instead of one FFI crossing + one library reload per item.
