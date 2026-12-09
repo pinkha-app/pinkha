@@ -95,6 +95,10 @@ on:
       - "utilities/docs/**"
       # Outillage interne : ne produit pas une ligne du binaire.
       - "crates/pinkha-mcp/**"
+      # Captures et vitrine de la fiche : elles partent par `fiche.yml`,
+      # jamais dans le binaire. Les retoucher ne doit pas dépenser une place
+      # de téléversement.
+      - "app/Captures/**"
   workflow_dispatch:
     inputs:
       canal:

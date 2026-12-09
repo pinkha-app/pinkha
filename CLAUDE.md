@@ -769,6 +769,14 @@ vraie capture, écran vide refusé. Sortie dans `app/Captures/`, que lit
 `fiche.py`. Les captures passent par `$TMPDIR` : le service des simulateurs
 n'a pas le droit d'écrire sur le SSD externe.
 
+**Vitrine (Asset Library, depuis le 2026-10-05)** : en-tête 3840×1646 et image de
+recherche 3840×2560, composées par `app/Captures/vitrine-app-store/composer.py`
+dans le style du site (Fraunces, crème et argile). `fiche.yml` les monte et les
+**place** sur la localisation de la version (`bibliotheque.py`), sans soumettre ;
+`soumettre.py` les joint à **la même** soumission que la version — Apple n'en
+accepte qu'une ouverte par plateforme. Porté d'ONT ; les noms de champs viennent
+des refus du serveur (`category`, `assetLibrary`, aucune empreinte).
+
 **Première soumission App Store** : Pinkha n'y a jamais été. Restent à la main,
 car l'API ne les expose pas : étiquettes **App Privacy**, statut de
 **commerçant** (DSA), puis captures (`app/Captures/iphone-6.9`, `ipad-13`) et
