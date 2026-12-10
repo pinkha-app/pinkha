@@ -136,6 +136,24 @@ struct ContentView: View {
                     LibrarySnapshots.warmUpCloudContainer()
                 }.value
             }
+            // A `.pinkha` file someone sent (Messages, AirDrop, Files…):
+            // imported as a fresh copy, then opened. On a cold launch the
+            // file arrives before `connect()` has opened the library, and
+            // before `LibraryView` listens for `pendingOpenLeaf` — whose
+            // `onChange` never fires for a value set ahead of it. Hence
+            // the wait.
+            .onOpenURL { url in
+                guard url.isFileURL, url.pathExtension.lowercased() == LeafSharing.fileExtension else { return }
+                Task { @MainActor in
+                    for _ in 0..<50 where store.api == nil {
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                    guard let id = store.openSharedLeaf(at: url) else { return }
+                    composer.selectedTab = .leaves
+                    try? await Task.sleep(for: .milliseconds(400))
+                    composer.pendingOpenLeaf = id
+                }
+            }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .background, let api = store.api else { return }
                 Task.detached(priority: .utility) {
