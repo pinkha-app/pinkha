@@ -39,10 +39,25 @@ public enum Observability {
             options.attachStacktrace = true
             // Verbose SDK logs in debug builds — proves the init path ran.
             options.debug = isDebugBuild
-            // Distributed tracing: sentry-cocoa swizzles URLSession and injects
-            // the `sentry-trace` header on outbound requests, so the proxy can
-            // correlate the iOS trace with its own span.
-            options.enableAutoPerformanceTracing = true
+            // **Off, so the app can sleep** (author's decision, 2026-12-10).
+            //
+            // Automatic performance tracing starts Sentry's frames tracker: a
+            // `CADisplayLink` that wakes the main thread on EVERY frame, 60 to
+            // 120 times a second, even when nothing on screen moves. Measured on
+            // the home screen, idle: 0.6–0.9 % CPU forever with it, 0.0 %
+            // without, and zero `SentryFramesTracker` wake-ups in a 10 s
+            // `sample`. For a notes app left open on screen, that is battery
+            // spent for nothing.
+            //
+            // Lost while off: app-start time, slow/frozen frames and automatic
+            // screen transactions. Kept: crashes, app hangs, watchdog
+            // terminations, errors — none of them uses the frames tracker
+            // (app-hang tracking V1 runs on its own thread; V2 is off).
+            //
+            // To measure performance for a while, flip this to `true` in one
+            // build, then back. Gated in sentry-cocoa 8.58 by
+            // `SentryBaseIntegration` (kIntegrationOptionStartFramesTracker).
+            options.enableAutoPerformanceTracing = Self.measurePerformance
             // 100% in dev for visibility, reduced in release to control volume.
             options.tracesSampleRate = isDebugBuild ? 1.0 : 0.2
 
@@ -161,6 +176,11 @@ public enum Observability {
     /// XCTest sets this env var to the absolute path of the test config
     /// plist before launching the runner — present in both unit and UI
     /// test contexts.
+    /// Sentry's automatic performance tracing — off by default because it
+    /// keeps the app awake on every frame. See `start()`; turn on for a
+    /// build when performance data is needed, then off again.
+    static let measurePerformance = false
+
     private static var isRunningUnderXCTest: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
