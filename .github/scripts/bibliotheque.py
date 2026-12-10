@@ -56,7 +56,7 @@ import time
 import requests
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from asc import Client, application  # noqa: E402
+from asc import Client, application, localisation  # noqa: E402
 
 RACINE = pathlib.Path(__file__).resolve().parents[2]
 VITRINE = RACINE / "app" / "Captures" / "vitrine-app-store"
@@ -195,7 +195,14 @@ def localisation_a_garnir(c: Client, app: str) -> str | None:
     locs = c.get(
         f"appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations"
     )["data"]
-    return locs[0]["id"] if locs else None
+    # La vitrine est en anglais : sur la localisation en-US, choisie par son
+    # code (voir `asc.localisation`). Absente, le placement est remis à plus
+    # tard plutôt que posé sur une autre langue — ce script n'échoue jamais.
+    try:
+        return localisation(locs)["id"]
+    except SystemExit as e:
+        print(f"  {e}")
+        return None
 
 
 def corps_placement(image: str, type_de_place: str, loc: str) -> dict:
@@ -258,6 +265,14 @@ def images_en_attente(c: Client, app: str) -> list[str]:
     try:
         presentes = inventaire(c, bibliotheque(c, app))
         connues = {n: presentes[n] for n in PLACEMENTS if n in presentes}
+        # **Dire l'état de chaque image, jointe ou non.** Le 2026-12-09, la
+        # soumission de la 1.0 a écrit « rien à joindre » sans dire pourquoi :
+        # les deux images étaient placées sur la version (App Store Connect
+        # les montrait sur sa page), donc revues avec elle, mais le journal ne
+        # permettait pas de le savoir. Un état tu est une question de plus.
+        for nom in PLACEMENTS:
+            fiche = connues.get(nom)
+            print(f"  vitrine : {nom} — {fiche['etat'] if fiche else 'absente de la bibliothèque'}")
         return a_soumettre(connues)
     except BaseException as e:  # noqa: BLE001 — SystemExit compris, voir main
         print(f"::warning::Vitrine illisible, la version part sans elle : {e}")

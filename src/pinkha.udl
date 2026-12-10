@@ -375,6 +375,19 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     u64 export_library(string dest_path);
 
+    /// Writes a leaf, its sub-pages and their covers to a `.pinkha` file
+    /// that another Pinkha opens as a fresh copy.
+    [Throws=PinkhaError]
+    void export_leaf_bundle(string leaf_id, string dest_path, string covers_dir);
+
+    /// Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
+    [Throws=PinkhaError]
+    string import_leaf_bundle(string source_path, string covers_dir);
+
+    /// The leaf as Markdown, for apps that are not Pinkha.
+    [Throws=PinkhaError]
+    string export_leaf_markdown(string leaf_id);
+
     /// Écrit un instantané horodaté dans `dir` et n'y garde que les `keep`
     /// plus récents. Renvoie le chemin écrit.
     ///

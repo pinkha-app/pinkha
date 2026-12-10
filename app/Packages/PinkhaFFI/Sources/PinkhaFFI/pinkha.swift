@@ -719,6 +719,17 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func emptyTrash() throws  -> UInt32
     
     /**
+     * Writes a leaf, its sub-pages and their covers to a `.pinkha` file
+     * that another Pinkha opens as a fresh copy.
+     */
+    func exportLeafBundle(leafId: String, destPath: String, coversDir: String) throws 
+    
+    /**
+     * The leaf as Markdown, for apps that are not Pinkha.
+     */
+    func exportLeafMarkdown(leafId: String) throws  -> String
+    
+    /**
      * Writes a self-contained copy of the whole library to `dest_path`
      * and returns its size in bytes.
      *
@@ -794,6 +805,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * external covers but Notion-hosted ones expire after ~1h.
      */
     func importFromNotion(token: String, bookId: String, coversDir: String?, updateExisting: Bool) throws  -> ImportResultFfi
+    
+    /**
+     * Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
+     */
+    func importLeafBundle(sourcePath: String, coversDir: String) throws  -> String
     
     /**
      * Imports a single standalone Notion page (and any nested child-
@@ -1675,6 +1691,34 @@ open func emptyTrash()throws  -> UInt32  {
 }
     
     /**
+     * Writes a leaf, its sub-pages and their covers to a `.pinkha` file
+     * that another Pinkha opens as a fresh copy.
+     */
+open func exportLeafBundle(leafId: String, destPath: String, coversDir: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_export_leaf_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(destPath),
+        FfiConverterString.lower(coversDir),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The leaf as Markdown, for apps that are not Pinkha.
+     */
+open func exportLeafMarkdown(leafId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_export_leaf_markdown(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Writes a self-contained copy of the whole library to `dest_path`
      * and returns its size in bytes.
      *
@@ -1871,6 +1915,20 @@ open func importFromNotion(token: String, bookId: String, coversDir: String?, up
         FfiConverterString.lower(bookId),
         FfiConverterOptionString.lower(coversDir),
         FfiConverterBool.lower(updateExisting),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
+     */
+open func importLeafBundle(sourcePath: String, coversDir: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_import_leaf_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterString.lower(coversDir),uniffiCallStatus
     )
 })
 }
@@ -4697,6 +4755,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_empty_trash() != 53275) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_bundle() != 286) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_markdown() != 26120) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_export_library() != 4934) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4731,6 +4795,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion() != 14124) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_import_leaf_bundle() != 35309) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_page() != 57882) {

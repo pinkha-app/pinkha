@@ -481,6 +481,35 @@ class LeRattachementAttendLaPropagation(unittest.TestCase):
         self.assertEqual(len(appels), 3)
 
 
+
+class LaLangueDeLaFiche(unittest.TestCase):
+    """`asc.localisation` — par le code de langue, jamais par la place."""
+
+    def loc(self, ident, langue):
+        return {"id": ident, "attributes": {"locale": langue}}
+
+    def test_la_langue_est_choisie_par_son_code(self):
+        """Le français en premier ne doit pas recevoir le texte anglais."""
+        locs = [self.loc("fr", "fr-FR"), self.loc("en", "en-US")]
+        self.assertEqual(asc.localisation(locs)["id"], "en")
+
+    def test_une_langue_absente_arrete_plutot_que_deviner(self):
+        with self.assertRaises(SystemExit) as e:
+            asc.localisation([self.loc("fr", "fr-FR")])
+        self.assertIn("fr-FR", str(e.exception))
+
+    def test_la_vitrine_remet_a_plus_tard_sans_echouer(self):
+        """Sans en-US, pas de placement — et pas d'exception non plus."""
+        client = FauxClient({
+            "apps/app-1/appStoreVersions": {"data": [
+                {"id": "v1", "attributes": {"platform": "IOS", "appStoreState": "PREPARE_FOR_SUBMISSION"}}]},
+            "appStoreVersions/v1/appStoreVersionLocalizations": {"data": [self.loc("fr", "fr-FR")]},
+        })
+        resultat = []
+        taire(lambda: resultat.append(bibliotheque.localisation_a_garnir(client, "app-1")))
+        self.assertEqual(resultat, [None])
+
+
 def version(numero, etat):
     return {"id": f"v-{numero}", "attributes":
             {"versionString": numero, "appStoreState": etat}}

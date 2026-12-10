@@ -664,6 +664,33 @@ l'appareil ; la vue Backup propose « Restore cover images » quand iCloud en
 a que l'appareil n'a pas. La base les désigne par leur nom de fichier
 (`<uuid>.jpg`) : remettre le bon fichier au bon nom suffit.
 
+### Partager une feuille : une copie, pas un lien (2026-12-10)
+
+« Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne
+s'ouvre que sur l'appareil qui possède la feuille. Le destinataire recevait
+un lien mort. Demandé après qu'une utilisatrice a voulu envoyer une feuille.
+
+Il envoie désormais un fichier **`.pinkha`** (type `com.gloiiire.pinkha.leaf`,
+déclaré dans `Info.plist`) : du JSON `{format, version, root, leaves, covers}`
+qui contient la feuille, ses sous-pages (blocs `Leaf { id }`, récursivement)
+et leurs couvertures en base 64. « Partager en texte » envoie du Markdown.
+
+- **Tout en Rust** : `application/use_cases/share.rs` (collecte, import,
+  Markdown), `ffi/share.rs` (fichiers et couvertures).
+- **L'import fait une copie neuve** : identifiants de feuilles **et de blocs**
+  retirés au sort, liens internes au paquet réécrits, liens vers l'extérieur
+  ramenés à du texte, blocs Book aplatis en une ligne. Ce qui appartient à la
+  bibliothèque de l'expéditeur ne voyage pas : étagère, épingle, ordre manuel,
+  origine Notion, verrou. La copie arrive à la racine.
+- **Une couverture reçue prend un nom neuf** (`<uuid>.<ext>`) : un fichier
+  reçu ne peut jamais écraser une image déjà utilisée.
+- Refusés avant toute écriture : autre `format`, `version` plus récente,
+  racine absente, fichier de plus de 64 Mo.
+- Ouverture : `.onOpenURL` dans `ContentView`. À froid, le fichier arrive
+  avant `connect()` et avant que `LibraryView` écoute `pendingOpenLeaf` —
+  d'où l'attente avant d'ouvrir la copie.
+- Aucun serveur, aucun compte : la fiche App Privacy ne change pas.
+
 ### Relevé au lancement (`LaunchCensus`)
 
 À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**
@@ -836,7 +863,8 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - DSN dans `app/Config/Secrets.xcconfig` (gitignored) + `Secrets.xcconfig.example` (template commit), injecté dans `Info.plist` via build setting. `https://` doit être échappé en `https:/$()/` (xcconfig interprète `//` comme commentaire).
   - Wrapper `app/Packages/PinkhaCore/Sources/PinkhaCore/Observability.swift` — `start()` no-op silencieux quand DSN absent ou placeholder, `capture(_:)` / `capture(message:)` safe pré-init.
   - Init au démarrage dans `PinkhaApp.init()`. Hook `tryCatch(into:)` dans `Resilience.swift` capture les `PinkhaError.Storage` (transient) + toutes les erreurs non-typées. `NotFound` / `InvalidOperation` restent silencieux (états utilisateur attendus, pas des bugs).
-  - **Distributed tracing** : `enableAutoPerformanceTracing` propage automatiquement le header `sentry-trace` sur les requêtes URLSession (vers `notion-proxy` notamment). Aucun code custom requis dans `NotionOAuth2.swift`.
+  - **Distributed tracing** : le header `sentry-trace` est ajouté aux requêtes URLSession (vers `notion-proxy` notamment) par l'intégration réseau de Sentry, installée dès que `enableNetworkBreadcrumbs` est actif (défaut) — `SentryNetworkTracker.addTraceWithoutTransactionToTask`. Il ne dépend **pas** de `enableAutoPerformanceTracing` (vérifié dans sentry-cocoa 8.58.3). Aucun code custom requis dans `NotionOAuth2.swift`.
+  - **Performance automatique coupée** (`Observability.measurePerformance = false`, 2026-12-10) : elle démarre le *frames tracker* de Sentry, un `CADisplayLink` qui réveille le thread principal à **chaque image** même écran immobile — 0,6–0,9 % de CPU en permanence contre 0,0 % sans, mesuré au repos sur l'accueil. Perdus : temps de démarrage, images lentes/figées, transactions d'écran. Gardés : plantages, blocages (app hang V1, son propre thread), terminaisons watchdog, erreurs. À rallumer le temps d'une build si l'on a besoin de mesures, puis à recouper.
   - 2 projets Sentry séparés dans l'org `Pinkha-app` : `apple-ios` (app) + `notion-proxy` (backend). `tracesSampleRate` à 1.0 en debug, 0.2 en release.
 - **Pipelines d'extraction** (`src/extractors/`) :
   - Architecture `Extractor` trait (async, `Config` associé, `ImportResult`)

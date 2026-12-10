@@ -52,7 +52,7 @@ import sys
 
 import requests
 
-from asc import API, Client, application
+from asc import API, Client, application, localisation
 
 RACINE = pathlib.Path(__file__).resolve().parents[2]
 CAPTURES = RACINE / "app" / "Captures"
@@ -247,7 +247,7 @@ def televerser_captures(c: Client, version: str, plateforme: str) -> None:
     captures se refaisant à chaque changement visuel.
     """
     localisations = c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")
-    loc = localisations["data"][0]["id"]
+    loc = localisation(localisations["data"])["id"]
 
     existants = c.get(f"appStoreVersionLocalizations/{loc}/appScreenshotSets")["data"]
 
@@ -420,7 +420,7 @@ def main() -> None:
     # Le texte, sur la localisation française de la version en préparation.
     version = version_a_remplir(c, app, plateforme)
 
-    loc = c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")["data"][0]
+    loc = localisation(c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")["data"])
     c.patch(
         f"appStoreVersionLocalizations/{loc['id']}",
         {
@@ -452,7 +452,7 @@ def main() -> None:
     if modifiable is None:
         print("  sous-titre, catégorie et âge : aucune fiche modifiable, sautés")
     else:
-        info_loc = c.get(f"appInfos/{modifiable['id']}/appInfoLocalizations")["data"][0]
+        info_loc = localisation(c.get(f"appInfos/{modifiable['id']}/appInfoLocalizations")["data"])
         c.patch(
             f"appInfoLocalizations/{info_loc['id']}",
             {
