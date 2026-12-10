@@ -16,7 +16,9 @@
 #
 # De `ONTBibleApp/.github/workflows/livraison.yml`, qui livre réellement depuis
 # août 2026, et dont chaque garde a été payée une fois. La mécanique est la
-# même, tout comme les scripts de `.github/scripts/`. Il remplace
+# même. Les appels à App Store Connect passent par `pommier` (binaire Rust,
+# `gloiiire/pommier`) depuis le 2026-12-10 ; les scripts Python d'ONT restent
+# dans `.github/scripts/` jusqu'à la première livraison réussie sans eux. Il remplace
 # `testflight.yml` et `appstore.yml`, qui passaient par fastlane et n'avaient
 # jamais livré de bout en bout.
 #
@@ -34,7 +36,7 @@
 # 4. **Les secrets de l'app** (DSN Sentry, proxy Notion) ne sont pas sur
 #    GitHub : ils sont lus sur la machine, hors du dépôt.
 # 5. **La clé d'API** est gardée en base 64 dans les secrets (format hérité de
-#    fastlane) ; `asc.py` la décode en mémoire.
+#    fastlane) ; `pommier` la lit sous `ASC_PRIVATE_KEY_BASE64`.
 #
 # ## Le numéro de build est daté
 #
@@ -71,7 +73,7 @@
 # | `ASC_CONTACT_TELEPHONE` | idem, au format international — Apple refuse le reste |
 #
 # Les deux derniers ne servent qu'au canal `app-store`. Sans eux, la soumission
-# s'arrête avant d'attendre le build, en le disant — voir `soumettre.py`.
+# s'arrête avant d'attendre le build, en le disant (`pommier submit`).
 
 name: Livraison
 
@@ -192,7 +194,7 @@ jobs:
         run: |
           # Daté plutôt que compté : l'ordre est garanti par le temps lui-même.
           echo "build=$(date -u +%y%m%d).$(date -u +%H%M)" >> "$GITHUB_OUTPUT"
-          # Le nom du groupe est celui d'App Store Connect. `beta.py` le cherche
+          # Le nom du groupe est celui d'App Store Connect. `pommier beta` le cherche
           # par ce nom plutôt que par un identifiant : un identifiant dans un
           # fichier de CI ne se relit pas, et devient faux le jour où le groupe
           # est recréé.
@@ -213,24 +215,42 @@ jobs:
           echo "groupe=$GROUPE" >> "$GITHUB_OUTPUT"
           echo "Canal : $CANAL${GROUPE:+ — groupe « $GROUPE »}"
 
-      - name: Les dépendances des scripts
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # pommier, épinglé : le binaire de la release, vérifié par son SHA-256.
+      # Il remplace les scripts Python de `.github/scripts/` (portés d'ONT le
+      # 2026-12-01), gardés dans le dépôt jusqu'à la première vraie livraison
+      # réussie avec lui — le retour arrière est un revert.
+      - name: pommier
+        uses: gloiiire/pommier@v1.0.4
+        with:
+          version: 1.0.4
 
       # **Avant de dépenser**, pas au téléversement. ONT a perdu trois
       # livraisons en quinze jours sur un numéro public déjà approuvé : le refus
       # d'Apple arrive après la compilation et la signature. Voir
-      # `version_libre.py` pour ce que ce contrôle refuse de bloquer.
+      # `pommier available` : 0 libre, 3 pris (approuvé ou en vente), 1 inconnu.
+      # Inconnu ne bloque pas — une panne réseau ne dit rien du numéro, et
+      # Apple tranchera au téléversement. « En revue » n'est pas pris : la
+      # version se retravaille et doit pouvoir recevoir un build de plus.
+      # Le numéro est lu dans `app/Sources/Info.plist`, qui fait foi chez
+      # Pinkha (pas `project.yml`).
       - name: Le numéro public est-il libre
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
-          PLATEFORME: IOS
+          POMMIER_APP: com.gloiiire.pinkha
         run: |
-          "$RUNNER_TEMP/venv/bin/python" .github/scripts/version_libre.py
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" app/Sources/Info.plist)
+          set +e
+          pommier available "$VERSION"
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            3) echo "::error::Le numéro public $VERSION est déjà pris chez Apple. Montez CFBundleShortVersionString dans app/Sources/Info.plist."
+               exit 1 ;;
+            *) echo "::warning::Le numéro $VERSION n'a pas pu être vérifié (code $code) — on continue, Apple tranchera au téléversement." ;;
+          esac
 
       # ## Les identités de signature — écart avec ONT
       #
@@ -324,10 +344,11 @@ jobs:
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
         run: |
           umask 077
-          "$RUNNER_TEMP/venv/bin/python" -c '
-          import sys; sys.path.insert(0, ".github/scripts")
-          from asc import cle_privee
-          cle = cle_privee()
+          # Bibliothèque standard seulement : `b64decode` ignore les
+          # caractères hors alphabet, comme le décodeur d'origine.
+          /usr/bin/python3 -I -c '
+          import base64, os, sys
+          cle = base64.b64decode(os.environ["ASC_PRIVATE_KEY_BASE64"].strip()).decode("utf-8")
           if "BEGIN PRIVATE KEY" not in cle:
               raise SystemExit("La clé décodée n'"'"'est pas une clé .p8.")
           open(sys.argv[1], "w").write(cle)
@@ -415,7 +436,7 @@ jobs:
   # ── Les testeurs ──────────────────────────────────────────────────────────
   #
   # Un seul job pour les deux groupes : rattacher le build, poser les notes. La
-  # revue de bêta ne concerne que les groupes externes, et `beta.py` le déduit
+  # revue de bêta ne concerne que les groupes externes, et `pommier beta` le déduit
   # du groupe lui-même plutôt que d'un drapeau qu'on pourrait poser à tort.
   # Séparé de la livraison parce qu'il **attend** le traitement d'Apple ; un
   # échec ici ne remet pas le build en cause, et relancer ce seul job suffit.
@@ -426,25 +447,30 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Les dépendances
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # pommier, épinglé : le binaire de la release, vérifié par son SHA-256.
+      # Il remplace les scripts Python de `.github/scripts/` (portés d'ONT le
+      # 2026-12-01), gardés dans le dépôt jusqu'à la première vraie livraison
+      # réussie avec lui — le retour arrière est un revert.
+      - name: pommier
+        uses: gloiiire/pommier@v1.0.4
+        with:
+          version: 1.0.4
+      # `pommier beta` : vérifie le groupe AVANT d'attendre le build, attend
+      # le traitement d'Apple, rattache (seulement à un groupe externe ; un
+      # groupe interne reçoit tout build sans revue), relance 20 × 30 s sur le
+      # 404 de propagation, puis demande la revue de bêta.
       - name: Rattacher au groupe, et demander la revue s'il est externe
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          POMMIER_APP: com.gloiiire.pinkha
           BUILD: ${{ needs.livrer.outputs.build }}
-          PLATEFORME: IOS
-          GROUPE_BETA: ${{ needs.livrer.outputs.groupe }}
-          # Ce que les testeurs lisent avant d'installer. `beta.py` n'en garde
-          # que le sujet : le reste du message s'adresse aux relecteurs du code.
-          NOTES_BETA: ${{ github.event.head_commit.message }}
-        run: |
-          cd .github/scripts
-          "$RUNNER_TEMP/venv/bin/python" beta.py
+          GROUPE: ${{ needs.livrer.outputs.groupe }}
+          # Ce que les testeurs lisent avant d'installer : pommier n'en garde
+          # que le premier paragraphe — le reste s'adresse aux relecteurs.
+          NOTES: ${{ github.event.head_commit.message }}
+        run: pommier beta "$BUILD" --group "$GROUPE" --notes "$NOTES"
 
   # ── La revue de l'App Store ───────────────────────────────────────────────
   #
@@ -454,7 +480,7 @@ jobs:
   # Pinkha livre le Mac, ce job devient une matrice `[IOS, MAC_OS]` avec
   # `max-parallel: 1`, comme chez ONT.
   #
-  # `soumettre.py` s'arrête avant de soumettre si la fiche n'a pas de
+  # `pommier submit` s'arrête avant de soumettre si la fiche n'a pas de
   # captures — Apple refuserait au bout de la chaîne.
   soumettre:
     needs: livrer
@@ -463,20 +489,29 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - name: Les dépendances
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # pommier, épinglé : le binaire de la release, vérifié par son SHA-256.
+      # Il remplace les scripts Python de `.github/scripts/` (portés d'ONT le
+      # 2026-12-01), gardés dans le dépôt jusqu'à la première vraie livraison
+      # réussie avec lui — le retour arrière est un revert.
+      - name: pommier
+        uses: gloiiire/pommier@v1.0.4
+        with:
+          version: 1.0.4
+      # `pommier submit` : contact de revue résolu AVANT toute requête (Apple
+      # répond sinon par un 409 muet), attente du build, version créée ou
+      # reprise en AFTER_APPROVAL, refus si la fiche n'a pas de captures,
+      # notes et nouveautés écrites seulement dans des champs vides, et la
+      # vitrine jointe à la MÊME soumission — Apple n'en accepte qu'une ouverte
+      # par plateforme. Le contenu vient de `app/store.json`.
       - name: Soumettre à la revue
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          POMMIER_APP: com.gloiiire.pinkha
           BUILD: ${{ needs.livrer.outputs.build }}
-          PLATEFORME: IOS
           ASC_CONTACT_EMAIL: ${{ secrets.ASC_CONTACT_EMAIL }}
           ASC_CONTACT_TELEPHONE: ${{ secrets.ASC_CONTACT_TELEPHONE }}
         run: |
-          cd .github/scripts
-          "$RUNNER_TEMP/venv/bin/python" soumettre.py
+          pommier submit "$BUILD" --file app/store.json \
+            --asset en-tete-3840x1646.png --asset recherche-3840x2560.png
