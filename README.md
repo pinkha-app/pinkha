@@ -134,6 +134,7 @@ app/                 — SwiftUI application
 ### SwiftUI UI (iOS 26)
 
 - **Backup**: rolling snapshots to iCloud Drive every 6 hours (last 7 kept, falling back to on-device storage when iCloud is unavailable), visible in the Files app under *Pinkha*; the *Backup* view (Library overflow menu, between *Import from…* and *Compost*) lists every snapshot with what it holds and restores one from inside the app, and holds *Export library*, which produces a single `.zip` holding the database, the cover images and a plain-text README. The database inside is standard SQLite — readable in ten years without Pinkha
+- **Sharing a leaf**: *Share* in a leaf's `…` menu sends a `.pinkha` file — the leaf, its sub-pages and their covers. Opened in another Pinkha (Messages, AirDrop, Mail, Files), it becomes a fresh copy at the library root: new ids, links between the shared pages rewritten, links to anything else turned into plain text. No server, no account. *Share as text* sends the same leaf as Markdown to any other app
 - **Home screen**: list, FAB, dynamic greeting, relative date
 - **Import**: FAB menu → "Import from Notion" (integration token + DB URL/ID) + "Import from Bear" (file picker) — both delegate to the Rust extractor
 - **Editor**: Text / Heading×3 / Quote / Callout / Todo / Divider / BulletedListItem / NumberedListItem / Code blocks

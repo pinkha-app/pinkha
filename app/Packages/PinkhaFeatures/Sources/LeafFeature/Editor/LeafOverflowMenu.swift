@@ -66,6 +66,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
     public let onToggleReaderMode: () -> Void
     public let onShowReaderSettings: () -> Void
     public let onShare: (UIView) -> Void
+    public let onShareText: (UIView) -> Void
 
     // ── Popover lifecycle (PRO-61 — drives overlay visibility) ────────────
 
@@ -91,6 +92,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         onToggleReaderMode: @escaping () -> Void,
         onShowReaderSettings: @escaping () -> Void,
         onShare: @escaping (UIView) -> Void,
+        onShareText: @escaping (UIView) -> Void,
         onMenuOpen: @escaping () -> Void,
         onMenuClose: @escaping () -> Void
     ) {
@@ -112,6 +114,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         self.onToggleReaderMode = onToggleReaderMode
         self.onShowReaderSettings = onShowReaderSettings
         self.onShare = onShare
+        self.onShareText = onShareText
         self.onMenuOpen = onMenuOpen
         self.onMenuClose = onMenuClose
     }
@@ -387,6 +390,14 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
             Haptic.tap()
             onShowAttachToBook()
         }
+        let shareTextAction = UIAction(
+            title: String(localized: "Share as text"),
+            subtitle: String(localized: "For apps other than Pinkha"),
+            image: UIImage(systemName: "doc.plaintext")
+        ) { [onShareText] _ in
+            Haptic.tap()
+            onShareText(sourceView)
+        }
         let readerAction = UIAction(
             title: String(localized: "Reader mode"),
             subtitle: String(localized: "Hide chrome, focus on content"),
@@ -401,7 +412,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         )
         let sheetGroup = UIMenu(
             title: "", options: .displayInline,
-            children: [publishAction, attachAction]
+            children: [publishAction, attachAction, shareTextAction]
         )
         let readerGroup = UIMenu(
             title: "", options: .displayInline,

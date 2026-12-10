@@ -398,6 +398,16 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_duplicate_block(uint64_t ptr, RustB
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_empty_trash(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
+void uniffi_pinkha_fn_method_pinkhaapi_export_leaf_bundle(uint64_t ptr, RustBuffer leaf_id, RustBuffer dest_path, RustBuffer covers_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_MARKDOWN
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_MARKDOWN
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_export_leaf_markdown(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LIBRARY
 uint64_t uniffi_pinkha_fn_method_pinkhaapi_export_library(uint64_t ptr, RustBuffer dest_path, RustCallStatus *_Nonnull out_status
@@ -456,6 +466,11 @@ uint64_t uniffi_pinkha_fn_method_pinkhaapi_import_from_craft_textbundle(uint64_t
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_FROM_NOTION
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_FROM_NOTION
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_from_notion(uint64_t ptr, RustBuffer token, RustBuffer book_id, RustBuffer covers_dir, int8_t update_existing, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_leaf_bundle(uint64_t ptr, RustBuffer source_path, RustBuffer covers_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_NOTION_PAGE
@@ -1316,6 +1331,18 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_empty_trash(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_bundle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_LEAF_MARKDOWN
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_LEAF_MARKDOWN
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_markdown(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_LIBRARY
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_library(void
@@ -1385,6 +1412,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_import_from_craft_textbundle(vo
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_FROM_NOTION
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_FROM_NOTION
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_import_leaf_bundle(void
     
 );
 #endif

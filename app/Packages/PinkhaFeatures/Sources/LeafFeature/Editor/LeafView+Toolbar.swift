@@ -196,6 +196,9 @@ public extension LeafView {
                 onShare: { sourceView in
                     presentShareSheet(sourceView: sourceView)
                 },
+                onShareText: { sourceView in
+                    presentTextShareSheet(sourceView: sourceView)
+                },
                 onMenuOpen: { isOverflowMenuOpen = true },
                 onMenuClose: { isOverflowMenuOpen = false }
             )
@@ -260,10 +263,33 @@ public extension LeafView {
     /// Presents a `UIActivityViewController` rooted in the overflow
     /// button. The UIKit menu can't host a SwiftUI `ShareLink`, so
     /// the Share action surfaces the system share sheet imperatively.
+    /// Sends a copy of this leaf — sub-pages and covers included — as a
+    /// `.pinkha` file another Pinkha opens. It used to share a
+    /// `pinkha://leaf/<id>` link, which only ever opened on the device
+    /// that held the leaf: the recipient got a dead link.
     func presentShareSheet(sourceView: UIView) {
-        guard let url = URL(string: "pinkha://leaf/\(vm.leafId)") else { return }
+        vm.flushAllBursts()
         let title = vm.title.isEmpty ? String(localized: "Untitled") : vm.title
-        let avc = UIActivityViewController(activityItems: [url, title], applicationActivities: nil)
+        guard let file = tryCatch(into: &vm.errorMessage, {
+            try LeafSharing.makeBundle(api: vm.api, leafId: vm.leafId, title: title)
+        }) else { return }
+        present([file], from: sourceView) {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+    }
+
+    /// The leaf as Markdown text, for Messages, Mail, Notes and the rest.
+    func presentTextShareSheet(sourceView: UIView) {
+        vm.flushAllBursts()
+        guard let text = tryCatch(into: &vm.errorMessage, {
+            try vm.api.exportLeafMarkdown(leafId: vm.leafId)
+        }) else { return }
+        present([text], from: sourceView, onDone: nil)
+    }
+
+    private func present(_ items: [Any], from sourceView: UIView, onDone: (() -> Void)?) {
+        let avc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        avc.completionWithItemsHandler = { _, _, _, _ in onDone?() }
         avc.popoverPresentationController?.sourceView = sourceView
         avc.popoverPresentationController?.sourceRect = sourceView.bounds
         // Find the top-most presented controller so the share sheet
