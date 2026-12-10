@@ -664,6 +664,33 @@ l'appareil ; la vue Backup propose « Restore cover images » quand iCloud en
 a que l'appareil n'a pas. La base les désigne par leur nom de fichier
 (`<uuid>.jpg`) : remettre le bon fichier au bon nom suffit.
 
+### Partager une feuille : une copie, pas un lien (2026-12-10)
+
+« Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne
+s'ouvre que sur l'appareil qui possède la feuille. Le destinataire recevait
+un lien mort. Demandé après qu'une utilisatrice a voulu envoyer une feuille.
+
+Il envoie désormais un fichier **`.pinkha`** (type `com.gloiiire.pinkha.leaf`,
+déclaré dans `Info.plist`) : du JSON `{format, version, root, leaves, covers}`
+qui contient la feuille, ses sous-pages (blocs `Leaf { id }`, récursivement)
+et leurs couvertures en base 64. « Partager en texte » envoie du Markdown.
+
+- **Tout en Rust** : `application/use_cases/share.rs` (collecte, import,
+  Markdown), `ffi/share.rs` (fichiers et couvertures).
+- **L'import fait une copie neuve** : identifiants de feuilles **et de blocs**
+  retirés au sort, liens internes au paquet réécrits, liens vers l'extérieur
+  ramenés à du texte, blocs Book aplatis en une ligne. Ce qui appartient à la
+  bibliothèque de l'expéditeur ne voyage pas : étagère, épingle, ordre manuel,
+  origine Notion, verrou. La copie arrive à la racine.
+- **Une couverture reçue prend un nom neuf** (`<uuid>.<ext>`) : un fichier
+  reçu ne peut jamais écraser une image déjà utilisée.
+- Refusés avant toute écriture : autre `format`, `version` plus récente,
+  racine absente, fichier de plus de 64 Mo.
+- Ouverture : `.onOpenURL` dans `ContentView`. À froid, le fichier arrive
+  avant `connect()` et avant que `LibraryView` écoute `pendingOpenLeaf` —
+  d'où l'attente avant d'ouvrir la copie.
+- Aucun serveur, aucun compte : la fiche App Privacy ne change pas.
+
 ### Relevé au lancement (`LaunchCensus`)
 
 À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**
