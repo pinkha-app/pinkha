@@ -1,0 +1,249 @@
+//! Sharing a leaf: a `.pinkha` file exported by one library and opened by
+//! another arrives as a fresh, self-contained copy.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use pinkha::ffi::{PinkhaApi, PinkhaError};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+fn api() -> PinkhaApi {
+    PinkhaApi::new(":memory:".to_string()).expect("create in-memory api")
+}
+
+fn scratch() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("pinkha-share-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).expect("scratch dir");
+    dir
+}
+
+fn text(s: &str) -> String {
+    json!({"Text": [{"content": s, "styles": []}]}).to_string()
+}
+
+fn link(s: &str, url: &str) -> String {
+    json!({"Text": [{"content": s, "styles": [{"Link": url}]}]}).to_string()
+}
+
+fn leaf(api: &PinkhaApi, id: &str) -> Value {
+    serde_json::from_str(&api.get_leaf_json(id.to_string()).expect("get leaf")).expect("leaf json")
+}
+
+fn path(p: &Path) -> String {
+    p.to_str().expect("utf-8 path").to_string()
+}
+
+/// A root with a cover, a sub-page reached by a page block and by a link,
+/// and a link to a leaf that is NOT part of the share.
+struct Sender {
+    api: PinkhaApi,
+    root: String,
+    child: String,
+    outsider: String,
+    covers: PathBuf,
+}
+
+fn sender() -> Sender {
+    let api = api();
+    let covers = scratch();
+    let root = api.create_leaf("Recipe book".into()).expect("root");
+    let child = api.create_leaf("Tarte tatin".into()).expect("child");
+    let outsider = api.create_leaf("Private diary".into()).expect("outsider");
+    api.update_leaf_parent(child.clone(), Some(root.clone()))
+        .expect("parent");
+    api.add_block(root.clone(), text("Family recipes"))
+        .expect("text");
+    api.add_block(root.clone(), json!({"Leaf": {"id": child}}).to_string())
+        .expect("page block");
+    api.add_block(
+        root.clone(),
+        link("see the tart", &format!("pinkha://leaf/{child}")),
+    )
+    .expect("link in");
+    api.add_block(
+        root.clone(),
+        link("my diary", &format!("pinkha://leaf/{outsider}")),
+    )
+    .expect("link out");
+    api.add_block(child.clone(), text("Caramelise the apples"))
+        .expect("child text");
+    fs::write(covers.join("abc.png"), b"PNG-BYTES").expect("cover file");
+    api.update_leaf_cover(root.clone(), Some("abc.png".into()))
+        .expect("cover");
+    Sender {
+        api,
+        root,
+        child,
+        outsider,
+        covers,
+    }
+}
+
+fn share(s: &Sender) -> PathBuf {
+    let file = scratch().join("Recipe book.pinkha");
+    s.api
+        .export_leaf_bundle(s.root.clone(), path(&file), path(&s.covers))
+        .expect("export");
+    file
+}
+
+#[test]
+fn a_shared_leaf_arrives_as_a_fresh_copy_with_its_sub_page() {
+    let s = sender();
+    let file = share(&s);
+
+    let recipient = api();
+    let covers = scratch();
+    let new_root = recipient
+        .import_leaf_bundle(path(&file), path(&covers))
+        .expect("import");
+
+    assert_ne!(new_root, s.root, "ids are drawn anew");
+    let root = leaf(&recipient, &new_root);
+    assert_eq!(root["title"][0]["content"], "Recipe book");
+    assert!(
+        root["parent_leaf_id"].is_null(),
+        "the copy lands at the root"
+    );
+
+    let children = recipient
+        .list_child_leaves(new_root.clone())
+        .expect("children");
+    assert_eq!(children.len(), 1, "the sub-page travelled");
+    let new_child = &children[0].id;
+    assert_ne!(new_child, &s.child);
+    let child = leaf(&recipient, new_child);
+    assert_eq!(
+        child["blocks"][0]["content"]["Text"][0]["content"],
+        "Caramelise the apples"
+    );
+
+    let blocks = root["blocks"].as_array().expect("blocks");
+    assert_eq!(
+        blocks[1]["content"]["Leaf"]["id"],
+        json!(new_child),
+        "page block points at the copy"
+    );
+    assert_eq!(
+        blocks[2]["content"]["Text"][0]["styles"][0]["Link"],
+        json!(format!("pinkha://leaf/{new_child}")),
+        "an internal link follows the copy"
+    );
+    assert_eq!(
+        blocks[3]["content"]["Text"][0]["styles"],
+        json!([]),
+        "a link outside the share becomes plain text"
+    );
+    assert_eq!(blocks[3]["content"]["Text"][0]["content"], "my diary");
+    assert!(
+        !serde_json::to_string(&root)
+            .expect("json")
+            .contains(&s.outsider)
+    );
+}
+
+#[test]
+fn the_cover_travels_under_a_new_name() {
+    let s = sender();
+    let file = share(&s);
+
+    let recipient = api();
+    let covers = scratch();
+    let new_root = recipient
+        .import_leaf_bundle(path(&file), path(&covers))
+        .expect("import");
+
+    let cover = leaf(&recipient, &new_root)["cover"]
+        .as_str()
+        .expect("cover")
+        .to_string();
+    assert_ne!(
+        cover, "abc.png",
+        "a received file never reuses a local name"
+    );
+    assert!(cover.ends_with(".png"));
+    assert_eq!(
+        fs::read(covers.join(&cover)).expect("cover saved"),
+        b"PNG-BYTES"
+    );
+}
+
+#[test]
+fn opening_ones_own_file_makes_a_second_copy_not_a_merge() {
+    let s = sender();
+    let file = share(&s);
+    let copy = s
+        .api
+        .import_leaf_bundle(path(&file), path(&s.covers))
+        .expect("import");
+    assert_ne!(copy, s.root);
+    assert_eq!(
+        leaf(&s.api, &s.root)["title"][0]["content"],
+        "Recipe book",
+        "original untouched"
+    );
+    let roots = s.api.list_root_leaves().expect("roots");
+    assert_eq!(
+        roots
+            .iter()
+            .filter(|m| m.title_plain == "Recipe book")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn a_file_that_is_not_a_leaf_is_refused_and_writes_nothing() {
+    let recipient = api();
+    let dir = scratch();
+    let bad = dir.join("x.pinkha");
+
+    fs::write(&bad, b"not json at all").expect("write");
+    assert!(matches!(
+        recipient.import_leaf_bundle(path(&bad), path(&dir)),
+        Err(PinkhaError::InvalidOperation { .. })
+    ));
+
+    let future =
+        json!({"format": "app.pinkha.leaf", "version": 99, "root": Uuid::new_v4(), "leaves": []});
+    fs::write(&bad, future.to_string()).expect("write");
+    let err = recipient
+        .import_leaf_bundle(path(&bad), path(&dir))
+        .expect_err("newer file");
+    assert!(format!("{err:?}").contains("newer Pinkha"));
+
+    let other =
+        json!({"format": "something.else", "version": 1, "root": Uuid::new_v4(), "leaves": []});
+    fs::write(&bad, other.to_string()).expect("write");
+    assert!(
+        recipient
+            .import_leaf_bundle(path(&bad), path(&dir))
+            .is_err()
+    );
+
+    assert!(
+        recipient.list_root_leaves().expect("roots").is_empty(),
+        "nothing was imported"
+    );
+}
+
+#[test]
+fn markdown_keeps_the_words_and_drops_internal_targets() {
+    let s = sender();
+    let md = s
+        .api
+        .export_leaf_markdown(s.root.clone())
+        .expect("markdown");
+    assert!(md.starts_with("# Recipe book\n"));
+    assert!(md.contains("Family recipes"));
+    assert!(
+        md.contains("→ Tarte tatin"),
+        "a sub-page appears by its title: {md}"
+    );
+    assert!(md.contains("see the tart"));
+    assert!(
+        !md.contains("pinkha://"),
+        "internal links mean nothing outside Pinkha"
+    );
+}

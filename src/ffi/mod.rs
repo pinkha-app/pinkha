@@ -15,6 +15,7 @@ mod error;
 mod extractors;
 mod leaves;
 mod library;
+mod share;
 mod shelves;
 mod types;
 mod validation;

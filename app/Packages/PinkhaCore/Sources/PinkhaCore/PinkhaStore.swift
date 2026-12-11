@@ -105,6 +105,16 @@ public final class PinkhaStore {
     /// `leaves` (root-only — drives the "All" section in the home view)
     /// and `allLeaves` (every leaf regardless of filing — drives the
     /// Recent strip and the Pinned section), in addition to books.
+    /// Opens a `.pinkha` file someone sent: imports it as a fresh copy at
+    /// the library root, reloads, and returns the copy's id so the caller
+    /// can open it. `nil` (with `errorMessage` set) when the file is refused.
+    public func openSharedLeaf(at url: URL) -> String? {
+        guard let api else { return nil }
+        let id = tryCatch(into: &errorMessage) { try LeafSharing.importBundle(api: api, from: url) }
+        load()
+        return id
+    }
+
     public func load() {
         // One FFI crossing for all four lists, not four.
         //

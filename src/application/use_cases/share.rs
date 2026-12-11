@@ -1,0 +1,471 @@
+//! Sending a leaf to someone else — a copy, not a link.
+//!
+//! A `.pinkha` file carries one leaf, every sub-page it opens, and their cover
+//! images. Opened in another Pinkha, it becomes a **fresh copy**: new ids,
+//! internal links rewritten to the new ids, nothing shared with the sender's
+//! library afterwards. No server and no account are involved — the library
+//! still never leaves the device except in a file the user chose to send.
+//!
+//! ```text
+//!   sender                         recipient
+//!   root ─┬─ sub-page A            root′ ─┬─ A′
+//!         └─ sub-page B ── C              └─ B′ ── C′      (ids all new)
+//!   pinkha://leaf/A  ───────────►  pinkha://leaf/A′        (link rewritten)
+//!   pinkha://leaf/X  (not sent) ►  plain text               (nowhere to go)
+//! ```
+//!
+//! The bundle is JSON: readable, diffable, and versioned by `format` and
+//! `version` so a future Pinkha can refuse — or migrate — what it does not
+//! understand. Cover images travel inside it, base 64, keyed by file name;
+//! reading and writing those files is the FFI layer's job.
+
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::application::error::PinkhaError;
+use crate::application::unit_of_work::UnitOfWork;
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf};
+
+/// What a `.pinkha` file says it is.
+pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
+/// The newest bundle version this build reads and writes.
+pub const BUNDLE_VERSION: u32 = 1;
+
+const LEAF_LINK: &str = "pinkha://leaf/";
+
+/// One leaf and everything it opens, ready to be written to a file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LeafBundle {
+    pub format: String,
+    pub version: u32,
+    /// The leaf the user shared; the others are its sub-pages.
+    pub root: Uuid,
+    pub leaves: Vec<Leaf>,
+    /// Cover file name → image bytes, base 64. Filled by the FFI layer.
+    #[serde(default)]
+    pub covers: BTreeMap<String, String>,
+}
+
+/// A cover stored as a file next to the database (not a preset, not a URL).
+pub fn is_local_cover(cover: &str) -> bool {
+    !cover.is_empty()
+        && !cover.starts_with("cover.")
+        && !cover.starts_with("http://")
+        && !cover.starts_with("https://")
+        && !cover.starts_with("file://")
+        && !cover.contains('/')
+}
+
+fn plain(text: &[InlineText]) -> String {
+    text.iter().map(|t| t.content.as_str()).collect()
+}
+
+fn leaf_link_target(url: &str) -> Option<Uuid> {
+    url.strip_prefix(LEAF_LINK)
+        .and_then(|id| Uuid::parse_str(id).ok())
+}
+
+// ── Collecting ───────────────────────────────────────────────────────────────
+
+/// Every `Leaf { id }` block in a block tree, in order.
+fn sub_pages(blocks: &[Block], out: &mut Vec<Uuid>) {
+    for block in blocks {
+        if let BlockContent::Leaf { id } = &block.content {
+            out.push(*id);
+        }
+        sub_pages(&block.children, out);
+    }
+}
+
+/// Replaces what cannot travel with what can be read: a book block becomes a
+/// line naming the book (books are not part of a leaf bundle).
+fn flatten_books(blocks: &mut [Block], title_of_book: &dyn Fn(Uuid) -> Option<String>) {
+    for block in blocks.iter_mut() {
+        if let BlockContent::Book { id } = block.content {
+            let name = title_of_book(id).unwrap_or_else(|| "Book".to_string());
+            block.content = BlockContent::Text(vec![InlineText {
+                content: format!("📚 {name}"),
+                styles: vec![],
+            }]);
+        }
+        flatten_books(&mut block.children, title_of_book);
+    }
+}
+
+/// The leaf `root` and every sub-page it opens, recursively, once each. A
+/// sub-page that no longer exists is skipped: its block is rewritten as text
+/// on import, like any link that leads outside the bundle.
+pub fn collect_bundle(uow: &dyn UnitOfWork, root: Uuid) -> Result<LeafBundle, PinkhaError> {
+    let title_of_book = |id: Uuid| uow.books().load(id).ok().map(|b| plain(&b.title));
+    let mut seen = HashSet::new();
+    let mut queue = VecDeque::from([root]);
+    let mut leaves = Vec::new();
+    while let Some(id) = queue.pop_front() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let mut leaf = match uow.leaves().load(id) {
+            Ok(leaf) => leaf,
+            Err(PinkhaError::NotFound(_)) if id != root => continue,
+            Err(e) => return Err(e),
+        };
+        let mut children = Vec::new();
+        sub_pages(&leaf.blocks, &mut children);
+        queue.extend(children);
+        flatten_books(&mut leaf.blocks, &title_of_book);
+        leaves.push(leaf);
+    }
+    Ok(LeafBundle {
+        format: BUNDLE_FORMAT.to_string(),
+        version: BUNDLE_VERSION,
+        root,
+        leaves,
+        covers: BTreeMap::new(),
+    })
+}
+
+// ── Importing ────────────────────────────────────────────────────────────────
+
+/// Rewrites links in a run: to the new id when the target travelled, to
+/// plain text when it did not.
+fn remap_runs(runs: &mut [InlineText], ids: &HashMap<Uuid, Uuid>) {
+    for run in runs.iter_mut() {
+        run.styles.retain_mut(|style| match style {
+            InlineStyle::Link(url) => match leaf_link_target(url) {
+                Some(old) => match ids.get(&old) {
+                    Some(new) => {
+                        *url = format!("{LEAF_LINK}{new}");
+                        true
+                    }
+                    None => false,
+                },
+                None => true,
+            },
+            _ => true,
+        });
+    }
+}
+
+fn remap_blocks(blocks: &mut [Block], ids: &HashMap<Uuid, Uuid>) {
+    for block in blocks.iter_mut() {
+        // Block ids are drawn anew too: importing one's own file must not put
+        // two blocks with one id in the same library.
+        block.id = Uuid::new_v4();
+        match &mut block.content {
+            BlockContent::Text(runs)
+            | BlockContent::BulletedListItem(runs)
+            | BlockContent::NumberedListItem(runs)
+            | BlockContent::Heading { text: runs, .. }
+            | BlockContent::Quote { text: runs, .. }
+            | BlockContent::Todo { text: runs, .. } => remap_runs(runs, ids),
+            BlockContent::Leaf { id } => match ids.get(id) {
+                Some(new) => *id = *new,
+                None => {
+                    block.content = BlockContent::Text(vec![InlineText {
+                        content: "↳ (page not included)".to_string(),
+                        styles: vec![],
+                    }])
+                }
+            },
+            BlockContent::Embed { url } => {
+                if let Some(old) = leaf_link_target(url) {
+                    match ids.get(&old) {
+                        Some(new) => *url = format!("{LEAF_LINK}{new}"),
+                        None => {
+                            block.content = BlockContent::Text(vec![InlineText {
+                                content: "↳ (page not included)".to_string(),
+                                styles: vec![],
+                            }])
+                        }
+                    }
+                }
+            }
+            BlockContent::Book { .. } => {
+                // Collected bundles never carry one (see `flatten_books`); a
+                // hand-made file might. Nothing to point at here.
+                block.content = BlockContent::Text(vec![InlineText {
+                    content: "📚 Book".to_string(),
+                    styles: vec![],
+                }]);
+            }
+            BlockContent::Divider | BlockContent::Breadcrumb | BlockContent::Code { .. } => {}
+        }
+        remap_blocks(&mut block.children, ids);
+    }
+}
+
+/// Refuses what this build does not understand, before anything is written.
+pub fn check_bundle(bundle: &LeafBundle) -> Result<(), PinkhaError> {
+    if bundle.format != BUNDLE_FORMAT {
+        return Err(PinkhaError::InvalidOperation(format!(
+            "not a Pinkha leaf file (format `{}`)",
+            bundle.format
+        )));
+    }
+    if bundle.version > BUNDLE_VERSION {
+        return Err(PinkhaError::InvalidOperation(format!(
+            "this leaf comes from a newer Pinkha (file version {}, this one reads {BUNDLE_VERSION}) — update the app",
+            bundle.version
+        )));
+    }
+    if !bundle.leaves.iter().any(|l| l.id == bundle.root) {
+        return Err(PinkhaError::InvalidOperation(
+            "the leaf file does not contain its own root leaf".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Writes a fresh copy of the bundle into the library and returns the new
+/// id of its root leaf.
+///
+/// `covers` maps each cover file name of the bundle to the name the FFI layer
+/// saved it under on this device; a cover missing from it is dropped.
+///
+/// What belongs to the sender's library is not copied: shelf, pin, manual
+/// order, Notion origin. The copy lands at the library root, unlocked — it is
+/// the recipient's note now.
+pub fn import_bundle(
+    uow: &dyn UnitOfWork,
+    bundle: LeafBundle,
+    covers: &HashMap<String, String>,
+) -> Result<Uuid, PinkhaError> {
+    check_bundle(&bundle)?;
+    let ids: HashMap<Uuid, Uuid> = bundle
+        .leaves
+        .iter()
+        .map(|l| (l.id, Uuid::new_v4()))
+        .collect();
+    let new_root = ids[&bundle.root];
+
+    for mut leaf in bundle.leaves {
+        let old = leaf.id;
+        leaf.id = ids[&old];
+        leaf.parent_leaf_id = if old == bundle.root {
+            None
+        } else {
+            Some(
+                leaf.parent_leaf_id
+                    .and_then(|p| ids.get(&p).copied())
+                    .unwrap_or(new_root),
+            )
+        };
+        leaf.shelf_id = None;
+        leaf.pinned_at = None;
+        leaf.manual_order = None;
+        leaf.notion_id = None;
+        leaf.locked = false;
+        leaf.cover = match leaf.cover.take() {
+            Some(c) if is_local_cover(&c) => covers.get(&c).cloned(),
+            other => other,
+        };
+        remap_blocks(&mut leaf.blocks, &ids);
+        uow.leaves().save(&leaf)?;
+    }
+    Ok(new_root)
+}
+
+// ── Markdown ─────────────────────────────────────────────────────────────────
+
+fn runs_to_markdown(runs: &[InlineText]) -> String {
+    let mut out = String::new();
+    for run in runs {
+        let mut text = run.content.clone();
+        if text.trim().is_empty() {
+            out.push_str(&text);
+            continue;
+        }
+        for style in &run.styles {
+            text = match style {
+                InlineStyle::Bold => format!("**{text}**"),
+                InlineStyle::Italic => format!("_{text}_"),
+                InlineStyle::Strikethrough => format!("~~{text}~~"),
+                // An internal link means nothing outside Pinkha: keep the words.
+                InlineStyle::Link(url) if url.starts_with("pinkha://") => text,
+                InlineStyle::Link(url) => format!("[{text}]({url})"),
+                // Underline and colours have no Markdown form.
+                _ => text,
+            };
+        }
+        out.push_str(&text);
+    }
+    out
+}
+
+fn blocks_to_markdown(
+    blocks: &[Block],
+    depth: usize,
+    title_of_leaf: &dyn Fn(Uuid) -> Option<String>,
+    out: &mut Vec<String>,
+) {
+    let indent = "  ".repeat(depth);
+    for block in blocks {
+        let line = match &block.content {
+            BlockContent::Text(runs) => format!("{indent}{}", runs_to_markdown(runs)),
+            BlockContent::Heading { text, level } => {
+                // The leaf's title is the only `#`; its headings sit below it.
+                let hashes = "#".repeat((*level as usize + 1).clamp(2, 6));
+                format!("{hashes} {}", runs_to_markdown(text))
+            }
+            BlockContent::Quote { icon, text } => match icon {
+                Some(i) => format!("{indent}> {i} {}", runs_to_markdown(text)),
+                None => format!("{indent}> {}", runs_to_markdown(text)),
+            },
+            BlockContent::Todo { text, done } => {
+                format!(
+                    "{indent}- [{}] {}",
+                    if *done { "x" } else { " " },
+                    runs_to_markdown(text)
+                )
+            }
+            BlockContent::BulletedListItem(runs) => format!("{indent}- {}", runs_to_markdown(runs)),
+            BlockContent::NumberedListItem(runs) => {
+                format!("{indent}1. {}", runs_to_markdown(runs))
+            }
+            BlockContent::Code { language, text } => format!("```{language}\n{text}\n```"),
+            BlockContent::Divider => "---".to_string(),
+            BlockContent::Leaf { id } => format!(
+                "{indent}→ {}",
+                title_of_leaf(*id).unwrap_or_else(|| "Untitled".to_string())
+            ),
+            BlockContent::Embed { url } if url.starts_with("pinkha://") => continue,
+            BlockContent::Embed { url } => format!("{indent}{url}"),
+            BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
+        };
+        out.push(line);
+        blocks_to_markdown(&block.children, depth + 1, title_of_leaf, out);
+    }
+}
+
+/// The leaf as Markdown, for any app that is not Pinkha. Sub-pages appear as
+/// their titles; Pinkha-internal links keep their words and lose their target.
+pub fn leaf_to_markdown(leaf: &Leaf, title_of_leaf: &dyn Fn(Uuid) -> Option<String>) -> String {
+    let mut lines = Vec::new();
+    let title = plain(&leaf.title);
+    if !title.trim().is_empty() {
+        lines.push(format!("# {title}"));
+    }
+    blocks_to_markdown(&leaf.blocks, 0, title_of_leaf, &mut lines);
+    let mut text = lines.join("\n\n");
+    text.push('\n');
+    text
+}
+
+/// Markdown of a stored leaf, sub-page titles looked up in the library.
+pub fn export_leaf_markdown(uow: &dyn UnitOfWork, leaf_id: Uuid) -> Result<String, PinkhaError> {
+    let leaf = uow.leaves().load(leaf_id)?;
+    let title_of = |id: Uuid| uow.leaves().load(id).ok().map(|l| plain(&l.title));
+    Ok(leaf_to_markdown(&leaf, &title_of))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(content: &str, styles: Vec<InlineStyle>) -> InlineText {
+        InlineText {
+            content: content.to_string(),
+            styles,
+        }
+    }
+
+    fn block(content: BlockContent) -> Block {
+        Block::new(content)
+    }
+
+    #[test]
+    fn markdown_renders_each_block_kind() {
+        let mut leaf = Leaf::new(vec![run("Title", vec![])]);
+        leaf.blocks = vec![
+            block(BlockContent::Heading {
+                text: vec![run("Part", vec![])],
+                level: 1,
+            }),
+            block(BlockContent::Text(vec![
+                run("bold", vec![InlineStyle::Bold]),
+                run(" and ", vec![]),
+                run(
+                    "site",
+                    vec![InlineStyle::Link("https://example.com".into())],
+                ),
+            ])),
+            block(BlockContent::Todo {
+                text: vec![run("done", vec![])],
+                done: true,
+            }),
+            block(BlockContent::BulletedListItem(vec![run("item", vec![])])),
+            block(BlockContent::Quote {
+                icon: Some("💡".into()),
+                text: vec![run("tip", vec![])],
+            }),
+            block(BlockContent::Code {
+                language: "rust".into(),
+                text: "fn main() {}".into(),
+            }),
+            block(BlockContent::Divider),
+        ];
+        let md = leaf_to_markdown(&leaf, &|_| None);
+        assert_eq!(
+            md,
+            "# Title\n\n## Part\n\n**bold** and [site](https://example.com)\n\n- [x] done\n\n- item\n\n> 💡 tip\n\n```rust\nfn main() {}\n```\n\n---\n"
+        );
+    }
+
+    #[test]
+    fn markdown_does_not_wrap_whitespace_in_markers() {
+        let mut leaf = Leaf::new(vec![]);
+        leaf.blocks = vec![block(BlockContent::Text(vec![
+            run("a", vec![]),
+            run(" ", vec![InlineStyle::Bold]),
+            run("b", vec![]),
+        ]))];
+        assert_eq!(leaf_to_markdown(&leaf, &|_| None), "a b\n");
+    }
+
+    #[test]
+    fn nested_blocks_are_indented() {
+        let mut parent = block(BlockContent::BulletedListItem(vec![run("parent", vec![])]));
+        parent.children = vec![block(BlockContent::BulletedListItem(vec![run(
+            "child",
+            vec![],
+        )]))];
+        let mut leaf = Leaf::new(vec![]);
+        leaf.blocks = vec![parent];
+        assert_eq!(
+            leaf_to_markdown(&leaf, &|_| None),
+            "- parent\n\n  - child\n"
+        );
+    }
+
+    #[test]
+    fn local_covers_are_told_apart_from_presets_and_urls() {
+        assert!(is_local_cover("4f2a.jpg"));
+        assert!(!is_local_cover("cover.clay"));
+        assert!(!is_local_cover("https://example.com/a.jpg"));
+        assert!(!is_local_cover("../escape.jpg"));
+        assert!(!is_local_cover(""));
+    }
+
+    #[test]
+    fn remapping_draws_new_block_ids_and_drops_unknown_targets() {
+        let kept = Uuid::new_v4();
+        let gone = Uuid::new_v4();
+        let new = Uuid::new_v4();
+        let ids = HashMap::from([(kept, new)]);
+        let mut blocks = vec![
+            block(BlockContent::Leaf { id: kept }),
+            block(BlockContent::Leaf { id: gone }),
+            block(BlockContent::Embed {
+                url: format!("{LEAF_LINK}{gone}"),
+            }),
+        ];
+        let old_ids: Vec<Uuid> = blocks.iter().map(|b| b.id).collect();
+        remap_blocks(&mut blocks, &ids);
+        assert!(blocks.iter().zip(&old_ids).all(|(b, old)| b.id != *old));
+        assert!(matches!(blocks[0].content, BlockContent::Leaf { id } if id == new));
+        assert!(matches!(&blocks[1].content, BlockContent::Text(_)));
+        assert!(matches!(&blocks[2].content, BlockContent::Text(_)));
+    }
+}
