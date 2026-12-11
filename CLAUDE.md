@@ -740,6 +740,17 @@ est à écrire une fois ce défaut corrigé.
 
 ### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
+**Depuis le 2026-12-10, les appels à App Store Connect passent par
+[`pommier`](https://github.com/gloiiire/pommier)** (binaire Rust, épinglé par commit à 1.0.5
+dans les workflows) : `available`, `beta`, `submit --asset`, `listing push`,
+`assets push`. Le contenu de la fiche vit dans **`app/store.json`** (texte en-US,
+catégorie, âge, prix, contact de revue en `$ASC_CONTACT_*`, captures). Le job CI
+« Delivery dry run » fait tourner pommier **à blanc contre Apple** à chaque PR.
+Les scripts Python ci-dessous restent dans le dépôt, et leurs épreuves en CI,
+jusqu'à la première vraie livraison réussie avec pommier (1.0.1) — le retour
+arrière est un revert. Un défaut de pommier se corrige **dans pommier** (session
+`pommier-d3`), pas par un contournement ici.
+
 Un seul workflow, `.github/workflows/livraison.yml`, déclenché par un `push`
 sur `dev`, `beta-test` ou `app-store`, et des scripts Python dans
 `.github/scripts/` (`asc.py`, `version_libre.py`, `beta.py`, `soumettre.py`,

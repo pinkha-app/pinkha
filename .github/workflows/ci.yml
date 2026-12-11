@@ -123,6 +123,54 @@ jobs:
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s .github/scripts -p 'epreuves*.py' -v
 
+  # La livraison passe par `pommier` (2026-12-10). Ce job le fait tourner
+  # **à blanc contre Apple** : toutes les lectures sont réelles, aucune
+  # écriture. Il attrape avant la livraison ce que la livraison découvrirait
+  # trop tard — un `store.json` qu'Apple refuserait (champ inconnu, texte trop
+  # long), une langue absente de la fiche, une clé révoquée, un numéro déjà
+  # pris.
+  #
+  # Pas de secrets pour une PR d'un fork ni pour Dependabot : le job ne
+  # tourne que pour les PR et les pushes de ce dépôt.
+  delivery-dry-run:
+    name: Delivery dry run (pommier, read-only)
+    runs-on: ubuntu-latest
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+      POMMIER_APP: com.gloiiire.pinkha
+      ASC_CONTACT_EMAIL: ${{ secrets.ASC_CONTACT_EMAIL }}
+      ASC_CONTACT_TELEPHONE: ${{ secrets.ASC_CONTACT_TELEPHONE }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: pommier
+        uses: gloiiire/pommier@530da887e1ac5b365b6e2286588087ff8138305c # v1.0.5
+        with:
+          version: 1.0.5
+      - name: La clé répond
+        run: pommier config check
+      - name: Le numéro public
+        id: numero
+        run: |
+          VERSION=$(python3 -I -c 'import plistlib; print(plistlib.load(open("app/Sources/Info.plist","rb"))["CFBundleShortVersionString"])')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          set +e; pommier available "$VERSION"; code=$?; set -e
+          # 3 = pris : une information ici, pas un échec — c'est la
+          # livraison qui le refuse, quand elle a besoin du numéro.
+          [ "$code" = 0 ] || [ "$code" = 3 ]
+      - name: La fiche, à blanc
+        run: pommier listing push --file app/store.json --version "${{ steps.numero.outputs.version }}" --screenshots --dry-run
+      - name: La vitrine, à blanc
+        run: |
+          cd app/Captures/vitrine-app-store
+          pommier assets push --header en-tete-3840x1646.png --search recherche-3840x2560.png --locale en-US --dry-run
+      - name: Où en sont les revues
+        run: pommier review
+
   audit:
     name: Cargo audit (CVE scan)
     runs-on: ubuntu-latest
