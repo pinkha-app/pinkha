@@ -741,7 +741,7 @@ est à écrire une fois ce défaut corrigé.
 ### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
 **Depuis le 2026-12-10, les appels à App Store Connect passent par
-[`pommier`](https://github.com/gloiiire/pommier)** (binaire Rust, épinglé à 1.0.4
+[`pommier`](https://github.com/gloiiire/pommier)** (binaire Rust, épinglé par commit à 1.0.5
 dans les workflows) : `available`, `beta`, `submit --asset`, `listing push`,
 `assets push`. Le contenu de la fiche vit dans **`app/store.json`** (texte en-US,
 catégorie, âge, prix, contact de revue en `$ASC_CONTACT_*`, captures). Le job CI
