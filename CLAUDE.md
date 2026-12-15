@@ -403,10 +403,17 @@ appelle `fatalError` au premier `PinkhaApi(...)` : l'app meurt au lancement,
 sans dialogue. C'est arrivé en vrai (Sentry `APPLE-IOS-1S`, six occurrences).
 
 Le xcframework est gitignoré et construit localement, donc la garde de dérive
-en CI ne peut pas le voir. `run-on-sim.sh` et `run-on-device.sh` appellent
-maintenant `ensure-ffi-fresh.sh`, qui reconstruit quand une source Rust, le
-`.udl`, `Cargo.lock` ou les bindings sont plus récents qu'un jeton posé après
-la dernière construction réussie. ~3 min à froid, instantané à chaud.
+en CI ne peut pas le voir. `run-on-sim.sh`, `run-on-device.sh` et
+`run-on-both.sh` appellent `ensure-ffi-fresh.sh`, qui reconstruit quand une
+source Rust, le `.udl`, `Cargo.lock` ou les bindings sont plus récents qu'un
+jeton posé après la dernière construction réussie. ~3 min à froid, instantané
+à chaud.
+
+**Il passe avant la recherche de l'iPhone.** `xcodebuild -showdestinations`
+résout les paquets SwiftPM, dont `PinkhaFFI` qui pointe sur
+`pinkha.xcframework` : dans un worktree neuf, sans xcframework, la résolution
+échoue et la détection concluait « iPhone introuvable, déverrouille-le » à
+tort. Deux sessions s'y sont trompées le 2026-12-15.
 
 Ne pas régénérer les bindings **après** le xcframework : ils deviendraient
 l'artefact le plus récent et la garde reconstruirait à chaque lancement.
