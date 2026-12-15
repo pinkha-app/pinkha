@@ -88,21 +88,29 @@ fi
 # fait chercher du côté de l'appairage alors que la cible n'est pas un
 # appareil. Ce script duplique la résolution de run-on-device.sh : toute
 # correction ici doit être reportée là-bas, et inversement.
-DEVICE_ID="${DEVICE_ID:-$(xcrun devicectl list devices --json-output - 2>/dev/null \
+# One record, both ids, of the SAME iPhone — see run-on-device.sh for why
+# the xcodebuild id is never taken from the first line of -showdestinations
+# (2026-12-15: that line was a locked iPad).
+IPHONE="$(xcrun devicectl list devices --json-output - 2>/dev/null \
     | jq -r '.result.devices[]
         | select((.connectionProperties.tunnelState == "connected"
                   or .connectionProperties.tunnelState == "disconnected")
                  and (.hardwareProperties.reality == "physical")
                  and (.hardwareProperties.productType // "" | startswith("iPhone")))
-        | .identifier' \
-    | head -1)}"
-XCODE_DEVICE_ID="${XCODE_DEVICE_ID:-$(xcodebuild -project app/Pinkha.xcodeproj \
-    -scheme Pinkha -showdestinations 2>/dev/null \
-    | grep 'platform:iOS,' \
-    | grep -v -E 'Simulator|Placeholder|Designed for' \
-    | head -1 \
-    | sed -nE 's/.*id:([0-9A-Fa-f-]+).*/\1/p' \
-    || true)}"
+        | "\(.identifier) \(.hardwareProperties.udid // "")"' \
+    | head -1 || true)"
+DEVICE_ID="${DEVICE_ID:-${IPHONE%% *}}"
+IPHONE_UDID="${IPHONE#* }"
+if [[ -z "${XCODE_DEVICE_ID:-}" && -n "$IPHONE_UDID" ]]; then
+    XCODE_DEVICE_ID="$(xcodebuild -project app/Pinkha.xcodeproj \
+        -scheme Pinkha -showdestinations 2>/dev/null \
+        | grep 'platform:iOS,' \
+        | grep -F "id:$IPHONE_UDID" \
+        | head -1 \
+        | sed -nE 's/.*id:([0-9A-Fa-f-]+).*/\1/p' \
+        || true)"
+fi
+XCODE_DEVICE_ID="${XCODE_DEVICE_ID:-}"
 HAVE_DEVICE=0
 [[ -n "$DEVICE_ID" && -n "$XCODE_DEVICE_ID" ]] && HAVE_DEVICE=1
 
