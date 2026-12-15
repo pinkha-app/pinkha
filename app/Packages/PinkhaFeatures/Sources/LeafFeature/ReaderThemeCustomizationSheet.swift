@@ -24,6 +24,7 @@ public struct ReaderThemeCustomizationSheet: View {
     @Binding var fontFamily: String
     @Binding var bold: Bool
     @Binding var lineSpacing: Double     // 0.8 … 2.4 (default 1.4)
+    @Binding var paragraphSpacing: Double // 0.0 … 1.5 em (default 0.6)
     @Binding var letterSpacing: Double   // -0.05 … +0.20 (default 0.0)
     @Binding var wordSpacing: Double     // -0.10 … +0.30 (default 0.0)
     @Binding var marginScale: Double     // 0.0 … 0.6 (default 0.0)
@@ -69,6 +70,7 @@ public struct ReaderThemeCustomizationSheet: View {
         fontFamily: Binding<String>,
         bold: Binding<Bool>,
         lineSpacing: Binding<Double>,
+        paragraphSpacing: Binding<Double>,
         letterSpacing: Binding<Double>,
         wordSpacing: Binding<Double>,
         marginScale: Binding<Double>,
@@ -90,6 +92,7 @@ public struct ReaderThemeCustomizationSheet: View {
         self._fontFamily = fontFamily
         self._bold = bold
         self._lineSpacing = lineSpacing
+        self._paragraphSpacing = paragraphSpacing
         self._letterSpacing = letterSpacing
         self._wordSpacing = wordSpacing
         self._marginScale = marginScale
@@ -218,6 +221,7 @@ public struct ReaderThemeCustomizationSheet: View {
         let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
         let typography = ReaderTypographyOverrides(
             bold: bold, lineSpacingMultiple: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
             letterSpacing: letterSpacing, wordSpacing: wordSpacing,
             marginScale: marginScale, justify: justify,
             customLayoutEnabled: customLayoutEnabled,
@@ -418,6 +422,14 @@ public struct ReaderThemeCustomizationSheet: View {
                         icon: "arrow.up.and.down.text.horizontal",
                         value: $lineSpacing,
                         range: 0.8...2.4,
+                        formatter: multiplierFormatter
+                    )
+                    Divider().padding(.leading, 56)
+                    spacingSlider(
+                        labelKey: "PARAGRAPH SPACING",
+                        icon: "text.justify.leading",
+                        value: $paragraphSpacing,
+                        range: 0.0...1.5,
                         formatter: multiplierFormatter
                     )
                     Divider().padding(.leading, 56)

@@ -27,6 +27,8 @@ public struct RichTextEditor: UIViewRepresentable {
     @Binding var isFocused: Bool
     @Environment(\.isEnabled) var isEnabled
     @Environment(AppSettings.self) var settings
+    @Environment(\.readerTypography) private var typography
+    @Environment(\.readerFontScale) private var readerFontScale
     var placeholder: String = ""
     var baseFont: UIFont = .preferredFont(forTextStyle: .body)
     var extraAttrs: [NSAttributedString.Key: Any]? = nil
@@ -190,7 +192,7 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.allowsEditingTextAttributes = true
         tv.isScrollEnabled = false
         tv.textContainer.lineFragmentPadding = 0
-        tv.textContainerInset = UIEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
+        tv.textContainerInset = paragraphInsets
         tv.inputAccessoryView = context.coordinator.makeToolbar()
         context.coordinator.tv = tv
         let coord = context.coordinator
@@ -217,7 +219,21 @@ public struct RichTextEditor: UIViewRepresentable {
         return tv
     }
 
+    /// Half the PARAGRAPH SPACING gap above the text, half below: two
+    /// neighbouring blocks then sit exactly one gap apart. Sized on the body
+    /// text, so it grows with the text-size slider.
+    var paragraphInsets: UIEdgeInsets {
+        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * CGFloat(readerFontScale)
+        let half = typography.paragraphGap(baseFontSize: body) / 2
+        return UIEdgeInsets(top: half, left: 0, bottom: half, right: 0)
+    }
+
     public func updateUIView(_ tv: ExpandingTextView, context: Context) {
+        let insets = paragraphInsets
+        if tv.textContainerInset != insets {
+            tv.textContainerInset = insets
+            tv.invalidateIntrinsicContentSize()
+        }
         let coord = context.coordinator
         coord.parent = self
         // Gate every setter behind an equality check : SwiftUI calls

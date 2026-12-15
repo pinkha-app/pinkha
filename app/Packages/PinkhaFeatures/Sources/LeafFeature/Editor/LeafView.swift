@@ -331,6 +331,11 @@ public struct LeafView: View {
             }
         }
         .listStyle(.plain)
+        // A plain List pads every row to 44 pt. A one-line paragraph is
+        // ~20 pt tall, so short paragraphs sat ~24 pt apart and long ones
+        // 10 pt — and PARAGRAPH SPACING could never go below that. Rows
+        // now hug their content; the gap is the text view's own inset.
+        .environment(\.defaultMinListRowHeight, 0)
         .modifier(BlockReorderContainerModifier(vm: vm))
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
         .onScrollGeometryChange(for: CGFloat.self) { geo in
@@ -455,6 +460,7 @@ public struct LeafView: View {
         .environment(\.readerTypography, ReaderTypographyOverrides(
             bold: vm.readerSettings.bold,
             lineSpacingMultiple: vm.readerSettings.lineSpacing,
+            paragraphSpacing: vm.readerSettings.paragraphSpacing,
             letterSpacing: vm.readerSettings.letterSpacing,
             wordSpacing: vm.readerSettings.wordSpacing,
             marginScale: vm.readerSettings.marginScale,
@@ -806,6 +812,7 @@ public struct LeafView: View {
                     ),
                     bold:               readerSettingsBinding(\.bold),
                     lineSpacing:        readerSettingsBinding(\.lineSpacing),
+                    paragraphSpacing:   readerSettingsBinding(\.paragraphSpacing),
                     letterSpacing:      readerSettingsBinding(\.letterSpacing),
                     wordSpacing:        readerSettingsBinding(\.wordSpacing),
                     marginScale:        readerSettingsBinding(\.marginScale),
