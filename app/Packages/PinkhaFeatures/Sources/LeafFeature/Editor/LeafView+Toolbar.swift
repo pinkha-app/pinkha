@@ -236,6 +236,7 @@ public extension LeafView {
             && s.fontFamily == nil
             && s.bold == t.defaultBold
             && s.lineSpacing == t.defaultLineSpacing
+            && s.paragraphSpacing == ReaderTypographyOverrides.defaultParagraphSpacing
             && s.letterSpacing == 0.0
             && s.wordSpacing == 0.0
             && s.marginScale == 0.0

@@ -34,6 +34,21 @@ struct ReaderSettingsPersistenceTests {
 
     /// A fresh leaf must open on Books' factory values, because the sheet
     /// shows them as the current state before the user touches anything.
+    @Test func paragraphSpacingSurvivesAReopen() throws {
+        let (vm, url) = try makeVM(); defer { cleanup(url) }
+        vm.load()
+        var s = vm.readerSettings
+        s.customLayoutEnabled = true
+        s.paragraphSpacing = 0.8
+        s.lineSpacing = 1.2
+        vm.saveReaderSettings(s)
+
+        let reopened = LeafViewModel(leafId: vm.leafId, api: vm.api)
+        reopened.load()
+        #expect(reopened.readerSettings.paragraphSpacing == 0.8)
+        #expect(reopened.readerSettings.lineSpacing == 1.2, "the two spacings are independent")
+    }
+
     @Test func freshLeafCarriesTheFactoryDefaults() throws {
         let (vm, url) = try makeVM(); defer { cleanup(url) }
         vm.load()
@@ -159,7 +174,8 @@ struct ReaderCustomizationLayoutTests {
             + "\n" + String(repeating: "unbroken", count: 80)
         let sheet = ReaderThemeCustomizationSheet(
             fontFamily: .constant("System"), bold: .constant(customLayout),
-            lineSpacing: .constant(2.4), letterSpacing: .constant(0.20),
+            lineSpacing: .constant(2.4), paragraphSpacing: .constant(1.0),
+            letterSpacing: .constant(0.20),
             wordSpacing: .constant(0.30), marginScale: .constant(0.6),
             justify: .constant(true), customLayoutEnabled: .constant(customLayout),
             leafPreviewText: prose, canReset: true,

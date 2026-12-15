@@ -92,6 +92,10 @@ public struct LeafReaderSettings: Codable, Equatable {
     public var fontFamily: String?
     public var bold: Bool
     public var lineSpacing: Double
+    /// Gap between two blocks, as a fraction of the body font size
+    /// (0 = paragraphs touch … 1.5; default 0.6 ≈ the former 10 pt).
+    /// Distinct from `lineSpacing`, which spaces the lines of one paragraph.
+    public var paragraphSpacing: Double
     public var letterSpacing: Double
     public var wordSpacing: Double
     public var marginScale: Double
@@ -116,6 +120,7 @@ public struct LeafReaderSettings: Codable, Equatable {
         case fontFamily = "font_family"
         case bold
         case lineSpacing = "line_spacing"
+        case paragraphSpacing = "paragraph_spacing"
         case letterSpacing = "letter_spacing"
         case wordSpacing = "word_spacing"
         case marginScale = "margin_scale"
@@ -130,6 +135,7 @@ public struct LeafReaderSettings: Codable, Equatable {
         fontFamily: String? = nil,
         bold: Bool = false,
         lineSpacing: Double = 1.4,
+        paragraphSpacing: Double = 0.6,
         letterSpacing: Double = 0.0,
         wordSpacing: Double = 0.0,
         marginScale: Double = 0.0,
@@ -142,6 +148,7 @@ public struct LeafReaderSettings: Codable, Equatable {
         self.fontFamily = fontFamily
         self.bold = bold
         self.lineSpacing = lineSpacing
+        self.paragraphSpacing = paragraphSpacing
         self.letterSpacing = letterSpacing
         self.wordSpacing = wordSpacing
         self.marginScale = marginScale
@@ -157,6 +164,7 @@ public struct LeafReaderSettings: Codable, Equatable {
         fontFamily          = try c.decodeIfPresent(String.self, forKey: .fontFamily)
         bold                = try c.decodeIfPresent(Bool.self,   forKey: .bold) ?? false
         lineSpacing         = try c.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 1.4
+        paragraphSpacing    = try c.decodeIfPresent(Double.self, forKey: .paragraphSpacing) ?? 0.6
         letterSpacing       = try c.decodeIfPresent(Double.self, forKey: .letterSpacing) ?? 0.0
         wordSpacing         = try c.decodeIfPresent(Double.self, forKey: .wordSpacing) ?? 0.0
         marginScale         = try c.decodeIfPresent(Double.self, forKey: .marginScale) ?? 0.0
@@ -178,6 +186,7 @@ public struct LeafReaderSettings: Codable, Equatable {
         try c.encodeIfPresent(fontFamily, forKey: .fontFamily)
         try c.encode(bold,                forKey: .bold)
         try c.encode(lineSpacing,         forKey: .lineSpacing)
+        try c.encode(paragraphSpacing,    forKey: .paragraphSpacing)
         try c.encode(letterSpacing,       forKey: .letterSpacing)
         try c.encode(wordSpacing,         forKey: .wordSpacing)
         try c.encode(marginScale,         forKey: .marginScale)

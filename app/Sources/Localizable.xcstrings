@@ -3699,6 +3699,17 @@
         }
       }
     },
+    "PARAGRAPH SPACING": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESPACEMENT DES PARAGRAPHES"
+          }
+        }
+      }
+    },
     "Part of your selection was imported before (^[%lld item](inflect: true)). Update it with its Notion content, or import only what is new? Shelf, pin and order are kept either way.": {
       "extractionState": "manual",
       "localizations": {

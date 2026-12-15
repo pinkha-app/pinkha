@@ -45,6 +45,7 @@ public extension EnvironmentValues {
 public struct ReaderTypographyOverrides: Equatable, Sendable {
     public var bold: Bool
     public var lineSpacingMultiple: Double   // 1.0 = single ; 1.4 = Apple default
+    public var paragraphSpacing: Double      // gap between two blocks, em fraction
     public var letterSpacing: Double         // em fraction
     public var wordSpacing: Double           // em fraction
     public var marginScale: Double           // 0.0 … 0.6 of leaf width
@@ -59,6 +60,7 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     public init(
         bold: Bool = false,
         lineSpacingMultiple: Double = 1.4,
+        paragraphSpacing: Double = ReaderTypographyOverrides.defaultParagraphSpacing,
         letterSpacing: Double = 0.0,
         wordSpacing: Double = 0.0,
         marginScale: Double = 0.0,
@@ -68,6 +70,7 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     ) {
         self.bold = bold
         self.lineSpacingMultiple = lineSpacingMultiple
+        self.paragraphSpacing = paragraphSpacing
         self.letterSpacing = letterSpacing
         self.wordSpacing = wordSpacing
         self.marginScale = marginScale
@@ -132,6 +135,20 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     /// values + line-height only apply when `customLayoutEnabled` is
     /// true. Font weight + family are handled separately by
     /// `resolvedFont(theme:size:)` since they bake into the base font.
+    /// 0.6 em ≈ 10 pt at the default body size: the 5 + 5 pt text insets
+    /// every block had before the slider existed.
+    public static let defaultParagraphSpacing = 0.6
+
+    /// The gap between two blocks, in points. Each block's text view takes
+    /// half above and half below, so 0 makes paragraphs touch like plain
+    /// lines. The default applies while the custom layout is off, like the
+    /// other spacing sliders. A line break inside a block (Shift+Return) is
+    /// not a new paragraph and gets no gap.
+    public func paragraphGap(baseFontSize: CGFloat) -> CGFloat {
+        let spacing = customLayoutEnabled ? paragraphSpacing : Self.defaultParagraphSpacing
+        return CGFloat(max(0, spacing)) * baseFontSize
+    }
+
     public func attributedAttributes(baseFontSize: CGFloat) -> [NSAttributedString.Key: Any] {
         // Short-circuit when there's nothing to add at all (no
         // justify, no overrides) — avoids allocating a paragraph

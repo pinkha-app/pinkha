@@ -90,6 +90,7 @@ public struct DefaultRenderingSettingsView: View {
             ),
             bold: binding(\.bold),
             lineSpacing: binding(\.lineSpacing),
+            paragraphSpacing: binding(\.paragraphSpacing),
             letterSpacing: binding(\.letterSpacing),
             wordSpacing: binding(\.wordSpacing),
             marginScale: binding(\.marginScale),

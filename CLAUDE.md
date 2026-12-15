@@ -701,6 +701,16 @@ elle ; sinon elle suit le défaut, y compris quand il change.
 - `DefaultRenderingSettingsView` vit dans LeafFeature (elle réutilise
   `ReaderThemeCustomizationSheet`) ; `SettingsView`, dans PinkhaCore, la
   reçoit toute faite de la Library (`SettingsView(rendering:)`).
+- **Espacement des paragraphes ≠ interligne.** L'interligne
+  (`lineHeightMultiple`) espace les lignes d'un paragraphe ; l'écart entre
+  deux blocs est la marge interne verticale du texte de chaque bloc (moitié
+  en haut, moitié en bas, `RichTextEditor.paragraphInsets`), réglée par
+  `paragraph_spacing` (0 = blocs jointifs, 0,6 par défaut ≈ les 10 pt
+  d'avant). La liste de la feuille pose `defaultMinListRowHeight = 0` : une
+  `List` `.plain` gonfle sinon chaque rangée à 44 pt, et un paragraphe d'une
+  ligne flottait à ~24 pt de son voisin — l'écart ne pouvait jamais descendre
+  sous ça. Un retour à la ligne DANS un bloc (Maj+Entrée) n'est pas un
+  paragraphe : pas d'écart.
 - ⚠️ Limite connue : l'apparence clair/sombre et le thème d'une feuille sont
   dans le même lot que la typographie. Changer l'une détache donc aussi
   l'autre du défaut.
