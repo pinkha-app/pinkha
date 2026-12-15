@@ -58,6 +58,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     /// Spans already synced with the text view — allows skipping the `spansToAttributed`
     /// recomputation during SwiftUI re-renders where this block's spans have not changed.
     var lastSyncedSpans: [InlineTextFfi]?
+    /// Rendering inputs that can change without any edit to the stored spans.
+    var lastSyncedBaseFont: UIFont?
+    var lastSyncedExtraAttrs: NSDictionary = [:]
     /// Mirror of `parent.blockColor` at last `updateUIView` recompute. Lets us
     /// detect "spans unchanged but block colour changed" — without this guard
     /// the user has to leave and re-enter the leaf for the new block colour to
@@ -188,6 +191,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
             ])
         }
         tv.typingAttributes = [.font: parent.baseFont, .foregroundColor: defaultForeground]
+        tv.typingAttributes.merge(parent.extraAttrs ?? [:]) { _, new in new }
         updateToolbar()
     }
 

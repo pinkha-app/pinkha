@@ -39,6 +39,15 @@ public extension NSAttributedString.Key {
 public func fontWithTraits(_ base: UIFont, bold: Bool, italic: Bool) -> UIFont {
     let size = base.pointSize
     let traitsBase = base.fontDescriptor.symbolicTraits
+    var traits = traitsBase
+    if bold { traits.insert(.traitBold) }
+    if italic { traits.insert(.traitItalic) }
+    // Reader-selected families and weights are already present in `base`.
+    // Replacing every bold run with SF made the leaf differ from its preview.
+    if traits == traitsBase { return base }
+    if let descriptor = base.fontDescriptor.withSymbolicTraits(traits) {
+        return UIFont(descriptor: descriptor, size: size)
+    }
     let renduBold = bold || traitsBase.contains(.traitBold)
     let renduItalic = italic || traitsBase.contains(.traitItalic)
     switch (renduBold, renduItalic) {

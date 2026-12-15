@@ -823,6 +823,8 @@ public struct LeafView: View {
                     // custom one (picker shows "System").
                     themeFontFamily: effectiveTheme.fontFamily,
                     themeFontDisplayName: effectiveTheme.fontDisplayName,
+                    fontScale: vm.readerSettings.fontScale,
+                    readerTheme: effectiveTheme,
                     onCommit: { showingCustomizeThemeSheet = false },
                     onDiscard: { showingCustomizeThemeSheet = false },
                     onReset: {
