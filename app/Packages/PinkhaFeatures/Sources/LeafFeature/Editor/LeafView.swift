@@ -555,6 +555,9 @@ public struct LeafView: View {
         // renders bright. When our main window becomes key again,
         // the popover dismissed → restore the overlays.
         .onAppear {
+            // Before load(): a leaf without its own settings renders with
+            // the app-wide default from the first frame.
+            vm.followDefaultReaderSettings(settings.defaultReaderSettings)
             vm.load()
             composer.currentContext = .leaf(id: vm.leafId)
             // Load every doc's metadata (root + sub-pages) so the
@@ -587,6 +590,11 @@ public struct LeafView: View {
                 if legacyLocked { vm.saveLocked(true) }
                 UserDefaults.standard.removeObject(forKey: lockKey)
             }
+        }
+        // Settings → Rendering changed while this leaf is open: a leaf that
+        // follows the default re-renders at once.
+        .onChange(of: settings.defaultReaderSettings) { _, defaults in
+            vm.followDefaultReaderSettings(defaults)
         }
         // Typing is persisted lazily: block edits land 300 ms after the last
         // keystroke (`saveBlock`'s burst debounce) and the title only on
@@ -717,6 +725,9 @@ public struct LeafView: View {
                 onPersonnaliser: {
                     showingCustomizeThemeSheet = true
                 },
+                onUseDefaultRendering: vm.hasOwnReaderSettings
+                    ? { vm.useDefaultReaderSettings() }
+                    : nil,
                 onClose: { showingReaderSettingsSheet = false }
             )
             // Apple Books pins the reader settings sheet at ~62 % of

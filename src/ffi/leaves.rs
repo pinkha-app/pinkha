@@ -274,6 +274,13 @@ impl PinkhaApi {
             .map_err(PinkhaError::from)
     }
 
+    /// Puts every leaf back on the app-wide default rendering and returns
+    /// how many leaves had their own settings. One statement, not one
+    /// crossing per leaf.
+    pub fn reset_all_reader_settings(&self) -> Result<u32, PinkhaError> {
+        use_cases::reset_all_reader_settings(&self.uow()).map_err(PinkhaError::from)
+    }
+
     /// Sets the block-level text color, or clears it when `color` is `None`.
     ///
     /// Color is a color name like `"red"` / `"blue"` / `"green"` etc. — the

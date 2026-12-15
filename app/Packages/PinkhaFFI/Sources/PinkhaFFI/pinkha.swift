@@ -993,6 +993,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      */
     func reorderChildBlocks(leafId: String, parentId: String, order: [String]) throws 
     
+    /**
+     * Puts every leaf back on the app-wide default rendering; returns how
+     * many leaves had their own reader settings.
+     */
+    func resetAllReaderSettings() throws  -> UInt32
+    
     func resolveDuplicateBooks(keepId: String, discardIds: [String]) throws  -> BulkOutcomeFfi
     
     /**
@@ -2409,6 +2415,19 @@ open func reorderChildBlocks(leafId: String, parentId: String, order: [String])t
         FfiConverterSequenceString.lower(order),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Puts every leaf back on the app-wide default rendering; returns how
+     * many leaves had their own reader settings.
+     */
+open func resetAllReaderSettings()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_reset_all_reader_settings(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
 open func resolveDuplicateBooks(keepId: String, discardIds: [String])throws  -> BulkOutcomeFfi  {
@@ -4909,6 +4928,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_reorder_child_blocks() != 19826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_reset_all_reader_settings() != 22258) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_books() != 31938) {

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PinkhaFFI
 
 // MARK: - Reader-theme environment
 
@@ -624,6 +625,7 @@ public final class AppSettings {
     private let readerLongPressEnabledKey  = "pinkha.settings.readerLongPressEnabled"
     private let readerFingerCountKey       = "pinkha.settings.readerLongPressFingerCount"
     private let readerHidesStatusBarKey    = "pinkha.settings.readerHidesStatusBar"
+    private let defaultReaderSettingsKey   = "pinkha.settings.defaultReaderSettings"
     private let hidesAccessoryOffRootKey   = "pinkha.settings.hidesAccessoryOutsideLibraryRoot"
     /// Public so `Haptic` can read the flag without an
     /// `AppSettings` env injection — it's polled from inside the
@@ -739,6 +741,21 @@ public final class AppSettings {
     public var readerHidesStatusBar: Bool {
         didSet {
             UserDefaults.standard.set(readerHidesStatusBar, forKey: readerHidesStatusBarKey)
+        }
+    }
+
+    /// The rendering every leaf uses unless it has its own: text size,
+    /// font, line / letter / word spacing, margins, justification.
+    ///
+    /// Kept per device, like the theme — an iPad and an iPhone may read at
+    /// different sizes. A leaf customised from its own sheet stores its own
+    /// bundle in the library and stops following this one until the user
+    /// picks "Use default rendering" (or "Apply to all leaves" here).
+    public var defaultReaderSettings: LeafReaderSettings {
+        didSet {
+            if let data = try? JSONEncoder().encode(defaultReaderSettings) {
+                UserDefaults.standard.set(data, forKey: defaultReaderSettingsKey)
+            }
         }
     }
 
@@ -887,6 +904,9 @@ public final class AppSettings {
         let storedFingers = UserDefaults.standard.integer(forKey: readerFingerCountKey)
         self.readerLongPressFingerCount = (2...3).contains(storedFingers) ? storedFingers : 2
         self.readerHidesStatusBar = UserDefaults.standard.bool(forKey: readerHidesStatusBarKey)
+        self.defaultReaderSettings = UserDefaults.standard.data(forKey: defaultReaderSettingsKey)
+            .flatMap { try? JSONDecoder().decode(LeafReaderSettings.self, from: $0) }
+            ?? LeafReaderSettings()
         // Default OFF — the bubble stays visible everywhere by
         // default so fresh users always see the creation actions
         // one tap away. Power users opt in to quieter chrome in

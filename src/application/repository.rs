@@ -90,4 +90,21 @@ pub trait LeafRepository: Send + Sync {
             "set_manual_order not supported by this repository".into(),
         ))
     }
+
+    /// Drops every leaf's own reader settings, so each one renders with
+    /// the app-wide default again. Returns how many leaves had some.
+    ///
+    /// The default goes leaf by leaf through `load` / `save`; a store
+    /// backed by a table should override it with one statement.
+    fn clear_all_reader_settings(&self) -> Result<u32, PinkhaError> {
+        let mut cleared = 0;
+        for meta in self.list()? {
+            let mut leaf = self.load(meta.id)?;
+            if leaf.reader_settings.take().is_some() {
+                self.save(&leaf)?;
+                cleared += 1;
+            }
+        }
+        Ok(cleared)
+    }
 }

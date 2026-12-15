@@ -169,4 +169,24 @@ mod tests {
             "aucun .tmp ne doit subsister après save atomique"
         );
     }
+
+    /// The trait's default `clear_all_reader_settings` (used by every store
+    /// that does not override it) behaves like the SQLite override.
+    #[test]
+    fn the_default_reset_clears_and_counts_only_customized_leaves() -> Result<(), PinkhaError> {
+        use crate::domain::leaf::ReaderSettings;
+        let store = store_temp();
+        let mut custom = doc("custom");
+        custom.reader_settings = Some(ReaderSettings {
+            line_spacing: 2.0,
+            ..ReaderSettings::default()
+        });
+        store.save(&custom)?;
+        store.save(&doc("plain"))?;
+
+        assert_eq!(store.clear_all_reader_settings()?, 1);
+        assert!(store.load(custom.id)?.reader_settings.is_none());
+        assert_eq!(store.clear_all_reader_settings()?, 0);
+        Ok(())
+    }
 }

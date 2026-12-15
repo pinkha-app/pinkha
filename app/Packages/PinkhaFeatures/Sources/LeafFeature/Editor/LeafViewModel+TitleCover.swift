@@ -80,21 +80,47 @@ public extension LeafViewModel {
     /// / custom-layout flag). Round-trips through JSON to mirror the
     /// Rust shape. Optimistic update, FFI persist, undo registration.
     func saveReaderSettings(_ newSettings: LeafReaderSettings) {
-        guard readerSettings != newSettings else { return }
-        let previous = readerSettings
-        readerSettings = newSettings
+        // Editing from the leaf makes its settings its own — even when the
+        // values happen to equal the default, the leaf now keeps them.
+        guard readerSettings != newSettings || !hasOwnReaderSettings else { return }
+        persistReaderSettings(newSettings)
+    }
+
+    /// Drops the leaf's own settings: it renders with the app-wide default
+    /// again, and follows it from now on. Undoable.
+    func useDefaultReaderSettings() {
+        guard hasOwnReaderSettings else { return }
+        persistReaderSettings(nil)
+    }
+
+    /// Hands in the app-wide default. A leaf that follows it re-renders at
+    /// once; a leaf with its own settings only remembers it.
+    func followDefaultReaderSettings(_ defaults: LeafReaderSettings) {
+        defaultReaderSettings = defaults
+        if !hasOwnReaderSettings, readerSettings != defaults {
+            readerSettings = defaults
+        }
+    }
+
+    /// `nil` = follow the default. Optimistic, persisted through the FFI,
+    /// with its inverse registered for undo.
+    private func persistReaderSettings(_ own: LeafReaderSettings?) {
+        let previous: LeafReaderSettings? = hasOwnReaderSettings ? readerSettings : nil
+        let previousEffective = readerSettings
+        hasOwnReaderSettings = own != nil
+        readerSettings = own ?? defaultReaderSettings
         do {
-            let json = String(
-                data: try JSONEncoder().encode(newSettings),
-                encoding: .utf8
-            )
+            let json: String? = try own.map {
+                String(decoding: try JSONEncoder().encode($0), as: UTF8.self)
+            }
             try api.updateLeafReaderSettings(id: leafId, settingsJson: json)
             undoMgr.registerUndo(withTarget: self) { vm in
-                vm.saveReaderSettings(previous)
+                vm.persistReaderSettings(previous)
             }
         } catch {
             errorMessage = error.localizedDescription
-            readerSettings = previous
+            hasOwnReaderSettings = previous != nil
+            readerSettings = previousEffective
         }
     }
 
