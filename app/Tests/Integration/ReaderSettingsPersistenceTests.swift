@@ -187,7 +187,13 @@ struct ReaderCustomizationLayoutTests {
         #expect(frame.minX >= 0)
         #expect(frame.maxX <= width + 1, "Preview escaped the sheet horizontally")
         #expect(frame.height > 0 && frame.height <= 200)
-        #expect(preview.contentSize.height > frame.height,
+        // The preview does not scroll (`isScrollEnabled = false`), so its
+        // `contentSize` is its own bounds and can never exceed the frame.
+        // What proves the prose wraps and is clipped is the height it would
+        // NEED at this width.
+        let needed = preview.sizeThatFits(
+            CGSize(width: frame.width, height: .greatestFiniteMagnitude)).height
+        #expect(needed > frame.height,
                 "Long prose should wrap and be clipped by the preview viewport")
     }
 
