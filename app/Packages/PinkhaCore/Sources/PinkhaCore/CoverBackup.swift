@@ -28,9 +28,9 @@ public enum CoverBackup {
     ///
     /// Sans iCloud, pas de réplique : la copier à côté de l'originale, dans
     /// le même conteneur, ne protégerait contre rien de ce qu'on a vu.
-    static func cloudDirectory() -> URL? {
+    static func cloudDirectory(_ folder: Folder = .covers) -> URL? {
         guard let snapshots = LibrarySnapshots.cloudDirectory() else { return nil }
-        let dir = snapshots.appendingPathComponent("Covers", isDirectory: true)
+        let dir = snapshots.appendingPathComponent(folder.rawValue, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             return dir
@@ -50,7 +50,7 @@ public enum CoverBackup {
         }
         guard !name.hasPrefix(".") else { return nil }
         let ext = (name as NSString).pathExtension.lowercased()
-        return ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) ? name : nil
+        return ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif", "tif", "tiff"].contains(ext) ? name : nil
     }
 
     /// Faut-il copier ? Oui si la cible manque, ou si la source a changé
@@ -130,27 +130,59 @@ public enum CoverBackup {
 
     // MARK: Points d'entrée de l'app
 
-    /// Après un instantané : répliquer les couvertures dans iCloud.
+    /// Les deux dossiers d'images que la base désigne par leur nom : les
+    /// couvertures, et les images des blocs (2026-12-16). Même règle pour
+    /// les deux — la base ne contient que les noms, pas les octets.
+    enum Folder: String, CaseIterable {
+        case covers = "Covers"
+        case images = "Images"
+
+        func localDirectory() throws -> URL {
+            switch self {
+            case .covers: return try CoverImageStorage.directory()
+            case .images: return try ImageStorage.directory()
+            }
+        }
+    }
+
+    /// Après un instantané : répliquer couvertures et images dans iCloud.
     @discardableResult
     public static func mirrorToCloud() -> Outcome? {
-        guard let cloud = cloudDirectory(), let local = try? CoverImageStorage.directory() else { return nil }
-        return mirror(from: local, to: cloud)
+        combine(Folder.allCases.map { folder in
+            guard let cloud = cloudDirectory(folder), let local = try? folder.localDirectory() else { return nil }
+            return mirror(from: local, to: cloud)
+        })
     }
 
-    /// Après une restauration, ou à la demande : ramener les couvertures
-    /// manquantes depuis iCloud.
+    /// Après une restauration, ou à la demande : ramener les couvertures et
+    /// les images manquantes depuis iCloud.
     @discardableResult
     public static func restoreFromCloud() -> Outcome? {
-        guard let cloud = cloudDirectory(), let local = try? CoverImageStorage.directory() else { return nil }
-        return restoreMissing(from: cloud, to: local)
+        combine(Folder.allCases.map { folder in
+            guard let cloud = cloudDirectory(folder), let local = try? folder.localDirectory() else { return nil }
+            return restoreMissing(from: cloud, to: local)
+        })
     }
 
-    /// Combien de couvertures iCloud manquent dans l'app — pour savoir s'il
-    /// faut proposer le bouton.
+    /// Combien d'images iCloud (couvertures comprises) manquent dans l'app —
+    /// pour savoir s'il faut proposer le bouton.
     public static func missingLocally() -> Int {
-        guard let cloud = cloudDirectory(), let local = try? CoverImageStorage.directory() else { return 0 }
-        let fm = FileManager.default
-        let names = Set(((try? fm.contentsOfDirectory(atPath: cloud.path)) ?? []).compactMap(canonicalName))
-        return names.filter { !fm.fileExists(atPath: local.appendingPathComponent($0).path) }.count
+        Folder.allCases.reduce(0) { total, folder in
+            guard let cloud = cloudDirectory(folder), let local = try? folder.localDirectory() else { return total }
+            let fm = FileManager.default
+            let names = Set(((try? fm.contentsOfDirectory(atPath: cloud.path)) ?? []).compactMap(canonicalName))
+            return total + names.filter { !fm.fileExists(atPath: local.appendingPathComponent($0).path) }.count
+        }
+    }
+
+    /// `nil` seulement si aucun dossier n'a pu être traité (pas d'iCloud).
+    static func combine(_ outcomes: [Outcome?]) -> Outcome? {
+        let done = outcomes.compactMap { $0 }
+        guard !done.isEmpty else { return nil }
+        return done.reduce(Outcome(copied: 0, alreadyThere: 0, failed: 0)) {
+            Outcome(copied: $0.copied + $1.copied,
+                    alreadyThere: $0.alreadyThere + $1.alreadyThere,
+                    failed: $0.failed + $1.failed)
+        }
     }
 }

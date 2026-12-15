@@ -400,7 +400,7 @@ uint32_t uniffi_pinkha_fn_method_pinkhaapi_empty_trash(uint64_t ptr, RustCallSta
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
-void uniffi_pinkha_fn_method_pinkhaapi_export_leaf_bundle(uint64_t ptr, RustBuffer leaf_id, RustBuffer dest_path, RustBuffer covers_dir, RustCallStatus *_Nonnull out_status
+void uniffi_pinkha_fn_method_pinkhaapi_export_leaf_bundle(uint64_t ptr, RustBuffer leaf_id, RustBuffer dest_path, RustBuffer covers_dir, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_MARKDOWN
@@ -470,7 +470,7 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_from_notion(uint64_t ptr, Ru
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
-RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_leaf_bundle(uint64_t ptr, RustBuffer source_path, RustBuffer covers_dir, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_leaf_bundle(uint64_t ptr, RustBuffer source_path, RustBuffer covers_dir, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_NOTION_PAGE
