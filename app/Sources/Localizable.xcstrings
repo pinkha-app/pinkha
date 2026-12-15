@@ -107,6 +107,28 @@
         }
       }
     },
+    "Add a caption…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une légende…"
+          }
+        }
+      }
+    },
+    "Add an image": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une image"
+          }
+        }
+      }
+    },
     "API Token": {
       "extractionState": "manual",
       "localizations": {
@@ -1047,6 +1069,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choisir l'étagère d'export…"
+          }
+        }
+      }
+    },
+    "Choose File": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un fichier"
           }
         }
       }
@@ -2043,6 +2076,17 @@
         }
       }
     },
+    "Full width": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pleine largeur"
+          }
+        }
+      }
+    },
     "Good afternoon.": {
       "extractionState": "manual",
       "localizations": {
@@ -2257,6 +2301,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Icône"
+          }
+        }
+      }
+    },
+    "Image": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        }
+      }
+    },
+    "Image not found on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image introuvable sur cet appareil"
           }
         }
       }
@@ -2915,6 +2981,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suit les réglages (%@)"
+          }
+        }
+      }
+    },
+    "Medium": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moyenne"
           }
         }
       }
@@ -3647,6 +3724,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Coller"
+          }
+        }
+      }
+    },
+    "Paste Image": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coller l’image"
+          }
+        }
+      }
+    },
+    "Photo Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photothèque"
           }
         }
       }
@@ -4427,6 +4526,17 @@
         }
       }
     },
+    "Small": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petite"
+          }
+        }
+      }
+    },
     "Sort by": {
       "extractionState": "manual",
       "localizations": {
@@ -4552,6 +4662,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Système suit iOS. Clair ou Sombre force le thème dans toute l'app, indépendamment du réglage de l'appareil."
+          }
+        }
+      }
+    },
+    "Take Photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendre une photo"
           }
         }
       }

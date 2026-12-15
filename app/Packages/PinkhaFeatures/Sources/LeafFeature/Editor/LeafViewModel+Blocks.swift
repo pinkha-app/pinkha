@@ -20,6 +20,8 @@ public extension LeafViewModel {
             case .bulleted: content = .bulletedListItem([])
             case .numbered: content = .numberedListItem([])
             case .divider:  content = .divider
+            // Images come with a file: `addImage(_:afterId:)`.
+            case .image:    return
             }
             let data  = try JSONEncoder().encode(content)
             let newId = try api.addBlock(leafId: leafId,
@@ -40,6 +42,28 @@ public extension LeafViewModel {
             autoFocusOffset = 0
             autoFocusId = newId
             // Undo: delete the just-created block. deleteBlock auto-registers the redo (reinsertion).
+            undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Saves a picked image's original bytes and inserts an image block for
+    /// it after `afterId` (or at the end). Undo removes the block; the file
+    /// stays, so redo can bring it back.
+    func addImage(_ picked: PickedImage, afterId: String?) {
+        do {
+            let file = try ImageStorage.save(picked.data, fileExtension: picked.fileExtension)
+            let content = BlockContentFfi.image(file: file, caption: [], width: .full)
+            let data = try JSONEncoder().encode(content)
+            let newId = try api.addBlock(leafId: leafId,
+                                         blockContentJson: String(decoding: data, as: UTF8.self))
+            let newBlock = EditableBlock(id: newId, content: content, spans: [], done: false)
+            if let afterId, let idx = blocks.firstIndex(where: { $0.id == afterId }) {
+                blocks.insert(newBlock, at: idx + 1)
+                try? api.reorderBlocks(leafId: leafId, order: blocks.map(\.id))
+            } else {
+                blocks.append(newBlock)
+            }
+            blockSnapshots[newId] = snapshotOf(newBlock)
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
         } catch { errorMessage = error.localizedDescription }
     }

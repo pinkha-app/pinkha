@@ -194,7 +194,9 @@ public extension LeafView {
                 }
                 vm.addBlock(type: nextType, initialSpans: afterSpans, afterId: block.id)
             },
-            onMerge: vm.blocks.first?.id == block.id ? { spansToMerge in
+            // Backspace at the start of an image's caption would merge the
+            // caption up and delete the block — the image with it.
+            onMerge: block.content.isImage ? nil : vm.blocks.first?.id == block.id ? { spansToMerge in
                 // First block: merge its content into the title.
                 let tail = spansToMerge.map(\.content).joined()
                 let mergeOffset = vm.title.count
@@ -206,6 +208,8 @@ public extension LeafView {
             } : { spansToMerge in
                 guard let idx = vm.blocks.firstIndex(where: { $0.id == block.id }), idx > 0 else { return }
                 let prevIdx = idx - 1
+                // Text merged up into an image would become its caption.
+                if vm.blocks[prevIdx].content.isImage { return }
                 let prevId = vm.blocks[prevIdx].id
                 let mergeOffset = vm.blocks[prevIdx].spans.map(\.content).joined().count
                 vm.blocks[prevIdx].spans += spansToMerge
