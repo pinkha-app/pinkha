@@ -12,6 +12,18 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."   # → repo root (utilities/scripts/.. = utilities, ../.. = repo)
 
+# ── Fraîcheur du FFI — AVANT de chercher l'iPhone ─────────────────────────
+# Un xcframework désaccordé des bindings tue l'app au lancement
+# (`uniffiEnsurePinkhaInitialized` → fatalError). Vu en prod : Sentry
+# APPLE-IOS-1S. Cf. ensure-ffi-fresh.sh pour le détail.
+#
+# Et il doit précéder la détection : `xcodebuild -showdestinations` résout
+# les paquets SwiftPM, dont PinkhaFFI qui pointe sur `pinkha.xcframework`.
+# Dans un worktree neuf ce dossier n'existe pas encore, la résolution échoue,
+# et la détection concluait « iPhone introuvable — déverrouille-le » alors
+# que l'iPhone était là. Vu le 2026-12-15 : deux sessions trompées.
+./utilities/scripts/ensure-ffi-fresh.sh
+
 # ── DEVELOPER_DIR sanity ──────────────────────────────────────────────────
 # If the caller's shell has DEVELOPER_DIR pointing somewhere that doesn't
 # exist (Xcode-beta uninstalled, agents inheriting a stale value from a
@@ -103,12 +115,6 @@ fi
 find app -name "* [2-9].swift" -delete 2>/dev/null || true
 find app -name "* [2-9].xcodeproj" -type d -exec rm -rf {} + 2>/dev/null || true
 find utilities/scripts -name "* [2-9].sh" -delete 2>/dev/null || true
-
-# ── Fraîcheur du FFI ─────────────────────────────────────────────────────
-# Un xcframework désaccordé des bindings tue l'app au lancement
-# (`uniffiEnsurePinkhaInitialized` → fatalError). Vu en prod : Sentry
-# APPLE-IOS-1S. Cf. ensure-ffi-fresh.sh pour le détail.
-./utilities/scripts/ensure-ffi-fresh.sh
 
 echo "→ Regenerating Pinkha.xcodeproj (xcodegen)…"
 (cd app && xcodegen generate >/dev/null)

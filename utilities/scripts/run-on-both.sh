@@ -38,6 +38,14 @@ find app -name "* [2-9].swift" -delete 2>/dev/null
 find app -name "* [2-9].xcodeproj" -type d -exec rm -rf {} + 2>/dev/null
 find "$SCRIPTS_DIR" -name "* [2-9].sh" -delete 2>/dev/null
 
+# ── Fraîcheur du FFI — avant xcodegen et avant de chercher l'iPhone ────────
+# Ce script ne la vérifiait pas du tout, contrairement à run-on-device.sh et
+# run-on-sim.sh : il pouvait installer un xcframework désaccordé des bindings,
+# donc une app qui meurt au lancement (Sentry APPLE-IOS-1S). Et la détection
+# de l'iPhone (`xcodebuild -showdestinations`) échoue dans un worktree neuf
+# tant que `pinkha.xcframework` n'existe pas. Cf. ensure-ffi-fresh.sh.
+./"$SCRIPTS_DIR"/ensure-ffi-fresh.sh
+
 # ── xcodegen + icon patch (idempotent, cheap) ─────────────────────────────
 (cd app && xcodegen generate >/dev/null)
 if [ -f "$SCRIPTS_DIR/patch-app-icon.rb" ]; then
