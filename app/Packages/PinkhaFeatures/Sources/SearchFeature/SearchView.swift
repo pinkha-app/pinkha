@@ -28,6 +28,10 @@ public struct SearchView: View {
     ///
     /// Now computed once per settled query, off the main actor, and stored.
     @State private var results: PinkhaStore.SuperSearchResults = .empty
+    /// Long-press menu state — same menu as the Library (`leafContextMenu`).
+    @State private var renamingLeaf: LeafMetaFfi?
+    @State private var renameDraft = ""
+    @State private var bindingLeafId: String?
 
     public var body: some View {
         NavigationStack {
@@ -55,6 +59,9 @@ public struct SearchView: View {
                                     destination: LeafView(vm: tabManager.open(leafId: doc.id, api: api),
                                                               onDisappear: store.load)
                                 ) { LibraryRow(item: .leaf(doc), store: store) }
+                                .leafContextMenu(doc: doc, store: store,
+                                                 onRename: { startRename(doc) },
+                                                 onAttachToBook: { bindingLeafId = doc.id })
                             }
                         } header: { SectionHeader(title: "Leaves") }
                     }
@@ -72,6 +79,11 @@ public struct SearchView: View {
                                     ) {
                                         SnippetRow(hit: hit, query: query)
                                     }
+                                    // A snippet stands for its leaf: the same
+                                    // menu, acting on the whole leaf.
+                                    .leafContextMenu(doc: hit.doc, store: store,
+                                                     onRename: { startRename(hit.doc) },
+                                                     onAttachToBook: { bindingLeafId = hit.doc.id })
                                 }
                             } header: {
                                 LeafHitSectionHeader(doc: group.doc)
@@ -123,7 +135,10 @@ public struct SearchView: View {
             // task starts. Getting it genuinely off-main means reaching for
             // `store.api` (which is `@unchecked Sendable`) directly; worth
             // doing, but it is a separate change from the debounce.
-            .task(id: query) {
+            // Keyed on the library's load generation too: a rename, pin or
+            // compost made from the long-press menu reloads the store, and
+            // the cached results must follow instead of showing the old state.
+            .task(id: SearchRefreshKey(query: query, generation: store.loadGeneration)) {
                 let pending = query
                 guard !pending.isEmpty else {
                     results = .empty
@@ -138,6 +153,28 @@ public struct SearchView: View {
             // through the UIKit appearance proxy — applies to search
             // bars instantiated after this point, which covers the
             // re-mount that happens when the toggle flips.
+            .alert("Rename", isPresented: Binding(
+                get: { renamingLeaf != nil },
+                set: { if !$0 { renamingLeaf = nil } }
+            )) {
+                TextField("Title", text: $renameDraft)
+                Button("Save") {
+                    let trimmed = renameDraft.trimmingCharacters(in: .whitespaces)
+                    if let leaf = renamingLeaf, !trimmed.isEmpty {
+                        store.renameLeaf(id: leaf.id, newTitle: trimmed)
+                    }
+                    renamingLeaf = nil
+                }
+                Button("Cancel", role: .cancel) { renamingLeaf = nil }
+            }
+            .sheet(item: Binding(
+                get: { bindingLeafId.map(BindLeafIdentifier.init) },
+                set: { bindingLeafId = $0?.id }
+            )) { wrapper in
+                BindLeafToBookSheet(leafId: wrapper.id)
+                    .environment(store)
+                    .presentationDetents([.large])
+            }
             .onAppear { applySearchBarTint() }
             .onChange(of: settings.cursorFollowsAccent) { _, _ in
                 applySearchBarTint()
@@ -148,6 +185,11 @@ public struct SearchView: View {
         }
     }
 
+    private func startRename(_ leaf: LeafMetaFfi) {
+        renameDraft = leaf.titlePlain
+        renamingLeaf = leaf
+    }
+
     @MainActor
     private func applySearchBarTint() {
         let color: UIColor = settings.cursorFollowsAccent
@@ -155,6 +197,13 @@ public struct SearchView: View {
             : .white
         UISearchTextField.appearance().tintColor = color
     }
+}
+
+/// What the search results depend on: the settled query, and the library
+/// state they were computed from.
+struct SearchRefreshKey: Equatable {
+    let query: String
+    let generation: Int
 }
 
 // ── Search hit grouping ───────────────────────────────────────────────────────
