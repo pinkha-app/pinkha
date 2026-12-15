@@ -188,9 +188,36 @@ cd crates/chaqaq && cargo publish
 After cloning, run these two scripts once to wire up the local git environment:
 
 ```bash
-./scripts/setup-aliases.sh   # git new-feature / new-fix / promote-staging / …
-./scripts/install-hooks.sh   # installs the pre-commit hook (fmt)
+./utilities/scripts/setup-aliases.sh   # git new-feature / new-fix / promote-beta / …
+./utilities/scripts/install-hooks.sh   # installs the pre-commit hook (fmt)
 ```
+
+For shell commands available from any directory, install the generated zsh file once:
+
+```bash
+./utilities/scripts/generate-shell-aliases.sh
+source ~/.zpinkha-alias.zsh
+```
+
+| Command | Action |
+| --- | --- |
+| `pinkha-iphone` | Build, install and launch on the connected iPhone |
+| `pinkha-sim` | Build, install and launch on the simulator |
+| `pinkha-both` | Build, install and launch on both |
+| `cd-pinkha` | Go to the checkout where the commands were generated |
+| `pinkha-alias` | Regenerate and reload the commands after adding scripts |
+
+Every executable `.sh`, `.py` or `.rb` script in `utilities/scripts/` and
+`.github/scripts/`, plus root-level `.sh` scripts, gets a `pinkha-<script-name>`
+function. The script's shebang controls its interpreter. Commands prefer the
+current Pinkha checkout or worktree; elsewhere they use the checkout where the
+file was generated. They run from that repository without changing the caller's
+directory. A script missing from a Pinkha worktree fails explicitly instead of
+silently running another checkout's version.
+
+The installer adds one loader line to `.zshrc` (honouring `ZDOTDIR`) without
+replacing its contents. `--dire` previews the generated file without writing it.
+This is independent of `~/.zont-alias.zsh` and the Git aliases above.
 
 The **pre-commit hook** runs `cargo fmt --all --check` + `cargo clippy --library --all-targets -- -D warnings` whenever a commit touches a `.rs` file. Mirrors what CI enforces, so most red builds are caught locally before push. Commits with no Rust changes are skipped instantly.
 
