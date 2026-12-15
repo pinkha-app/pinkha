@@ -347,6 +347,12 @@ pub struct ReaderSettings {
     /// Books default, 2.4 = max).
     #[serde(default = "ReaderSettings::default_line_spacing")]
     pub line_spacing: f64,
+    /// Gap between two blocks, as a fraction of the body font size.
+    /// Separate from `line_spacing`, which only spaces the lines of one
+    /// paragraph. Range 0.0 (paragraphs touch) … 1.5; the default 0.6 is
+    /// the gap blocks had before the setting existed (~10 pt).
+    #[serde(default = "ReaderSettings::default_paragraph_spacing")]
+    pub paragraph_spacing: f64,
     /// Fraction of em added to inter-character kerning.
     /// Range : −0.05 … +0.20.
     #[serde(default)]
@@ -398,6 +404,9 @@ impl ReaderSettings {
     fn default_line_spacing() -> f64 {
         1.4
     }
+    fn default_paragraph_spacing() -> f64 {
+        0.6
+    }
     /// Default appearance for a fresh leaf : follow the user's
     /// app-wide Settings toggle. Older rows without this field
     /// deserialize to `"settings"` as well, so they inherit the
@@ -439,6 +448,27 @@ impl Leaf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn paragraph_spacing_defaults_to_the_layout_from_before_it_existed() {
+        let old: ReaderSettings =
+            serde_json::from_str(r#"{"line_spacing": 1.8}"#).expect("older bundle");
+        assert_eq!(old.paragraph_spacing, 0.6);
+        assert_eq!(old.line_spacing, 1.8);
+    }
+
+    #[test]
+    fn paragraph_spacing_round_trips_apart_from_line_spacing() {
+        let s = ReaderSettings {
+            line_spacing: 1.2,
+            paragraph_spacing: 0.8,
+            ..ReaderSettings::default()
+        };
+        let back: ReaderSettings =
+            serde_json::from_str(&serde_json::to_string(&s).expect("json")).expect("parse");
+        assert_eq!(back.paragraph_spacing, 0.8);
+        assert_eq!(back.line_spacing, 1.2);
+    }
+
     use super::*;
 
     #[test]
@@ -468,6 +498,7 @@ mod tests {
             font_family: None,
             bold: false,
             line_spacing: 1.4,
+            paragraph_spacing: 0.6,
             letter_spacing: 0.0,
             word_spacing: 0.0,
             margin_scale: 0.0,
