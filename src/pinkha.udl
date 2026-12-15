@@ -279,6 +279,11 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void update_leaf_reader_settings(string id, string? settings_json);
 
+    /// Puts every leaf back on the app-wide default rendering; returns how
+    /// many leaves had their own reader settings.
+    [Throws=PinkhaError]
+    u32 reset_all_reader_settings();
+
     [Throws=PinkhaError]
     void delete_block(string leaf_id, string block_id);
 

@@ -8,7 +8,14 @@ public struct SettingsView: View {
     @Environment(AppSettings.self) var settings
     @Environment(\.dismiss) private var dismiss
     @State private var showingResetConfirm = false
-    public init() {}
+    /// Settings → Rendering. Built by the caller: the screen reuses the
+    /// leaf's customization sheet, which lives in LeafFeature, a package
+    /// PinkhaCore cannot depend on.
+    private let rendering: AnyView?
+
+    public init(rendering: AnyView? = nil) {
+        self.rendering = rendering
+    }
 
     public var body: some View {
         NavigationStack {
@@ -86,6 +93,19 @@ public struct SettingsView: View {
                     Text("Theme")
                 } footer: {
                     Text("Books-style reading theme applied to every doc. Each doc can override via its \"…\" overflow menu.")
+                }
+
+                if let rendering {
+                    Section {
+                        NavigationLink {
+                            rendering
+                        } label: {
+                            Label("Rendering", systemImage: "textformat.size")
+                        }
+                        .tint(.primary)
+                    } footer: {
+                        Text("Text size, font and spacing used by every leaf. A leaf can still have its own, from its \"Aa\" sheet.")
+                    }
                 }
 
                 Section {

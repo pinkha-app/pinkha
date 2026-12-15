@@ -85,6 +85,17 @@
         }
       }
     },
+    "%lld leaves follow the default again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld feuilles suivent de nouveau le rendu par défaut."
+          }
+        }
+      }
+    },
     "1.": {
       "extractionState": "stale",
       "localizations": {
@@ -485,6 +496,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "S'applique à la barre d'onglets, aux icônes sélectionnées, au curseur et aux autres contrôles système."
+          }
+        }
+      }
+    },
+    "Apply the default rendering to every leaf?": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer le rendu par défaut à toutes les feuilles ?"
+          }
+        }
+      }
+    },
+    "Apply to all leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer à toutes les feuilles"
           }
         }
       }
@@ -1882,6 +1915,17 @@
         }
       }
     },
+    "Every leaf uses this rendering unless you customized it from the leaf itself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes les feuilles utilisent ce rendu, sauf celles que vous avez personnalisées depuis la feuille elle-même."
+          }
+        }
+      }
+    },
     "Feedback": {
       "extractionState": "manual",
       "localizations": {
@@ -1923,6 +1967,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Police"
+          }
+        }
+      }
+    },
+    "Font & spacing": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Police et espacements"
           }
         }
       }
@@ -2542,6 +2597,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gardée"
+          }
+        }
+      }
+    },
+    "Leaves you customized one by one follow this default again. Each one can still be customized afterwards.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles personnalisées une à une suivent de nouveau ce rendu par défaut. Chacune reste personnalisable ensuite."
+          }
+        }
+      }
+    },
+    "Leaves you customized one by one lose their own rendering.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles personnalisées une à une perdent leur propre rendu."
           }
         }
       }
@@ -3887,6 +3964,17 @@
         }
       }
     },
+    "Rendering": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rendu"
+          }
+        }
+      }
+    },
     "Reset": {
       "extractionState": "manual",
       "localizations": {
@@ -4572,6 +4660,28 @@
         }
       }
     },
+    "Text size": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du texte"
+          }
+        }
+      }
+    },
+    "Text size, font and spacing used by every leaf. A leaf can still have its own, from its \"Aa\" sheet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du texte, police et espacements de toutes les feuilles. Une feuille peut garder le sien, depuis sa feuille « Aa »."
+          }
+        }
+      }
+    },
     "Text Style": {
       "comment": "Editor toolbar button — VoiceOver label",
       "extractionState": "manual",
@@ -4817,6 +4927,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "This leaf has its own rendering": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille a son propre rendu"
           }
         }
       }
@@ -5122,6 +5243,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Utiliser la valeur par défaut"
+          }
+        }
+      }
+    },
+    "Use default rendering": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revenir au rendu par défaut"
           }
         }
       }
