@@ -43,8 +43,20 @@ public final class PinkhaStore {
     public var demoLibrary: DemoLibraryFfi?
 
     @ObservationIgnored public private(set) var api: PinkhaApi?
+    /// Bumped by every `load()`. Views that cache results derived from the
+    /// library (Search) key their refresh on it: a rename, pin or compost
+    /// made from their own context menu must not leave them showing the
+    /// state from before.
+    public private(set) var loadGeneration = 0
 
     public init() {}
+
+    /// A store over an already-open library — for tests, which bring their
+    /// own temporary database instead of going through `connect()`.
+    public init(api: PinkhaApi) {
+        self.api = api
+        load()
+    }
 
     /// All library items merged and sorted by most recently updated.
     public var items: [WorkspaceItem] {
@@ -101,10 +113,6 @@ public final class PinkhaStore {
         if api != nil { load() }
     }
 
-    /// Refreshes leaves and books from the SQLite store. Loads both
-    /// `leaves` (root-only — drives the "All" section in the home view)
-    /// and `allLeaves` (every leaf regardless of filing — drives the
-    /// Recent strip and the Pinned section), in addition to books.
     /// Opens a `.pinkha` file someone sent: imports it as a fresh copy at
     /// the library root, reloads, and returns the copy's id so the caller
     /// can open it. `nil` (with `errorMessage` set) when the file is refused.
@@ -125,6 +133,10 @@ public final class PinkhaStore {
         return count
     }
 
+    /// Refreshes leaves and books from the SQLite store. Loads both
+    /// `leaves` (root-only — drives the "All" section in the home view)
+    /// and `allLeaves` (every leaf regardless of filing — drives the
+    /// Recent strip and the Pinned section), in addition to books.
     public func load() {
         // One FFI crossing for all four lists, not four.
         //
@@ -140,6 +152,7 @@ public final class PinkhaStore {
         allLeaves = snapshot.allLeaves
         books     = snapshot.books
         shelves   = snapshot.shelves
+        loadGeneration &+= 1
     }
 
     /// Same shape as `items` but built from `allLeaves` instead of just

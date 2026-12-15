@@ -233,6 +233,32 @@ pub fn set_published_at_source(
     Ok(touched)
 }
 
+/// Files an existing leaf as a row of a book **without changing its
+/// dates**. The row takes the leaf's creation and publish dates, not the
+/// moment it was filed: a leaf written in March and filed in December still
+/// sorts as March in the book.
+///
+/// It used to go through `add_entry_with_leaf`, which stamps the row with
+/// "now" — so every leaf filed after the fact jumped to the top of a book
+/// sorted by date (seen on device, 2026-12-16).
+pub fn attach_leaf_to_book(
+    uow: &dyn UnitOfWork,
+    book_id: Uuid,
+    leaf_id: Uuid,
+    values: HashMap<Uuid, PropertyValue>,
+) -> Result<crate::domain::book::Entry, PinkhaError> {
+    let leaf = uow.leaves().load_meta(leaf_id)?;
+    let created_at = Some(leaf.created_at).filter(|c| !c.is_empty());
+    book_use_cases::add_entry_with_leaf_dated(
+        uow,
+        book_id,
+        values,
+        leaf_id,
+        created_at,
+        leaf.published_at,
+    )
+}
+
 /// Creates a fresh leaf and files it as a new row of `book_id` in one
 /// operation — the book "+" button and the create-note-in-book
 /// sheet both go through here.
