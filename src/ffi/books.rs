@@ -139,7 +139,8 @@ impl PinkhaApi {
         let book_uuid = parse_uuid(&book_id)?;
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let values: HashMap<Uuid, PropertyValue> = parse_json(&values_json)?;
-        let entry = book_use_cases::add_entry_with_leaf(&self.uow(), book_uuid, values, leaf_uuid)
+        // Through book_leaf_sync: the row keeps the leaf's own dates.
+        let entry = use_cases::attach_leaf_to_book(&self.uow(), book_uuid, leaf_uuid, values)
             .map_err(PinkhaError::from)?;
         Ok(entry.id.to_string())
     }
