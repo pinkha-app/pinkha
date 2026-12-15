@@ -28,6 +28,17 @@ Termes externes préservés (ne pas renommer dans le code) : `NotionDatabase*`, 
 
 ## Commands
 
+Les commandes shell Pinkha sont engendrées par
+`utilities/scripts/generate-shell-aliases.sh` dans `~/.zpinkha-alias.zsh`, chargé
+par une seule ligne du `.zshrc` (indépendant des commandes ONT). Installation :
+`./utilities/scripts/generate-shell-aliases.sh && source ~/.zpinkha-alias.zsh`.
+Au quotidien : `pinkha-iphone`, `pinkha-sim`, `pinkha-both`, `cd-pinkha`.
+Après l'ajout d'un script exécutable, `pinkha-alias` régénère et recharge les
+fonctions `pinkha-<nom-du-script>`. Ne pas recopier une liste d'alias à la main.
+Les fonctions privilégient le checkout/worktree Pinkha courant ; hors de Pinkha,
+elles utilisent le dépôt où le fichier a été engendré. `--dire` prévisualise sans
+écrire. Ces commandes shell sont distinctes des alias Git de `setup-aliases.sh`.
+
 ```bash
 cargo run     # alias: r
 cargo build   # alias: cb
