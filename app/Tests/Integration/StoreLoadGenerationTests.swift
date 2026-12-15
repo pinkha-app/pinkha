@@ -26,7 +26,8 @@ struct StoreLoadGenerationTests {
         store.renameLeaf(id: id, newTitle: "Final")
 
         #expect(store.loadGeneration > before)
-        #expect(store.allLeaves.first { $0.id == id }?.titlePlain == "Final")
+        let title = store.allLeaves.first(where: { $0.id == id })?.titlePlain
+        #expect(title == "Final")
     }
 
     @Test func pinningALeafMovesTheGeneration() throws {
@@ -38,7 +39,11 @@ struct StoreLoadGenerationTests {
 
         store.setLeafPinned(leafId: id, pinned: true)
 
+        #expect(store.errorMessage == nil)
         #expect(store.loadGeneration > before)
-        #expect(!(store.allLeaves.first { $0.id == id }?.pinnedAt ?? "").isEmpty)
+        // Bound first: a trailing-closure lookup negated inside #expect was
+        // misread by the macro, failing although the store held the date.
+        let pinnedAt = store.allLeaves.first(where: { $0.id == id })?.pinnedAt
+        #expect(pinnedAt?.isEmpty == false)
     }
 }
