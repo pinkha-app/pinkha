@@ -48,6 +48,15 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         let app = openCustomizeSheet()
         XCTAssertTrue(app.staticTexts["Customize Theme"].waitForExistence(timeout: 10),
                       "customize sheet did not present")
+        // A visible title alone did not catch the regression: the preview
+        // widened the sheet while its centered title stayed on screen.
+        for control in [app.buttons["Close"], app.buttons["Confirm"],
+                        app.buttons["reader-font-picker"],
+                        app.switches["Bold"], app.switches["Customize"]] {
+            XCTAssertTrue(control.isHittable, "control is offscreen: \(control)")
+            XCTAssertGreaterThanOrEqual(control.frame.minX, app.frame.minX)
+            XCTAssertLessThanOrEqual(control.frame.maxX, app.frame.maxX)
+        }
         attach(app, named: "customize-sheet")
     }
 
@@ -60,7 +69,7 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
 
         XCTAssertFalse(app.staticTexts["LINE SPACING"].exists,
                        "sliders were visible before the switch was turned on")
-        app.switches.element(boundBy: 1).tap()
+        app.switches["Customize"].tap()
 
         XCTAssertTrue(app.staticTexts["LINE SPACING"].waitForExistence(timeout: 3),
                       "the Customize switch did not reveal the sliders")
@@ -78,7 +87,7 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         let app = openCustomizeSheet()
         XCTAssertTrue(app.staticTexts["Customize Theme"].waitForExistence(timeout: 10))
 
-        app.staticTexts["Font"].tap()
+        app.buttons["reader-font-picker"].tap()
 
         XCTAssertTrue(app.staticTexts["Original"].waitForExistence(timeout: 3),
                       "font list did not expand in place")
