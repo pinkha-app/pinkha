@@ -3702,6 +3702,17 @@
         }
       }
     },
+    "Pinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épinglées"
+          }
+        }
+      }
+    },
     "Properties": {
       "extractionState": "manual",
       "localizations": {

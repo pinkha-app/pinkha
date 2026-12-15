@@ -71,6 +71,10 @@ public struct LibraryView: View {
     /// The dedicated "Bases" tab still surfaces them — this flag only
     /// scopes the Library home view's mixed feed. Off by default.
     @AppStorage("leaves.hideBooks") var hideBooks: Bool = false
+    /// Hides the Pinned section of the Library. The leaves stay pinned —
+    /// pin order and the "Pinned" sort are kept — and they still appear
+    /// in the main list.
+    @AppStorage("leaves.hidePinnedSection") var hidePinnedSection: Bool = false
     /// Sort key for the PINNED section. Defaults to `.manual` so the
     /// drag-and-drop order is honoured ; users can pick any other key
     /// from the menu in the section header to fall back to a
@@ -543,6 +547,12 @@ public struct LibraryView: View {
     /// date in `markOpened`) and resolves each id against the live
     /// store metadata. Deleted docs naturally drop out of the strip.
     /// Capped at the user's recent-count setting.
+    /// The Pinned section shows when something is pinned and the user has
+    /// not hidden it from the Show menu.
+    static func showsPinnedSection(hasPinned: Bool, hiddenByUser: Bool) -> Bool {
+        hasPinned && !hiddenByUser
+    }
+
     /// The PINNED section, extracted out of `listContent` because the
     /// inline expression became too complex for the SwiftUI type
     /// checker once the section gained its own sort menu and
@@ -550,7 +560,9 @@ public struct LibraryView: View {
     /// `@ViewBuilder` flattens it cleanly.
     @ViewBuilder
     private var pinnedSection: some View {
-        if !sortedPinnedLeaves.isEmpty, store.api != nil {
+        if Self.showsPinnedSection(hasPinned: !sortedPinnedLeaves.isEmpty,
+                                   hiddenByUser: hidePinnedSection),
+           store.api != nil {
             Section {
                 ForEach(sortedPinnedLeaves, id: \.id) { doc in
                     NavigationLink(value: LibraryRoute.leaf(doc.id)) {
