@@ -318,6 +318,12 @@ extension LibraryView {
                 )) {
                     Label("Books", systemImage: "book.fill")
                 }
+                Toggle(isOn: Binding(
+                    get: { !hidePinnedSection },
+                    set: { hidePinnedSection = !$0 }
+                )) {
+                    Label("Pinned", systemImage: "pin.fill")
+                }
             }
         } label: {
             // Filled glyph signals "grouping is active" — a passive
