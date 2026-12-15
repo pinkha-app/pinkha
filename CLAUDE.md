@@ -682,6 +682,29 @@ l'appareil ; la vue Backup propose « Restore cover images » quand iCloud en
 a que l'appareil n'a pas. La base les désigne par leur nom de fichier
 (`<uuid>.jpg`) : remettre le bon fichier au bon nom suffit.
 
+### Rendu : un défaut global, et des feuilles qui s'en détachent (2026-12-16)
+
+Réglages → **Rendu** fixe la taille, la police et les espacements de toutes
+les feuilles (`AppSettings.defaultReaderSettings`, dans `UserDefaults` : un
+réglage **par appareil**, comme le thème). Une feuille n'a ses propres
+réglages (`Leaf.reader_settings`) que si l'utilisateur les a touchés depuis
+elle ; sinon elle suit le défaut, y compris quand il change.
+
+- `LeafViewModel.readerSettings` reste le jeu **effectif** : tous les
+  points d'appel le lisent sans savoir d'où il vient.
+  `hasOwnReaderSettings` dit lequel ; `followDefaultReaderSettings` reçoit
+  le défaut de la vue (avant `load()`, et à chaque changement).
+- « Revenir au rendu par défaut » (feuille « Aa ») : `useDefaultReaderSettings`,
+  annulable. « Appliquer à toutes les feuilles » : `reset_all_reader_settings`
+  en Rust, **une** requête qui vide la colonne ET le blob (le piège de
+  dénormalisation décrit plus haut).
+- `DefaultRenderingSettingsView` vit dans LeafFeature (elle réutilise
+  `ReaderThemeCustomizationSheet`) ; `SettingsView`, dans PinkhaCore, la
+  reçoit toute faite de la Library (`SettingsView(rendering:)`).
+- ⚠️ Limite connue : l'apparence clair/sombre et le thème d'une feuille sont
+  dans le même lot que la typographie. Changer l'une détache donc aussi
+  l'autre du défaut.
+
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
 « Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne

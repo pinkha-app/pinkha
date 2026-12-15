@@ -37,7 +37,17 @@ public final class LeafViewModel {
     /// dark variant, custom-layout flag). Mirrors the Rust
     /// `ReaderSettings` shape ; persisted via
     /// `api.updateLeafReaderSettings`. `nil` = theme defaults.
+    ///
+    /// Always the EFFECTIVE bundle — what the leaf renders with: its own
+    /// settings when it has some, the app-wide default otherwise. Every
+    /// call site reads this one property and need not know which it is.
     var readerSettings: LeafReaderSettings = .init()
+    /// True when the leaf stores its own reader settings, false when it
+    /// follows `AppSettings.defaultReaderSettings`.
+    var hasOwnReaderSettings = false
+    /// Last app-wide default handed in by the view; what a leaf without
+    /// its own settings renders with.
+    var defaultReaderSettings: LeafReaderSettings = .init()
     /// User-overridable publish date in ISO-8601 (empty = "use
     /// `createdAt` as the effective publish date"). The LeafMeta
     /// row carries the real value from SQLite; the toolbar lets the

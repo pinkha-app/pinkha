@@ -123,6 +123,16 @@ public final class PinkhaStore {
         return id
     }
 
+    /// Puts every leaf back on the app-wide default rendering (Settings →
+    /// Rendering → Apply to all leaves). Returns how many had their own.
+    @discardableResult
+    public func resetAllReaderSettings() -> UInt32? {
+        guard let api else { return nil }
+        let count = tryCatch(into: &errorMessage) { try api.resetAllReaderSettings() }
+        load()
+        return count
+    }
+
     /// Refreshes leaves and books from the SQLite store. Loads both
     /// `leaves` (root-only — drives the "All" section in the home view)
     /// and `allLeaves` (every leaf regardless of filing — drives the

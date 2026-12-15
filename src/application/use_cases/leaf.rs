@@ -169,6 +169,16 @@ pub fn update_leaf_reader_settings(
     repo.save(&doc)
 }
 
+/// Puts every leaf back on the app-wide default rendering: drops each
+/// leaf's own reader settings. Returns how many leaves had some.
+///
+/// The default itself is not stored here — it is a per-device preference
+/// kept by the app (an iPad and an iPhone may read at different sizes).
+/// What lives in the library is only "this leaf overrides it".
+pub fn reset_all_reader_settings(uow: &dyn UnitOfWork) -> Result<u32, PinkhaError> {
+    uow.leaves().clear_all_reader_settings()
+}
+
 /// Toggles the read-only lock on a leaf and persists. Imports default
 /// new leaves to `locked = true` so the user reads the extracted content
 /// before editing it.
