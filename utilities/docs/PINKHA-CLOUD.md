@@ -1,0 +1,211 @@
+# Pinkha en fichiers — un vault Markdown, iCloud Drive, et le serveur en option
+
+> Plan d'ensemble, réécrit le 2026-12-16 après le changement de cap de Gloire
+> (cadrage validé par lui, relayé par **Pinkha Manager**). Il remplace la
+> première version (comptes + synchro serveur + CRDT), qui reste dans
+> l'historique de cette branche.
+> Sources lues le même jour : l'aide Obsidian (Bases, Propriétés, Callouts,
+> Liens, Syntaxe, Pièces jointes), la spec d'autorisation MCP 2025-06-18 et
+> l'article d'aide Anthropic sur les connecteurs personnalisés. Infra :
+> inventaire de Pinkha Manager. Rien n'est construit.
+
+## 0. Le cap
+
+**Pinkha devient un éditeur et un lecteur soignés d'un dossier de fichiers
+Markdown**, comme Obsidian, et cesse d'être une base propriétaire.
+
+- **Source de vérité** : un *vault*, c'est-à-dire un dossier de `.md` dans le
+  conteneur iCloud Drive de l'app, visible dans l'app Fichiers.
+- **Sync entre appareils** : iCloud Drive, sans serveur Pinkha.
+- **Le rendu soigné** de l'app ne change pas : thèmes, typographie, images,
+  versets, livres…
+- **Partir est facile** : les fichiers sont à l'utilisateur, lisibles dans
+  Obsidian, un éditeur de texte, un autre outil.
+- **Partager** : un dossier iCloud partagé, ou une feuille **publiée en site**.
+  L'écriture à plusieurs en temps réel (CRDT) **sort du périmètre**.
+
+```
+ iPhone / iPad / Mac                         iCloud Drive
+ ┌──────────────────────────────┐            ┌────────────────────────┐
+ │ SwiftUI ─ UniFFI ─ cœur Rust │  fichiers  │ Pinkha/                │
+ │   MarkdownVaultStore ◄──────────────────► │   Étagère/Feuille.md   │
+ │   SQLite = INDEX (jetable)   │            │   Livre/…  _assets/…   │
+ └──────────────────────────────┘            │   .compost/            │
+        │ publier (optionnel)                └────────────────────────┘
+        ▼
+  serveur Pinkha : pages publiées, puis MCP pour claude.ai
+```
+
+## 1. Le format du vault — la phase 0 tranche ces points
+
+L'invariant de tout le chantier, à vérifier par **property testing** :
+
+> **`parse(write(f)) ≅ f`** — le format du vault ne perd rien, **modulo les
+> identifiants des blocs non référencés**. L'égalité est définie ainsi : même
+> arbre de blocs, mêmes contenus et styles, mêmes propriétés, même `id` de
+> feuille ; seuls les UUID des blocs que rien ne référence peuvent être
+> retirés au tour suivant. Sans cette définition, le property testing
+> échouerait à tort. (L'export « Partager en texte » actuel, lui, perd
+> volontairement ; ce sont deux fonctions distinctes.)
+
+**Un identifiant stable par feuille — le point le plus important.** Tout
+Pinkha désigne une feuille par son **UUID** : `Entry.leaf_id`, les blocs
+`Leaf { id }`, `pinkha://leaf/<uuid>`, les récents, les onglets, les versets.
+Un chemin de fichier, lui, change à chaque renommage ou déplacement — y
+compris **hors de l'app** (Fichiers, Obsidian). Donc :
+
+- chaque feuille porte une propriété **`id`** (UUID) dans son frontmatter ;
+  l'index tient `id → chemin`, et retrouve un fichier renommé ailleurs à la
+  réindexation ;
+- dans le fichier, les liens restent des **wikiliens `[[Nom]]`**, lisibles par
+  Obsidian ; Pinkha les résout par l'index et, quand il renomme une feuille,
+  **réécrit les liens** qui la visent, comme Obsidian ;
+- les **identifiants de bloc** ne s'écrivent (`^court`) **que sur les blocs
+  référencés** (focus, lien profond) : un `^<uuid>` de 37 caractères sur
+  chaque paragraphe rendrait le fichier illisible.
+
+| Pinkha | Fichier | Statut |
+|---|---|---|
+| Étagère | un dossier | sûr |
+| Feuille | un fichier `.md` + propriété **`id`** (UUID) ; le titre = le nom du fichier, et/ou une propriété `title` | à trancher : caractères interdits dans un nom de fichier ; **deux titres identiques dans un dossier** → suffixe |
+| Icône, couverture, thème, accent, `published_at`, épinglée, ordre manuel, réglages de rendu | **Propriétés** (frontmatter YAML) | sûr (Obsidian : texte, liste, nombre, case, date, date-heure ; pas d'imbrication) — les réglages de rendu, qui sont un bloc structuré, iront en clés plates (`reader_line_spacing`…) |
+| Texte, titres, listes, citations, code, séparateur | Markdown standard | sûr |
+| Gras, italique, barré, lien | Markdown standard | sûr ; **souligné** n'existe pas en Markdown → balise HTML `<u>` |
+| Couleur de texte, surlignage coloré | `==texte==` ; Obsidian n'offre que **6 couleurs** (emoji après `==`) | **à trancher** : Pinkha en a 9 → `<span style="color:…">`, mais le rendu HTML inline par Obsidian n'est **pas confirmé** par sa doc |
+| Case à cocher | `- [ ]` / `- [x]` | sûr |
+| Encadré (callout) avec icône emoji | `> [!type]` | **à trancher** : Obsidian n'a pas d'emoji comme icône (seulement via CSS) ; pistes : emoji en tête du titre (`> [!note] 💡`), ou type personnalisé (repli sur `note` ailleurs) |
+| Identifiant de bloc (focus, liens profonds, recherche) | `^id` (lettres, chiffres, tirets ; fin de ligne, ou ligne seule pour listes/citations) | sûr pour l'essentiel ; Obsidian refuse de lier l'intérieur d'une citation |
+| Lien vers une autre feuille | `[[Feuille]]` (wikilien, défaut d'Obsidian), résolu par l'`id` via l'index | décidé : wikiliens ; un renommage dans l'app réécrit les liens |
+| Sous-page | lien + dossier ou propriété `parent` | à trancher |
+| Image | fichier dans un dossier de pièces jointes, `![[img.heic]]` | sûr ; largeur et légende → `![[img.heic\|200]]` + ligne de légende, à valider |
+| Bloc verset ONT, embed | bloc de code typé (` ```pinkha-verse `) ou HTML commenté | à trancher ; Obsidian l'affiche en code, Pinkha en rendu |
+| **Livre** (base de données) | les feuilles d'un dossier, leurs colonnes en **propriétés** ; le schéma et les vues dans un fichier **`.base`** (YAML : `filters`, `formulas`, `properties`, `summaries`, `views`) | **à valider** : Bases a table, liste, cartes, kanban ; groupement et ordre des colonnes oui ; **aucune clé de tri n'apparaît dans la syntaxe documentée** — le tri par vue de Pinkha (manuel, création…) devra aller dans une extension `pinkha_*` si Obsidian la tolère. **Coût à connaître** : les valeurs sont aujourd'hui indexées par UUID de colonne, le frontmatter par **nom** — renommer une colonne réécrit toutes les feuilles du livre |
+| Compost | dossier `.compost/` | sûr (§ 3) |
+
+**Où vit le vault — décision de Gloire, en phase 0.** Sur iPhone, Obsidian
+n'ouvrirait (à vérifier dans sa doc) que les vaults de **son** dossier iCloud ou
+les vaults locaux : un vault dans le conteneur de Pinkha serait lisible par
+Obsidian sur Mac, pas sur iPhone. L'alternative : l'utilisateur **choisit un
+dossier** (sélecteur de dossier + *security-scoped bookmark*), qui peut être son
+vault Obsidian. Pinkha Manager lui pose la question.
+
+## 2. Le cœur Rust
+
+- **Rust-first, inchangé** : lire et écrire le Markdown se fait en Rust. Le
+  parseur inline de `chaqaq` sert de base ; un parseur de blocs s'y ajoute.
+- **Nouvel adapter `MarkdownVaultStore`** derrière les ports existants
+  (`LeafRepository`, `BookRepository`, `ShelfRepository`) : **les use cases ne
+  changent pas**. C'est exactement ce que l'architecture hexagonale promettait.
+- **SQLite devient un index** reconstructible depuis les fichiers : recherche,
+  `library_snapshot`, tris. Le perdre ne perd rien. La règle du projet sur la
+  dénormalisation (colonne + blob) devient « fichier + index ».
+- Le journal d'opérations et l'horloge hybride de la version précédente
+  **disparaissent** : iCloud transporte des fichiers, pas des opérations.
+
+## 3. iCloud Drive et la perte de données
+
+- **Fichiers fantômes** (pas encore téléchargés) : `NSMetadataQuery` pour les
+  voir, `startDownloadingUbiquitousItem` pour les ramener.
+- **Écritures** : `NSFileCoordinator` ; **changements venus d'ailleurs** :
+  `NSFilePresenter`, qui réindexe le fichier.
+- **Conflits** : `NSFileVersion`, montrés dans l'app (garder l'une, l'autre,
+  les deux).
+- **Perte de données** (base iPhone vidée trois fois, cause inconnue) : le
+  risque change de nature — l'index se reconstruit, et les fichiers sont
+  visibles dans Fichiers. Mais iCloud **propage une vraie suppression** à tous
+  les appareils. Donc :
+  - **l'app ne supprime jamais un fichier en masse** ;
+  - le Compost devient un **dossier `.compost/`** : jeter, c'est déplacer ;
+    vider le Compost est la seule suppression réelle, confirmée. Le point
+    initial le **cache dans Fichiers** et dans Obsidian — c'est voulu ;
+  - les instantanés automatiques continuent (une archive du vault).
+- **Sans iCloud** : le même vault, en local dans le conteneur de l'app.
+
+## 4. La migration
+
+La bibliothèque de Gloire (sept ans d'écrits) passe de SQLite au vault :
+**instantané d'abord** (`snapshot_library`), écriture du vault, relecture du
+vault, **comparaison feuille par feuille** avec la base (l'invariant du § 1,
+sur données réelles), et seulement alors bascule. La base reste conservée tant
+qu'il le veut.
+
+## 5. Claude
+
+| Client | Comment | À construire |
+|---|---|---|
+| **Claude Code** | lit le vault directement (des fichiers) — sur Mac, `~/Library/Mobile Documents/iCloud~com~gloiiire~pinkha/Documents/` si le vault est dans le conteneur de Pinkha, sinon le dossier choisi (§ 1) | rien |
+| **Claude Desktop** | `crates/pinkha-mcp` en **stdio**, branché sur le vault | brancher le crate sur `MarkdownVaultStore` |
+| **claude.ai** (web et mobile) | connecteur MCP **distant** | un serveur — **optionnel, en dernier** (§ 6) |
+
+## 6. Le serveur — réduit à l'optionnel
+
+**Publier une feuille en site** est désormais **le** mécanisme de partage :
+c'est la première fonction serveur.
+
+- L'app **rend le HTML en Rust** (le même rendu que la lecture) et l'envoie,
+  sans aucune synchro ; images par **URL présignée S3**, jamais à travers la
+  Lambda (~6 Mo de réponse max).
+- **Domaine séparé** de `pinkha.app` pour les pages (le modèle `notion.site`) :
+  du contenu d'utilisateurs ne partage pas le domaine des jetons.
+- **Sans compte** (tranché par Pinkha Manager, Gloire peut redresser) : un
+  **jeton de capacité par page**. Le serveur le rend à la publication, l'app le
+  garde dans le Trousseau **synchronisé** (iCloud Keychain,
+  `kSecAttrSynchronizable`) ; le présenter vaut droit de mettre à jour ou de
+  dépublier. Pas de Sign in with Apple, pas de `DELETE /me`, pas de donnée
+  personnelle côté serveur, pas d'obligation Apple 5.1.1(v).
+- **Le revers, et sa parade** : une publication anonyme invite l'abus
+  (hameçonnage hébergé sur notre domaine) → **App Attest** (la requête vient de
+  l'app authentique), limite de débit, lien « signaler » sur chaque page.
+
+**Puis le MCP pour claude.ai** (spec lue le 2026-12-16) :
+
+- OAuth 2.1, **PKCE** obligatoire, **Protected Resource Metadata** (RFC 9728),
+  métadonnées RFC 8414, paramètre `resource` (RFC 8707), `401` +
+  `WWW-Authenticate`, HTTPS port **443**.
+- Côté Claude : **CIMD** ou **DCR** ; retour `https://claude.ai/api/mcp/auth_callback`.
+- **Les comptes arrivent ici**, où l'OAuth les exige vraiment : Sign in with
+  Apple **dans un navigateur** (la page OAuth) exige un **Services ID** et un
+  domaine de retour — l'inverse du flux natif porté d'ONT ; supprimer le compte
+  **révoque** aussi le jeton Apple (API *revoke*, absente du backend ONT).
+- Réponses **JSON non streamées** (Streamable HTTP le permet) : le streaming
+  Lambda passe par les Function URLs, bloquées sur ce compte AWS.
+- **Le serveur doit avoir une copie** : iCloud Drive n'offre aucune API pour
+  qu'un serveur tiers lise les fichiers d'un utilisateur (CloudKit Web
+  Services ne voit pas iCloud Drive), et « seulement les pages publiées »
+  rendrait le connecteur presque inutile. Proposition : un **miroir à sens
+  unique, optionnel et explicite** (« Rendre ma bibliothèque lisible par
+  Claude ») — l'app envoie sur S3 les fichiers modifiés (repérés par leur
+  empreinte) **et son index SQLite** ; la Lambda MCP lit l'index en lecture
+  seule ; tout s'efface d'un geste. **Décision de vie privée** de Gloire (§ 8).
+
+**Infra** (Pinkha Manager) : région **eu-west-3** (RGPD) ; certificats ACM
+d'`api.`/`mcp.` dans cette région, ceux des pages (CloudFront) en us-east-1 ;
+DNS Cloudflare en **DNS seul** ; **Terraform** avec état distant (S3 + verrou)
+— le gabarit d'`ONTBibleWebapp/infra/`, sans recopier son état sur disque ;
+`notion-proxy` ne bouge pas (son URL est dans l'app 1.0 publiée).
+
+## 7. Phases
+
+| # | Phase | Livre | Qui |
+|---|---|---|---|
+| 0 | **Spécification du format** (§ 1, les « à trancher ») | un document + des fichiers d'exemple ouverts dans Obsidian | Pinkha |
+| 1 | **Rust** : écriture/lecture sans perte, `MarkdownVaultStore`, SQLite en index | l'invariant tenu sur toute la bibliothèque de test | Pinkha |
+| 2 | **Vault iCloud** : coordination, fantômes, conflits, `.compost/` | l'app tourne sur des fichiers | Pinkha |
+| 3 | **Migration** de la bibliothèque existante | les sept ans d'écrits, en fichiers | Pinkha |
+| 4 | **Claude en local** (Code : rien ; Desktop : MCP stdio) | Claude lit Pinkha | Pinkha |
+| 5 | **Publication** (jeton de capacité, sans compte) | une feuille → une page web | Pinkha Manager (infra), Pinkha (app) |
+| 6 | **Comptes + miroir + MCP pour claude.ai** | Claude web et mobile lisent Pinkha | Pinkha Manager |
+
+## 8. Décisions qui restent à Gloire
+
+1. **L'ordre des phases** (proposé ci-dessus ; il ne l'a pas encore tranché).
+2. **Où vit le vault** (§ 1) : conteneur de Pinkha, ou dossier choisi —
+   éventuellement son vault Obsidian.
+3. Les points « à trancher » du § 1, présentés avec des exemples à la fin de
+   la phase 0 — surtout : **couleurs** (6 d'Obsidian ou 9 de Pinkha en HTML),
+   **icône des encadrés**, **wikiliens ou liens Markdown**.
+4. Pour les phases 5–6 : compte AWS dédié ou partagé avec ONT, droits IAM,
+   domaine des pages publiées, plafond de budget.
+5. **Phase 6, vie privée** : accepter (ou non) le **miroir** de la bibliothèque
+   sur un serveur pour que claude.ai puisse la lire — optionnel, explicite,
+   effaçable d'un geste.
