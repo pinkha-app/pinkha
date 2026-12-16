@@ -189,4 +189,31 @@ mod tests {
         assert_eq!(store.clear_all_reader_settings()?, 0);
         Ok(())
     }
+
+    /// The trait's default `clear_all_rendering_overrides` drops the theme
+    /// AND the reader settings, and counts a leaf once whichever it had.
+    #[test]
+    fn the_default_rendering_reset_clears_theme_and_settings() -> Result<(), PinkhaError> {
+        use crate::domain::leaf::ReaderSettings;
+        let store = store_temp();
+        let mut themed = doc("themed");
+        themed.theme = Some("calme".into());
+        let mut both = doc("both");
+        both.theme = Some("papier".into());
+        both.reader_settings = Some(ReaderSettings {
+            font_scale: 1.4,
+            ..ReaderSettings::default()
+        });
+        store.save(&themed)?;
+        store.save(&both)?;
+        store.save(&doc("plain"))?;
+
+        assert_eq!(store.clear_all_rendering_overrides()?, 2);
+        for id in [themed.id, both.id] {
+            let leaf = store.load(id)?;
+            assert!(leaf.theme.is_none() && leaf.reader_settings.is_none());
+        }
+        assert_eq!(store.clear_all_rendering_overrides()?, 0);
+        Ok(())
+    }
 }

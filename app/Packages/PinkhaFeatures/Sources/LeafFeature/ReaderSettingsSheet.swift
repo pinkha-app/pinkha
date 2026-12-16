@@ -58,6 +58,10 @@ public struct ReaderSettingsSheet: View {
     /// Current theme key (e.g. "tranquille") — nil means "follow app
     /// settings". Updated immediately on tile tap.
     @Binding var theme: String?
+    /// The theme the leaf renders, when the caller knows it: the ring goes
+    /// to that tile. A leaf that inherits Calme lights Calme, not Original
+    /// — `nil` falls back to matching `theme`'s key.
+    let selectedTheme: AppSettings.Theme?
     /// Per-leaf font scale (1.0 = default). Persisted in Rust via the
     /// leaf view-model once the FFI is in place.
     @Binding var fontScale: Double
@@ -113,6 +117,7 @@ public struct ReaderSettingsSheet: View {
 
     public init(
         theme: Binding<String?>,
+        selectedTheme: AppSettings.Theme? = nil,
         fontScale: Binding<Double>,
         brightness: Binding<Double>,
         appearance: Binding<ReaderAppearance>,
@@ -127,6 +132,7 @@ public struct ReaderSettingsSheet: View {
         onClose: @escaping () -> Void
     ) {
         self._theme = theme
+        self.selectedTheme = selectedTheme
         self._fontScale = fontScale
         self._brightness = brightness
         self._appearance = appearance
@@ -439,7 +445,7 @@ public struct ReaderSettingsSheet: View {
             ForEach(themeOptions) { option in
                 ThemeTile(
                     option: option,
-                    isSelected: option.key == theme,
+                    isSelected: selectedTheme.map { option.theme == $0 } ?? (option.key == theme),
                     isDarkVariant: isDarkVariant
                 ) {
                     Haptic.tap()

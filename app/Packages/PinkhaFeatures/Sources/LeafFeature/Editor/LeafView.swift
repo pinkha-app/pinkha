@@ -612,6 +612,13 @@ public struct LeafView: View {
         .onChange(of: settings.defaultReaderSettings) { _, defaults in
             vm.followDefaultReaderSettings(defaults)
         }
+        // « Apply to all leaves » ran — from this leaf, another one or
+        // Settings: the library no longer holds this leaf's theme nor its
+        // settings, so it drops them in memory too. Editors that are not on
+        // screen reload them from the library when they reappear.
+        .onChange(of: store.renderingResetCount) { _, _ in
+            vm.followDefaultRenderingAfterReset(settings.defaultReaderSettings)
+        }
         // Typing is persisted lazily: block edits land 300 ms after the last
         // keystroke (`saveBlock`'s burst debounce) and the title only on
         // end-editing. `onDisappear` flushes both — but it does NOT fire
@@ -738,23 +745,10 @@ public struct LeafView: View {
             ReaderSettingsSheet(
                 theme: Binding(
                     get: { vm.theme },
-                    set: { newRaw in
-                        vm.saveTheme(newRaw)
-                        // Apple Books pattern : selecting a theme loads
-                        // its full factory defaults (line spacing +
-                        // bold + justify + Personnaliser toggle). The
-                        // user can still override via the customize
-                        // sheet afterwards.
-                        let theme = newRaw.flatMap { AppSettings.Theme(rawValue: $0) }
-                                    ?? settings.theme
-                        var s = vm.readerSettings
-                        s.lineSpacing = theme.defaultLineSpacing
-                        s.bold = theme.defaultBold
-                        s.justify = theme.defaultJustify
-                        s.customLayoutEnabled = theme.defaultCustomLayoutEnabled
-                        vm.saveReaderSettings(s)
-                    }
+                    // A tile hands its key: `nil` is Original's.
+                    set: { selectReaderTheme($0.flatMap(AppSettings.Theme.init(rawValue:)) ?? .original) }
                 ),
+                selectedTheme: effectiveTheme,
                 fontScale: Binding(
                     get: { vm.readerSettings.fontScale },
                     set: { newValue in
@@ -903,8 +897,15 @@ public struct LeafView: View {
                     // custom one (picker shows "System").
                     themeFontFamily: effectiveTheme.fontFamily,
                     themeFontDisplayName: effectiveTheme.fontDisplayName,
-                    fontScale: vm.readerSettings.fontScale,
+                    // The same value the A− / A+ of the sheet beneath
+                    // writes: the two controls cannot disagree.
+                    fontScale: readerSettingsBinding(\.fontScale),
                     readerTheme: effectiveTheme,
+                    themeIsDarkVariant: effectiveThemeDarkVariant,
+                    themeOptions: ReaderThemeOption.all,
+                    onSelectTheme: { selectReaderTheme($0) },
+                    applyToAllLeafCount: store.allLeaves.count,
+                    onApplyToAll: { applyRenderingToAllLeaves() },
                     onCommit: { showingCustomizeThemeSheet = false },
                     onDiscard: { showingCustomizeThemeSheet = false },
                     onReset: {

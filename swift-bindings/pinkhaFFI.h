@@ -1001,6 +1001,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_reorder_blocks(uint64_t ptr, RustBuffer l
 void uniffi_pinkha_fn_method_pinkhaapi_reorder_child_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer parent_id, RustBuffer order, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
+uint32_t uniffi_pinkha_fn_method_pinkhaapi_reset_all_leaf_rendering(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESET_ALL_READER_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESET_ALL_READER_SETTINGS
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_reset_all_reader_settings(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -2349,6 +2354,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_reorder_blocks(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REORDER_CHILD_BLOCKS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REORDER_CHILD_BLOCKS
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_reorder_child_blocks(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_reset_all_leaf_rendering(void
     
 );
 #endif

@@ -56,7 +56,7 @@ public struct DefaultRenderingSettingsView: View {
                 if let lastReset {
                     Text("\(Int(lastReset)) leaves follow the default again.")
                 } else {
-                    Text("Leaves you customized one by one follow this default again. Each one can still be customized afterwards.")
+                    Text("Leaves you customized one by one — their theme and their rendering — follow this default again. Each one can still be customized afterwards.")
                 }
             }
         }
@@ -68,7 +68,7 @@ public struct DefaultRenderingSettingsView: View {
             titleVisibility: .visible
         ) {
             Button("Apply to all leaves", role: .destructive) {
-                lastReset = store.resetAllReaderSettings()
+                lastReset = store.resetAllLeafRendering()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -104,8 +104,23 @@ public struct DefaultRenderingSettingsView: View {
                 ?? Color(uiColor: .label),
             themeFontFamily: theme.fontFamily,
             themeFontDisplayName: theme.fontDisplayName,
-            fontScale: settings.defaultReaderSettings.fontScale,
+            fontScale: binding(\.fontScale),
             readerTheme: theme,
+            themeIsDarkVariant: settings.themeDarkVariant,
+            themeOptions: ReaderThemeOption.all,
+            // Here the theme IS the default: no leaf stores anything.
+            onSelectTheme: { choice in
+                settings.theme = choice
+                settings.defaultReaderSettings =
+                    settings.defaultReaderSettings.withFactoryTypography(of: choice)
+            },
+            applyToAllLeafCount: store.allLeaves.count,
+            onApplyToAll: {
+                RenderingDefaults.applyToAllLeaves(
+                    theme: settings.theme,
+                    readerSettings: settings.defaultReaderSettings,
+                    settings: settings, store: store)
+            },
             onCommit: { showingTypography = false },
             onDiscard: { showingTypography = false },
             onReset: { settings.defaultReaderSettings = LeafReaderSettings() }

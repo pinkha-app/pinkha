@@ -776,6 +776,41 @@ elle ; sinon elle suit le défaut, y compris quand il change.
   dans le même lot que la typographie. Changer l'une détache donc aussi
   l'autre du défaut.
 
+**« Personnaliser le thème » porte tout ce qui change l'aperçu (#510).**
+La feuille (`ReaderThemeCustomizationSheet`) ouvre sur les **Thèmes**
+(`ReaderThemeSwatches` : une pastille par `AppSettings.Theme`, dans son papier
+et son encre, dérivée de `ReaderThemeOption.all` — jamais une palette recopiée),
+puis **Texte**, dont la première ligne est la **taille** (A− / valeur / A+, liée
+au même `fontScale` que la capsule de « Thèmes et réglages » : les deux ne
+peuvent pas diverger). En bas, **« Appliquer à toutes les feuilles »**, après
+confirmation.
+
+- **Thème choisi depuis une feuille** : `RenderingDefaults.leafThemeKey` —
+  `nil` (suivre le thème global) quand c'est le thème global, son nom sinon.
+  L'ancienne règle (« `nil` pour Original ») rendait Original inatteignable
+  sous un autre thème global. L'anneau suit le thème **rendu**
+  (`selectedTheme:` des deux feuilles), pas la clé stockée : une feuille qui
+  hérite de Calme allume Calme. Le thème apporte sa typographie
+  (`withFactoryTypography`) ; taille, police et apparence restent.
+- **Appliquer à toutes les feuilles** (`RenderingDefaults.applyToAllLeaves`) :
+  le thème et les réglages **affichés** deviennent le défaut
+  (`AppSettings.theme` + `defaultReaderSettings`, posés **d'abord**), puis
+  `reset_all_leaf_rendering` vide le thème **et** les réglages de chaque
+  feuille vivante, en **un** appel Rust : un seul `UPDATE` sur SQLite
+  (colonne + blob, `$.reader_settings` et `$.theme`), feuille par feuille par
+  le store sur un vault (frontmatter seul réécrit ; le garde d'empreinte
+  s'applique, et une feuille modifiée ailleurs pendant qu'un éditeur la tient
+  est laissée telle quelle sans arrêter les autres). Rend le nombre de
+  feuilles changées. Réglages → Rendu emploie le même appel.
+- **Les éditeurs ouverts suivent** : `PinkhaStore.renderingResetCount`
+  augmente ; chaque `LeafView` affichée appelle
+  `followDefaultRenderingAfterReset` (mémoire seule, rien de persisté). Les
+  onglets hors écran relisent la bibliothèque à leur `onAppear`.
+- **Pas d'annulation en un geste.** Faisable à bas coût (le cas d'usage
+  rendrait les couples id → thème/réglages effacés, un second appel les
+  réécrirait, Swift garderait l'ancien défaut), non fait : la confirmation et
+  les instantanés couvrent le risque.
+
 ### Icônes : tous les emoji, et les SF Symbols (2026-12-16)
 
 Une icône (leaf, book, shelf, encadré) est une `String` : l'emoji lui-même,

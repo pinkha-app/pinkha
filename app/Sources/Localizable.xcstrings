@@ -2745,17 +2745,6 @@
         }
       }
     },
-    "Leaves you customized one by one follow this default again. Each one can still be customized afterwards.": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les feuilles personnalisées une à une suivent de nouveau ce rendu par défaut. Chacune reste personnalisable ensuite."
-          }
-        }
-      }
-    },
     "Leaves you customized one by one lose their own rendering.": {
       "extractionState": "manual",
       "localizations": {
@@ -9186,6 +9175,165 @@
           "stringUnit": {
             "state": "translated",
             "value": "Publiée à l’adresse %@"
+          }
+        }
+      }
+    },
+    "Themes": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thèmes"
+          }
+        }
+      }
+    },
+    "Text Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du texte"
+          }
+        }
+      }
+    },
+    "Apply to All Leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer à toutes les feuilles"
+          }
+        }
+      }
+    },
+    "Apply to All": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout appliquer"
+          }
+        }
+      }
+    },
+    "Their individual customizations will be replaced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leurs personnalisations individuelles seront remplacées."
+          }
+        }
+      }
+    },
+    "These settings become the default for new leaves, and replace what you customized leaf by leaf.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces réglages deviennent ceux de toute nouvelle feuille, et remplacent ce que vous avez personnalisé feuille par feuille."
+          }
+        }
+      }
+    },
+    "Leaves you customized one by one — their theme and their rendering — follow this default again. Each one can still be customized afterwards.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles personnalisées une à une — leur thème et leur rendu — suivent de nouveau ce réglage. Chacune reste personnalisable ensuite."
+          }
+        }
+      }
+    },
+    "Apply these settings to all %lld leaves?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply these settings to %lld leaf?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply these settings to all %lld leaves?"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Appliquer ces réglages à %lld feuille ?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Appliquer ces réglages aux %lld feuilles ?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld leaves had their own settings. Every leaf follows these now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld leaf had its own settings. Every leaf follows these now."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld leaves had their own settings. Every leaf follows these now."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld feuille avait ses propres réglages. Toutes suivent désormais ceux-ci."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld feuilles avaient leurs propres réglages. Toutes suivent désormais ceux-ci."
+                }
+              }
+            }
           }
         }
       }

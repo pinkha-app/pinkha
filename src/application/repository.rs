@@ -107,4 +107,35 @@ pub trait LeafRepository: Send + Sync {
         }
         Ok(cleared)
     }
+
+    /// Drops every leaf's own rendering — its theme AND its reader
+    /// settings — so each one follows the app-wide default again (« Apply
+    /// to all leaves » of the Customize Theme sheet). Returns how many
+    /// leaves had either.
+    ///
+    /// Same shape as [`Self::clear_all_reader_settings`]: the default goes
+    /// leaf by leaf through `load` / `save`, so a store with a guard (the
+    /// vault's, PHASE-2-VAULT-APP § 4.3) applies it to each write; a store
+    /// backed by a table should override it with one statement.
+    ///
+    /// A leaf the guard refuses (its file changed elsewhere while an editor
+    /// holds it) is left as it is and not counted: the editor will offer
+    /// its own choice for it, and one such leaf must not stop the others.
+    fn clear_all_rendering_overrides(&self) -> Result<u32, PinkhaError> {
+        let mut cleared = 0;
+        for meta in self.list()? {
+            let mut leaf = self.load(meta.id)?;
+            let had_theme = leaf.theme.take().is_some();
+            let had_settings = leaf.reader_settings.take().is_some();
+            if !(had_theme || had_settings) {
+                continue;
+            }
+            match self.save(&leaf) {
+                Ok(()) => cleared += 1,
+                Err(PinkhaError::Conflict { .. }) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        Ok(cleared)
+    }
 }
