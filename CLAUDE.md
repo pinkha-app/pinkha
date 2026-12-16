@@ -820,6 +820,26 @@ vivent dans `Application Support/Pinkha/Images/` (`ImageStorage`).
 - Reste à faire : purger les fichiers d'images dont le bloc n'existe plus
   (au vidage du Compost), et importer les images Notion/Craft.
 
+### Migration vers le vault : prouvée avant d'être proposée (#485)
+
+`migrate_library_to_vault` (`application/migration/`, FFI sur le `PinkhaApi`
+classique, outil Mac `pinkha-migrate`) : instantané `…-before-vault.db`
+**d'abord**, puis tout est lu **depuis l'instantané** (la base vivante n'est
+jamais écrite), écrit dans un dossier vide (ou un vault Obsidian à
+`.obsidian/` seul), relu par un store et un index neufs, comparé élément par
+élément avec `≅`. La bascule n'est proposée que si le rapport est propre.
+Détail et normalisations : `utilities/docs/VAULT-FORMAT.md` § 21.
+
+- Le rapport ne contient **jamais** de contenu : ids, genres, champs, codes.
+  Garder cette règle dans tout ajout (un message d'erreur peut porter un
+  chemin, donc un titre : on ne rapporte que le genre d'erreur).
+- `.pinkha/migration.json` rend la migration reprenable après un arrêt ;
+  `verified` la ferme.
+- Essai à blanc : `cargo run --release --bin pinkha-migrate -- <copie.db>
+  <dossier vide> --covers … --images …` — **sur une copie**, jamais sur un
+  instantané d'origine ; l'outil recopie de toute façon le fichier avant de
+  l'ouvrir.
+
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
 « Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne

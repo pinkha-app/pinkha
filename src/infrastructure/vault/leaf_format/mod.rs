@@ -44,6 +44,8 @@ use super::book_format::row::FrontmatterValue;
 use super::dates::WallClockZone;
 pub use super::error::VaultFormatError;
 
+pub use colors::canonical as canonical_colour;
+pub use frontmatter::is_asset_name;
 pub use ids::{
     block_id_for_path, block_id_for_reference, new_block_reference, pinkha_namespace,
     provisional_leaf_id,

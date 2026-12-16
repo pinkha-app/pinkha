@@ -32,8 +32,14 @@ fn own_publish_date<'a>(published: &'a str, created: &str) -> &'a str {
     }
 }
 
-/// Sets or clears `pinkha.deleted` in a `.base` (§ 20).
-fn mark_deleted(text: &str, deleted: Option<&str>) -> Result<String, PinkhaError> {
+/// Sets or clears `pinkha.deleted` in a `.base` (§ 20), and sets
+/// `pinkha.title` when given: a book moved into a folder whose name is not
+/// its title (a suffix the compost gave it) keeps its title there.
+fn mark_deleted(
+    text: &str,
+    deleted: Option<&str>,
+    title: Option<&str>,
+) -> Result<String, PinkhaError> {
     let mut tree = yaml::load(text).map_err(|e| format_error(".base", e))?;
     if let Node::Map(root) = &mut tree
         && let Some((_, Node::Map(pinkha))) = root.iter_mut().find(|(k, _)| k == "pinkha")
@@ -41,6 +47,9 @@ fn mark_deleted(text: &str, deleted: Option<&str>) -> Result<String, PinkhaError
         match deleted {
             Some(at) => map_set(pinkha, "deleted", Node::str(at)),
             None => map_remove(pinkha, "deleted"),
+        }
+        if let Some(title) = title {
+            map_set(pinkha, "title", Node::str(title));
         }
     }
     Ok(yaml::emit(
@@ -82,9 +91,18 @@ impl Vault<'_> {
 
     /// The rows of a book, as entries: in the app's order while the index
     /// remembers it, then by creation.
-    fn entries_of(&self, book: &Book) -> Result<Vec<Entry>, PinkhaError> {
-        let mut rows = self.index.rows_of(book.id)?;
+    pub(super) fn entries_of(&self, book: &Book) -> Result<Vec<Entry>, PinkhaError> {
+        let rows = self.index.rows_of(book.id)?;
         let aliases = self.index.entry_aliases(book.id)?;
+        Ok(Self::entries_from(book, rows, &aliases))
+    }
+
+    /// Entries from a book's row records, in the order of `aliases` first.
+    pub(super) fn entries_from(
+        book: &Book,
+        mut rows: Vec<LeafRecord>,
+        aliases: &[EntryAlias],
+    ) -> Vec<Entry> {
         let position = |row: &LeafRecord| aliases.iter().position(|a| a.leaf_id == row.id);
         rows.sort_by(|a, b| match (position(a), position(b)) {
             (Some(x), Some(y)) => x.cmp(&y),
@@ -100,8 +118,7 @@ impl Vault<'_> {
             .iter()
             .find(|p| p.type_ == PropertyType::Title)
             .map(|p| p.id);
-        Ok(rows
-            .into_iter()
+        rows.into_iter()
             .map(|row| {
                 let alias = aliases.iter().find(|a| a.leaf_id == row.id);
                 let mut values = row.row_values.clone();
@@ -127,10 +144,17 @@ impl Vault<'_> {
                     deleted_at: row.deleted_at.clone(),
                 }
             })
-            .collect())
+            .collect()
     }
 
     pub(crate) fn save_book(&self, book: &Book) -> Result<(), PinkhaError> {
+        self.save_book_with(book, true)
+    }
+
+    /// Saves a book's folder and `.base`; its rows too when `with_rows`.
+    /// Without, the rows already in the folder are left as they are (the
+    /// migration writes the schema before any row exists).
+    pub(super) fn save_book_with(&self, book: &Book, with_rows: bool) -> Result<(), PinkhaError> {
         for property in book.properties.iter().filter(|p| keyed(&p.type_)) {
             validate_column_name(book, &property.name, Some(property.id))
                 .map_err(|e| PinkhaError::InvalidOperation(e.to_string()))?;
@@ -200,7 +224,11 @@ impl Vault<'_> {
             notion_id: book.notion_id.clone(),
             claimed_id: None,
         })?;
-        self.save_rows(&book, &folder)
+        if with_rows {
+            self.save_rows(&book, &folder)
+        } else {
+            Ok(())
+        }
     }
 
     /// Renames a book's folder and its `.base` after a title change, and
@@ -406,18 +434,26 @@ impl Vault<'_> {
         values || retitled || published
     }
 
-    /// Discards a book: its folder, rows included, to the compost.
-    fn compost_book(&self, id: Uuid) -> Result<(), PinkhaError> {
+    /// Discards a book: its folder, rows included, to the compost, on
+    /// `deleted_at` (now when `None`).
+    pub(super) fn compost_book(
+        &self,
+        id: Uuid,
+        deleted_at: Option<String>,
+    ) -> Result<(), PinkhaError> {
         let record = self.live_book(id)?;
         let target = self.compost_dir_for(&record.path)?;
         self.move_path(&record.path, &target)?;
         self.forget_under(&record.path)?;
         self.forget_schema(id);
         let base_path = paths::rebase(&record.base_path, &record.path, &target);
-        let deleted_at = now();
+        let deleted_at = deleted_at.unwrap_or_else(now);
         let text = self.fs.read(&base_path)?;
-        self.fs
-            .write_atomic(&base_path, &mark_deleted(&text, Some(&deleted_at))?)?;
+        let title = self.title_if_renamed(&record, &target);
+        self.fs.write_atomic(
+            &base_path,
+            &mark_deleted(&text, Some(&deleted_at), title.as_deref())?,
+        )?;
         self.index.put_book(&BookRecord {
             path: target,
             base_path,
@@ -425,6 +461,22 @@ impl Vault<'_> {
             deleted_at: Some(deleted_at),
             ..record
         })
+    }
+
+    /// The book's title as Markdown, when moving it to `to` changes the
+    /// name of its folder (which carries the title when no key does).
+    fn title_if_renamed(&self, record: &BookRecord, to: &str) -> Option<String> {
+        if paths::file_name(&record.path) == paths::file_name(to) {
+            return None;
+        }
+        let links = self.quiet_links();
+        let inline = LeafInline { links: &links };
+        Some(
+            crate::infrastructure::vault::book_format::InlineMarkdown::markdown_of(
+                &inline,
+                &record.title,
+            ),
+        )
     }
 
     pub(crate) fn restore_book(&self, id: Uuid) -> Result<(), PinkhaError> {
@@ -445,7 +497,9 @@ impl Vault<'_> {
         );
         self.move_path(&moved_base, &base)?;
         let text = self.fs.read(&base)?;
-        self.fs.write_atomic(&base, &mark_deleted(&text, None)?)?;
+        let title = self.title_if_renamed(&record, &folder);
+        self.fs
+            .write_atomic(&base, &mark_deleted(&text, None, title.as_deref())?)?;
         self.index.put_book(&BookRecord {
             path: folder.clone(),
             base_path: base,
@@ -496,7 +550,7 @@ impl BookRepository for MarkdownVaultStore {
     }
 
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
-        self.with(|v| v.compost_book(id))
+        self.with(|v| v.compost_book(id, None))
     }
 
     fn list_deleted(&self) -> Result<Vec<BookMeta>, PinkhaError> {

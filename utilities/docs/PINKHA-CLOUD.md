@@ -172,6 +172,13 @@ vault, **comparaison feuille par feuille** avec la base (l'invariant du § 1,
 sur données réelles), et seulement alors bascule. La base reste conservée tant
 qu'il le veut.
 
+> **Construit (#485)** — `VAULT-FORMAT.md` § 21 : le use case, le rapport
+> (sans contenu), la reprise après un arrêt, l'outil `pinkha-migrate` pour
+> les essais à blanc sur Mac, et « Convertir ma bibliothèque en fichiers »
+> dans Réglages › Avancé › Bibliothèque en fichiers. Essai à blanc sur une
+> copie du dernier instantané iCloud : 268 feuilles, 8 livres, **0 écart**.
+> La migration sur l'iPhone reste la décision de Gloire, depuis l'app.
+
 ## 5. Claude
 
 | Client | Comment | À construire |
