@@ -1343,3 +1343,67 @@ noter **oui / non / autre (décrire)**.
 | # | Vérifier | Attendu |
 |---|---|---|
 | X1 | recherche « Ancienne recette » | **aucun** résultat (`.compost/` est caché) |
+
+## 15. Résultats de la vérification — Obsidian 1.15.1, 2026-12-16
+
+Vérifié dans une VM macOS (`pinkha-obsidian`), thème **sombre**, mode lecture,
+vault d'exemple ouvert tel quel. Captures conservées hors dépôt.
+
+### Ce qui tient
+
+| Point | Résultat |
+|---|---|
+| **C2** `<span style="color: var(--color-…)">` | **rendu**, les 10 couleurs ; elles suivent le thème sombre |
+| **C4** gras dans un span | gras **et** coloré |
+| **C3** `<span class>` sans CSS | texte neutre, aucune balise visible |
+| **C5, C6, B3** marqueurs `<!-- pinkha:… -->` | invisibles ; la liste à marqueur en fin de ligne reste une seule liste |
+| **U1, U3** `<u>` et `<span style>` souligné | soulignés |
+| **U2** `__x__` | **gras** — option B écartée, comme prévu |
+| **E1** `> [!note] 💡` | encadré « note » titré par l'emoji |
+| **E2** `> [!💡]` | encadré titré par l'emoji, **mais** `[!sf:…]` devient « Sf lightbulb fill » |
+| **E3** `> [!note\|💡]` | encadré titré « Note », emoji **invisible** |
+| **V1–V4** versets | A : bloc de code ; **B : encadré titré, texte, lien cliquable, hébreu RTL correct** ; C : citation à plat (versets collés sur une ligne) |
+| **M1** `<url>` | lien cliquable ; **M2** `![](url)` : vidéo YouTube intégrée, mais image cassée pour une page ordinaire |
+| **I1** `![[img\|240]]` + légende | taille respectée, légende dessous ; **I2** `\|small` : ignoré (miniature à la taille native) ; **I3** `<figure>` : rendu, indenté |
+| **R1, R3** `^id` | invisible ; l'intégration `![[…#^id]]` montre le seul paragraphe |
+| **G3** nombres, cases | reconnus comme **nombre** et **case à cocher** |
+| **Livres** | table, relations en liens, formule `Auteur.length`, filtre `file.folder` qui exclut la sous-page `Dune/` — tout correct |
+| **L9 tri natif** | **`sort: [{property: Pages, direction: ASC}]` est appliqué** (304 → 387 → 412, contre l'ordre alphabétique par défaut) |
+| **Enfants A** | marqueurs invisibles, enfants affichés à plat |
+| **G4 notes** | **aucune** note `.md` réécrite à l'ouverture |
+
+### Ce qui ne tient pas — et ce que ça change
+
+1. **Obsidian réécrit les `.base` à la simple ouverture.** Les clés
+   inconnues **survivent** (`pinkha:`, `pinkha_*`), mais il **réordonne** les
+   clés (le bloc `pinkha:` passe en tête), **change les guillemets** et
+   **normalise** les chemins (`groupBy: note.Statut` → `Statut`).
+   → L'invariant octet pour octet **ne vaut pas** pour les `.base` : Pinkha les
+   lit et les compare **sémantiquement** (YAML), jamais au texte. Et un `.base`
+   modifié par Obsidian ne doit pas déclencher de conflit de synchro.
+2. **`created` avec `Z` reste du texte** (G2), pas une date-heure — alors que
+   `Lu le: 2026-02-20` est reconnue comme date. → écrire les dates-heures
+   **sans `Z`**, en heure locale avec décalage ou sans (format qu'Obsidian
+   reconnaît : à confirmer avec `2026-12-16T09:30:00`), ou accepter le texte.
+3. **`type: calendar` → « Unknown view type: calendar »** (L11). → option A
+   (`type: table` + `pinkha_view: calendar`) obligatoire.
+4. **Enfants option B** (indentation par tabulation) **devient un bloc de
+   code** — écartée.
+
+### Recommandations confirmées par la vérification
+
+| # | Décision proposée |
+|---|---|
+| O1 couleur | **B** — `<span style="color: var(--color-…)">` |
+| O2 souligné | **A** — `<u>` |
+| O3 icône d'encadré | **A** — `> [!note] 💡` (emoji en titre) ; un SF Symbol s'écrit en clair (`sf:…`), lisible mais pas joli dans Obsidian |
+| O4 verset | **B** — encadré `[!verse]` + lien |
+| O5 embed | **A** — `<url>` ; `![](url)` casse les pages ordinaires |
+| O6 image | **A** — `\|240` / `\|480` en pixels |
+| O8 tri | **C** — la clé **native** `sort:` pour les tris par propriété ; `pinkha_sort` seulement pour les sources propres à Pinkha (manuel puis création, publication) |
+| O9 calendrier | **A** — `table` + `pinkha_view: calendar` |
+| O12 enfants | **A** — marqueurs `<!-- pinkha:children -->` |
+
+Non vérifié ici (exige une interaction souris) : R2 (mise en évidence au clic),
+R5 (forme d'un `^id` généré), I4 (renommage d'une pièce jointe), le thème
+clair, et le Live Preview.
