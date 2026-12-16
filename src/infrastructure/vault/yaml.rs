@@ -18,8 +18,8 @@
 //! - mapping keys that are array indices (`"0"`, `"12"`) come first, in
 //!   numeric order, as in any JavaScript object.
 //!
-//! TEMPORARY: a sibling module is writing the vault's shared YAML emitter.
-//! The two must be merged into one once both have landed (see the PR).
+//! The vault's one YAML writer: the `.base` files of the book codec and the
+//! frontmatter of the leaf codec both go through it.
 
 use yaml_rust2::{Yaml, YamlLoader};
 

@@ -17,6 +17,10 @@ pub enum InlineStyle {
     Italic,
     /// Colored text. The inner `String` is the color name (e.g. `"red"`).
     Color(String),
+    /// Source text that a host format could not interpret (a Markdown
+    /// `#tag`, a footnote mark, inline math…). The run's `content` is kept
+    /// verbatim: shown as typed, and written back without any escaping.
+    Raw,
 }
 
 /// A run of text sharing the same set of [`InlineStyle`]s.

@@ -116,6 +116,10 @@ src/
     sqlite_book_store.rs           SqliteBookStore
     sqlite_shelf_store.rs          SqliteShelfStore
     leaf_store.rs / book_store.rs  JsonStore : tests legacy
+    vault/                         le vault Markdown (`utilities/docs/VAULT-FORMAT.md`) — conversions pures, sans I/O
+      leaf_format/                 une feuille ⇄ un `.md` (write_leaf / parse_leaf, source gardée bloc par bloc, ≅ dans equivalence.rs)
+      book_format/                 un livre ⇄ son `.base` + les valeurs de ligne
+      yaml.rs / dates.rs / error.rs / file_name.rs   partagés : YAML d'Obsidian, § 16 (heure murale + instant), erreurs, noms de fichiers
   extractors/               imports (Notion / Bear / Craft)
     notion/                 reqwest rustls-tls, API v1 paginée, 2-pass mention rewriting
     bear/                   rusqlite read-only + parseur Markdown Bear
@@ -248,7 +252,7 @@ Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 
 ### `domain/leaf.rs`
 Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkha-spécifiques :
-- `BlockContent` — **12 variants** : Text, Heading { level, text }, Quote { icon, text }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed
+- `BlockContent` — **15 variants** : Text, Heading { level, text }, Quote { icon, text }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Verse, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq). Les miroirs Swift ne connaissent pas encore `Raw`.
 - `Block { id: Uuid, content: BlockContent, children: Vec<Block>, color, background_color, text_direction }` — nœud récursif
 - `Leaf { id, cover, icon, title: Vec<InlineText>, blocks: Vec<Block>, shelf_id, parent_leaf_id, locked, created_at, accent_color, text_direction, theme, published_at, pinned_at, manual_order }` — **15 champs**
 - `LeafMeta { id, cover, icon, title, updated_at, created_at, published_at, shelf_id, parent_leaf_id, pinned_at, manual_order }` — vue légère sans blocks pour `list()`, construite **depuis les colonnes SQLite** (pas depuis le blob JSON)

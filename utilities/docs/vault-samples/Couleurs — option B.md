@@ -1,6 +1,7 @@
 ---
 id: 4d54667a-5fdb-4172-83bd-c3fcbe3f186b
-created: 2026-12-16T09:30:00Z
+created: 2026-12-16T09:30
+pinkha_created: 2026-12-16T09:30:00+01:00
 ---
 
 Les 10 couleurs de Pinkha, en `<span style>` avec les variables d'Obsidian :

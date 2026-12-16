@@ -2,7 +2,8 @@ use std::fmt;
 
 use uuid::Uuid;
 
-/// Why a book file could not be read, or a change could not be planned.
+/// Why a vault file (a leaf, a `.base`) could not be read, or a change
+/// could not be planned.
 #[derive(Debug, Clone, PartialEq)]
 pub enum VaultFormatError {
     /// The text is not valid YAML.

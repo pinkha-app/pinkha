@@ -1,15 +1,17 @@
 ---
 id: 01859c1b-7f0f-4025-af35-b6ef2e213f06
-icon: "🧪"
+icon: 🧪
 cover: "[[_assets/3202ea4c-9e30-4214-853c-7f78d363559a.png]]"
-created: 2026-12-16T09:30:00Z
-published: 2026-12-01T08:00:00Z
+created: 2026-12-16T09:30
+pinkha_created: 2026-12-16T09:30:00+01:00
+published: 2026-12-01T08:00
+pinkha_published: 2026-12-01T08:00:00+01:00
 pinkha_pinned: 2026-12-16T10:00:00Z
 pinkha_order: 1
-pinkha_theme: "tranquille"
-pinkha_accent: "purple"
+pinkha_theme: tranquille
+pinkha_accent: purple
 pinkha_reader_font_scale: 1.1
-pinkha_reader_font_family: "Iowan Old Style"
+pinkha_reader_font_family: Iowan Old Style
 pinkha_reader_bold: false
 pinkha_reader_line_spacing: 1.4
 pinkha_reader_paragraph_spacing: 0.6
@@ -18,7 +20,7 @@ pinkha_reader_word_spacing: 0
 pinkha_reader_margin_scale: 0.1
 pinkha_reader_justify: true
 pinkha_reader_dark_variant: false
-pinkha_reader_appearance: "settings"
+pinkha_reader_appearance: settings
 pinkha_reader_custom_layout: false
 ---
 
@@ -84,7 +86,7 @@ Le paragraphe suivant ne contient qu'un lien vers la même sous-page :
 
 Une feuille intégrée (embed interne, O5) :
 
-![[Recettes/Pain]]
+![[Pain]]
 
 Un embed externe (O5, option A) :
 

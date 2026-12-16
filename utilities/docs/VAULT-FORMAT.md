@@ -326,6 +326,9 @@ répandue). **Pourquoi `pinkha_` pour le reste** : ces clés ne veulent rien
 dire hors de Pinkha, et le préfixe les empêche d'entrer en collision avec une
 colonne de livre (§ 9.6).
 
+> Remplacé par le § 16 (heure murale + `pinkha_created`), ordre exact des
+> clés au § 19.2.
+
 **Dates-heures** : RFC 3339 en **UTC** (`Z`), à la seconde (N11). La doc d'Obsidian montre `2020-08-21T10:30:00` (sans fuseau) ; qu'il
 reconnaisse le `Z` comme date-heure est **non documenté** → checklist.
 
@@ -357,6 +360,8 @@ que fait l'affichage `{}` de Rust pour `f32`/`f64`) — `1.4`, jamais
 
 ### 4.3 Règles YAML
 
+- > Pour les clés de Pinkha, remplacé par la forme normalisée d'Obsidian
+  > (§ 18.1, § 19.2) : sans guillemets quand c'est possible.
 - Chaînes **entre guillemets doubles** à l'écriture (YAML lirait `yes`,
   `1.0`, `null`, `2024-01-01` comme autre chose qu'un texte). Nombres, cases
   et dates-heures nus. `id` nu (un UUID n'est jamais ambigu).
@@ -1221,7 +1226,7 @@ noter **oui / non / autre (décrire)**.
 | B3 | les marqueurs `<!-- pinkha:… -->` | **invisibles** en lecture **et** en Live Preview (curseur ailleurs) |
 | B4 | `![[Lectures.base]]` | la base intégrée (tableau) |
 | B5 | `[[Une sous-page]]` seul sur sa ligne (bloc `Leaf`) et `[[Une sous-page\|Une sous-page]]` (paragraphe) | deux liens identiques à l'œil, qui ouvrent `Tous les blocs/Une sous-page.md` |
-| B6 | `![[Recettes/Pain]]` (embed interne) | la note intégrée |
+| B6 | `![[Pain]]` (embed interne ; `![[Recettes/Pain]]` jusqu'au § 19) | la note intégrée |
 | B9 | `<https://obsidian.md>` seul sur sa ligne (embed externe) | un lien cliquable |
 | B10 | l'image `\|240` suivie de sa légende | image à 240 px, légende dessous |
 | B7 | saut de ligne simple dans un paragraphe | affiché comme un saut |
@@ -1597,3 +1602,122 @@ touchent aucune ligne.
   le codec ne l'imite pas (un livre Pinkha a toujours au moins une vue).
 - L'émetteur YAML vit dans `book_format/yaml.rs` en attendant d'être fusionné
   avec l'émetteur partagé du vault.
+
+## 19. Phase 1A — ce que le codec des feuilles a établi (2026-12-16)
+
+Codec : `src/infrastructure/vault/leaf_format/` (issue #420). Partagés avec
+le codec des livres : `vault/yaml.rs` (l'émetteur d'Obsidian, § 18.1),
+`vault/dates.rs` (§ 16), `vault/error.rs`, et `vault/file_name.rs` (§ 3).
+
+### 19.1 Lecture des blocs : un scanner ligne à ligne, pas `pulldown-cmark`
+
+Le critère décisif est l'aller-retour octet pour octet (§ 1.2) : chaque
+octet du fichier appartient à un bloc ou à un intervalle entre deux blocs, et
+se réécrit tel quel. Un analyseur CommonMark normalise ce qu'il faut garder
+(lignes paresseuses, blancs) et ignore les formes d'Obsidian (encadrés,
+wikiliens, `^id`) et les marqueurs de Pinkha. Le scanner lit **strictement**
+ce que l'écrivain produit, plus les graphies courantes d'Obsidian ; tout le
+reste devient un bloc brut. Une erreur de lecture ne peut donc coûter que de
+l'interprétation, jamais des octets.
+
+### 19.2 Le frontmatter
+
+- Ordre écrit : `id`, `title`, `icon`, `cover`, `created`,
+  `pinkha_created`, `published`, `pinkha_published`, `pinkha_pinned`,
+  `pinkha_order`, `pinkha_locked`, `pinkha_theme`, `pinkha_accent`,
+  `pinkha_direction`, `pinkha_notion_id`, les 12 `pinkha_reader_*` (ordre du
+  § 4.2), `pinkha_deleted`, puis les valeurs de colonnes d'une ligne de
+  livre (codec des livres, dans l'ordre des colonnes).
+- Guillemets : la forme d'Obsidian (§ 18.1), comme pour les `.base`. Les
+  valeurs de colonnes gardent la forme du codec des livres (§ 4.3, texte
+  entre guillemets) — **écart à aligner**.
+- Une clé **inchangée** garde son texte exact ; une clé inconnue garde sa
+  place. Une clé nouvelle de Pinkha va après la dernière clé de Pinkha qui
+  la précède dans l'ordre ci-dessus ; s'il n'y en a aucune, en tête.
+- Un frontmatter qui ne se découpe pas clé par clé (JSON, mapping en ligne)
+  se réécrit **en entier** quand il change : clés de Pinkha, puis les autres.
+- `pinkha_pinned` et `pinkha_deleted` sont des instants écrits tels quels
+  (pas de paire heure murale).
+- Un frontmatter invalide est une erreur typée (`InvalidYaml`) ; un
+  frontmatter qui n'est pas un mapping aussi (`InvalidValue`).
+
+### 19.3 Dates (§ 16, précisions)
+
+- **Quel décalage à l'écriture** : un instant en UTC (`Z`, `+00:00` — la
+  forme des horloges de l'app) n'a pas encore de décalage choisi : il est
+  écrit dans le décalage du fuseau d'écriture **à cet instant**. Tout autre
+  décalage est gardé. Un instant relu dans le fichier n'est jamais
+  re-localisé.
+- Un `created` sans heure (`2026-12-01`) d'une note d'Obsidian se lit à
+  minuit dans le fuseau de lecture.
+- Une heure murale modifiée dans Obsidian, ou un `title` que le renommage
+  contredit, marque la lecture `edited_outside` : la prochaine écriture
+  réécrit les clés, même sans autre changement.
+- Le fuseau est **toujours** un paramètre (`WallClockZone`, partagé avec
+  le codec des livres ; il donne aussi le décalage **à un instant**, pour
+  localiser). `chrono-tz` est refusé par `cargo audit` (non maintenu) : les
+  tests de fuseau ont leurs propres règles de Paris et de Montréal
+  (`tests/vault_support/zones.rs`), changements d'heure compris — Paris →
+  Montréal, et à travers les quatre changements de 2026. Le reste du § 18.6
+  sur les fuseaux est ainsi levé pour les feuilles.
+
+### 19.4 Blocs : précisions et ajouts
+
+| Point | Retenu |
+|---|---|
+| ligne vide **entre** deux blocs | seulement entre éléments de liste **de même nature** (puce/puce, numéro/numéro, case/case) — c'est ce que montre l'exemple ; le § 6.1 disait « de même profondeur » |
+| ligne vide **dans** un bloc | une ligne `<br>` seule (une vraie ligne vide couperait le bloc) |
+| fermeture des enfants (O12) | `<!-- /pinkha:children -->`, comme l'exemple vérifié ; la graphie `<!-- pinkha:/children -->` de la grammaire du § 6.6 est lue aussi |
+| sous-page, livre ou embed **hors du vault** | marqueurs `<!-- pinkha:leaf id="…" -->`, `<!-- pinkha:book id="…" -->`, `<!-- pinkha:embed url="…" -->` (une URL sans schéma ou avec des blancs) |
+| `^id` | en fin de ligne pour paragraphe, titre, élément de liste ; sur sa propre ligne pour tout le reste (image, embed, sous-page, livre, séparateur, code, verset, bloc brut) |
+| attributs + `^id` d'un élément de liste | `- texte <!-- pinkha:block … --> ^id`, sur la dernière ligne du texte |
+| verset sans texte en cache | `> [!verse] <référence> — La Bible ONT` puis le lien ; le texte vient du cache (`passage`) à la lecture |
+| verset, image, code… avec enfants | marqueurs `pinkha:children` après le bloc |
+| largeur d'image relue | ≤ 360 px : Small ; ≤ 720 px : Medium ; au-delà : Full (la source garde la valeur d'Obsidian) |
+| code ` ```dataview ` | relu comme bloc **Code**, pas brut : le texte est gardé sans perte, et la clôture aussi tant qu'il ne change pas (écart au § 6.8) |
+| couleur hors palette | `<span class="pinkha-<nom>">` (O1-C), relu |
+| `title` sur plusieurs lignes | `<br>` |
+
+### 19.5 Échappements ajoutés au § 7.4
+
+- `$` toujours (un `&#32;` ou un délimiteur peut séparer `$` du blanc qui
+  le suit, et `$x$` est une formule) ;
+- `!` et `^` en fin de segment, devant un autre segment (`![`, `^[`) ;
+- en début de ligne : `-`, `+`, `=` et `1.` / `1)` (liste, titre souligné) ;
+- espace ou tabulation en **bord de ligne** : `&#32;` / `&#9;` ;
+- « blanc » veut dire espace ou tabulation : une espace insécable est du texte.
+
+### 19.6 Identifiants
+
+- Espace des identifiants provisoires (§ 5.2) : `UUID v5(NAMESPACE_URL,
+  "https://pinkha.app/vault")`.
+- Un bloc référencé : `UUID v5(id de la feuille, "^" + id court)` ; sinon
+  `UUID v5(id de la feuille, "2.0.1")` (§ 8.2).
+
+### 19.7 Le modèle (§ 11)
+
+- **Ajoutés** : `BlockContent::Raw { markdown }` et `InlineStyle::Raw`
+  (dans `chaqaq`). Les miroirs Swift (`BlockContentFfi`, `InlineStyleFfi`)
+  ne les connaissent **pas encore** : à faire avant que le store du vault ne
+  serve ces blocs à l'app (phase 2).
+- **Pas ajouté** : `Leaf.extra_frontmatter`. Les clés inconnues vivent dans
+  la source gardée par l'adaptateur (`LeafSource`, rendue par la lecture et
+  redonnée à l'écriture), comme la source des blocs : Pinkha ne les modifie
+  jamais, et le domaine n'a pas à les porter.
+
+### 19.8 Ce qu'Obsidian pourrait lire autrement
+
+Le lecteur de Pinkha est plus souple que CommonMark sur l'emphase (il ne
+regarde que les blancs, pas la ponctuation autour des `*`). L'aller-retour
+dans Pinkha est exact ; dans Obsidian, deux cas rares s'affichent mal :
+deux segments voisins sans style commun (`*a****b***`) et un `**` collé à une
+ponctuation suivie d'une lettre. Non vérifié dans Obsidian.
+
+### 19.9 Les fichiers d'exemple
+
+Les fichiers des options **retenues** (§ 16), `Tous les blocs` et sa
+sous-page, et l'étagère `Recettes/` sont passés au schéma de dates du § 16
+et aux guillemets d'Obsidian ; `![[Recettes/Pain]]` y devient `![[Pain]]`
+(le chemin le plus court, § 5.3). Ce sont maintenant **exactement** les
+octets qu'écrit le codec. Les options écartées gardent leur forme : elles
+servent de test de lecture.

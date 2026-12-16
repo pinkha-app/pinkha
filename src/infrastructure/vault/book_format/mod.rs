@@ -19,14 +19,14 @@
 //!   YAML output, so that Obsidian's rewrite on open is a no-op.
 
 pub mod base;
-pub mod dates;
-pub mod error;
+pub use super::dates;
+pub use super::error;
 mod expr;
 pub mod meaning;
 pub mod obsidian;
 pub mod rename;
 pub mod row;
-pub mod yaml;
+pub use super::yaml;
 
 pub use base::{
     BaseContext, BaseExtras, ForeignColumns, InlineMarkdown, NoForeignColumns, ParsedBase,

@@ -1,6 +1,7 @@
 ---
 id: 1d3b60cc-9f4b-4624-85ec-0d70603c5e96
-created: 2026-12-16T09:30:00Z
+created: 2026-12-16T09:30
+pinkha_created: 2026-12-16T09:30:00+01:00
 ---
 
 Un paragraphe parent.

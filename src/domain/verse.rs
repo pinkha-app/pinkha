@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 /// Where the passage lives on the ONT site. `/fr/lire/` is the form both
 /// ONT readers and the web open (a browser follows its redirect, query
 /// included); it is the one the ONT itself shares.
-const SITE_PASSAGE_ROOT: &str = "https://ontbible.com/fr/lire";
+pub const SITE_PASSAGE_ROOT: &str = "https://ontbible.com/fr/lire";
 
 /// Who the text belongs to, shown on every verse block.
 pub const ONT_ATTRIBUTION: &str = "La Bible ONT";
