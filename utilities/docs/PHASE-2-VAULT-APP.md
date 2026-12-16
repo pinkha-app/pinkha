@@ -1,0 +1,1210 @@
+# Phase 2 — l'app sur le vault : conception
+
+> Phase 2 du plan `PINKHA-CLOUD.md` (§ 3, § 7). Issue #438. Écrit le
+> 2026-12-16. **Aucun code** : ce document fixe ce que les PR de la phase 2
+> construisent, dans quel ordre, et avec quels tests.
+>
+> Il part du store tel que le laisse la PR #437 (ouverte à cette date) :
+> `remove_permanently` devient `move_to_trash` + `remove_empty_dir`, et le
+> Compost devient `.trash/`, partagé avec Obsidian.
+>
+> **Règle de lecture.** Chaque affirmation sur une API Apple cite la page de
+> documentation lue le 2026-12-16 (forme JSON de developer.apple.com, pages
+> d'archive, forums). Ce qui n'a pas pu être confirmé est marqué
+> **⚠️ non confirmé — à vérifier sur l'appareil**. Les sources sont en § 11.
+
+## Sommaire
+
+0. Résumé — les trois réponses
+1. Le pont Rust ↔ Swift
+2. Ouvrir un vault
+3. iCloud : fantômes et changements venus d'ailleurs
+4. Conflits
+5. La corbeille du système
+6. La bascule dans l'app
+7. Performance : l'index incrémental
+8. Découpage en PR
+9. Risques de perte de données
+10. Décisions qui restent à Gloire
+11. Sources
+
+---
+
+## 0. Résumé — les trois réponses
+
+| Question | Réponse | Statut |
+|---|---|---|
+| `NSMetadataQuery` voit-il un dossier choisi **hors** du conteneur (le vault Obsidian) ? | **Non, en pratique.** La portée faite pour ça (`NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope`) est documentée, mais rend zéro résultat chez plusieurs développeurs ; le support technique d'Apple a qualifié ce comportement de « non conforme à la doc » (FB9631965). Pour un dossier externe : **un `NSFilePresenter` sur la racine du vault** (seul `presentedSubitemDidChange(at:)` est fiable) **+ une relecture incrémentale à chaque retour au premier plan**. | doc + forums ; ⚠️ à vérifier sur l'appareil |
+| `trashItem` sur un élément d'iCloud Drive, sous iOS ? | **Inconnu.** La doc dit seulement « iOS 11+, déplace vers la corbeille », sans discussion. Les forums montrent que les éléments supprimés d'iCloud Drive vivent dans `Mobile Documents/.Trash/` et que l'état « supprimé » est une propriété de l'**enregistrement** du fichier chez le *file provider*. Rien ne dit qu'un appel tiers y mène. Protocole instrumenté en § 5.3. | ⚠️ non confirmé |
+| Sur quel fil arrivent les appels du trait étranger ? | **Sur le fil Rust qui fait l'appel**, de façon synchrone : UniFFI appelle un pointeur de fonction C d'une *vtable* Swift. Donc sur le fil principal si Swift a appelé `PinkhaApi` depuis `@MainActor`. L'implémentation Swift est `Sendable`, ne touche jamais au `MainActor`, et les appels longs (ouverture, relecture) passent par `Task.detached`. | source UniFFI 0.32 lue |
+
+**Les mots de ce document**
+
+| Terme | Ce qu'il veut dire ici |
+|---|---|
+| *file coordination* | le verrou inter-processus de Foundation (`NSFileCoordinator`) que le démon iCloud respecte aussi |
+| *file presenter* | un objet inscrit auprès du système pour être prévenu des changements coordonnés d'un fichier ou d'un dossier |
+| fantôme (*placeholder*, *dataless file*) | un fichier iCloud connu de l'appareil mais dont les octets ne sont pas encore téléchargés |
+| *foreign trait* | un trait Rust implémenté en Swift et appelé par Rust (UniFFI) |
+| *security-scoped bookmark* | un jeton persistant qui rouvre l'accès à un dossier choisi par l'utilisateur hors du bac à sable |
+
+---
+
+## 1. Le pont Rust ↔ Swift
+
+### 1.1 Où vit la frontière
+
+```
+ use cases ─► ports ─► MarkdownVaultStore ─► VaultFileSystem (port Rust, &str, io::Result)
+                                                   │
+                                   ForeignFileSystem (adapter Rust, src/ffi/vault_files.rs)
+                                                   │  UniFFI : foreign trait `VaultFiles`
+                                                   ▼
+                                   CoordinatedVaultFiles (Swift, PinkhaCore)
+                                                   │
+                              NSFileCoordinator + FileManager + security scope
+```
+
+**Le port `VaultFileSystem` ne devient pas le trait UniFFI.** Deux raisons :
+
+- UniFFI ne passe pas de références aux méthodes d'un trait étranger :
+  « *references in foreign trait methods aren't supported, so all parameters
+  must be passed by value* » (manuel UniFFI, *Foreign traits*). Le port prend
+  des `&str` et rend des `io::Result` ; le changer ferait fuir UniFFI dans
+  `infrastructure/`.
+- Le port reste testable sans FFI (`StdFileSystem`, `MemoryFileSystem`), et
+  la règle de dépendance du dépôt (`infrastructure` ne connaît pas `ffi`) tient.
+
+Donc : un trait FFI `VaultFiles` (valeurs possédées, erreurs FFI) dans
+`src/ffi/`, et un adapter `ForeignFileSystem(Arc<dyn VaultFiles>)` qui
+implémente le port. C'est le même découpage que `PinkhaError` FFI ↔
+`PinkhaError` cœur.
+
+### 1.2 Le port Rust s'élargit d'abord (PR R1)
+
+Le port actuel fait **un appel par fichier** pour lire, puis un pour la date
+(`read` + `modified` dans `first_read`). Sur le disque, ça ne coûte rien
+(47 ms pour 2 500 fichiers, § 7). À travers la coordination, chaque appel
+coûte ~1 ms (§ 7.2). Le port gagne trois méthodes, **avec une
+implémentation par défaut** pour que `StdFileSystem` et `MemoryFileSystem` ne
+changent presque pas :
+
+| Méthode | Rôle | Défaut |
+|---|---|---|
+| `stat(path) -> Option<FileStat>` | `kind`, date, **taille**, état de téléchargement, conflit en attente | `kind` + `modified` |
+| `walk(dir) -> Vec<WalkEntry>` | tout l'arbre sous `dir`, avec `stat` de chaque élément, en **un** appel | récursion sur `list` + `stat` |
+| `read_many(paths) -> Vec<ReadOutcome>` | lire un lot de fichiers en **un** appel (Swift les coordonne en lot) | boucle sur `read` |
+
+Et deux changements de forme :
+
+- **des octets, pas du texte** : `read` / `write_atomic` passent à `Vec<u8>`
+  côté FFI. La réécriture d'une feuille est exacte à l'octet ; un aller-retour
+  par `String` Swift laisserait la décision de décodage (BOM, UTF-8 invalide)
+  à Foundation. Rust décode avec `String::from_utf8`, comme `read_to_string`
+  aujourd'hui. Les images de `_assets/` en ont besoin de toute façon.
+- **une écriture conditionnelle** :
+  `write_atomic_if(path, bytes, expected: Option<Fingerprint>)` — Swift relit
+  l'empreinte **dans le bloc d'écriture coordonnée** et refuse si elle a
+  changé. C'est la garde du § 4.3.
+
+```rust
+pub struct FileStat {
+    pub kind: EntryKind,
+    pub modified: Option<SystemTime>,
+    pub size: Option<u64>,
+    pub download: Download,          // Local | Stale | NotDownloaded | NotUbiquitous
+    pub has_conflicts: bool,
+}
+```
+
+### 1.3 Le trait FFI — forme UDL exacte
+
+Le dépôt déclare son API en UDL (`build.rs` → `generate_scaffolding`) : on
+reste en UDL. La forme recommandée par UniFFI 0.32 est le **trait avec
+`[WithForeign]`** ; le `callback interface` est « *soft deprecated* » (manuel,
+*Callback interfaces*). Version verrouillée : `uniffi 0.32.2` (`Cargo.lock`).
+
+```webidl
+enum VaultEntryKind { "File", "Dir" };
+enum VaultDownload { "Local", "Stale", "NotDownloaded", "NotUbiquitous" };
+
+dictionary VaultStat {
+  VaultEntryKind kind;
+  i64? modified_ms;        // ms depuis l'époque Unix
+  u64? size;
+  VaultDownload download;
+  boolean has_conflicts;
+};
+
+dictionary VaultWalkEntry {
+  string path;             // relatif au vault, séparé par '/', sans '/' initial
+  VaultStat stat;
+};
+
+dictionary VaultRead {
+  string path;
+  bytes? contents;         // None : voir `failure`
+  VaultIoError? failure;
+};
+
+[Error]
+interface VaultIoError {
+  NotFound(string path);
+  AlreadyExists(string path);
+  PermissionDenied(string path, string detail);
+  NotDownloaded(string path);          // fantôme : téléchargement demandé, rien lu
+  Changed(string path);                // empreinte différente (write_atomic_if)
+  Unsupported(string detail);          // ex. pas de corbeille
+  Cancelled(string detail);            // coordination annulée (app suspendue)
+  Other(string detail);
+};
+
+[Trait, WithForeign]
+interface VaultFiles {
+  [Throws=VaultIoError] bytes read(string path);
+  [Throws=VaultIoError] sequence<VaultRead> read_many(sequence<string> paths);
+  [Throws=VaultIoError] void write_atomic(string path, bytes contents, string? expected_fingerprint);
+  [Throws=VaultIoError] void create_dir_all(string path);
+  [Throws=VaultIoError] sequence<VaultWalkEntry> list(string dir);
+  [Throws=VaultIoError] sequence<VaultWalkEntry> walk(string dir);
+  [Throws=VaultIoError] VaultStat? stat(string path);
+  [Throws=VaultIoError] void rename(string from, string to);
+  [Throws=VaultIoError] string? move_to_trash(string path);
+  [Throws=VaultIoError] void remove_empty_dir(string path);
+};
+
+interface PinkhaApi {
+  constructor(string db_path);
+  [Name=open_vault, Throws=PinkhaError]
+  constructor(VaultFiles files, string index_path);
+  // … méthodes existantes inchangées …
+};
+```
+
+**Pourquoi `[Error] interface` et pas `[Error] enum`.** Un `enum` d'erreur
+UDL est « plat » : les données associées ne traversent pas (manuel,
+*Errors in UDL*). Ici Swift **lève** l'erreur et Rust doit retrouver le
+chemin : il faut la forme à champs. ⚠️ non confirmé : qu'un `[Error] enum`
+plat soit refusé comme erreur d'un trait étranger — la forme à champs évite
+la question.
+
+**Ce que Swift voit.** Pour un trait `WithForeign`, le générateur Swift
+d'UniFFI 0.32 produit `public protocol VaultFiles: AnyObject, Sendable` et une
+classe `VaultFilesImpl` pour les implémentations Rust (`gen_swift/mod.rs`,
+`object_names` ; gabarit `Protocol.swift`). L'implémentation Swift s'écrit
+donc :
+
+```swift
+final class CoordinatedVaultFiles: VaultFiles {   // Sendable exigé par le protocole
+    let root: URL                                  // immuable
+    let presenter: VaultPresenter                  // § 3.4
+    func read(path: String) throws -> Data { … }
+    …
+}
+```
+
+**Côté Rust.** `PinkhaApi::open_vault(files: Arc<dyn VaultFiles>, index_path)`
+(les traits `WithForeign` arrivent en `Arc<dyn …>`, manuel *Foreign traits*).
+Le trait Rust porte `Send + Sync + Debug`, comme l'exemple du manuel.
+
+### 1.4 Les erreurs
+
+Trois étages, chacun convertit à sa frontière :
+
+```
+NSError (Swift)  ──►  VaultIoError (FFI)  ──►  io::Error (port)  ──►  PinkhaError (cœur)  ──►  PinkhaError FFI
+```
+
+**Swift → `VaultIoError`** (dans `CoordinatedVaultFiles`, un seul `switch`) :
+
+| `CocoaError.Code` | `VaultIoError` |
+|---|---|
+| `.fileNoSuchFile`, `.fileReadNoSuchFile` | `NotFound` |
+| `.fileWriteFileExists` | `AlreadyExists` |
+| `.fileReadNoPermission`, `.fileWriteNoPermission` | `PermissionDenied` |
+| `.userCancelled` | `Cancelled` — la coordination est annulée quand le processus est suspendu pendant l'attente (doc `NSFileCoordinator`, « *File Coordinators and iOS* ») |
+| `.featureUnsupported` | `Unsupported` |
+| `.ubiquitousFileUnavailable` | `NotDownloaded` |
+| tout le reste | `Other(error.localizedDescription + domaine + code)` |
+
+**Une erreur que Swift n'a pas déclarée** (une exception Objective-C, un
+`throw` d'un autre type) : UniFFI la convertit en
+`UnexpectedUniFFICallbackError`, **et panique si aucun
+`From<uniffi::UnexpectedUniFFICallbackError>` n'existe pour le type
+d'erreur** (manuel, *Foreign traits* et *Rust → Foreign calls*). Ce `From`
+vers `VaultIoError::Other` est **obligatoire** dans la PR R5.
+
+**`VaultIoError` → `io::Error`** (dans `ForeignFileSystem`) :
+
+| `VaultIoError` | `io::ErrorKind` |
+|---|---|
+| `NotFound` | `NotFound` |
+| `AlreadyExists` | `AlreadyExists` (le contrat de `rename` en dépend) |
+| `PermissionDenied` | `PermissionDenied` |
+| `Unsupported` | `Unsupported` (le contrat de `move_to_trash` en dépend, #437) |
+| `Cancelled` | `Interrupted` → `is_transient` = vrai, donc retenté |
+| `NotDownloaded`, `Changed` | `io::Error::other(VaultCondition::…)` : une erreur **typée** que le store reconnaît par `get_ref().downcast_ref()` |
+| `Other` | `Other` |
+
+**Dans le store**, `NotDownloaded` et `Changed` ne sont **pas** des échecs
+ordinaires (§ 3, § 4) ; tout le reste remonte en `PinkhaError::Io`, donc en
+`Storage` côté FFI (récupérable, bouton « Réessayer »).
+
+### 1.5 Les fils d'exécution
+
+**Fait établi.** Un appel Rust → Swift passe par une *vtable* : une structure
+`repr(C)` de pointeurs de fonction que Swift enregistre au démarrage ; Rust
+appelle le pointeur, **sur son propre fil**, et attend le retour (manuel,
+*Rust → Foreign calls*). Pas de file, pas de saut de fil.
+
+Donc :
+
+| Qui appelle `PinkhaApi` | Où tourne `CoordinatedVaultFiles` |
+|---|---|
+| une vue `@MainActor` (aujourd'hui : presque tout, par `PinkhaStore`) | le fil principal |
+| un `Task.detached` | un fil du *pool* coopératif |
+| la relecture déclenchée par le *presenter* (§ 3.4) | le fil du `Task.detached` qui la lance |
+
+**Règles qui en découlent.**
+
+1. **`CoordinatedVaultFiles` est `nonisolated` et sans état mutable.** Le
+   protocole généré est `Sendable` ; aucun `DispatchQueue.main.sync`, aucun
+   `MainActor.assumeIsolated` : le fil principal peut être précisément celui
+   qui attend.
+2. **Un `NSFileCoordinator` neuf par opération**, créé sur le fil de l'appel :
+   « *Each file coordinator object you create should be used on a single
+   thread only* » et « *meant to be used on a per-file-operation basis* » (doc
+   `NSFileCoordinator`).
+3. **Chaque coordinateur est créé avec `init(filePresenter: vaultPresenter)`.**
+   Sinon notre propre *presenter* reçoit les notifications de nos propres
+   écritures — « *Receiving such notifications could also deadlock if the file
+   presenter's code and its notifications run on the same thread* » (doc
+   `init(filePresenter:)`).
+4. **Le *presenter* a sa propre `OperationQueue` série**, jamais
+   `OperationQueue.main` (doc `presentedItemOperationQueue`).
+5. **Un rappel du *presenter* n'appelle jamais Rust de façon synchrone et ne
+   coordonne rien.** Il note le chemin dans un ensemble protégé et programme
+   une relecture différée (§ 3.4).
+
+**Le scénario d'interblocage que la règle 5 évite.**
+
+```
+fil A (principal)                       fil P (file du presenter)
+───────────────────                     ─────────────────────────
+api.saveLeaf()                          
+  └ verrou de l'index (Mutex Rust) ✔    
+  └ coordinate(writingItemAt: X)        Obsidian écrit Y → presentedSubitemDidChange(Y)
+      attend…                             └ api.reindex([Y])  ← appel synchrone
+                                              └ verrou de l'index ✘ (tenu par A)
+```
+
+Si l'écriture de A doit attendre que P rende la main (un `relinquish…` en
+cours sur la même file), personne ne bouge. La règle 5 coupe la boucle : P ne
+prend jamais le verrou de l'index.
+
+6. **Ne jamais imbriquer deux coordinations.** Appeler une méthode de
+   coordination depuis le bloc d'une écriture lève une exception, sauf une
+   lecture du même fichier (doc `coordinate(writingItemAt:…)`). Un
+   déplacement coordonne **les deux chemins en un seul appel**
+   (`coordinate(writingItemAt:options:writingItemAt:options:…)`, qui fait « *the
+   canonical lock ordering that is required to prevent a potential deadlock* »).
+7. **Le fil principal ne doit pas attendre longtemps.** Une lecture
+   coordonnée d'un fichier non téléchargé « *blocks (potentially for a long
+   time)* » (doc `coordinate(readingItemAt:…)`) : le *watchdog* d'iOS tuerait
+   l'app. D'où la règle des fantômes (§ 3.2 : on ne lit **jamais** un fantôme,
+   on lève `NotDownloaded`) et d'où le passage de l'ouverture et des relectures
+   en `Task.detached`. Les opérations d'édition (une feuille, ~1–2 ms de
+   coordination, § 7.2) restent synchrones en phase 2 ; Sentry mesure déjà
+   les blocages du fil principal (*app hang*), on lit ce compteur avant
+   d'aller plus loin.
+
+### 1.6 Chaque opération, côté Swift
+
+| Port | Coordination | Opération | Remarque |
+|---|---|---|---|
+| `read` | lecture, `.withoutChanges` | `Data(contentsOf:)` | refus si `ubiquitousItemDownloadingStatus == .notDownloaded` → `startDownloadingUbiquitousItem` + `NotDownloaded` |
+| `read_many` | `prepare(forReadingItemsAt: [racine])` puis une lecture coordonnée par fichier, **même coordinateur**, même fil | idem | « *much more efficient* » (doc `prepare(…)`) ; mesuré ×14 (§ 7.2) |
+| `walk`, `list` | **une** lecture coordonnée du dossier | `FileManager.enumerator(at:includingPropertiesForKeys:)` avec date, taille, dossier, téléchargement, conflit | c'est le motif de l'article Apple *Providing access to directories* |
+| `stat` | lecture `.withoutChanges` | `resourceValues(forKeys:)` | |
+| `write_atomic` | écriture, `.forReplacing` si le fichier existe | fichier existant : écrire dans `url(for: .itemReplacementDirectory, …)` puis `FileManager.replaceItemAt(_:withItemAt:)` ; nouveau fichier : `Data.write(to:options: .atomic)` | `replaceItemAt` « *ensures no data loss occurs* » et met à jour l'**enregistrement** existant ; un « supprimer puis déplacer » crée un autre enregistrement côté iCloud (DTS, forum 818723). Si `expected_fingerprint` est donné : relire et comparer **dans le bloc** (lecture autorisée dans une écriture, doc), sinon `Changed` |
+| `create_dir_all` | écriture sur le dossier parent | `createDirectory(withIntermediateDirectories: true)` | |
+| `rename` | `coordinate(writingItemAt: from, .forMoving, writingItemAt: to, .forReplacing)` | refus si `to` existe ; `moveItem` ; `item(at:willMoveTo:)` puis `item(at:didMoveTo:)` | `willMoveTo` est « *nonfunctional in iOS* », mais `didMoveTo` « *must balance* » l'autre : on appelle les deux |
+| `move_to_trash` | écriture, `.forDeleting` | `FileManager.trashItem(at:resultingItemURL:)` | § 5 |
+| `remove_empty_dir` | écriture, `.forDeleting` | **`rmdir(2)`** (Darwin), jamais `removeItem` | `removeItem` supprime un dossier **plein** ; `rmdir` échoue s'il reste un fichier, y compris un fantôme `.X.icloud` caché |
+
+Tous les chemins sont résolus **sous la racine** comme `StdFileSystem::resolve`
+le fait (refus de `..` et des chemins absolus), puis **standardisés** et
+vérifiés préfixés par la racine : un lien symbolique ne fait pas sortir du
+vault.
+
+---
+
+## 2. Ouvrir un vault
+
+### 2.1 Deux sortes de vault
+
+| Sorte | Où | Comment on y accède | Signaux (§ 3) |
+|---|---|---|---|
+| **Pinkha** (défaut) | `<conteneur iCloud>/Documents/Library/` — repli local `<bac à sable>/Documents/Library/` | `url(forUbiquityContainerIdentifier: nil)`, hors fil principal | `NSMetadataQuery` + *presenter* + relecture |
+| **Choisi** (dont le vault Obsidian) | n'importe quel dossier, typiquement `iCloud Drive/Obsidian/<vault>` | sélecteur + *security-scoped bookmark* | *presenter* + relecture |
+
+**Pourquoi un sous-dossier `Library/` et pas `Documents/` lui-même.** Le
+conteneur porte déjà `Documents/Snapshots/` et `Documents/Diagnostics/`
+(`LibrarySnapshots`, `LaunchCensus`). À la racine, le store les lirait comme
+des étagères. Et surtout : **un instantané rangé dans le vault meurt avec lui**
+si le dossier du vault est supprimé (iCloud propage la suppression). Le vault
+est donc un **frère** des instantanés, jamais leur parent — la même logique
+que le repli local frère de `pinkha.db` (CLAUDE.md). Le nom exact est une
+décision de Gloire (§ 10) ; ce document écrit `Library/`. Le chemin du § 5
+de `PINKHA-CLOUD.md` (Claude Code) change en conséquence.
+
+Rappel de la doc : `url(forUbiquityContainerIdentifier:)` « *Do not call this
+method from your app's main thread* » et rend `nil` si iCloud est
+indisponible ; pour savoir vite si iCloud est là, lire
+`ubiquityIdentityToken`, qui est « *relatively fast* » (doc
+`ubiquityIdentityToken`). Le code actuel de `LibrarySnapshots` le sait déjà
+(il rend `nil` au premier lancement, puis réessaie).
+
+### 2.2 Le sélecteur de dossier
+
+**Retenu : `.fileImporter(isPresented:allowedContentTypes: [.folder],
+allowsMultipleSelection: false)`**, avec
+`.fileDialogDefaultDirectory(_:)` (iOS 17+) pour ouvrir près d'iCloud Drive.
+
+| Option | Pour | Contre |
+|---|---|---|
+| `.fileImporter` (SwiftUI, iOS 14+) | dans le style du reste de l'app (SwiftUI pur) ; rend des URL *security-scoped* (doc) | rien de bloquant |
+| `UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)` (iOS 14+) | `directoryURL` ; c'est l'exemple exact de l'article Apple | un `UIViewControllerRepresentable` de plus |
+
+Les deux rendent une URL *security-scoped* sur le dossier, qui donne accès
+« *recursively … to the directory and all of its contents, which includes
+accessing any new items you add to the directory in the future* » (article
+*Providing access to directories*). **`asCopy: false` impérativement** : une
+copie ne serait pas le vault d'Obsidian.
+
+### 2.3 Le *bookmark*
+
+**Créer** (juste après le choix, pendant l'accès) :
+
+```swift
+guard url.startAccessingSecurityScopedResource() else { throw … }
+let data = try url.bookmarkData(options: .minimalBookmark,
+                                includingResourceValuesForKeys: nil, relativeTo: nil)
+```
+
+`.minimalBookmark` est ce que montre l'article Apple pour iOS.
+`withSecurityScope` est **macOS seulement** (sa page ne liste que macOS 10.7) —
+la vue d'ensemble de `UIDocumentPickerViewController` dit de le passer, ce qui
+contredit la page de l'option : on suit la page de l'option.
+⚠️ non confirmé : qu'un `.minimalBookmark` résolu sur iOS redonne l'accès en
+écriture après relance — c'est l'étape D2 du § 8.
+
+**Persister.** `Application Support/Pinkha/Vaults/vaults.json` :
+
+```json
+[{ "key": "5f0c…", "kind": "picked", "display_name": "Obsidian ▸ Notes",
+   "bookmark": "<base64>", "created": "2026-12-16T10:00:00Z" }]
+```
+
+Hors du vault (on n'écrit rien dans le vault pour l'ouvrir, VAULT-FORMAT
+§ 1.3), hors de `UserDefaults` (une donnée de plusieurs centaines d'octets par
+vault, qu'on veut sauvegarder avec l'app).
+
+**Résoudre** à chaque lancement, hors fil principal :
+
+```swift
+var stale = false
+let url = try URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale)
+guard url.startAccessingSecurityScopedResource() else { → état « inaccessible » }
+if stale { data = try url.bookmarkData(options: .minimalBookmark, …); persister }
+```
+
+La doc de l'initialiseur : si `bookmarkDataIsStale` vaut vrai, « *Your app
+should create a new bookmark using the returned URL and use it in place of any
+stored copies* ». L'exemple de l'article Apple, lui, s'arrête sur un bookmark
+périmé (`guard !isStale`) : on suit la page de l'initialiseur, qui donne
+l'URL et dit quoi en faire.
+
+**Durée de l'accès.** `startAccessingSecurityScopedResource()` **une fois** à
+l'ouverture du vault, `stopAccessingSecurityScopedResource()` **une fois** à sa
+fermeture (changement de vault, sortie du mode vault). La doc exige l'équilibre
+des appels et prévient qu'un accès jamais rendu « *leaks kernel resources* »
+(doc `startAccessingSecurityScopedResource()`). Les URL obtenues en énumérant
+le dossier sont elles aussi *security-scoped* (article Apple) ; on n'appelle
+pas `start…` par fichier : l'accès au dossier couvre son contenu.
+
+**Quand ça échoue** (dossier supprimé, accès retiré dans *Réglages ›
+Confidentialité › Fichiers et dossiers* — l'article Apple dit que l'utilisateur
+peut le révoquer « *at any time* ») :
+
+- **jamais** de repli silencieux sur un autre vault, **jamais** de vault vide
+  créé à la place ;
+- l'app affiche « Pinkha n'a plus accès au dossier *Obsidian ▸ Notes* » avec
+  deux actions : **Rechoisir le dossier**, **Revenir à la bibliothèque
+  classique** ;
+- le relevé du lancement enregistre un verdict `vaultUnreachable` (§ 6.4),
+  distinct de `libraryVanished`.
+
+### 2.4 Le vault par défaut et son repli
+
+1. `ubiquityIdentityToken != nil` → conteneur → `Documents/Library/`.
+2. Sinon → `<bac à sable>/Documents/Library/`, visible dans Fichiers (« Sur mon
+   iPhone › Pinkha ») grâce à `UIFileSharingEnabled`. **Choix assumé** : le
+   vault est *fait* pour être visible ; c'est l'inverse de la décision qui a
+   sorti `pinkha.db` de `Documents/` (CLAUDE.md, `DatabaseLocation`), parce
+   qu'ici les fichiers **sont** l'interface.
+3. **Aucun déplacement automatique** de l'un à l'autre quand iCloud apparaît
+   ou disparaît. Un geste explicite « Déplacer vers iCloud » viendra plus tard ;
+   déplacer des milliers de fichiers sans le dire est exactement le genre
+   d'opération qu'on ne fait pas en silence.
+4. **Changement de compte iCloud** (`ubiquityIdentityToken` différent du
+   jeton gardé ; la doc décrit la notification `NSUbiquityIdentityDidChange`) :
+   fermer le vault, dire pourquoi, ne rien réindexer.
+
+### 2.5 L'index SQLite, par vault
+
+```
+Application Support/Pinkha/
+├── pinkha.db                   la bibliothèque classique — intouchée (§ 6)
+├── Snapshots/                  repli local des instantanés classiques
+└── Vaults/
+    ├── vaults.json             les bookmarks (§ 2.3)
+    └── <clé>/index.db          un index par vault
+```
+
+- **Hors du vault** : un SQLite synchronisé par iCloud se corrompt
+  (VAULT-FORMAT § 20.2).
+- **La clé** est un UUID tiré **au moment du choix** et gardé dans
+  `vaults.json` — pas un hachage du chemin (le chemin change si l'utilisateur
+  renomme le dossier ; le bookmark, lui, le suit), pas un fichier écrit dans le
+  vault (ouvrir n'écrit rien).
+- Rechoisir le même dossier donne une nouvelle clé : l'index se reconstruit
+  (≈1 s, § 7). Simple et sans piège.
+- L'index est jetable : le supprimer coûte une reconstruction. Deux tables ne
+  se reconstruisent pas (`block_ids`, `entries`, VAULT-FORMAT § 20.2) ; leur
+  perte est ce que le format permet déjà.
+
+---
+
+## 3. iCloud : fantômes et changements venus d'ailleurs
+
+### 3.1 Ce qu'iOS fait d'un fichier iCloud
+
+- Sur iOS, un fichier nouveau dans iCloud n'est pas téléchargé tout seul :
+  l'appareil reçoit d'abord ses **métadonnées** ; l'app doit le télécharger
+  « *explicitly or implicitly* » — implicitement en le lisant par
+  `NSFileCoordinator`, explicitement par `startDownloadingUbiquitousItem`
+  (*Designing for Documents in iCloud*, archive).
+- « *After you explicitly download such an item, the system automatically
+  downloads changes when it can* » (même page).
+- L'état se lit sur l'URL : `ubiquitousItemDownloadingStatus` ∈ `current`
+  (« *the most up-to-date version known to the device* »), `downloaded`
+  (« *exists, but it is stale* »), `notDownloaded` (« *Use
+  startDownloadingUbiquitousItem(at:) to download it* »).
+- Lire un fantôme par coordination **bloque** jusqu'au téléchargement, ou
+  échoue (doc `coordinate(readingItemAt:…)`).
+
+**⚠️ non confirmé — la forme d'un fantôme dans une énumération.** Les forums
+et un article de référence décrivent un fichier `a.txt` non téléchargé comme un
+fichier **caché** `.a.txt.icloud` (une *property list*) dans
+`contentsOfDirectory`. C'est établi pour les anciennes versions et pour le
+conteneur de l'app ; pour iOS 26/27, et pour un dossier **externe** comme
+celui d'Obsidian, rien de récent ne le confirme. Étape D3 du § 8.
+
+**Conséquence immédiate pour le store actuel.** Il ignore tout nom qui commence
+par `.` et laisse hors de l'index un fichier illisible (`first_read` :
+`let Ok(text) = self.fs.read(path) else { return Ok(None) }`). Sur un iPhone
+où la moitié du vault est en fantômes, **la moitié de la Library
+disparaîtrait** — sans perte sur disque, mais avec l'effet d'une perte. D'où
+le § 3.2.
+
+### 3.2 Les fantômes dans le store (PR R2)
+
+**Invariant : un fantôme n'est pas une suppression.**
+
+- **Swift normalise** : `walk` rend `.Note.md.icloud` sous le nom `Note.md`
+  avec `download = NotDownloaded` (et le nom réel lu dans la *plist* si elle le
+  porte ; sinon le nom déduit). Rust ne voit jamais le suffixe.
+- **`read` d'un fantôme** : Swift appelle `startDownloadingUbiquitousItem` et
+  lève `NotDownloaded` **sans lire** (pas d'attente sur le fil appelant).
+- **À la relecture**, un fantôme :
+  - dont l'index a un enregistrement à ce chemin → l'enregistrement **reste**
+    (titre, icône, dates, liens d'avant), marqué `available = false` ;
+  - inconnu → un enregistrement **provisoire** : titre = nom du fichier, `id`
+    provisoire (VAULT-FORMAT § 5.2), `available = false`.
+- **L'UI** grise la feuille et affiche un nuage ; l'ouvrir lance le
+  téléchargement et attend le signal du § 3.4 (avec un indicateur), jamais une
+  lecture bloquante.
+- **Écrire sur un fantôme est refusé** (`write_atomic_if` lève
+  `NotDownloaded`) : écrire un fichier neuf à la place d'un fichier non
+  téléchargé fabriquerait un conflit, ou pire, une nouvelle version qui
+  gagne.
+- **Télécharger d'avance** : pour le vault Pinkha, à l'ouverture,
+  `startDownloadingUbiquitousItem` sur tous les `.md`, `.base`,
+  `.pinkha.yaml`. Le guide Apple le suggère quand « *the number of files is
+  small and each file is itself relatively small* » ; 2 500 feuilles font
+  ~6 Mo de texte (§ 7). Les images de `_assets/` : à l'affichage seulement.
+
+### 3.3 `NSMetadataQuery` : pour le conteneur seulement
+
+| Portée | Ce que dit la doc | Ce qui se passe |
+|---|---|---|
+| `NSMetadataQueryUbiquitousDocumentsScope` | « *all files in the Documents directories of the app's iCloud container* » | la voie normale pour **notre** vault (guide d'archive, *Searching for Documents in iCloud*) |
+| `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope` | « *documents outside the app's container … that the user previously opened using a document picker* », URL *security-scoped* | **ne rend rien** pour des fichiers ou dossiers importés : forum 689468 (2021 → juillet 2024, iOS 17.5.1), DTS a fait ouvrir **FB9631965** ; forum 709721 (2022), aucune réponse |
+
+Pour le vault Pinkha, la requête apporte ce qu'aucun autre signal ne donne
+aussi bien : **la liste des fantômes par leur vrai nom**, leur état de
+téléchargement, et les retraits (`NSMetadataQueryUpdateRemovedItemsKey` — DTS
+la cite comme le moyen de voir une suppression, forum 818723).
+
+Réglages, d'après la doc et le guide : prédicat obligatoire
+(`NSMetadataItemFSNameKey == "*"`), `operationQueue` sur une file à nous (pas
+le fil principal), `disableUpdates()` pendant le traitement d'un lot puis
+`enableUpdates()`, lots de 1 s par défaut (`notificationBatchingInterval`).
+`url(forUbiquityContainerIdentifier:)` doit avoir été appelé une fois avant
+(doc de cette méthode).
+
+**Pour un dossier externe : pas de requête.** On ne s'appuie pas sur une
+portée que DTS dit cassée. ⚠️ Étape D4 du § 8 : la retester sur iOS 26/27 ;
+si elle marche, elle s'ajoute, elle ne remplace rien.
+
+### 3.4 Les trois signaux, et ce qu'ils déclenchent
+
+| Signal | Vault Pinkha | Vault choisi | Fiabilité |
+|---|---|---|---|
+| **A. `NSFilePresenter` sur la racine** | oui | oui | seulement les changements **coordonnés** : « *Your presenter objects are not notified about changes made directly using low-level read and write calls* » (doc `NSFilePresenter`). Le démon iCloud coordonne (guide d'archive *iCloud File Management*). Obsidian ⚠️ non confirmé. Seul `presentedSubitemDidChange(at:)` est fiable ; `…DidAppear` ne vient pas (forum 689468, citant des bugs anciens) |
+| **B. `NSMetadataQuery`** | oui | non (§ 3.3) | bonne pour les fantômes et les retraits |
+| **C. Relecture incrémentale** (§ 7) | oui | oui | **le filet** : à l'ouverture, à chaque `scenePhase == .active`, et 2 s après une rafale de A ou B. Elle voit tout, y compris ce qui a changé app fermée |
+
+**Ce que fait chaque signal** : il ne fait **que** remplir un ensemble de
+chemins sales (protégé par un verrou) et réarmer un minuteur. Au bout de
+500 ms sans nouveau signal, un `Task.detached` appelle
+`api.refreshVault(paths:)`. Rust :
+
+1. `stat` de chaque chemin (ou `walk` du dossier quand c'est un dossier) ;
+2. compare date + taille + état à la table `files` de l'index (§ 7.1) ;
+3. relit ce qui a changé (`read_many`), réindexe, met à jour les liens ;
+4. rend la liste des ids touchés.
+
+Swift recharge alors `PinkhaStore.load()` et prévient les `LeafViewModel`
+ouverts dont l'id est touché (§ 4.3).
+
+**Le cycle de vie du *presenter*** (doc `NSFilePresenter` et
+`NSFileCoordinator`, « *File Presenters and iOS* ») : un *presenter* actif
+quand l'app passe en arrière-plan peut provoquer un interblocage chez un autre
+processus, et l'app « *may be terminated by the system* ». Donc
+`removeFilePresenter` à `.background`, `addFilePresenter` à `.active` — puis
+**une relecture C**, puisque tout ce qui s'est passé entre-temps n'a pas été
+notifié.
+
+**Ses méthodes** — toutes rapides, aucune ne coordonne, aucune n'appelle Rust :
+
+| Méthode | Action |
+|---|---|
+| `presentedItemURL` | la racine du vault |
+| `presentedItemOperationQueue` | une `OperationQueue` série, `maxConcurrentOperationCount = 1` |
+| `presentedSubitemDidChange(at:)` | marquer le chemin sale |
+| `presentedSubitem(at:didMoveTo:)` | marquer les deux chemins sales |
+| `accommodatePresentedSubitemDeletion(at:completionHandler:)` | marquer sale, **appeler `completionHandler(nil)` tout de suite** — « *failure to execute the block could stall threads in your application or in other processes* » |
+| `presentedSubitem(at:didGain:)` | marquer sale + « conflit possible » (§ 4) |
+| `relinquishPresentedItem(toWriter:)` | appeler `writer(nil)` tout de suite — même avertissement |
+
+### 3.5 Le fichier ouvert qui change sous les doigts
+
+Une feuille ouverte dans `LeafView` et modifiée ailleurs (Obsidian sur le Mac,
+iCloud qui apporte la version de l'iPad) :
+
+- **aucune frappe en attente** (pas de rafale non vidée) → le VM se recharge,
+  le curseur reste sur le même bloc si son id survit ;
+- **une rafale en cours** → on ne recharge pas sous l'utilisateur ; la
+  sauvegarde suivante passe par la garde d'empreinte (§ 4.3) et tombe sur le
+  choix de conflit.
+
+---
+
+## 4. Conflits
+
+### 4.1 Comment iCloud fabrique un conflit
+
+Deux appareils écrivent le même fichier hors ligne. iCloud choisit une version
+**courante** — la plus récemment modifiée — et marque les autres comme
+versions **en conflit** (guide d'archive *iCloud File Management*, « *Handling
+File-Version Conflicts* »). La version courante est « *the same across all
+devices* » (guide *Resolving Document Version Conflicts*). Rien n'est perdu
+tant que les versions en conflit ne sont pas résolues — et elles consomment le
+quota iCloud tant qu'elles restent (doc `isResolved`).
+
+### 4.2 Les voir
+
+- **Détection** : `walk` et `stat` rendent `has_conflicts`
+  (`URLResourceKey.ubiquitousItemHasUnresolvedConflictsKey`, booléen) ;
+  `NSMetadataUbiquitousItemHasUnresolvedConflictsKey` pour la requête du
+  conteneur ; `presentedSubitem(at:didGain:)` au fil de l'eau. L'index tient
+  une table `conflicts(path)`.
+- **Affichage** : un bandeau dans `LeafView` — « Cette feuille a 2 versions »
+  — et un point sur la rangée dans la Library. Jamais une alerte modale au
+  lancement : le guide Apple veut qu'on informe « *discreetly* ».
+- **La feuille de résolution** montre chaque version **rendue** (Rust parse le
+  fichier de la version, lu par une lecture coordonnée de `version.url`), avec
+  `modificationDate` et `localizedNameOfSavingComputer` (« iPhone de Gloire »).
+  Ce nom n'est garanti que pour une version en conflit — c'est notre cas (doc
+  `localizedNameOfSavingComputer`).
+
+### 4.3 La garde d'empreinte — le conflit que Pinkha pourrait créer lui-même
+
+Le store réécrit une feuille **à partir de sa source précédente** pour garder
+les octets des blocs intouchés (VAULT-FORMAT § 1.2). S'il relit le fichier au
+moment d'écrire, et que ce fichier a changé ailleurs depuis que l'éditeur l'a
+chargé, l'écriture applique le **modèle ancien** de l'éditeur sur la
+**source nouvelle** : les blocs modifiés ailleurs reprennent leur ancienne
+valeur, **sans conflit visible**. iCloud ne voit qu'une écriture de plus.
+
+**La garde** (PR R4) :
+
+- le store retient, par feuille, l'**empreinte servie** : celle du texte qu'il
+  a rendu au dernier `load` (distincte de l'empreinte indexée, que les
+  relectures du § 3.4 mettent à jour) ;
+- `save` écrit par `write_atomic_if(path, bytes, expected = empreinte servie)` ;
+- si le fichier a changé → `Changed` → `PinkhaError::Conflict { leaf_id }`
+  (nouvelle variante ; FFI : `InvalidOperation` avec un détail stable, ou une
+  variante FFI dédiée — R4 tranche) ;
+- les **ports ne changent pas** : la garde vit dans le store ; les use cases
+  et leurs signatures restent ceux d'aujourd'hui.
+
+Le VM reçoit le conflit et propose les trois gestes du § 4.4, sa version
+« mienne » étant celle en mémoire.
+
+### 4.4 Résoudre
+
+| Geste | Opérations, dans l'ordre (guide *Resolving Document Version Conflicts* + doc `NSFileVersion`) |
+|---|---|
+| **Garder la version actuelle** | écriture coordonnée sur le fichier : `NSFileVersion.removeOtherVersionsOfItem(at:)`, puis chaque version en conflit `isResolved = true` |
+| **Garder l'autre** | écriture coordonnée : `version.replaceItem(at: url)`, `removeOtherVersionsOfItem(at:)`, `isResolved = true` **en dernier** |
+| **Garder les deux** | écrire l'autre version comme **nouvelle feuille** (même dossier, nom suffixé « (conflit, iPhone de Gloire) », **`id` retiré** donc neuf au premier enregistrement), puis comme « garder l'actuelle » |
+
+Règles :
+
+- `removeOtherVersionsOfItem` se fait **dans** une écriture coordonnée (sa
+  doc le demande) ;
+- ne jamais mettre `isResolved` à `false` : « *the system raises an
+  exception* » ;
+- **après** toute résolution : relire le fichier, réindexer, **invalider les
+  identifiants de blocs gardés** (`block_ids`) de cette feuille si l'empreinte a
+  changé, recharger le VM. La réécriture exacte à l'octet repart de la source
+  **résolue**, jamais de celle d'avant ;
+- « Garder les deux » doit retirer l'`id` : deux fichiers au même `id` sont
+  départagés par la date (VAULT-FORMAT § 5.1) et la copie recevrait un id
+  provisoire **instable** (dérivé de son chemin).
+
+Le conflit de la garde du § 4.3 (pas un `NSFileVersion`, une course entre
+l'éditeur et le disque) offre les mêmes trois gestes : « actuelle » = le
+disque, « l'autre » = la mémoire, « les deux » = la mémoire en nouvelle
+feuille.
+
+---
+
+## 5. La corbeille du système
+
+### 5.1 Ce qu'on sait
+
+- `FileManager.trashItem(at:resultingItemURL:)` : iOS 11+, « *Moves an item to
+  the trash* » ; `resultingItemURL` donne l'emplacement, nom éventuellement
+  changé. **La page n'a aucune discussion** : rien sur iCloud Drive, rien sur
+  iOS.
+- Forum 818723 (mars 2026, réponse acceptée de DTS) :
+  - un fichier supprimé **dans Fichiers** depuis iCloud Drive va dans
+    `/var/mobile/Library/Mobile Documents/.Trash/` et apparaît dans
+    « Supprimés récemment » ;
+  - pour le dossier `Documents/` du bac à sable d'une app, c'est
+    `Documents/.Trash/` — et **seulement** à cet endroit : un `.Trash` dans un
+    sous-dossier n'apparaît pas ;
+  - DTS : « *file provider deletion state is a characteristic of the object
+    "record" itself, not necessarily its location* » — et « *make sure you're
+    using file coordination for all of this* ».
+- Le guide d'archive : supprimer un document iCloud « *removes it from a
+  user's iCloud account and from all of that user's computers and devices* ».
+
+**Ce qu'on ne sait pas** : si `trashItem` appelé par Pinkha sur un fichier
+d'iCloud Drive (a) le met dans « Supprimés récemment » comme Fichiers, (b)
+échoue (`featureUnsupported`), (c) le déplace dans un `.Trash` sans le marquer
+supprimé côté iCloud (il resterait alors synchronisé, invisible), ou (d)
+autre chose. ⚠️ non confirmé, d'où le protocole.
+
+**Une question voisine, à vérifier dans le même passage** : notre Compost
+s'appelle `.trash/` (minuscules, celui d'Obsidian). Sur le Mac (APFS
+insensible à la casse par défaut), `.trash` et `.Trash` sont le même nom.
+Puisqu'un `.Trash` n'est spécial qu'à la racine de `Documents/` (forum
+818723), le vault en sous-dossier (`Documents/Library/.trash/`, § 2.1) ne
+devrait pas devenir la corbeille du système. ⚠️ À vérifier (cas T7).
+
+### 5.2 L'implémentation, quel que soit le résultat
+
+```swift
+coordinate(writingItemAt: url, options: .forDeleting) { url in
+    var result: NSURL?
+    try FileManager.default.trashItem(at: url, resultingItemURL: &result)
+    return result?.path   // → TrashOutcome.location
+}
+```
+
+Échec → `Unsupported` ou `Other` → le store laisse l'élément dans `.trash/` et
+rend `TrashUnavailable` (#437). **Jamais de repli sur une suppression.**
+
+### 5.3 Protocole instrumenté sur l'appareil
+
+**Outil.** Un écran de diagnostic **DEBUG seulement**, ouvert par l'argument de
+lancement `--vault-trash-probe`, dans `PinkhaCore` (`TrashProbe.swift`). Il
+n'utilise **que** des fichiers qu'il crée lui-même, sous un dossier
+`Pinkha trash probe <date>/`, et n'écrit **jamais** dans la bibliothèque ni dans
+un vault existant. Il **ne passe pas par `devicectl`** pour poser des fichiers
+(§ 9, règle PRO-146).
+
+**Pour chaque cas, il consigne** (JSON dans
+`<conteneur>/Documents/Diagnostics/trash-probe-<date>.json`, et `os_log`
+sous la catégorie `trash-probe`) :
+
+1. le SHA-256 du contenu avant ;
+2. `ubiquitousItemDownloadingStatus` et `isUbiquitousItem(at:)` avant ;
+3. le retour de `trashItem` : succès, `resultingItemURL`, ou l'erreur
+   **complète** (domaine, code, `userInfo`) ;
+4. si la source existe encore ;
+5. si `resultingItemURL` existe, son chemin (contient-il `/.Trash/` ?), son
+   SHA-256, son `isUbiquitousItem` ;
+6. la durée de l'appel.
+
+**Les cas.**
+
+| # | Élément | Où |
+|---|---|---|
+| T1 | un fichier `.md` | vault Pinkha (`<conteneur>/Documents/Library/…`), téléchargé |
+| T2 | un dossier avec deux `.md` | idem |
+| T3 | un fichier `.md` | un dossier **choisi** dans `iCloud Drive/` (hors conteneur, par bookmark) |
+| T4 | un fichier `.md` | un vault Obsidian (`iCloud Drive/Obsidian/<vault>/`) |
+| T5 | un fichier `.md` | repli local (`<bac à sable>/Documents/Library/`) |
+| T6 | un fichier `.md` **fantôme** (créé sur le Mac, jamais ouvert sur l'iPhone) | vault Pinkha |
+| T7 | un dossier nommé `.trash` à la racine du vault | vault Pinkha — on vérifie qu'il n'apparaît **pas** dans « Supprimés récemment » sans qu'on y touche |
+| T8 | T1 en **mode avion** | vault Pinkha |
+
+**Vérifications à la main, après chaque cas** (le JSON dit quoi chercher) :
+
+- iPhone, **Fichiers › Supprimés récemment** : l'élément y est-il ? sous quel
+  nom ?
+- Mac, **Finder › iCloud Drive** : a-t-il disparu ? Est-il dans la Corbeille
+  du Mac ou dans les éléments supprimés d'iCloud ? (après 1 min, puis 10 min) ;
+- **Restaurer** depuis « Supprimés récemment » : revient-il à sa place, et le
+  SHA-256 est-il identique ?
+- T8 : remettre le réseau, refaire les deux premières vérifications.
+
+**Ce que le résultat décide.**
+
+| Résultat | Décision |
+|---|---|
+| T1–T4 vont dans « Supprimés récemment » et se restaurent à l'identique | la purge passe par `trashItem` partout |
+| T1/T2 oui, T3/T4 non (échec) | purge active pour le vault Pinkha ; pour un vault choisi, la purge reste refusée (`TrashUnavailable`) avec le message « Videz la corbeille depuis Obsidian ou Fichiers » |
+| l'élément disparaît **sans** apparaître nulle part | **purge désactivée** partout ; `.trash/` ne se vide que depuis Fichiers ou Obsidian ; on ouvre un *Feedback* à Apple |
+| T6 échoue | télécharger avant de jeter (le geste attend le téléchargement) |
+
+---
+
+## 6. La bascule dans l'app
+
+### 6.1 Le réglage
+
+- `AppSettings.libraryBackend: .classic | .vault(key)`, **`.classic` par
+  défaut**. Hors des réglages visibles en phase 2 : une section « Avancé ›
+  Bibliothèque en fichiers (essai) », avec le texte : « Votre bibliothèque
+  actuelle n'est pas modifiée. Les feuilles créées ici n'y apparaîtront pas
+  avant la migration. »
+- L'activer ouvre une feuille : **Dossier Pinkha (iCloud)** · **Choisir un
+  dossier…** (§ 2.2).
+- Changer de mode **déconnecte puis reconnecte** : `PinkhaStore.disconnect()`
+  (nouvelle) vide `api`, les listes, `TabManager`, les récents ; puis
+  `connect()` relit le réglage. Les ids d'une bibliothèque n'ont aucun sens
+  dans l'autre.
+
+### 6.2 `PinkhaStore` et `PinkhaApi`
+
+```
+PinkhaStore.connect()
+ ├─ .classic   → PinkhaApi(dbPath:)                           (inchangé)
+ └─ .vault(k)  → VaultRegistry.open(k)  [Task.detached]
+                    ├─ résoudre le bookmark / le conteneur (§ 2)
+                    ├─ startAccessingSecurityScopedResource
+                    ├─ CoordinatedVaultFiles(root:, presenter:)
+                    └─ PinkhaApi.openVault(files:, indexPath:)  → relecture incrémentale (§ 7)
+```
+
+Côté Rust, `PinkhaApi` cesse de tenir trois stores SQLite en dur :
+
+```rust
+enum Backend {
+    Classic { docs: SqliteLeafStore, dbs: SqliteBookStore, shelves: SqliteShelfStore },
+    Vault { store: MarkdownVaultStore },
+}
+fn uow(&self) -> NoOpUnitOfWork<'_> { /* les trois ports du backend */ }
+```
+
+**Les use cases ne changent pas** : `src/ffi/` appelle déjà `self.uow()` 119
+fois (compté le 2026-12-16), contre 4 accès directs aux stores dans
+`library.rs` et 10 dans `extractors.rs`. Ce sont ces derniers qui touchent
+SQLite :
+
+| Méthode FFI | En mode vault |
+|---|---|
+| `export_library`, `snapshot_library`, `restore_library`, `library_census` | remplacées par leurs équivalents vault (§ 6.3, § 6.4) ; l'appel classique rend `InvalidOperation("…classic library only")` |
+| `inspect_snapshot` | inchangée (elle lit un fichier d'instantané, pas la bibliothèque) |
+| imports Notion / Bear / Craft (`extractors.rs`, `find_by_notion_id`) | **désactivés** en phase 2 (l'UI les masque) : un import écrit des milliers de fichiers d'un coup ; il attend la phase 3 et sa mesure |
+| `seed_demo_library` | classique seulement (captures d'écran) |
+
+### 6.3 Instantanés et sauvegardes
+
+**La bibliothèque classique** ne bouge pas en mode vault. Ses instantanés
+s'arrêtent (rien n'y change) ; **la rotation ne tourne pas non plus**, donc les
+sept derniers instantanés restent tels quels — exactement ce qu'on veut.
+
+**Le vault a ses instantanés** (PR R7), parce qu'iCloud propage une
+suppression partout et qu'un fichier écrasé par erreur est écrasé partout :
+
+- `snapshot_vault(dir, keep)` (Rust) : **un fichier SQLite**
+  `vault-YYYYMMDD-HHMMSS.db` avec une table `files(path, bytes, modified)`
+  qui contient chaque `.md`, `.base`, `.pinkha.yaml` du vault **et** de
+  `.trash/`. Pas `_assets/` (les images : une réplication incrémentale à la
+  `CoverBackup`, plus tard), pas `.obsidian/`. Lu par `read_many` (une
+  coordination en lot). Pourquoi SQLite et pas un zip : aucune dépendance
+  nouvelle, `inspect_snapshot` sait déjà ouvrir en lecture seule, et la
+  restauration fichier par fichier est une requête.
+- **Où** : `<conteneur>/Documents/Snapshots/Vault/<clé>/` — un sous-dossier,
+  pour que la rotation des instantanés classiques (préfixe `pinkha-`,
+  extension `.db`, `SNAPSHOT_PREFIX` dans `ffi/library.rs`) ne les voie jamais ;
+  et **hors du vault**, frère et non enfant (§ 2.1). Repli local :
+  `Application Support/Pinkha/Snapshots/Vault/<clé>/`.
+- **Quand** : la même cadence que l'existant (6 h, 7 copies), au passage en
+  arrière-plan. Une coordination annulée par la suspension
+  (`NSUserCancelledError`, doc `NSFileCoordinator`) **abandonne**
+  l'instantané : on ne fait jamais tourner la rotation sur un échec.
+- **La règle de rotation existante est reprise** : le dernier instantané qui
+  contient quelque chose n'est jamais supprimé (test
+  `snapshot_rotation_never_drops_the_last_snapshot_with_content`, à dupliquer).
+- **Restaurer** (phase 2, version prudente) : « Restaurer les feuilles
+  manquantes » — pour chaque fichier de l'instantané dont l'`id` n'est **ni**
+  vivant **ni** dans `.trash/`, et dont le chemin est libre, l'écrire. **Ne
+  remplace jamais un fichier présent.** Plus « Exporter cet instantané en
+  dossier » vers un dossier choisi, pour tout le reste.
+
+### 6.4 Le relevé du lancement
+
+`LaunchCensus` garde sa logique ; en mode vault, il compare au lancement
+précédent **par vault** (clé du § 2.5) :
+
+| Verdict | Condition |
+|---|---|
+| `libraryVanished` | il y avait N feuilles vivantes (ou fantômes), il y en a 0 |
+| `vaultUnreachable` (**nouveau**) | le bookmark ne se résout plus ou l'accès est refusé — jamais confondu avec un vault vide |
+| `containerReset` | inchangé |
+
+Les fantômes **comptent** comme présents : un iPhone fraîchement restauré dont
+le vault est entièrement en fantômes n'est pas un vault vide.
+
+---
+
+## 7. Performance : l'index incrémental
+
+### 7.1 Ce qui change dans l'index
+
+Aujourd'hui `open` appelle `rebuild()` : tout effacer, tout relire, tout
+réparser (VAULT-FORMAT § 20.5). Et `load_leaf` sur un fichier introuvable
+relance **toute** la reconstruction. Sur iCloud, avec des fantômes et des
+fichiers qui bougent sous les pieds, c'est à la fois lent et risqué.
+
+**Une table de plus** :
+
+```sql
+CREATE TABLE files (
+  path TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,           -- file | dir
+  modified_ms INTEGER,
+  size INTEGER,
+  download TEXT NOT NULL,       -- local | stale | not_downloaded | not_ubiquitous
+  fingerprint TEXT              -- du texte lu (fichiers lus seulement)
+);
+CREATE TABLE unresolved_links (source TEXT NOT NULL, stem_key TEXT NOT NULL,
+                               PRIMARY KEY (source, stem_key));
+```
+
+**`refresh(paths: Option<Vec<String>>)`** remplace `rebuild()` à l'ouverture :
+
+1. `walk("")` — **un** appel ; ou `stat` des chemins donnés ;
+2. diff avec `files` :
+   - **inchangé** (date et taille égales) → rien ;
+   - **nouveau ou changé** → à relire ;
+   - **disparu** (absent du `walk`, et pas fantôme) → oublié de l'index ;
+     s'il réapparaît ailleurs avec le même `id`, c'est un déplacement
+     (logique actuelle de `commit`) ;
+3. un **changement structurel** dans un dossier — un `.md` qui apparaît ou
+   disparaît (il peut faire d'un dossier frère un dossier de sous-pages,
+   VAULT-FORMAT § 2.2), un `.base`, un `.pinkha.yaml` — fait réindexer **ce
+   dossier** (`index_folder`, qui existe) ;
+4. `read_many` sur le lot à relire, parse, `commit` ;
+5. **liens** : un titre qui apparaît, disparaît ou change peut résoudre (ou
+   casser) un `[[Nom]]` dans une feuille **inchangée**. `unresolved_links`
+   retient, pour chaque source, les noms qu'elle n'a pas pu résoudre ; et la
+   table `links` donne qui visait un id. Les feuilles concernées sont
+   reliées à nouveau — **depuis l'index**, sans relire leur fichier si leur
+   empreinte n'a pas bougé.
+
+**La reconstruction complète reste** : premier passage d'un vault, version de
+schéma d'index différente, index illisible, ou geste « Reconstruire l'index »
+dans les réglages. `finish_pending_renames` tourne après les deux.
+
+**`load_leaf` sur un fichier introuvable** appelle `refresh` du dossier parent,
+puis, seulement si l'`id` reste introuvable, `refresh(None)`.
+
+### 7.2 Ce que ça coûte — mesuré, puis estimé
+
+**Mesure 1 — le store Rust** (2026-12-16, M3 Max, `--release`, disque
+interne, `StdFileSystem`, test jetable non commité) : 2 500 feuilles réalistes
+(frontmatter, titres, 12 paragraphes, liens, tâches, encadré) dans 25
+étagères, **6,4 Mio**.
+
+| Opération | Temps |
+|---|---|
+| lire + `stat` les 2 500 fichiers (`std::fs`) | 47 ms |
+| `MarkdownVaultStore::open` = reconstruction complète, index neuf | **670–700 ms** |
+| `rebuild_index()` sur un index chaud | 660–810 ms |
+| `list()` des 2 500 feuilles (depuis l'index) | 10 ms |
+
+→ L'essentiel n'est pas l'I/O : c'est le double parse (sans liens puis avec)
+et les écritures SQLite.
+
+**Mesure 2 — la coordination** (même machine, macOS 27 bêta, binaire Swift
+`-O`, dossier temporaire local, 2 500 fichiers, deux passages) :
+
+| Opération | Temps |
+|---|---|
+| 2 500 lectures sans coordination | 61–126 ms |
+| 2 500 lectures, **un coordinateur par fichier** | **2,5–3,7 s** (~1–1,5 ms/lecture) |
+| 2 500 lectures **sous un seul `prepare(forReadingItemsAt: [racine])`** | **185–299 ms** |
+| énumérer 2 500 entrées avec date + taille, **une** lecture coordonnée du dossier | 10–11 ms |
+| 100 écritures coordonnées (`.forReplacing`, atomiques) | 128–166 ms (~1,5 ms/écriture) |
+
+→ **Le lot est indispensable** : ×12–14 sur la lecture. C'est la raison de
+`read_many` et de `walk` dans le port (§ 1.2).
+
+**Estimation pour la bibliothèque de Gloire (2 500 feuilles) sur iPhone.**
+Facteur iPhone/M3 Max inconnu ; on prend ×1,5 à ×3. ⚠️ À mesurer (étape D6).
+
+| Cas | Mac (mesuré) | iPhone (estimé) |
+|---|---|---|
+| premier passage, sans lot (le port d'aujourd'hui à travers FFI) | ~0,7 + 2,5–3,7 s ≈ **3,2–4,4 s** | 5–13 s |
+| premier passage, **avec** `walk` + `read_many` | ~0,7 + 0,2–0,3 s ≈ **0,9–1 s** | 1,5–3 s |
+| ouverture suivante, **rien n'a changé** | `walk` ~10 ms + diff ~5 ms ≈ **< 50 ms** | < 150 ms |
+| ouverture suivante, 20 fichiers changés | < 100 ms | < 300 ms |
+| une sauvegarde de feuille | ~1,5 ms de coordination + écriture d'index | 2–5 ms |
+
+Plus le passage FFI de 2 500 `VaultWalkEntry` (quelques centaines de Kio de
+`RustBuffer`), négligeable devant le reste. Le premier passage se fait en
+`Task.detached` derrière l'écran d'ouverture ; les suivants ne se voient pas.
+
+---
+
+## 8. Découpage en PR
+
+Chaque PR vise `device`, porte ses tests aux **trois niveaux** (CLAUDE.md,
+« règle non négociable »), et met à jour `VAULT-FORMAT.md` § 20 ou ce
+document quand elle tranche quelque chose.
+
+> **XCUITest est hors service depuis le 2026-09-02** (CLAUDE.md). Le troisième
+> niveau Swift est donc **écrit** (il compile et documente le parcours) et
+> **marqué en attente** de ce correctif, comme les fonctionnalités livrées
+> depuis. La vérification sur l'appareil (colonne D) le remplace en attendant.
+
+### 8.1 Les PR
+
+| PR | Contenu | Unitaire | Intégration | E2E / UI | Dépend de |
+|---|---|---|---|---|---|
+| **R1** Rust — port élargi | `stat`, `walk`, `read_many`, octets, `write_atomic_if`, `VaultCondition` (`NotDownloaded`, `Changed`) ; défauts pour `Std`/`Memory` ; `MemoryFileSystem` sait simuler un fantôme, un conflit, un changement externe | contrat du port sur les deux FS ; défauts ≡ appels unitaires | `contract_repositories` inchangé, 150/150 | `e2e_vault_store` sur disque | #437 fusionnée |
+| **R2** Rust — fantômes | `first_read` distingue `NotDownloaded` ; colonne `available` ; enregistrement provisoire ; refus d'écrire un fantôme | « un fantôme n'est pas une suppression » ; « une écriture sur un fantôme est refusée et ne touche rien » | contrat : vault à moitié fantôme, `list` les rend tous | e2e : un vault dont des fichiers « deviennent » fantômes puis reviennent, aucun id ne change | R1 |
+| **R3** Rust — index incrémental | table `files`, `unresolved_links`, `refresh(paths)`, `load_leaf` ciblé, reconstruction complète gardée | diff (inchangé / changé / disparu / structurel) ; liens réparés sans relire | **propriété** : pour toute suite de changements externes, `refresh` incrémental ≡ `rebuild` complet (même index, à l'ordre près) — graine CI unique comme #434 | e2e disque + test de charge 2 500 feuilles (`#[ignore]`, mesure) | R1, R2 (même module `scan.rs` : à la suite) |
+| **R4** Rust — garde d'empreinte et conflits | empreinte servie, `PinkhaError::Conflict`, `keep_both` (copie sans `id`) | une sauvegarde après un changement externe échoue sans rien écrire | contrat : la garde sur vault mémoire et disque ; SQLite non concerné | e2e : deux « appareils » (deux stores, un dossier) | R1 ; parallèle à R2/R3 |
+| **R5** FFI — trait `VaultFiles` | UDL du § 1.3, `ForeignFileSystem`, `From<UnexpectedUniFFICallbackError>`, `Backend`, `open_vault`, `refresh_vault`, `vault_census`, refus des méthodes classiques | correspondance des erreurs (tableaux du § 1.4) | `tests/integration_ffi_vault.rs` : une implémentation **Rust** de `VaultFiles` (permise par `WithForeign`) qui délègue à `MemoryFileSystem` → tout le contrat à travers la frontière | e2e : `PinkhaApi::open_vault` sur disque, cycle complet | R1 (R3 pour `refresh_vault`, sinon bouchon) |
+| **S1** Swift — `CoordinatedVaultFiles` | § 1.6 ; normalisation `.X.icloud` ; `rmdir` ; `trashItem` ; résolution sous la racine | Swift Testing : `NSError` → `VaultIoError`, normalisation des noms, refus de `..` | `PinkhaIntegrationTests` : `PinkhaApi.openVault` sur un dossier temporaire **à travers la vraie coordination** ; un second `NSFilePresenter` de test vérifie qu'il est notifié de nos écritures | UI : en attente | R5 |
+| **S2** Swift — ouvrir un vault | `VaultRegistry` (bookmarks, conteneur, repli), `.fileImporter`, réglage, `PinkhaStore.connect/disconnect`, écran « accès perdu » | bookmark stale → recréé ; résolution impossible → `vaultUnreachable`, jamais un vault vide | bascule classique ↔ vault : la base classique est **identique à l'octet** après un aller-retour | UI : en attente | S1 |
+| **S3** Swift — signaux | `VaultPresenter`, `NSMetadataQuery` (conteneur), `scenePhase`, rafales → `refresh_vault`, rechargement des VM | anti-rebond, ensemble de chemins sales, cycle de vie du presenter | un changement fait par un autre `NSFileCoordinator` (« autre processus » simulé) arrive dans `PinkhaStore` | UI : en attente | S1, R3 |
+| **S4** Swift — conflits | bandeau, feuille de résolution, `NSFileVersion`, les trois gestes, conflit de la garde (R4) | ordre des opérations de résolution (appelants simulés) | une feuille changée sur disque pendant une rafale → choix proposé, rien d'écrasé | UI : en attente | R4, S3 |
+| **S5** Swift — sonde corbeille | `TrashProbe` DEBUG (§ 5.3) | format du rapport | — | appareil seulement | **aucune** : peut partir dès aujourd'hui |
+| **R6** purge selon la sonde | le tableau de décision du § 5.3 appliqué | — | contrat : purge refusée par vault « choisi » si décidé | — | S5 (résultats), S1 |
+| **R7** instantanés du vault | `snapshot_vault`, rotation, « restaurer les manquantes », export, `LaunchCensus` par vault | rotation : jamais le dernier non vide ; restauration ne remplace jamais | instantané pris pendant une écriture : cohérent fichier par fichier | e2e : vault supprimé → restauré depuis l'instantané, toutes les feuilles par `id` | R5, R3 |
+
+### 8.2 Ce qui peut avancer en parallèle
+
+```
+jour 1 ─┬─ R1 ──┬─ R2 ── R3 ──────────┬─ S3 ── S4
+        │       ├─ R4 ────────────────┘    │
+        │       └─ R5 ── S1 ── S2 ─────────┘
+        │                    └─ R6 ◄── résultats de S5
+        └─ S5 (sonde, Swift seul) ──► passage D1 sur l'iPhone
+                                  R7 après R5 + R3
+```
+
+- **S5 n'attend rien** : la sonde n'utilise que `FileManager`. La lancer
+  d'abord donne la réponse du § 5 avant qu'on en ait besoin.
+- R2 et R3 touchent le même module (`scan.rs`) : un seul agent, à la suite.
+- R4 et R5 n'ont rien en commun après R1.
+
+### 8.3 Vérifications sur l'iPhone de Gloire (session principale)
+
+Chaque étape se fait sur une **build `device`** installée par
+`run-on-device.sh`, avec un vault de **test** créé par l'app ou par Fichiers —
+**jamais** de fichiers poussés par `devicectl` dans le conteneur (§ 9).
+
+| # | Après | Quoi | Réussi si |
+|---|---|---|---|
+| D1 | S5 | protocole du § 5.3, cas T1–T8 | le JSON et les constats manuels remplissent le tableau de décision |
+| D2 | S2 | choisir `iCloud Drive/Obsidian/<vault de test>` ; tuer l'app ; relancer ; écrire une feuille | l'accès revient sans redemande ; l'écriture apparaît dans Obsidian (Mac) ; le bookmark `.minimalBookmark` suffit |
+| D3 | S1 | sur le Mac, créer 50 notes dans le vault Pinkha et dans le vault Obsidian ; sur l'iPhone, **sans les ouvrir**, journaliser `walk` | on sait enfin la forme d'un fantôme (`.X.icloud` ou nom réel + `notDownloaded`) dans les **deux** cas ; la Library les montre toutes, grisées |
+| D4 | S3 | retester `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope` sur le vault Obsidian | on note si elle rend quelque chose sur iOS 26/27 |
+| D5 | S3 | éditer une note dans Obsidian (Mac) pendant que Pinkha (iPhone) est ouvert sur une autre, puis sur la même | la Library se met à jour en < 5 s ; la feuille ouverte se recharge, ou propose le choix si l'on tapait |
+| D6 | R3 + S2 | ouvrir un vault de 2 500 feuilles (généré par l'app depuis la bibliothèque de démo, **pas** la vraie) : premier passage, puis relance | les temps du § 7.2 sont remplacés par des mesures ; aucun *app hang* chez Sentry |
+| D7 | S4 | mode avion sur l'iPhone, éditer la même feuille sur le Mac et l'iPhone, rétablir le réseau | le conflit est montré ; chaque geste du § 4.4 donne le résultat attendu ; les versions résolues disparaissent du quota |
+| D8 | S2 | activer le mode vault, l'utiliser, revenir au classique | `library_census()` classique identique à celui d'avant ; aucun instantané classique perdu |
+| D9 | R7 | passer en arrière-plan, attendre l'instantané ; le retrouver dans Fichiers ; restaurer les manquantes après en avoir jeté et purgé deux | les deux reviennent, rien d'autre n'est touché |
+
+---
+
+## 9. Risques de perte de données
+
+**Ce qu'on garde en tête.** La bibliothèque de l'iPhone réel a disparu **trois
+fois** : le 2026-09-02, entre le 2026-09-02 et le 2026-10-07, puis avant le
+2026-11-30. Le sysdiagnose a montré un conteneur créé et restauré par le
+service de fichiers de `devicectl`, sur un chemin où Apple connaît un bug
+(FB13253099, FB13800727). D'où **la règle : on ne pousse jamais de données dans
+le conteneur depuis le Mac** (CLAUDE.md, PRO-146). En phase 2 elle s'étend :
+**ni vault, ni index, ni fichier de test** par `devicectl` ; les données de test
+naissent dans l'app ou dans Fichiers.
+
+| # | Risque | Effet | Parade |
+|---|---|---|---|
+| 1 | **Fantômes lus comme absents** | la moitié de la Library disparaît ; une écriture « recrée » un fichier | § 3.2 : un fantôme n'est pas une suppression ; écriture refusée ; test de propriété R2 |
+| 2 | **Réécriture sur une source changée ailleurs** | les blocs édités ailleurs reprennent leur ancienne valeur, sans conflit visible | garde d'empreinte servie (§ 4.3), vérifiée **dans** le bloc d'écriture coordonnée |
+| 3 | **iCloud propage une suppression** | un fichier détruit l'est partout | aucune suppression hors purge (#437) ; purge = `trashItem` ou refus (§ 5) ; `remove_empty_dir` par `rmdir`, jamais `removeItem` |
+| 4 | **`trashItem` fait autre chose qu'annoncé sur iCloud** | une purge sans retour possible | sonde S5 **avant** d'activer la purge (R6) ; défaut : purge refusée |
+| 5 | **Bookmark qui ne se résout plus** | l'app montre un vault vide ; l'utilisateur recrée ses notes ailleurs | jamais de repli silencieux ; écran « accès perdu » ; verdict `vaultUnreachable` (§ 2.3, § 6.4) |
+| 6 | **Interblocage presenter ↔ coordination ↔ verrou de l'index** | l'app gèle ; le *watchdog* la tue au milieu d'une écriture | règles 1–6 du § 1.5 ; écriture atomique (temporaire + `replaceItemAt`) : un arrêt brutal laisse l'ancien texte ou le nouveau, jamais la moitié |
+| 7 | **Presenter actif en arrière-plan** | l'app est tuée par le système (doc) | retrait à `.background`, retour + relecture à `.active` |
+| 8 | **Résolution de conflit mal ordonnée** | une version perdue, ou des versions qui restent et mangent le quota | ordre Apple (§ 4.4) ; « garder les deux » par défaut quand l'utilisateur ferme la feuille sans choisir |
+| 9 | **Deux appareils attribuent un `id` différent à la même note Obsidian** (première écriture simultanée) | conflit, puis des liens vers l'`id` perdant | à la première écriture, écrire comme `id` **l'id provisoire** déjà dérivé du chemin (`provisional_leaf_id`, UUID v5) : deux appareils écrivent le même. ⚠️ À confirmer dans R2 que rien ne dépend d'un id neuf à ce moment |
+| 10 | **Instantanés du vault rangés dans le vault** | ils meurent avec lui | instantanés frères (§ 2.1, § 6.3) ; dernier non vide jamais supprimé |
+| 11 | **Mode vault qui touche la base classique** | la bibliothèque de sept ans modifiée avant la migration | en mode vault `PinkhaApi` n'ouvre pas `pinkha.db` ; test S2 « identique à l'octet » ; D8 |
+| 12 | **Index pris pour la vérité** | un index périmé masque un fichier | l'index reste jetable ; « Reconstruire l'index » dans les réglages ; propriété R3 incrémental ≡ complet |
+| 13 | **Le vault supprimé depuis un autre appareil** (dossier jeté dans le Finder) | Library vide partout | `libraryVanished` (fantômes comptés comme présents) ; instantanés hors du vault ; « Supprimés récemment » d'iCloud |
+| 14 | **Caches dans iCloud** | pas une perte, mais du quota et des conflits inutiles : le guide Apple dit « *Never store caches … in a user's iCloud storage* » | `.pinkha/passages/` (VAULT-FORMAT S7) devrait vivre dans `Caches/` de l'app, indexé par vault. À trancher avec R5 (§ 10) |
+| 15 | **Casse des noms** | le guide Apple demande de supposer des noms sensibles à la casse et de ne jamais changer la casse d'un fichier | `name_key` replie déjà la casse pour comparer (VAULT-FORMAT § 3.4) ; un renommage qui ne change que la casse passe par un nom temporaire (c'est déjà ce que fait `write.rs`) |
+
+---
+
+## 10. Décisions qui restent à Gloire
+
+1. **Le nom du dossier du vault Pinkha** dans le conteneur :
+   `Documents/Library/` (proposé, vocabulaire du projet), ou un autre. Il doit
+   être un sous-dossier (§ 2.1).
+2. **Les imports désactivés en mode vault** pendant la phase 2 (§ 6.2).
+3. **Si la sonde montre que la corbeille ne marche pas pour un vault choisi** :
+   purge refusée pour ce vault (proposé), ou purge refusée partout.
+4. **Le cache des versets** (`.pinkha/passages/`) : le sortir du vault vers
+   `Caches/` (proposé, guide Apple), ou le laisser où VAULT-FORMAT S7 l'a mis.
+
+---
+
+## 11. Sources
+
+Lues le 2026-12-16. Pour developer.apple.com, la forme JSON
+(`https://developer.apple.com/tutorials/data/documentation/<chemin>.json`),
+dont le chemin reprend celui de la page ci-dessous.
+
+**Foundation — coordination**
+
+- `NSFileCoordinator` — https://developer.apple.com/documentation/foundation/nsfilecoordinator
+- `coordinate(readingItemAt:options:error:byAccessor:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate(readingitemat:options:error:byaccessor:)
+- `coordinate(writingItemAt:options:error:byAccessor:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate(writingitemat:options:error:byaccessor:)
+- `coordinate(writingItemAt:options:writingItemAt:options:error:byAccessor:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate(writingitemat:options:writingitemat:options:error:byaccessor:)
+- `prepare(forReadingItemsAt:options:writingItemsAt:options:error:byAccessor:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/prepare(forreadingitemsat:options:writingitemsat:options:error:byaccessor:)
+- `coordinate(with:queue:byAccessor:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate(with:queue:byaccessor:)
+- `init(filePresenter:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/init(filepresenter:)
+- `item(at:didMoveTo:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/item(at:didmoveto:)
+- `item(at:willMoveTo:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/item(at:willmoveto:)
+- `ReadingOptions.withoutChanges`, `.forUploading` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/readingoptions/withoutchanges, …/foruploading
+- `WritingOptions.forDeleting`, `.forMoving`, `.forReplacing` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/writingoptions/fordeleting, …/formoving, …/forreplacing
+
+**Foundation — presenters**
+
+- `NSFilePresenter` — https://developer.apple.com/documentation/foundation/nsfilepresenter
+- `presentedItemOperationQueue` — https://developer.apple.com/documentation/foundation/nsfilepresenter/presenteditemoperationqueue
+- `presentedItemDidChange()` — https://developer.apple.com/documentation/foundation/nsfilepresenter/presenteditemdidchange()
+- `presentedSubitemDidChange(at:)` — https://developer.apple.com/documentation/foundation/nsfilepresenter/presentedsubitemdidchange(at:)
+- `presentedSubitemDidAppear(at:)` — https://developer.apple.com/documentation/foundation/nsfilepresenter/presentedsubitemdidappear(at:)
+- `presentedSubitem(at:didMoveTo:)` — https://developer.apple.com/documentation/foundation/nsfilepresenter/presentedsubitem(at:didmoveto:)
+- `presentedSubitem(at:didGain:)` — https://developer.apple.com/documentation/foundation/nsfilepresenter/presentedsubitem(at:didgain:)
+- `accommodatePresentedSubitemDeletion(at:completionHandler:)` — https://developer.apple.com/documentation/foundation/nsfilepresenter/accommodatepresentedsubitemdeletion(at:completionhandler:)
+- `relinquishPresentedItem(toWriter:)` — https://developer.apple.com/documentation/foundation/nsfilepresenter/relinquishpresenteditem(towriter:)
+
+**Foundation — iCloud, versions, corbeille**
+
+- `NSMetadataQuery` — https://developer.apple.com/documentation/foundation/nsmetadataquery
+- `searchScopes`, `operationQueue` — https://developer.apple.com/documentation/foundation/nsmetadataquery/searchscopes, …/operationqueue
+- `NSMetadataQueryUbiquitousDocumentsScope` — https://developer.apple.com/documentation/foundation/nsmetadataqueryubiquitousdocumentsscope
+- `NSMetadataQueryUbiquitousDataScope` — https://developer.apple.com/documentation/foundation/nsmetadataqueryubiquitousdatascope
+- `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope` — https://developer.apple.com/documentation/foundation/nsmetadataqueryaccessibleubiquitousexternaldocumentsscope
+- `NSMetadataQueryUpdateRemovedItemsKey` — https://developer.apple.com/documentation/foundation/nsmetadataqueryupdateremoveditemskey
+- `NSMetadataUbiquitousItemDownloadingStatusKey` — https://developer.apple.com/documentation/foundation/nsmetadataubiquitousitemdownloadingstatuskey
+- `NSMetadataUbiquitousItemHasUnresolvedConflictsKey` — https://developer.apple.com/documentation/foundation/nsmetadataubiquitousitemhasunresolvedconflictskey
+- `URLUbiquitousItemDownloadingStatus` (`current`, `downloaded`, `notDownloaded`) — https://developer.apple.com/documentation/foundation/urlubiquitousitemdownloadingstatus
+- `URLResourceValues.ubiquitousItemDownloadingStatus` — https://developer.apple.com/documentation/foundation/urlresourcevalues/ubiquitousitemdownloadingstatus
+- `URLResourceKey.ubiquitousItemHasUnresolvedConflictsKey` — https://developer.apple.com/documentation/foundation/urlresourcekey/ubiquitousitemhasunresolvedconflictskey
+- `FileManager.startDownloadingUbiquitousItem(at:)` — https://developer.apple.com/documentation/foundation/filemanager/startdownloadingubiquitousitem(at:)
+- `FileManager.url(forUbiquityContainerIdentifier:)` — https://developer.apple.com/documentation/foundation/filemanager/url(forubiquitycontaineridentifier:)
+- `FileManager.ubiquityIdentityToken` — https://developer.apple.com/documentation/foundation/filemanager/ubiquityidentitytoken
+- `FileManager.trashItem(at:resultingItemURL:)` — https://developer.apple.com/documentation/foundation/filemanager/trashitem(at:resultingitemurl:)
+- `FileManager.replaceItemAt(_:withItemAt:backupItemName:options:)` — https://developer.apple.com/documentation/foundation/filemanager/replaceitemat(_:withitemat:backupitemname:options:)
+- `NSFileVersion` — https://developer.apple.com/documentation/foundation/nsfileversion
+- `unresolvedConflictVersionsOfItem(at:)`, `currentVersionOfItem(at:)`, `removeOtherVersionsOfItem(at:)`, `replaceItem(at:options:)`, `isResolved`, `localizedNameOfSavingComputer` — https://developer.apple.com/documentation/foundation/nsfileversion/…
+
+**Foundation — accès hors bac à sable**
+
+- `URL.bookmarkData(options:includingResourceValuesForKeys:relativeTo:)` — https://developer.apple.com/documentation/foundation/url/bookmarkdata(options:includingresourcevaluesforkeys:relativeto:)
+- `URL.init(resolvingBookmarkData:options:relativeTo:bookmarkDataIsStale:)` — https://developer.apple.com/documentation/foundation/url/init(resolvingbookmarkdata:options:relativeto:bookmarkdataisstale:)-3ic6f
+- `URL.startAccessingSecurityScopedResource()` — https://developer.apple.com/documentation/foundation/url/startaccessingsecurityscopedresource()
+- `NSURL.BookmarkCreationOptions.withSecurityScope` (macOS), `.minimalBookmark` — https://developer.apple.com/documentation/foundation/nsurl/bookmarkcreationoptions/withsecurityscope, …/minimalbookmark
+- `NSURL.BookmarkResolutionOptions.withSecurityScope` (macOS) — https://developer.apple.com/documentation/foundation/nsurl/bookmarkresolutionoptions/withsecurityscope
+
+**UIKit / SwiftUI**
+
+- *Providing access to directories* — https://developer.apple.com/documentation/uikit/providing-access-to-directories
+- `UIDocumentPickerViewController` — https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller
+- `init(forOpeningContentTypes:asCopy:)` — https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller/init(foropeningcontenttypes:ascopy:)
+- `fileImporter(isPresented:allowedContentTypes:allowsMultipleSelection:onCompletion:)` — https://developer.apple.com/documentation/swiftui/view/fileimporter(ispresented:allowedcontenttypes:allowsmultipleselection:oncompletion:)
+- `fileDialogDefaultDirectory(_:)` — https://developer.apple.com/documentation/swiftui/view/filedialogdefaultdirectory(_:)
+
+**Archives Apple**
+
+- *The Role of File Coordinators and Presenters* — https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileCoordinators/FileCoordinators.html
+- *iCloud File Management* — https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/iCloud/iCloud.html
+- *Designing for Documents in iCloud* — https://developer.apple.com/library/archive/documentation/General/Conceptual/iCloudDesignGuide/Chapters/DesigningForDocumentsIniCloud.html
+- *Resolving Document Version Conflicts* — https://developer.apple.com/library/archive/documentation/DataManagement/Conceptual/DocumentBasedAppPGiOS/ResolveVersionConflicts/ResolveVersionConflicts.html
+
+**Forums Apple Developer**
+
+- 689468 — *Querying imported files and folders* (2021–2024 ; DTS : FB9631965) — https://developer.apple.com/forums/thread/689468
+- 709721 — NSMetadataQuery et bookmarks de dossier (2022, sans réponse) — https://developer.apple.com/forums/thread/709721
+- 818723 — « Supprimés récemment », `.Trash`, enregistrement du *file provider* (mars 2026, DTS) — https://developer.apple.com/forums/thread/818723
+
+**UniFFI 0.32** (le manuel en ligne a été réorganisé : lu à la source, étiquette
+`v0.32.0`, version verrouillée 0.32.2)
+
+- *Foreign traits* — https://github.com/mozilla/uniffi-rs/blob/v0.32.0/docs/manual/src/foreign_traits.md
+- *Callback interfaces* — https://github.com/mozilla/uniffi-rs/blob/v0.32.0/docs/manual/src/types/callback_interfaces.md
+- *Errors in UDL* — https://github.com/mozilla/uniffi-rs/blob/v0.32.0/docs/manual/src/udl/errors.md
+- *Rust → Foreign calls* — https://github.com/mozilla/uniffi-rs/blob/v0.32.0/docs/manual/src/internals/foreign_calls.md
+- Gabarit Swift `Protocol.swift` et `object_names` — https://github.com/mozilla/uniffi-rs/blob/v0.32.0/uniffi_bindgen/src/bindings/swift/templates/Protocol.swift, https://github.com/mozilla/uniffi-rs/blob/v0.32.0/uniffi_bindgen/src/bindings/swift/gen_swift/mod.rs
+
+**Mesures** : § 7.2 — test Rust jetable et binaire Swift jetable, non commités,
+sur le MacBook Pro M3 Max de l'auteur, macOS 27 bêta, le 2026-12-16.
