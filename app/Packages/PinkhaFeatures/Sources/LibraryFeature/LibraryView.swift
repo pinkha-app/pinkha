@@ -75,6 +75,16 @@ public struct LibraryView: View {
     /// pin order and the "Pinned" sort are kept — and they still appear
     /// in the main list.
     @AppStorage("leaves.hidePinnedSection") var hidePinnedSection: Bool = false
+    /// The Pinned section folded down to its title — tap "Pinned" to toggle.
+    /// Folding unpins nothing and keeps the order; remembered across launches.
+    @AppStorage("leaves.pinnedCollapsed") var pinnedCollapsedStored: Bool = false
+    /// What the section renders from. A change that goes through
+    /// `@AppStorage` (UserDefaults) can land outside `withAnimation`'s
+    /// transaction, so folding snapped instead of animating; this @State
+    /// animates, and is mirrored into storage on change.
+    /// Seeded from storage at creation, so a folded section does not flash
+    /// open on launch.
+    @State var pinnedCollapsed: Bool = UserDefaults.standard.bool(forKey: "leaves.pinnedCollapsed")
     /// Sort key for the PINNED section. Defaults to `.manual` so the
     /// drag-and-drop order is honoured ; users can pick any other key
     /// from the menu in the section header to fall back to a
@@ -564,6 +574,7 @@ public struct LibraryView: View {
                                    hiddenByUser: hidePinnedSection),
            store.api != nil {
             Section {
+                if !pinnedCollapsed {
                 ForEach(sortedPinnedLeaves, id: \.id) { doc in
                     NavigationLink(value: LibraryRoute.leaf(doc.id)) {
                         LibraryRow(item: .leaf(doc), store: store)
@@ -586,9 +597,11 @@ public struct LibraryView: View {
                 // produce a reorder the next `load()` would immediately
                 // overwrite with the date / name ordering.
                 .onMove(perform: pinnedMoveHandler)
+                }
             } header: {
                 pinnedSectionHeader
             }
+            .onChange(of: pinnedCollapsed) { _, folded in pinnedCollapsedStored = folded }
         }
     }
 
@@ -657,8 +670,31 @@ public struct LibraryView: View {
     /// mode is marked with a checkmark.
     private var pinnedSectionHeader: some View {
         HStack {
-            SectionHeader(title: "Pinned")
+            Button {
+                Haptic.tap()
+                withAnimation(.smooth(duration: 0.35)) { pinnedCollapsed.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    SectionHeader(title: "Pinned")
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(pinnedCollapsed ? 0 : 90))
+                    if pinnedCollapsed {
+                        Text("\(sortedPinnedLeaves.count)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Pinned"))
+            .accessibilityValue(pinnedCollapsed ? Text("Collapsed") : Text("Expanded"))
+            .accessibilityHint(Text("Shows or hides the pinned leaves"))
             Spacer()
+            if !pinnedCollapsed {
             Menu {
                 Section("Sort by") {
                     ForEach(PinnedSortKey.allCases) { key in
@@ -700,6 +736,7 @@ public struct LibraryView: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
+            }
         }
     }
 
