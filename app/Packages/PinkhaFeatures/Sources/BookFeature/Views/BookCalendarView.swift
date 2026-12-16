@@ -282,7 +282,7 @@ private struct DayDetailSheet: View {
 
         private var label: some View {
             HStack(spacing: 12) {
-                if let icon, !icon.isEmpty { Text(icon).font(.title3) }
+                if let icon, !icon.isEmpty { IconView(icon: icon, textStyle: .title3) }
                 Text(title.isEmpty ? "Untitled" : title)
                     .font(.body.weight(.medium))
             }

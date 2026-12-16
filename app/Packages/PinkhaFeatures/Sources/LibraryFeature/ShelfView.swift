@@ -316,10 +316,12 @@ public struct ShelfView: View {
     }
 
     /// Prepends the emoji to the navigation title when set, so the user
-    /// sees their chosen icon at the top of the shelf view too.
+    /// sees their chosen icon at the top of the shelf view too. A symbol
+    /// icon is left out: the title is a plain string, and an `sf:` name
+    /// spelled out there would read as garbage.
     private var displayTitle: String {
-        if let icon = current.icon, !icon.isEmpty {
-            return "\(icon)  \(current.name)"
+        if case .emoji(let emoji) = IconKind.parse(current.icon) {
+            return "\(emoji)  \(current.name)"
         }
         return current.name
     }
@@ -358,7 +360,7 @@ public struct ShelfRow: View {
     public var body: some View {
         HStack(spacing: 12) {
             if let icon = shelf.icon, !icon.isEmpty {
-                Text(icon).font(.title3).frame(width: 28)
+                IconView(icon: icon, textStyle: .title3).frame(width: 28)
             } else {
                 Image(systemName: "books.vertical").foregroundStyle(.tint).frame(width: 28)
             }

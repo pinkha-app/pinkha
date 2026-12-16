@@ -256,6 +256,8 @@ Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkh
 
 > ⚠️ Les champs dénormalisés (`shelf_id`, `parent_leaf_id`, `icon`, `pinned_at`, `manual_order`, `published_at`, `cover`, `title`) existent **à la fois** dans la colonne SQLite indexée et dans le blob JSON `data`. Tout mutateur qui n'écrit que la colonne sera écrasé au prochain `save()` (qui sérialise depuis le blob). Utiliser `json_set(data, '$.champ', …)` dans le même `UPDATE` — cf. `move_to_shelf`, `set_pinned`, `set_manual_order`. Cette classe de bug a déjà shippé deux fois.
 
+> **Icônes : emoji ou SF Symbol, dans le même champ.** `icon` (leaf, book, shelf, callout) vaut soit un emoji, soit `sf:<nom>` (`sf:book.closed.fill`). Côté Rust : `SYMBOL_ICON_PREFIX` / `is_symbol_icon` (`domain/leaf.rs`) — l'export Markdown omet une icône `sf:`. Côté Swift : `IconKind.parse` (PinkhaCore, pour que le `SafariSwitcher` UIKit y ait accès) et **`IconView`** (PinkhaDesignSystem) pour tout affichage. Ne jamais réécrire `Text(icon)` : un symbole s'y afficherait comme `sf:…` en toutes lettres. Un nom inconnu de l'OS retombe sur `doc`.
+
 ### `domain/parser.rs` / `rich_text.rs` / `editor.rs` / `commands.rs`
 Simples re-exports depuis `chaqaq` — aucune logique propre.
 
