@@ -1,6 +1,70 @@
 //! Unit tests of the leaf codec as a whole: `write_leaf` and `parse_leaf`
 //! on hand-built leaves and files.
 
+/// #429: a link label that starts like a syntax (`#a1`, a tag) after a
+/// letter. The writer judged the `#` by the letter before it, the reader by
+/// the `[` it actually follows — and read a tag. Every character that opens
+/// something at the start of a label, in the title and in the body.
+#[test]
+fn link_labels_that_start_like_a_syntax_round_trip() {
+    let known = Uuid::from_u128(0x1111);
+    let mut links = LinkTable::default();
+    links.leaves.insert(
+        known,
+        LinkTarget {
+            path: "Pain".into(),
+            title: "Pain".into(),
+            is_subpage: false,
+        },
+    );
+    let urls = [
+        format!("pinkha://leaf/{known}"),
+        format!("pinkha://leaf/{}", Uuid::from_u128(0x4444)),
+        "https://example.org".to_string(),
+    ];
+    let starts = [
+        "#a1", "#mot ", "^abc", "^[x]", "!x", "![[y]]", "[x]", "|x", "==x==", "%%x%%", "$x$",
+        "&amp;", "*x*", "_x_", "~~x~~", "`x`", "<u>", "-x", "+x", "1. x", "> x", "[[Pain]]",
+        "[^1]",
+    ];
+    for before in ["", "mot", "mot ", "**"] {
+        for start in starts {
+            for url in &urls {
+                let runs = vec![
+                    InlineText {
+                        content: before.into(),
+                        styles: vec![],
+                    },
+                    InlineText {
+                        content: start.into(),
+                        styles: vec![InlineStyle::Link(url.clone())],
+                    },
+                ];
+                let mut leaf = Leaf::new(runs.clone());
+                leaf.id = Uuid::from_u128(10);
+                leaf.add_block(BlockContent::Text(runs.clone()));
+                leaf.add_block(BlockContent::NumberedListItem(runs.clone()));
+                leaf.add_block(BlockContent::Heading {
+                    text: runs.clone(),
+                    level: 2,
+                });
+                // The file name the store would give this title.
+                let stem = crate::infrastructure::vault::file_name::file_stem_for_title(&format!(
+                    "{before}{start}"
+                ));
+                let written = write(&leaf, &stem, &links, None);
+                let parsed = parse(&written, &stem, &links);
+                assert_eq!(
+                    equivalence::leaf_difference(&leaf, &parsed.leaf, &Default::default()),
+                    None,
+                    "{before:?} + [{start:?}]({url})\n{written}"
+                );
+                assert_eq!(write(&parsed.leaf, &stem, &links, None), written);
+            }
+        }
+    }
+}
+
 use std::collections::HashMap;
 
 use chrono::FixedOffset;

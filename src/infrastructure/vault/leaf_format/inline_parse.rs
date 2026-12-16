@@ -28,6 +28,7 @@ pub(crate) fn parse_inline(
         seen,
         failed: HashSet::new(),
         after_blank_entity: usize::MAX,
+        start_is_blank: true,
     };
     let runs = reader.frame(&[], None).unwrap_or_default();
     merge(runs)
@@ -66,6 +67,9 @@ struct Reader<'a, 'b> {
     failed: HashSet<(usize, Closer)>,
     /// The position just after an entity that decoded to a blank.
     after_blank_entity: usize,
+    /// Whether the text starts after a blank: true for a whole text, false
+    /// for a link's label, which starts after its `[` (#429).
+    start_is_blank: bool,
 }
 
 struct Frame {
@@ -127,9 +131,13 @@ impl Reader<'_, '_> {
     /// A blank before `pos` — in the source, or as an entity (`&#32;`)
     /// that the writer used to keep a leading space.
     fn previous_is_blank(&self) -> bool {
-        self.pos == 0
-            || self.pos == self.after_blank_entity
-            || self.at(self.pos - 1).is_some_and(char::is_whitespace)
+        match self.pos.checked_sub(1) {
+            None => self.start_is_blank,
+            Some(previous) => {
+                self.pos == self.after_blank_entity
+                    || self.at(previous).is_some_and(char::is_whitespace)
+            }
+        }
     }
 
     /// Reads until `closer` (consumed), or the end when there is none.
@@ -511,6 +519,7 @@ impl Reader<'_, '_> {
             seen: &mut *self.seen,
             failed: HashSet::new(),
             after_blank_entity: usize::MAX,
+            start_is_blank: false,
         };
         let runs = inner.frame(&styles, None).unwrap_or_default();
         frame.extend(runs);
