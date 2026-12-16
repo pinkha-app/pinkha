@@ -113,6 +113,9 @@ extension RichTextEditorCoordinator {
             } else if let resolved = URL(string: url) {
                 m.addAttribute(.link, value: resolved, range: range)
             }
+        // Never offered by the toolbar: they come from the file, not the user.
+        case .raw, .unknown:
+            return
         }
 
         tv.textStorage.beginEditing()
