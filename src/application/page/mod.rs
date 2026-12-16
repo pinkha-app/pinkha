@@ -43,9 +43,7 @@ use crate::domain::leaf::Leaf;
 use crate::domain::verse::VersePassage;
 
 pub use assets::sniff as sniff_image;
-
-/// Where pages are served. A link to another published leaf points here.
-pub const PAGES_ORIGIN: &str = "https://pages.pinkha.app";
+pub use render::linked_leaves;
 
 /// The bytes of a leaf's images, by the name the leaf gives them
 /// (`Image.file`, `cover`, `icon`).
@@ -53,11 +51,13 @@ pub trait ImageSource {
     fn image(&self, file: &str) -> Option<Vec<u8>>;
 }
 
-/// What the app knows about other leaves: the `leaf_id → page_id` map it
-/// keeps in the synchronized Keychain (`PUBLISH-API.md` § 3), and titles.
+/// What the app knows about other leaves: the pages it keeps in the
+/// synchronized Keychain (`PUBLISH-API.md` § 3), and titles.
 pub trait LeafPages {
-    /// The page a leaf is published at; `None` when it is not published.
-    fn page_id(&self, leaf: Uuid) -> Option<String>;
+    /// The URL of the page a leaf is published at, as `POST /pages` gave it
+    /// (authoritative: the server builds it from its own environment);
+    /// `None` when it is not published.
+    fn page_url(&self, leaf: Uuid) -> Option<String>;
     /// A leaf's title, shown for a sub-page block. Never written into a URL.
     fn title(&self, leaf: Uuid) -> Option<String>;
 }
@@ -113,6 +113,7 @@ pub struct PageContext<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct PageResources {
     pub images: HashMap<String, Vec<u8>>,
+    /// Page URLs of the published leaves.
     pub pages: HashMap<Uuid, String>,
     pub titles: HashMap<Uuid, String>,
     pub passages: HashMap<String, VersePassage>,
@@ -125,7 +126,7 @@ impl ImageSource for PageResources {
 }
 
 impl LeafPages for PageResources {
-    fn page_id(&self, leaf: Uuid) -> Option<String> {
+    fn page_url(&self, leaf: Uuid) -> Option<String> {
         self.pages.get(&leaf).cloned()
     }
     fn title(&self, leaf: Uuid) -> Option<String> {

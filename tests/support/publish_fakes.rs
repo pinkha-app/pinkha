@@ -152,11 +152,19 @@ impl PublicationStore for MemoryKeychain {
             .map_err(|e| e.to_string())?
             .iter()
             .filter_map(|item| {
+                // This fake's own state format: `with content reserved`.
+                let mut meta = item.meta.split(' ');
+                let with = meta.next().and_then(|with| with.parse().ok());
+                let content = meta.next() != Some("hollow");
+                let reserved = meta.next().and_then(|at| at.parse().ok()).unwrap_or(0);
                 Some(Publication {
                     page_id: item.page_id.clone(),
                     leaf_id: item.leaf_id.parse().ok()?,
                     token: item.token.clone(),
                     url: item.url.clone(),
+                    published_with: with,
+                    has_content: content,
+                    reserved_at: reserved,
                 })
             })
             .collect())
@@ -169,6 +177,19 @@ impl PublicationStore for MemoryKeychain {
                 leaf_id: publication.leaf_id.to_string(),
                 token: publication.token.clone(),
                 url: publication.url.clone(),
+                meta: format!(
+                    "{} {} {}",
+                    publication
+                        .published_with
+                        .map(|with| with.to_string())
+                        .unwrap_or_else(|| "-".into()),
+                    if publication.has_content {
+                        "content"
+                    } else {
+                        "hollow"
+                    },
+                    publication.reserved_at
+                ),
             },
         )
         .map_err(|e| e.to_string())

@@ -10,6 +10,7 @@ pub mod client;
 pub mod error;
 pub mod page;
 pub mod ports;
+pub mod tree;
 
 pub use client::{PublishClient, PublishOutcome, RetryPolicy, shared_signing_lock};
 pub use error::PublishError;
@@ -18,3 +19,4 @@ pub use ports::{
     AppAttest, AttestFailure, HttpRequest, HttpResponse, Method, PageSource, Publication,
     PublicationStore, Transport,
 };
+pub use tree::subpages_children_first;

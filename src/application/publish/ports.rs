@@ -82,7 +82,32 @@ pub struct Publication {
     pub page_id: String,
     pub leaf_id: Uuid,
     pub token: String,
+    /// As `POST /pages` gave it: authoritative, the server builds it from
+    /// its own environment. Links between pages use it as is.
     pub url: String,
+    /// The leaf whose sub-page tree published this one, if any: unpublishing
+    /// that leaf can take this page down with it.
+    pub published_with: Option<Uuid>,
+    /// False from the reservation until the page's content is up. A page
+    /// that stays hollow is deleted (`sweep_abandoned`).
+    pub has_content: bool,
+    /// When the page was reserved, in seconds since the Unix epoch.
+    pub reserved_at: u64,
+}
+
+impl Publication {
+    /// A page whose content is up, published on its own.
+    pub fn live(page_id: &str, leaf_id: Uuid, token: &str, url: &str) -> Self {
+        Self {
+            page_id: page_id.to_string(),
+            leaf_id,
+            token: token.to_string(),
+            url: url.to_string(),
+            published_with: None,
+            has_content: true,
+            reserved_at: 0,
+        }
+    }
 }
 
 /// The Keychain: the App Attest key id (this device only) and the page
@@ -95,12 +120,14 @@ pub trait PublicationStore: Send + Sync {
     fn remove_publication(&self, page_id: &str) -> Result<(), String>;
 }
 
-/// Renders the page of one leaf, once its id is known: images are served
-/// under `/<page_id>/<name>`. `published` maps every published leaf to its
-/// page id (this one included), so a link to a published leaf becomes a link to its page.
+/// Renders the page of one leaf, once its page id is known: images are
+/// served under `/<page_id>/<name>`. `published` maps every leaf whose page
+/// has content to its URL (this one included), so a link to a published
+/// leaf becomes a link to its page.
 pub trait PageSource {
     fn render(
         &self,
+        leaf_id: Uuid,
         page_id: &str,
         published: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, PublishError>;

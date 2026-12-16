@@ -1388,12 +1388,32 @@ RustBuffer uniffi_pinkha_fn_method_publisher_publications(uint64_t ptr, RustCall
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
-RustBuffer uniffi_pinkha_fn_method_publisher_publish(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustBuffer covers_dir, RustBuffer language, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_pinkha_fn_method_publisher_publish(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustBuffer covers_dir, RustBuffer language, int8_t with_subpages, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISHED_WITH_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISHED_WITH_COUNT
+uint32_t uniffi_pinkha_fn_method_publisher_published_with_count(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_REPUBLISH_CITING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_REPUBLISH_CITING
+RustBuffer uniffi_pinkha_fn_method_publisher_republish_citing(uint64_t ptr, uint64_t api, RustBuffer changed, RustBuffer images_dir, RustBuffer covers_dir, RustBuffer language, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_SUBPAGE_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_SUBPAGE_COUNT
+uint32_t uniffi_pinkha_fn_method_publisher_subpage_count(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_SWEEP_ABANDONED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_SWEEP_ABANDONED
+uint32_t uniffi_pinkha_fn_method_publisher_sweep_abandoned(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_UNPUBLISH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_UNPUBLISH
-void uniffi_pinkha_fn_method_publisher_unpublish(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+uint32_t uniffi_pinkha_fn_method_publisher_unpublish(uint64_t ptr, RustBuffer leaf_id, int8_t with_subpages, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_VAULTFILES
@@ -2743,6 +2763,30 @@ uint16_t uniffi_pinkha_checksum_method_publisher_publications(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLISH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLISH
 uint16_t uniffi_pinkha_checksum_method_publisher_publish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLISHED_WITH_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLISHED_WITH_COUNT
+uint16_t uniffi_pinkha_checksum_method_publisher_published_with_count(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_REPUBLISH_CITING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_REPUBLISH_CITING
+uint16_t uniffi_pinkha_checksum_method_publisher_republish_citing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_SUBPAGE_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_SUBPAGE_COUNT
+uint16_t uniffi_pinkha_checksum_method_publisher_subpage_count(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_SWEEP_ABANDONED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_SWEEP_ABANDONED
+uint16_t uniffi_pinkha_checksum_method_publisher_sweep_abandoned(void
     
 );
 #endif

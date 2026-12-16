@@ -210,6 +210,8 @@ struct ContentView: View {
             .environment(tabManager)
             .environment(store)
             .environment(publishing)
+            // Reservations an interrupted publish left without content.
+            .task { publishing.sweepAbandonedReservations() }
             .simultaneousGesture(swipeUpGesture)
             // Create bubble : single glass accessory hosting the four primary
             // entry points — new leaf, new book, new shelf and an

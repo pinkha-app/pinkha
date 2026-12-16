@@ -24,6 +24,8 @@ public final class PublishCenter {
     @ObservationIgnored private let publisher: Publisher?
     @ObservationIgnored private let imagesDirectory: @Sendable () throws -> URL
     @ObservationIgnored private let coversDirectory: @Sendable () throws -> URL
+    /// Background republishing and sweeps, chained one after the other.
+    @ObservationIgnored private var backgroundWork: Task<Void, Never>?
     /// Set only for UI-test runs, whose tokens live in memory.
     @ObservationIgnored private let uiTestKeychain: MemoryPublishKeychain?
 
@@ -76,7 +78,8 @@ public final class PublishCenter {
             pageId: pageId,
             leafId: leafId,
             token: "pkp_" + String(repeating: "A", count: 43),
-            url: "https://pages.pinkha.app/\(pageId)"
+            url: "https://pages.pinkha.app/\(pageId)",
+            meta: ""
         ))
         refresh()
     }
@@ -93,28 +96,86 @@ public final class PublishCenter {
         publications = Dictionary(all.map { ($0.leafId.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// Publishes the leaf, or updates its page.
-    public func publish(api: PinkhaApi, leafId: String) async throws -> PublishOutcomeFfi {
+    /// Publishes the leaf, or updates its page; with `withSubpages`, its
+    /// whole sub-page tree, children first. Then, in the background, the
+    /// published pages that cite any of them are republished.
+    public func publish(
+        api: PinkhaApi, leafId: String, withSubpages: Bool = false
+    ) async throws -> PublishOutcomeFfi {
         let publisher = try requirePublisher()
-        let images = try imagesDirectory().path
-        let covers = try coversDirectory().path
-        // The page takes the device's language: its `lang` and its few own words.
-        let language = Locale.preferredLanguages.first ?? "en"
+        let folders = try folders()
+        let before = Set(publications.keys)
         let outcome = try await Task.detached(priority: .userInitiated) {
             try publisher.publish(
-                api: api, leafId: leafId, imagesDir: images, coversDir: covers, language: language
+                api: api, leafId: leafId, imagesDir: folders.images, coversDir: folders.covers,
+                language: folders.language, withSubpages: withSubpages
             )
         }.value
         refresh()
+        // Pages that just appeared: their citing pages gain a link.
+        let appeared = Set(publications.keys).subtracting(before).union([leafId.lowercased()])
+        republishCiting(api: api, changed: Array(appeared))
         return outcome
     }
 
-    public func unpublish(leafId: String) async throws {
+    /// Takes the page down; with `withSubpages`, the sub-pages published
+    /// with it too. Then the pages that cite them lose the mention.
+    public func unpublish(api: PinkhaApi, leafId: String, withSubpages: Bool = false) async throws {
         let publisher = try requirePublisher()
+        let before = Set(publications.keys)
         defer { refresh() }
-        try await Task.detached(priority: .userInitiated) {
-            try publisher.unpublish(leafId: leafId)
+        _ = try await Task.detached(priority: .userInitiated) {
+            try publisher.unpublish(leafId: leafId, withSubpages: withSubpages)
         }.value
+        refresh()
+        let gone = before.subtracting(publications.keys).union([leafId.lowercased()])
+        republishCiting(api: api, changed: Array(gone))
+    }
+
+    /// Sub-pages under the leaf, at any depth.
+    public func subpageCount(api: PinkhaApi, leafId: String) -> UInt32 {
+        (try? publisher?.subpageCount(api: api, leafId: leafId)) ?? 0
+    }
+
+    /// Sub-pages published together with the leaf.
+    public func publishedWithCount(leafId: String) -> UInt32 {
+        (try? publisher?.publishedWithCount(leafId: leafId)) ?? 0
+    }
+
+    /// Republishes, in the background and **one batch after the other**,
+    /// the published pages that cite one of `changed`. Each batch waits for
+    /// the previous one, so two quick changes never republish a page twice
+    /// at the same time. Failures are left for the next change: a citing
+    /// page is still a correct page, only its link is stale.
+    public func republishCiting(api: PinkhaApi, changed: [String]) {
+        guard let publisher, availability == .ready, !changed.isEmpty,
+              let folders = try? folders() else { return }
+        let previous = backgroundWork
+        backgroundWork = Task.detached(priority: .utility) { [weak self] in
+            await previous?.value
+            _ = try? publisher.republishCiting(
+                api: api, changed: changed, imagesDir: folders.images,
+                coversDir: folders.covers, language: folders.language
+            )
+            await self?.refresh()
+        }
+    }
+
+    /// Waits for the background republishing queued so far (tests).
+    public func backgroundWorkFinished() async {
+        await backgroundWork?.value
+    }
+
+    /// At launch: deletes the reservations an interrupted publish left
+    /// without content — the server keeps them otherwise, each holding one
+    /// of the key's live-page slots. In the background.
+    public func sweepAbandonedReservations() {
+        guard let publisher, availability != .notConfigured else { return }
+        let previous = backgroundWork
+        backgroundWork = Task.detached(priority: .utility) {
+            await previous?.value
+            _ = try? publisher.sweepAbandoned()
+        }
     }
 
     /// Drops a token the server refused, so the next publish takes a new link.
@@ -126,6 +187,21 @@ public final class PublishCenter {
     private func requirePublisher() throws -> Publisher {
         guard let publisher else { throw PublishError.NotConfigured }
         return publisher
+    }
+
+    private struct Folders: Sendable {
+        let images: String
+        let covers: String
+        /// The page takes the device's language: its `lang` and its few own words.
+        let language: String
+    }
+
+    private func folders() throws -> Folders {
+        Folders(
+            images: try imagesDirectory().path,
+            covers: try coversDirectory().path,
+            language: Locale.preferredLanguages.first ?? "en"
+        )
     }
 }
 

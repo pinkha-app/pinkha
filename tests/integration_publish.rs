@@ -26,6 +26,7 @@ struct Page {
 impl PageSource for Page {
     fn render(
         &self,
+        _leaf_id: Uuid,
         page_id: &str,
         _linked: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, PublishError> {
@@ -130,7 +131,10 @@ async fn publish_update_unpublish() {
         .with(|state| state.pages[&first.page_id].objects.len());
     assert_eq!(objects, 3);
 
-    rig.client.unpublish(leaf).await.expect("unpublishes");
+    rig.client
+        .unpublish(leaf, false)
+        .await
+        .expect("unpublishes");
     assert!(rig.mock.with(|state| state.pages.is_empty()));
     assert!(rig.keychain.items.lock().expect("items").is_empty());
     // Only the key's registration and three signed calls carried a signer.
@@ -240,7 +244,7 @@ async fn gateway_throttling_is_absorbed_and_typed_errors_come_back() {
     ));
 
     rig.mock.with(|state| state.throttle = 100);
-    let error = rig.client.unpublish(leaf).await;
+    let error = rig.client.unpublish(leaf, false).await;
     assert_eq!(error, Err(PublishError::Throttled));
 }
 

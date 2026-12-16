@@ -7,7 +7,7 @@ mod vault_support;
 
 use std::collections::HashMap;
 
-use pinkha::application::page::{Language, PAGES_ORIGIN, PageResources, RenderError, render_page};
+use pinkha::application::page::{Language, PageResources, RenderError, render_page};
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
@@ -16,7 +16,7 @@ use proptest::prelude::*;
 use publish_api::Limits;
 use uuid::Uuid;
 
-use page_support::{OTHER_PAGE_ID, PAGE_ID, audit, gradient_png, pixel_gif};
+use page_support::{OTHER_PAGE_URL, PAGE_ID, audit, gradient_png, pixel_gif};
 use vault_support::SampleVault;
 use vault_support::zones::PARIS;
 
@@ -409,8 +409,11 @@ fn links_to_leaves_follow_publication() {
     let private = Uuid::from_u128(11);
     let corrupt = Uuid::from_u128(12);
     let mut r = resources();
-    r.pages.insert(published, OTHER_PAGE_ID.into());
-    r.pages.insert(corrupt, "not a page id\"><script>".into());
+    r.pages.insert(published, OTHER_PAGE_URL.into());
+    r.pages.insert(
+        corrupt,
+        "https://pages.pinkha.app/not a page id\"><script>".into(),
+    );
     r.titles.insert(published, "Publiée".into());
     r.titles.insert(private, "Titre privé".into());
     let link = |id: Uuid| InlineStyle::Link(format!("pinkha://leaf/{id}"));
@@ -445,18 +448,20 @@ fn links_to_leaves_follow_publication() {
         }),
     ]);
     let html = render(&leaf, &r);
-    let href = format!("{PAGES_ORIGIN}/{OTHER_PAGE_ID}");
+    let href = OTHER_PAGE_URL;
+    // Decision of 2026-12-16: an unpublished leaf leaves no trace — no
+    // title, no mention, no placeholder; a title can be private.
     assert_eq!(
         body(&html),
         format!(
-            "<p dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">vers une publiée</a> et une privée et une abîmée</p>\n\
+            "<p dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">vers une publiée</a></p>\n\
 <p class=\"subpage\" dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">Publiée</a></p>\n\
-<p class=\"subpage\" dir=\"auto\">Titre privé</p>\n\
-<p class=\"subpage\" dir=\"auto\">Titre privé</p>\n\
 <p class=\"embed\"><a href=\"https://obsidian.md\" rel=\"noopener noreferrer\">https://obsidian.md</a></p>\n\
 <p class=\"embed\">javascript:alert(1)</p>\n"
         )
     );
+    assert!(!html.contains("Titre privé"), "no private title anywhere");
+    assert!(!html.contains("une privée"), "no mention of a private leaf");
     assert!(
         !html.contains(&private.to_string()),
         "no private id in the page"
@@ -775,7 +780,7 @@ fn sample_page() -> (Leaf, PageResources) {
         r.titles.insert(file.id, file.stem.clone());
     }
     let subpage = vault.file("Tous les blocs/Une sous-page.md").id;
-    r.pages.insert(subpage, OTHER_PAGE_ID.into());
+    r.pages.insert(subpage, OTHER_PAGE_URL.into());
     r.passages
         .insert(vault_support::VERSE_REFERENCE.into(), vault.passage.clone());
     (parsed.leaf, r)
@@ -1025,8 +1030,9 @@ fn arbitrary_leaf() -> impl Strategy<Value = Leaf> {
 
 fn arbitrary_resources() -> PageResources {
     let mut r = resources();
-    r.pages.insert(Uuid::from_u128(10), OTHER_PAGE_ID.into());
-    r.pages.insert(Uuid::from_u128(12), "<bad>".into());
+    r.pages.insert(Uuid::from_u128(10), OTHER_PAGE_URL.into());
+    r.pages
+        .insert(Uuid::from_u128(12), "https://x/<bad>".into());
     r.titles.insert(Uuid::from_u128(10), "Publiée".into());
     r.titles
         .insert(Uuid::from_u128(11), "\"><script>alert(1)</script>".into());
