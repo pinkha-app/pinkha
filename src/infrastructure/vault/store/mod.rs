@@ -37,6 +37,7 @@
 pub mod backup;
 mod books;
 pub mod fs;
+mod import;
 mod index;
 mod leaves;
 mod lens;
@@ -63,6 +64,7 @@ pub use fs::{
     DirEntry, Download, EntryKind, FileStat, Fingerprint, MemoryFileSystem, ReadOutcome,
     StdFileSystem, VaultCondition, VaultFileSystem, WalkEntry,
 };
+pub use import::{AssetWrite, Inventory, Whereabouts};
 pub use index::Place;
 
 use index::Index;

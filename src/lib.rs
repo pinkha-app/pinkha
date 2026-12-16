@@ -23,7 +23,10 @@ pub mod infrastructure;
 pub use ffi::{
     BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,
     DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
-    LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, PinkhaApi, PinkhaError,
+    LibrarySnapshotFfi, MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi,
+    MigrationDestinationFfi, MigrationMismatchFfi, MigrationNormalisationFfi,
+    MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi, MigrationSourcesFfi,
+    MigrationStepFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, PinkhaApi, PinkhaError,
     RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi, VaultDownload, VaultEntryKind,
     VaultFiles, VaultIoError, VaultLaunchAssessmentFfi, VaultLaunchRecordFfi,
     VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat,

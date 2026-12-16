@@ -8035,6 +8035,721 @@
           }
         }
       }
+    },
+    "Destination": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination"
+          }
+        }
+      }
+    },
+    "Show the report": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir le rapport"
+          }
+        }
+      }
+    },
+    "Convert": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer"
+          }
+        }
+      }
+    },
+    "Continue converting my library": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poursuivre la conversion de ma bibliothèque"
+          }
+        }
+      }
+    },
+    "Convert my library to files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir ma bibliothèque en fichiers"
+          }
+        }
+      }
+    },
+    "Looking at the destination…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Examen de la destination…"
+          }
+        }
+      }
+    },
+    "The classic library is not open, so there is nothing to convert.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bibliothèque classique n’est pas ouverte : il n’y a rien à convertir."
+          }
+        }
+      }
+    },
+    "This folder already holds files. Choose an empty folder, or an Obsidian vault with nothing but its settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce dossier contient déjà des fichiers. Choisissez un dossier vide, ou un vault Obsidian qui ne contient que ses réglages."
+          }
+        }
+      }
+    },
+    "Your library has already been converted into this folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque a déjà été convertie dans ce dossier."
+          }
+        }
+      }
+    },
+    "Pinkha writes every leaf, book and shelf as a Markdown file in this folder. Your current library is not modified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha écrit chaque feuille, livre et étagère en fichier Markdown dans ce dossier. Votre bibliothèque actuelle n’est pas modifiée."
+          }
+        }
+      }
+    },
+    "An earlier conversion into this folder stopped before the end. Converting again continues it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une conversion précédente dans ce dossier s’est arrêtée avant la fin. Convertir à nouveau la poursuit."
+          }
+        }
+      }
+    },
+    "Converting…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversion…"
+          }
+        }
+      }
+    },
+    "Every item reads back identical.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque élément se relit à l’identique."
+          }
+        }
+      }
+    },
+    "Some items did not read back identical. Your classic library is kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains éléments ne se relisent pas à l’identique. Votre bibliothèque classique est conservée."
+          }
+        }
+      }
+    },
+    "Convert your library to files?": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir votre bibliothèque en fichiers ?"
+          }
+        }
+      }
+    },
+    "Your current library (SQLite) stays as it is: nothing is deleted. Pinkha takes a snapshot of it first, then writes every item into “%@”. Switching is offered only if every item reads back identical.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque actuelle (SQLite) reste telle quelle : rien n’est supprimé. Pinkha en prend d’abord un instantané, puis écrit chaque élément dans « %@ ». Le basculement n’est proposé que si chaque élément se relit à l’identique."
+          }
+        }
+      }
+    },
+    "Convert to files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir en fichiers"
+          }
+        }
+      }
+    },
+    "The conversion stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La conversion s’est arrêtée"
+          }
+        }
+      }
+    },
+    "Your classic library is untouched. Converting again continues where it stopped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque classique est intacte. Convertir à nouveau reprend là où elle s’est arrêtée."
+          }
+        }
+      }
+    },
+    "Getting ready…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparation…"
+          }
+        }
+      }
+    },
+    "Taking a snapshot of your library": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantané de votre bibliothèque"
+          }
+        }
+      }
+    },
+    "Writing the shelves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des étagères"
+          }
+        }
+      }
+    },
+    "Writing the books": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des livres"
+          }
+        }
+      }
+    },
+    "Writing the leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des feuilles"
+          }
+        }
+      }
+    },
+    "Writing the contents of the leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture du contenu des feuilles"
+          }
+        }
+      }
+    },
+    "Writing the rows of the books": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des lignes des livres"
+          }
+        }
+      }
+    },
+    "Writing the Compost": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture du Compost"
+          }
+        }
+      }
+    },
+    "Copying the pictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie des images"
+          }
+        }
+      }
+    },
+    "Checking every item": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification de chaque élément"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "Keep Pinkha open until the end. Your current library is not modified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gardez Pinkha ouvert jusqu’à la fin. Votre bibliothèque actuelle n’est pas modifiée."
+          }
+        }
+      }
+    },
+    "Report copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapport copié"
+          }
+        }
+      }
+    },
+    "Copy report": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le rapport"
+          }
+        }
+      }
+    },
+    "The report holds counts, identifiers and codes only, never the text of your leaves.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le rapport ne contient que des nombres, des identifiants et des codes, jamais le texte de vos feuilles."
+          }
+        }
+      }
+    },
+    "Every item reads back identical": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque élément se relit à l’identique"
+          }
+        }
+      }
+    },
+    "Your classic library stays as it is. You can switch now, or keep it and switch later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque classique reste telle quelle. Vous pouvez basculer maintenant, ou la garder et basculer plus tard."
+          }
+        }
+      }
+    },
+    "Switch to the library in files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer à la bibliothèque en fichiers"
+          }
+        }
+      }
+    },
+    "Some items did not read back identical": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains éléments ne se relisent pas à l’identique"
+          }
+        }
+      }
+    },
+    "Your classic library is kept, and stays the one Pinkha opens. The differences are listed below; copy the report to send it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque classique est conservée, et reste celle que Pinkha ouvre. Les différences sont listées ci-dessous ; copiez le rapport pour l’envoyer."
+          }
+        }
+      }
+    },
+    "This run continued an earlier one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette conversion en a poursuivi une précédente."
+          }
+        }
+      }
+    },
+    "Snapshot taken first": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantané pris d’abord"
+          }
+        }
+      }
+    },
+    "Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers"
+          }
+        }
+      }
+    },
+    "Composted leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuilles au compost"
+          }
+        }
+      }
+    },
+    "Composted books": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livres au compost"
+          }
+        }
+      }
+    },
+    "Book rows": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lignes de livres"
+          }
+        }
+      }
+    },
+    "Composted shelves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Étagères au compost"
+          }
+        }
+      }
+    },
+    "Items": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Éléments"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiées"
+          }
+        }
+      }
+    },
+    "Already in the folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà dans le dossier"
+          }
+        }
+      }
+    },
+    "Missing from this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absentes de cet appareil"
+          }
+        }
+      }
+    },
+    "Different file under the same name": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichier différent sous le même nom"
+          }
+        }
+      }
+    },
+    "HEIC photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos HEIC"
+          }
+        }
+      }
+    },
+    "Pictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images"
+          }
+        }
+      }
+    },
+    "No item differs; some were skipped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun élément ne diffère ; certains ont été ignorés."
+          }
+        }
+      }
+    },
+    "Differences": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Différences"
+          }
+        }
+      }
+    },
+    "Grouped by kind of item and what differs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regroupées par type d’élément et par ce qui diffère."
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorés"
+          }
+        }
+      }
+    },
+    "while comparing": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "à la comparaison"
+          }
+        }
+      }
+    },
+    "Normalisations (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalisations (%lld)"
+          }
+        }
+      }
+    },
+    "Small differences of form the files cannot hold the way the library did, such as spacing, counted by kind.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petites différences de forme que les fichiers ne peuvent pas garder comme la bibliothèque, comme les espacements, comptées par type."
+          }
+        }
+      }
+    },
+    "Differs": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diffère"
+          }
+        }
+      }
+    },
+    "Pinkha's folder is unavailable. If it is in iCloud, check that you are signed in and that iCloud Drive is on for Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier de Pinkha n’est pas disponible. S’il est dans iCloud, vérifiez que vous êtes connecté et qu’iCloud Drive est activé pour Pinkha."
+          }
+        }
+      }
+    },
+    "There is no folder outside the destination to keep a snapshot of your library in, so nothing was converted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n’y a aucun dossier hors de la destination où garder un instantané de votre bibliothèque : rien n’a été converti."
+          }
+        }
+      }
+    },
+    "Access to the folder was refused.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accès au dossier a été refusé."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

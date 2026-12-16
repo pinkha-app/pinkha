@@ -65,8 +65,14 @@ impl ShelfFile {
         self.put("id", Some(Node::str(id.to_string())));
     }
 
+    /// An empty name is a name — a shelf can be left blank, and its folder
+    /// is then `Sans titre` — not the absence of one, which means « the
+    /// folder's ».
     pub fn name(&self) -> Option<String> {
-        self.get("name")
+        self.entries
+            .iter()
+            .find(|(k, _)| k == "name")
+            .and_then(|(_, v)| v.scalar_text())
     }
 
     pub fn set_name(&mut self, name: Option<&str>) {

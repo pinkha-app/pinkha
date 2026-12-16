@@ -31,6 +31,8 @@
 12. Les normalisations faites une fois, à la migration
 13. Les fichiers d'exemple
 14. Checklist de vérification dans Obsidian 1.15.1
+15–20. Résultats, décisions, phases 1–2
+21. Phase 3 — la migration
 
 ---
 
@@ -1207,7 +1209,8 @@ Le format exige quelques ajouts au domaine ; aucun ne touche les use cases.
 ## 12. Les normalisations faites une fois, à la migration
 
 Ce que la migration (phase 3 du plan) transforme **avant** d'écrire, et
-signale dans son rapport — l'invariant du § 1.1 se vérifie **après** :
+signale dans son rapport — l'invariant du § 1.1 se vérifie **après**.
+Complété par le § 21.3 (ce que la phase 3 a trouvé en plus) :
 
 | Avant | Après |
 |---|---|
@@ -2067,3 +2070,127 @@ instantané rangé hors de lui.**
   `no_code_path_in_the_vault_can_delete_a_file`, comme `ffi/vault_backup.rs`.
   Seule la rotation supprime, et seulement des instantanés (`vault-*.db`),
   dans leur dossier hors du vault.
+
+## 21. Phase 3 — la migration (2026-12-16)
+
+Code : `src/application/migration/` (le use case, ses ports, le plan des
+normalisations, le rapport), `src/infrastructure/migration/` (la source
+SQLite, les dossiers d'images, le vault écrit puis relu, `≅` sur des
+éléments entiers), `src/infrastructure/vault/store/import.rs` (ce que le
+store offre à la migration), `src/ffi/migration.rs`, `src/bin/pinkha-migrate.rs`.
+Issue #485.
+
+### 21.1 L'ordre
+
+1. **Instantané** `pinkha-YYYYMMDD-HHMMSS-before-vault.db` (`VACUUM INTO`),
+   dans le dossier des instantanés classiques — la vue Backup le liste et
+   sait le restaurer. **La source est l'instantané**, ouvert en lecture
+   seule : la base vivante n'est lue qu'une fois, jamais écrite.
+2. **Plan** (pur, testé règle par règle) : les normalisations du § 12 et
+   du § 21.3, l'ordre parents d'abord.
+3. **Écriture** : étagères ; schémas des livres (deux fois : un rollup nomme
+   les colonnes d'un autre livre) ; feuilles **vivantes** en deux passes —
+   noms et places d'abord, corps ensuite, pour que chaque lien devienne
+   `[[Nom]]` et non un id ; puis le compost, dans un ordre qui le garde
+   lisible (§ 21.4) ; les lignes des livres vivants ; les images
+   **copiées** dans `_assets/` (jamais déplacées, jamais remplacées).
+4. **Relecture** par un store neuf et un index neuf (en mémoire), puis
+   comparaison **élément par élément** : feuilles (`leaf_difference`),
+   livres (schéma, vues, lignes avec N7/N8), étagères ; manquants et
+   inattendus comptés. L'index que l'app ouvrira est reconstruit à la fin.
+5. **Rapport** : comptes source / vault, images, écarts par élément (id,
+   genre, **champ** — jamais de contenu : un écart de bloc dit
+   `blocks[3]: content (Text read back as Raw)`), éléments sautés (genre
+   d'erreur seulement), normalisations comptées. « Propre » = zéro écart,
+   rien de sauté, aucune image manquante ou différente : **seul état où la
+   bascule est proposée**.
+
+### 21.2 Destination et reprise
+
+- Acceptée : un dossier vide (`.DS_Store` toléré), un vault d'Obsidian qui
+  n'a que `.obsidian/` (jamais touché), ou une migration interrompue.
+  Tout autre contenu : refus **avant** l'instantané.
+- Le vault porte `.pinkha/migration.json` (`writing` → `verified` ou
+  `mismatched`), écrit avant tout élément. Un dossier marqué `writing` ou
+  `mismatched` accepte une nouvelle passe : toute écriture est par id, la
+  passe converge sur le même vault (testé : mêmes fichiers, aucun doublon,
+  images `already_there`). `verified` refuse : déjà migré.
+
+### 21.3 Normalisations ajoutées au § 12
+
+Comptées dans le rapport sous leur code ; les N1–N11 y sont comptées aussi,
+par élément, quand la comparaison s'en est servie.
+
+| Code | Avant | Après |
+|---|---|---|
+| `M-duplicate-column` | deux colonnes au même nom (casse ignorée) | la seconde suffixée ` 2` |
+| `M-empty-column-name` | colonne sans nom | `Colonne` |
+| `M-row-title` | titre de la ligne ≠ titre de la feuille | celui de la ligne (§ 9.2) |
+| `M-row-created` | `Entry.created_at` ≠ celle de la feuille | celle de la feuille (un fichier, une date) |
+| `M-row-leaf-state` | ligne vivante et feuille au compost, ou l'inverse | les deux vivantes : rien de visible ne disparaît |
+| `M-dangling-row-leaf` | ligne dont la feuille n'existe plus (purgée) | ligne sans feuille → feuille au corps vide |
+| `M-composted-book-rows` | lignes d'un livre au compost | dans son dossier au compost ; une feuille **vivante** y reste vivante, et la ligne devient une feuille qui la lie |
+| `M-created-from-index` | feuille ou livre sans `created_at` dans ses données | la date de la colonne indexée (ce que la Library affiche) |
+| `M-parent-cleared` | feuille vivante sous un parent absent, au compost, ou dans un cycle | sans parent |
+| `M-subpage-shelf` | sous-page hors de l'étagère de son parent | celle du parent (le dossier le dit) |
+| `M-shelf-cleared` | feuille vivante d'une étagère au compost | à la racine (là où l'app la montre déjà) |
+| `M-composted-leaf-detached` | feuille au compost dont l'étagère ou le parent n'est pas vivant | à la racine du compost |
+| `M-shelf-parent-cleared` | étagère sous un parent absent, au compost, ou dans un cycle | à la racine |
+| `M-image-path` | bloc image dont le fichier n'est pas un nom nu | gardé tel quel, non copié |
+
+**HEIC** (§ 12, O6-2) : **non converti** ; le rapport compte les HEIC
+copiés tels quels. Convertir demande un décodeur HEIC (ImageIO côté app,
+`sips` sur Mac) et réécrit le nom du fichier dans les blocs : décision de
+Gloire, sur pièces (le vrai instantané n'en contient aucun).
+
+### 21.4 Le compost reste lisible
+
+Dans `.trash/`, un `X.md` à côté d'un dossier `X/` se lit « X et ses
+sous-pages » : le dossier est alors caché. Chaque écrivain prend un nom
+libre, donc ce qui arrive en premier garde son nom :
+
+1. les lignes jetées des livres vivants (leur dossier doit être celui du
+   livre, et les lignes du livre doivent les y trouver) ;
+2. les livres jetés, puis leurs lignes écrites **dans** leur dossier au
+   compost ;
+3. les étagères jetées, les plus profondes d'abord ;
+4. les autres feuilles jetées, les dossiers les plus profonds d'abord.
+
+Une feuille jetée est écrite **directement** au compost
+(`import_composted_leaf`) : elle n'est jamais vivante en chemin, donc aucun
+lien écrit entre-temps ne la vise par son nom (il la vise par son id, qui se
+relit au compost comme ailleurs).
+
+### 21.5 Défauts du store trouvés en route, corrigés
+
+Chacun trouvé par le test de propriété ou par le vrai instantané :
+
+- **Date de publication sans heure** (`published: 2019-11-06`) : relue comme
+  minuit dans le fuseau de lecture, donc changée. Gardée telle quelle
+  désormais (un livre dont la date suit une colonne Date en donne). Trouvé
+  sur 21 feuilles et 2 livres du vrai instantané.
+- **Rollup** : la cible, nommée dans l'autre livre, se relisait en id
+  provisoire — perdue au premier rechargement. `book_schema` lit les autres
+  livres quand le `.base` a un rollup.
+- **Étagère ou livre jeté dans un nom pris** au compost (`Notes 2/`) : se
+  relisait `Notes 2`. Le nom est désormais gardé (`.pinkha.yaml` `name:`,
+  `.base` `pinkha.title`), à la mise au compost comme à la restauration.
+- **Étagère au nom vide** : se relisait `Sans titre`. Un `name: ""` est un nom.
+- **Feuille titrée `x.md`** : `[[x.md]]` vise le fichier `x.md` ; le lien
+  s'écrit `[[x.md.md]]`.
+- **Paragraphe-lien dont le texte ne tient pas dans un alias** (`]]`, `|`) :
+  s'écrivait `[[Cible|[[texte]]]]`, illisible. Lien Markdown vers le fichier
+  désormais.
+
+### 21.6 Essai à blanc sur données réelles (Mac, 2026-12-16)
+
+Sur des **copies** des instantanés iCloud (`pinkha-*.db`), jamais les
+originaux, par `pinkha-migrate` :
+
+| Instantané | Source | Vault | Écarts | Normalisations notables |
+|---|---|---|---|---|
+| 16 déc. (le plus récent) | 268 feuilles, 8 livres (268 lignes), 0 étagère, compost vide | identique | **0** | 268 `M-entry-id`, 8 `M-page-link-column`, 8 `M-row-title`, 3 `M-row-published`, 3 `M-row-created`, 4 `M-created-from-index` |
+| 14 déc. (avec compost) | 266 + 3 au compost, 8 livres (287 lignes) | 288 + 1 | **0** | 20 `M-dangling-row-leaf`, 2 `M-row-leaf-state` |
+
+230 couvertures copiées, aucune manquante, aucun HEIC. ~10 s en release
+sur M3 Max (iPhone, coordination iCloud : à mesurer).

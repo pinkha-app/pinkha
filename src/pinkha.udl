@@ -168,6 +168,101 @@ dictionary VaultLaunchAssessmentFfi {
     boolean remember;
 };
 
+// ── Migration to a vault (PINKHA-CLOUD § 4) ───────────────────────────────
+
+/// What a destination folder holds: the migration runs only into `Empty`,
+/// `ObsidianOnly` (a `.obsidian/` left alone) or `Interrupted` (a run
+/// again continues it).
+enum MigrationDestinationFfi {
+    "Empty",
+    "ObsidianOnly",
+    "Interrupted",
+    "Migrated",
+    "NotEmpty",
+};
+
+enum MigrationStepFfi {
+    "Snapshot",
+    "Shelves",
+    "Books",
+    "Leaves",
+    "Bodies",
+    "Rows",
+    "Compost",
+    "Assets",
+    "Verify",
+};
+
+/// Where the classic library's snapshot goes (outside the vault) and where
+/// its covers and images are.
+dictionary MigrationSourcesFfi {
+    string snapshot_dir;
+    string covers_dir;
+    string images_dir;
+};
+
+dictionary MigrationCountsFfi {
+    u32 live_leaves;
+    u32 composted_leaves;
+    u32 live_books;
+    u32 composted_books;
+    u32 rows;
+    u32 live_shelves;
+    u32 composted_shelves;
+};
+
+dictionary MigrationAssetsFfi {
+    u32 copied;
+    u32 already_there;
+    u32 missing;
+    u32 different;
+    u32 heic;
+};
+
+/// One item that did not read back as written: kind, id, field — no content.
+dictionary MigrationMismatchFfi {
+    string kind;
+    string id;
+    string field;
+    string category;
+};
+
+dictionary MigrationCategoryFfi {
+    string kind;
+    string category;
+    u32 count;
+};
+
+dictionary MigrationSkippedFfi {
+    string kind;
+    string id;
+    string reason;
+};
+
+/// N1–N11 (`equivalence`: met while comparing) or a change the migration
+/// made before writing (VAULT-FORMAT § 12, § 21).
+dictionary MigrationNormalisationFfi {
+    string code;
+    boolean equivalence;
+    u32 count;
+};
+
+/// What a migration did. `clean`: the vault reads back as the library, item
+/// by item — the only state in which switching is offered.
+dictionary MigrationReportFfi {
+    boolean clean;
+    boolean resumed;
+    string snapshot_path;
+    MigrationCountsFfi source;
+    MigrationCountsFfi vault;
+    MigrationAssetsFfi assets;
+    sequence<MigrationCategoryFfi> mismatch_categories;
+    sequence<MigrationMismatchFfi> mismatches;
+    sequence<MigrationSkippedFfi> skipped;
+    sequence<MigrationNormalisationFfi> normalisations;
+    string text;
+};
+
 /// What `seed_demo_library` created that the screenshots open.
 dictionary DemoLibraryFfi {
     string showcase_leaf_id;
@@ -327,6 +422,13 @@ interface VaultFiles {
     void remove_empty_dir(string path);
 };
 
+/// Told of each step of a migration, on the thread that runs it (never the
+/// main thread). An implementation never calls back into `PinkhaApi`.
+[Trait, WithForeign]
+interface MigrationProgressListener {
+    void on_progress(MigrationStepFfi step, u32 done, u32 total);
+};
+
 // ── Main facade ───────────────────────────────────────────────────────────────
 
 interface PinkhaApi {
@@ -420,6 +522,19 @@ interface PinkhaApi {
     /// rotation. Gives its size in bytes.
     [Throws=PinkhaError]
     u64 export_vault(string dest_path);
+
+    // ── Migration to a vault (PINKHA-CLOUD § 4) ────────────
+
+    /// What the folder behind `dest_files` holds (either backend).
+    [Throws=PinkhaError]
+    MigrationDestinationFfi migration_destination_state(VaultFiles dest_files);
+
+    /// Migrates the classic library into the vault behind `dest_files`:
+    /// snapshot first (in `sources.snapshot_dir`), then every item from that
+    /// snapshot, pictures copied, the vault re-read through a fresh index and
+    /// compared item by item. The classic library is never written. Blocking.
+    [Throws=PinkhaError]
+    MigrationReportFfi migrate_library_to_vault(VaultFiles dest_files, string index_path, string cache_dir, MigrationSourcesFfi sources, MigrationProgressListener? progress);
 
     /// This launch of the vault under `vault_key`, for its launch census
     /// (compare with `evaluate_vault_launch`). Placeholders count as present.

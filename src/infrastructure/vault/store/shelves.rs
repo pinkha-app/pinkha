@@ -22,7 +22,7 @@ impl Vault<'_> {
 
     /// Edits a shelf's `.pinkha.yaml`, creating it when the folder has none;
     /// the id is always written, so a provisional one becomes the shelf's.
-    fn write_shelf_file(
+    pub(super) fn write_shelf_file(
         &self,
         dir: &str,
         id: Uuid,
@@ -80,7 +80,7 @@ impl Vault<'_> {
 
     /// Moves a live shelf's folder; its leaves move with it, and the links
     /// that named them by path are rewritten.
-    fn relocate_shelf(&self, record: &ShelfRecord, to: &str) -> Result<(), PinkhaError> {
+    pub(super) fn relocate_shelf(&self, record: &ShelfRecord, to: &str) -> Result<(), PinkhaError> {
         // Its id must be in its file before the path it derives from changes.
         self.write_shelf_file(&record.path, record.id, |_| {})?;
         let affected: Vec<Uuid> = self
@@ -117,14 +117,25 @@ impl Vault<'_> {
         self.index.put_shelf(&updated)
     }
 
-    fn compost_shelf(&self, id: Uuid) -> Result<(), PinkhaError> {
+    /// Discards a shelf, on `deleted_at` (now when `None`).
+    pub(super) fn compost_shelf(
+        &self,
+        id: Uuid,
+        deleted_at: Option<String>,
+    ) -> Result<(), PinkhaError> {
         let record = self.live_shelf(id)?;
         self.write_shelf_file(&record.path, id, |_| {})?;
         let target = self.compost_dir_for(&record.path)?;
         self.move_path(&record.path, &target)?;
         self.forget_under(&record.path)?;
-        let deleted_at = now();
-        self.write_shelf_file(&target, id, |f| f.set_deleted(Some(&deleted_at)))?;
+        let deleted_at = deleted_at.unwrap_or_else(now);
+        // A name the compost already holds gives the folder a suffix: the
+        // shelf's own name is then kept in its file, or it would read back
+        // as `Name 2`.
+        self.write_shelf_file(&target, id, |f| {
+            f.set_deleted(Some(&deleted_at));
+            f.set_name(Self::stored_name(&target, &record.name));
+        })?;
         self.index.put_shelf(&ShelfRecord {
             path: target,
             place: Place::Compost,
@@ -134,7 +145,7 @@ impl Vault<'_> {
         })
     }
 
-    fn restore_shelf(&self, id: Uuid) -> Result<(), PinkhaError> {
+    pub(super) fn restore_shelf(&self, id: Uuid) -> Result<(), PinkhaError> {
         let record = self
             .index
             .shelf(id)?
@@ -230,7 +241,7 @@ impl ShelfRepository for MarkdownVaultStore {
     }
 
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
-        self.with(|v| v.compost_shelf(id))
+        self.with(|v| v.compost_shelf(id, None))
     }
 
     fn move_shelf(&self, id: Uuid, new_parent_id: Option<Uuid>) -> Result<(), PinkhaError> {

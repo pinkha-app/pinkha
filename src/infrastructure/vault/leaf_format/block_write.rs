@@ -13,7 +13,7 @@ use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
 
-use super::inline_write::{link_destination, write_inline};
+use super::inline_write::{alias_is_safe, link_destination, write_inline};
 use super::markers::write_marker;
 use super::{ASSETS_DIR, Separation, VaultLinks, colors, leaf_link_id};
 
@@ -82,7 +82,7 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
             if text.is_empty() {
                 text.push("&nbsp;".to_string());
             } else if let [only] = text.as_mut_slice() {
-                keep_paragraph_apart_from_subpage(only, runs);
+                keep_paragraph_apart_from_subpage(only, runs, env);
             }
             append_inline_reference(&mut text, reference);
             lines.extend(text);
@@ -261,7 +261,7 @@ fn protect_edges(line: &str) -> String {
 
 /// A paragraph that is only `[[Cible]]` would read back as a sub-page block:
 /// the paragraph always carries an alias (§ 6.3).
-fn keep_paragraph_apart_from_subpage(line: &mut String, runs: &[InlineText]) {
+fn keep_paragraph_apart_from_subpage(line: &mut String, runs: &[InlineText], env: &Env<'_>) {
     let Some(inner) = line.strip_prefix("[[").and_then(|l| l.strip_suffix("]]")) else {
         return;
     };
@@ -269,7 +269,43 @@ fn keep_paragraph_apart_from_subpage(line: &mut String, runs: &[InlineText]) {
         return;
     }
     let text: String = runs.iter().map(|r| r.content.as_str()).collect();
-    *line = format!("[[{inner}|{text}]]");
+    if alias_is_safe(&text) {
+        *line = format!("[[{inner}|{text}]]");
+        return;
+    }
+    // No alias can hold this text (`]]`, `|`…): the link is written as a
+    // Markdown link to the file instead, which no sub-page looks like.
+    let links = NoBareWikilinks(env.links);
+    *line = protect_line(&write_inline(runs, &links));
+}
+
+/// The vault's links, with titles no text equals: a link to a leaf is then
+/// never a bare `[[Name]]`.
+struct NoBareWikilinks<'a>(&'a dyn VaultLinks);
+
+impl VaultLinks for NoBareWikilinks<'_> {
+    fn leaf_by_target(&self, target: &str) -> Option<super::LinkedLeaf> {
+        self.0.leaf_by_target(target)
+    }
+
+    fn book_by_target(&self, target: &str) -> Option<Uuid> {
+        self.0.book_by_target(target)
+    }
+
+    fn passage(&self, reference: &str) -> Option<VersePassage> {
+        self.0.passage(reference)
+    }
+
+    fn leaf_target(&self, id: Uuid) -> Option<super::LinkTarget> {
+        self.0.leaf_target(id).map(|mut target| {
+            target.title = "\u{0}".to_string();
+            target
+        })
+    }
+
+    fn book_target(&self, id: Uuid) -> Option<String> {
+        self.0.book_target(id)
+    }
 }
 
 fn quoted(lines: Vec<String>) -> Vec<String> {

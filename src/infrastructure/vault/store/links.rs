@@ -102,10 +102,17 @@ impl IndexLinks<'_> {
             .live_leaves_with_stem(&paths::name_key(stem))
             .map(|found| found.len() <= 1)
             .unwrap_or(false);
-        if unique {
+        let path = if unique {
             stem.to_string()
         } else {
             paths::subpage_dir(&record.path).to_string()
+        };
+        // `[[x.md]]` names the file `x.md` (title `x`): a leaf titled
+        // `x.md` is linked with its extension, `[[x.md.md]]`.
+        if path.to_lowercase().ends_with(LEAF_EXTENSION) {
+            format!("{path}{LEAF_EXTENSION}")
+        } else {
+            path
         }
     }
 

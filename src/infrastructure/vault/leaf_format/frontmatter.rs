@@ -24,8 +24,8 @@ use super::{
 };
 use crate::infrastructure::vault::book_format::row::{FrontmatterValue, frontmatter_entry};
 use crate::infrastructure::vault::dates::{
-    WallClockZone, parse_instant, parse_wall_clock, read_instant_pair, same_date,
-    write_instant_pair,
+    InstantRead, WallClockZone, is_date_only, parse_instant, parse_wall_clock, read_instant_pair,
+    same_date, write_instant_pair,
 };
 use crate::infrastructure::vault::file_name::{file_stem_for_title, without_duplicate_suffix};
 use crate::infrastructure::vault::yaml::{self, Node};
@@ -264,11 +264,16 @@ fn build(
         text("pinkha_created").as_deref(),
         ctx.zone,
     );
-    let published = read_instant_pair(
-        text("published").as_deref(),
-        text("pinkha_published").as_deref(),
-        ctx.zone,
-    );
+    let published = match (text("published"), text("pinkha_published")) {
+        // A publication date without a time stays a date (§ 21): a book
+        // whose publish date follows a Date column gives its rows that
+        // date as it is, and the app shows a day, not a midnight.
+        (Some(wall), None) if is_date_only(wall.trim()) => Some(InstantRead {
+            value: wall.trim().to_string(),
+            edited_outside: false,
+        }),
+        (wall, exact) => read_instant_pair(wall.as_deref(), exact.as_deref(), ctx.zone),
+    };
     edited_outside |= created.as_ref().is_some_and(|d| d.edited_outside);
     edited_outside |= published.as_ref().is_some_and(|d| d.edited_outside);
 
@@ -363,6 +368,12 @@ fn plain_runs(text: &str) -> Vec<InlineText> {
         content: text.to_string(),
         styles: Vec::new(),
     }]
+}
+
+/// True for an icon or a cover that names a file of `_assets/`
+/// (`<uuid>.png`): what the migration copies there.
+pub fn is_asset_name(value: &str) -> bool {
+    is_local_file(value) && !value.contains('/')
 }
 
 /// A file in the vault, by its name (`<uuid>.png`) or its path.

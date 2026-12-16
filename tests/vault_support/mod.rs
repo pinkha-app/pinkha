@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod migration_library;
 pub mod proptest_ci;
 pub mod zones;
 

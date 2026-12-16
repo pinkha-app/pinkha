@@ -144,9 +144,12 @@ fn block_difference(
         return Some(format!("{path}: id of a referenced block"));
     }
     if !content_equivalent(&expected.content, &actual.content) {
+        // The kinds only: a difference is reported, and may be logged,
+        // without the text of the leaf (PINKHA-CLOUD § 4).
         return Some(format!(
-            "{path}: content {:?} read back as {:?}",
-            expected.content, actual.content
+            "{path}: content ({} read back as {})",
+            content_kind(&expected.content),
+            content_kind(&actual.content)
         ));
     }
     if colour(&expected.color) != colour(&actual.color) {
@@ -164,6 +167,27 @@ fn block_difference(
         referenced,
         &format!("{path}.children"),
     )
+}
+
+/// The name of a block's kind, which says nothing of what it holds.
+pub fn content_kind(content: &BlockContent) -> &'static str {
+    match content {
+        BlockContent::Text(_) => "Text",
+        BlockContent::Heading { .. } => "Heading",
+        BlockContent::Quote { .. } => "Quote",
+        BlockContent::Divider => "Divider",
+        BlockContent::Todo { .. } => "Todo",
+        BlockContent::Breadcrumb => "Breadcrumb",
+        BlockContent::Book { .. } => "Book",
+        BlockContent::BulletedListItem(_) => "BulletedListItem",
+        BlockContent::NumberedListItem(_) => "NumberedListItem",
+        BlockContent::Code { .. } => "Code",
+        BlockContent::Leaf { .. } => "Leaf",
+        BlockContent::Embed { .. } => "Embed",
+        BlockContent::Image { .. } => "Image",
+        BlockContent::Verse { .. } => "Verse",
+        BlockContent::Raw { .. } => "Raw",
+    }
 }
 
 fn content_equivalent(a: &BlockContent, b: &BlockContent) -> bool {

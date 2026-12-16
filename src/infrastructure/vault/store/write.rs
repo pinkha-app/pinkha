@@ -146,12 +146,47 @@ impl Vault<'_> {
         let text = self.fs.read(&record.base_path)?;
         let links = self.quiet_links();
         let inline = LeafInline { links: &links };
-        let ctx = BaseContext::new(&record.path).with_inline(&inline);
+        // A rollup names its target column in the related book, by name:
+        // without the other books, it would read back as a provisional id
+        // and lose its target at the first reload.
+        let foreign = if text.contains("rollup") {
+            self.other_schemas(id)?
+        } else {
+            Vec::new()
+        };
+        let folder = match record.place {
+            Place::Live => record.path.as_str(),
+            Place::Compost => paths::out_of_compost(&record.path),
+        };
+        let ctx = BaseContext::new(folder)
+            .with_inline(&inline)
+            .with_foreign(&foreign);
         let book = parse_base(&text, &ctx)
             .map_err(|e| format_error(&record.base_path, e))?
             .book;
         self.schemas.borrow_mut().insert(id, book.clone());
         Ok(Some(book))
+    }
+
+    /// The other books' columns, read without their own rollups' targets:
+    /// what a rollup's target name is resolved against.
+    fn other_schemas(&self, except: Uuid) -> Result<Vec<Book>, PinkhaError> {
+        let mut out = Vec::new();
+        for place in [Place::Live, Place::Compost] {
+            for record in self.index.books(place)? {
+                if record.id == except {
+                    continue;
+                }
+                let Ok(text) = self.fs.read(&record.base_path) else {
+                    continue;
+                };
+                let ctx = BaseContext::new(&record.path);
+                if let Ok(parsed) = parse_base(&text, &ctx) {
+                    out.push(parsed.book);
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn forget_schema(&self, id: Uuid) {

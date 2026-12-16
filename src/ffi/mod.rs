@@ -18,6 +18,7 @@ mod error;
 mod extractors;
 mod leaves;
 mod library;
+mod migration;
 mod share;
 mod shelves;
 mod types;
@@ -28,6 +29,11 @@ pub mod vault_files;
 mod verses;
 
 pub use error::PinkhaError;
+pub use migration::{
+    MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
+    MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
+    MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
+};
 pub use types::{
     BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,
     DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
