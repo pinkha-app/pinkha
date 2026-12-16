@@ -1,11 +1,15 @@
-//! Library surface of the pinkha MCP server.
+//! Pinkha's MCP server: Claude Desktop reads a Pinkha vault — the folder of
+//! Markdown files that is Pinkha's library — over stdio (phase 4 of
+//! `utilities/docs/PINKHA-CLOUD.md`, § 5).
 //!
-//! The crate ships a binary (`pinkha-mcp` — the stdio JSON-RPC loop)
-//! but the JSON-RPC envelope types and the tool dispatcher are also
-//! exposed as a library so integration tests can exercise them
-//! without spawning a child process. Embedders (e.g. an in-process
-//! MCP harness inside the Mac app) can also reuse the dispatcher
-//! directly.
+//! - [`config`]: the command line, and where the index lives (never in the
+//!   vault);
+//! - [`read_only`]: the filesystem port that refuses every write, so that
+//!   read-only does not depend on which tools exist;
+//! - [`library`]: one method per tool, over the use cases;
+//! - [`server`]: the tools as MCP declares them, served by `rmcp`.
 
-pub mod protocol;
-pub mod tools;
+pub mod config;
+pub mod library;
+pub mod read_only;
+pub mod server;

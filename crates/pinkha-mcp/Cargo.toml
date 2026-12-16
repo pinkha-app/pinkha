@@ -1,8 +1,8 @@
 [package]
 name = "pinkha-mcp"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-description = "Model Context Protocol server exposing a local pinkha SQLite store to AI agents."
+description = "Model Context Protocol server (stdio) that lets Claude read a Pinkha vault of Markdown files."
 license = "MIT OR Apache-2.0"
 
 [[bin]]
@@ -11,6 +11,11 @@ path = "src/main.rs"
 
 [dependencies]
 pinkha = { path = "../.." }
+# The official Rust SDK of the Model Context Protocol. Default features off:
+# `chrono` is unmaintained (RUSTSEC-2026-0543) and `skill-digest` unused.
+rmcp = { version = "3.15", default-features = false, features = ["macros", "server", "transport-io"] }
+schemars = "1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
-anyhow = "1.0"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "io-std"] }
+uuid = "1.23.2"
