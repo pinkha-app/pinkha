@@ -1479,6 +1479,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func listBooks() throws  -> [BookMetaFfi]
     
     /**
+     * Every active book, sorted for the Books tab. Name sorting ignores
+     * case and accents (#408); `ascending` is ignored by `Manual`.
+     */
+    func listBooksSorted(key: BookSortKeyFfi, ascending: Bool) throws  -> [BookMetaFfi]
+    
+    /**
      * Lists the direct children of a parent leaf (page-in-page).
      */
     func listChildLeaves(parentLeafId: String) throws  -> [LeafMetaFfi]
@@ -1796,6 +1802,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * `null` = inherit from the leaf.
      */
     func setBlockTextDirection(leafId: String, blockId: String, textDirection: String?) throws 
+    
+    /**
+     * Persists the Books tab's manual order: first id first.
+     */
+    func setBooksManualOrder(orderedIds: [String]) throws 
     
     /**
      * Pins (true) or unpins (false) a leaf. Pinned leaves surface
@@ -2874,6 +2885,21 @@ open func listBooks()throws  -> [BookMetaFfi]  {
 }
     
     /**
+     * Every active book, sorted for the Books tab. Name sorting ignores
+     * case and accents (#408); `ascending` is ignored by `Manual`.
+     */
+open func listBooksSorted(key: BookSortKeyFfi, ascending: Bool)throws  -> [BookMetaFfi]  {
+    return try  FfiConverterSequenceTypeBookMetaFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_list_books_sorted(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeBookSortKeyFfi_lower(key),
+        FfiConverterBool.lower(ascending),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Lists the direct children of a parent leaf (page-in-page).
      */
 open func listChildLeaves(parentLeafId: String)throws  -> [LeafMetaFfi]  {
@@ -3691,6 +3717,18 @@ open func setBlockTextDirection(leafId: String, blockId: String, textDirection: 
         FfiConverterString.lower(leafId),
         FfiConverterString.lower(blockId),
         FfiConverterOptionString.lower(textDirection),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Persists the Books tab's manual order: first id first.
+     */
+open func setBooksManualOrder(orderedIds: [String])throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_books_manual_order(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(orderedIds),uniffiCallStatus
     )
 }
 }
@@ -5845,10 +5883,26 @@ public struct BookMetaFfi: Equatable, Hashable {
     public var icon: String?
     public var updatedAt: String
     public var createdAt: String
+    /**
+     * The latest publish date among the book's rows; its creation date
+     * while it has none.
+     */
+    public var publishedAt: String
+    /**
+     * Position in the Books tab's Manual sort; null until placed.
+     */
+    public var manualOrder: Int32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, titlePlain: String, titleJson: String, cover: String?, icon: String?, updatedAt: String, createdAt: String) {
+    public init(id: String, titlePlain: String, titleJson: String, cover: String?, icon: String?, updatedAt: String, createdAt: String, 
+        /**
+         * The latest publish date among the book's rows; its creation date
+         * while it has none.
+         */publishedAt: String, 
+        /**
+         * Position in the Books tab's Manual sort; null until placed.
+         */manualOrder: Int32?) {
         self.id = id
         self.titlePlain = titlePlain
         self.titleJson = titleJson
@@ -5856,6 +5910,8 @@ public struct BookMetaFfi: Equatable, Hashable {
         self.icon = icon
         self.updatedAt = updatedAt
         self.createdAt = createdAt
+        self.publishedAt = publishedAt
+        self.manualOrder = manualOrder
     }
 
     
@@ -5880,7 +5936,9 @@ public struct FfiConverterTypeBookMetaFfi: FfiConverterRustBuffer {
                 cover: FfiConverterOptionString.read(from: &buf), 
                 icon: FfiConverterOptionString.read(from: &buf), 
                 updatedAt: FfiConverterString.read(from: &buf), 
-                createdAt: FfiConverterString.read(from: &buf)
+                createdAt: FfiConverterString.read(from: &buf), 
+                publishedAt: FfiConverterString.read(from: &buf), 
+                manualOrder: FfiConverterOptionInt32.read(from: &buf)
         )
     }
 
@@ -5892,6 +5950,8 @@ public struct FfiConverterTypeBookMetaFfi: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.icon, into: &buf)
         FfiConverterString.write(value.updatedAt, into: &buf)
         FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterString.write(value.publishedAt, into: &buf)
+        FfiConverterOptionInt32.write(value.manualOrder, into: &buf)
     }
 }
 
@@ -8489,6 +8549,96 @@ public func FfiConverterTypeAttestError_lower(_ value: AttestError) -> RustBuffe
 }
 
 
+/**
+ * What the Books tab sorts on. `Manual` ignores the direction.
+ */
+
+public enum BookSortKeyFfi: Equatable, Hashable {
+    
+    case manual
+    case name
+    case created
+    case updated
+    case published
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension BookSortKeyFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBookSortKeyFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BookSortKeyFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BookSortKeyFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .manual
+        
+        case 2: return .name
+        
+        case 3: return .created
+        
+        case 4: return .updated
+        
+        case 5: return .published
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: BookSortKeyFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .manual:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .name:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .created:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .updated:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .published:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookSortKeyFfi_lift(_ buf: RustBuffer) throws -> BookSortKeyFfi {
+    return try FfiConverterTypeBookSortKeyFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookSortKeyFfi_lower(_ value: BookSortKeyFfi) -> RustBuffer {
+    return FfiConverterTypeBookSortKeyFfi.lower(value)
+}
+
+
+
 public 
 enum ImageCleanError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -10706,6 +10856,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_books() != 16780) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_list_books_sorted() != 58879) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_child_leaves() != 35493) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10890,6 +11043,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_block_text_direction() != 4559) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_books_manual_order() != 17244) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_leaf_pinned() != 6198) {

@@ -77,6 +77,20 @@ public enum DatabaseLocation {
             .path
     }
 
+    /// Path of the Books-tab UI-test database (`--ui-test-books`). Fixed,
+    /// unlike `ephemeralDatabasePath()`: the test relaunches the app to
+    /// check that an order survives, so the second launch must find the
+    /// first one's library. `reset` removes it, sidecars included.
+    public static func uiTestBooksDatabasePath(reset: Bool) throws -> String {
+        let url = try directory().appendingPathComponent("pinkha_uitest_books.db")
+        if reset {
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: url.path + suffix)
+            }
+        }
+        return url.path
+    }
+
     /// Moves a legacy `Documents/pinkha.db` (and its WAL sidecars) to
     /// `destination`, once.
     ///

@@ -503,6 +503,10 @@ fn read_book(tree: &Node, ctx: &BaseContext) -> Result<Book, VaultFormatError> {
         views,
         created_at: text_of(pinkha.get("created")),
         notion_id: text_of(pinkha.get("notion_id")),
+        manual_order: match pinkha.get("order") {
+            Some(Node::Int(order)) => i32::try_from(*order).ok(),
+            _ => None,
+        },
     })
 }
 
@@ -1125,6 +1129,10 @@ fn write_pinkha(
                     .into(),
             ),
             ("notion_id", non_empty(&book.notion_id).into()),
+            (
+                "order",
+                book.manual_order.map(|o| Node::Int(i64::from(o))).into(),
+            ),
             (
                 "schema",
                 (!schema.is_empty()).then_some(Node::Seq(schema)).into(),

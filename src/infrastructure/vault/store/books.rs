@@ -8,7 +8,7 @@ use super::write::RowWrite;
 use super::{MarkdownVaultStore, Vault, format_error, now, plain};
 use crate::application::book_repository::BookRepository;
 use crate::application::error::PinkhaError;
-use crate::domain::book::{Book, BookMeta, Entry, PropertyType, PropertyValue};
+use crate::domain::book::{Book, BookMeta, Entry, PropertyType, PropertyValue, latest_publication};
 use crate::domain::leaf::{InlineText, Leaf};
 use crate::infrastructure::vault::book_format::{
     BaseContext, BaseExtras, FrontmatterLookup, parse_base, plan_column_rename, should_write,
@@ -223,6 +223,7 @@ impl Vault<'_> {
             deleted_at: None,
             notion_id: book.notion_id.clone(),
             claimed_id: None,
+            manual_order: book.manual_order,
         })?;
         if with_rows {
             self.save_rows(&book, &folder)
@@ -524,12 +525,81 @@ impl Vault<'_> {
         self.index.set_entry_aliases(id, &[])
     }
 
-    fn book_metas(mut records: Vec<BookRecord>, by_deletion: bool) -> Vec<BookMeta> {
+    fn book_metas(
+        &self,
+        mut records: Vec<BookRecord>,
+        by_deletion: bool,
+    ) -> Result<Vec<BookMeta>, PinkhaError> {
         if by_deletion {
             records.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
         }
-        records.iter().map(BookRecord::meta).collect()
+        records.iter().map(|r| self.book_meta(r)).collect()
     }
+
+    /// A record's metadata, its publication date read from its rows: the
+    /// rows in the same place as the book (a discarded row of a live book
+    /// sits in the compost, and publishes nothing).
+    fn book_meta(&self, record: &BookRecord) -> Result<BookMeta, PinkhaError> {
+        let rows = self.index.rows_of(record.id)?;
+        let mut meta = record.meta();
+        meta.published_at = latest_publication(
+            &record.created_at,
+            rows.iter()
+                .filter(|row| row.place == record.place)
+                .map(|row| (row.published_at.as_str(), row.created_at.as_str())),
+        );
+        Ok(meta)
+    }
+
+    /// Writes `pinkha.order` in each book's `.base` — only in those whose
+    /// order changes (§ 17: a `.base` is written only when its meaning
+    /// does; dragging one book does not rewrite every other).
+    fn set_book_manual_order(&self, ordered_ids: &[Uuid]) -> Result<(), PinkhaError> {
+        for (index, id) in ordered_ids.iter().enumerate() {
+            let Ok(mut record) = self.live_book(*id) else {
+                continue;
+            };
+            let order = i32::try_from(index).ok();
+            if record.manual_order == order {
+                continue;
+            }
+            let text = self.fs.read(&record.base_path)?;
+            if let Some(updated) = with_order(&text, order)? {
+                self.fs.write_atomic(&record.base_path, &updated)?;
+            }
+            self.forget_schema(*id);
+            record.manual_order = order;
+            self.index.put_book(&record)?;
+        }
+        Ok(())
+    }
+}
+
+/// The `.base` text with `pinkha.order` set to `order` (removed for
+/// `None`), or `None` when it already says so.
+fn with_order(text: &str, order: Option<i32>) -> Result<Option<String>, PinkhaError> {
+    let mut tree = yaml::load(text).map_err(|e| format_error(".base", e))?;
+    let wanted = order.map(|o| Node::Int(i64::from(o)));
+    let Node::Map(root) = &mut tree else {
+        return Ok(None);
+    };
+    let Some((_, Node::Map(pinkha))) = root.iter_mut().find(|(k, _)| k == "pinkha") else {
+        return Ok(None);
+    };
+    let current = pinkha
+        .iter()
+        .find(|(k, _)| k == "order")
+        .map(|(_, v)| v.clone());
+    if current == wanted {
+        return Ok(None);
+    }
+    match wanted {
+        Some(node) => map_set(pinkha, "order", node),
+        None => map_remove(pinkha, "order"),
+    }
+    Ok(Some(yaml::emit(
+        &crate::infrastructure::vault::book_format::obsidian::normalise(&tree),
+    )))
 }
 
 impl BookRepository for MarkdownVaultStore {
@@ -546,7 +616,7 @@ impl BookRepository for MarkdownVaultStore {
     }
 
     fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError> {
-        self.with(|v| Ok(Vault::book_metas(v.index.books(Place::Live)?, false)))
+        self.with(|v| v.book_metas(v.index.books(Place::Live)?, false))
     }
 
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
@@ -554,7 +624,7 @@ impl BookRepository for MarkdownVaultStore {
     }
 
     fn list_deleted(&self) -> Result<Vec<BookMeta>, PinkhaError> {
-        self.with(|v| Ok(Vault::book_metas(v.index.books(Place::Compost)?, true)))
+        self.with(|v| v.book_metas(v.index.books(Place::Compost)?, true))
     }
 
     fn restore(&self, id: Uuid) -> Result<(), PinkhaError> {
@@ -563,5 +633,9 @@ impl BookRepository for MarkdownVaultStore {
 
     fn purge(&self, id: Uuid) -> Result<(), PinkhaError> {
         self.with(|v| v.purge_book(id))
+    }
+
+    fn set_manual_order(&self, ordered_ids: &[Uuid]) -> Result<(), PinkhaError> {
+        self.with(|v| v.set_book_manual_order(ordered_ids))
     }
 }

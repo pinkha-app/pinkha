@@ -189,9 +189,15 @@ pub struct BookRecord {
     /// one was given a provisional one (a copy made in Finder, § 5.1).
     #[serde(default)]
     pub claimed_id: Option<Uuid>,
+    /// `pinkha.order` of the `.base`: the Books tab's manual order.
+    #[serde(default)]
+    pub manual_order: Option<i32>,
 }
 
 impl BookRecord {
+    /// The book's metadata. Its publication date needs its rows, which the
+    /// record does not hold: it follows the creation date until the store
+    /// fills it in (`Vault::book_meta`).
     pub fn meta(&self) -> BookMeta {
         BookMeta {
             id: self.id,
@@ -200,6 +206,8 @@ impl BookRecord {
             icon: self.icon.clone(),
             updated_at: self.updated_at.clone(),
             created_at: self.created_at.clone(),
+            published_at: self.created_at.clone(),
+            manual_order: self.manual_order,
         }
     }
 }

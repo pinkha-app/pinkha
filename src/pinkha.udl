@@ -57,7 +57,15 @@ dictionary BookMetaFfi {
     string? icon;
     string updated_at;
     string created_at;
+    /// The latest publish date among the book's rows; its creation date
+    /// while it has none.
+    string published_at;
+    /// Position in the Books tab's Manual sort; null until placed.
+    i32? manual_order;
 };
+
+/// What the Books tab sorts on. `Manual` ignores the direction.
+enum BookSortKeyFfi { "Manual", "Name", "Created", "Updated", "Published" };
 
 /// One hit from a block-content search — the leaf metadata plus a
 /// snippet of the matching block for a Notion-style preview.
@@ -872,6 +880,15 @@ interface PinkhaApi {
     /// Lists metadata for every active book.
     [Throws=PinkhaError]
     sequence<BookMetaFfi> list_books();
+
+    /// Every active book, sorted for the Books tab. Name sorting ignores
+    /// case and accents (#408); `ascending` is ignored by `Manual`.
+    [Throws=PinkhaError]
+    sequence<BookMetaFfi> list_books_sorted(BookSortKeyFfi key, boolean ascending);
+
+    /// Persists the Books tab's manual order: first id first.
+    [Throws=PinkhaError]
+    void set_books_manual_order(sequence<string> ordered_ids);
 
     /// Replaces the book's rich-text title.
     [Throws=PinkhaError]

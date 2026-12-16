@@ -247,6 +247,8 @@ contract!(
     book_row_leaf_follows_its_title,
     book_column_rename_keeps_every_value,
     book_cascade_delete_and_restore,
+    book_manual_order_survives_a_save_after_rename,
+    book_meta_carries_its_publication_date,
 );
 
 // ---------------------------------------------------------------------------
@@ -1249,4 +1251,67 @@ fn book_cascade_delete_and_restore(lib: &dyn Library) {
     use_cases::restore_book_cascade(&uow, db.id).expect("restore");
     assert!(lib.leaves().load(leaf_id).is_ok());
     assert_eq!(lib.books().load(db.id).expect("book").entries.len(), 1);
+}
+
+/// The Books tab's drag-and-drop order: kept by the listing, by `load`, and
+/// through a later save of the book — on SQLite the column and the blob are
+/// written together, in a vault it is `pinkha.order` of the `.base`.
+fn book_manual_order_survives_a_save_after_rename(lib: &dyn Library) {
+    let (a, b) = (book("Premier"), book("Second"));
+    lib.books().save(&a).expect("save");
+    lib.books().save(&b).expect("save");
+    lib.books().set_manual_order(&[b.id, a.id]).expect("order");
+    let mut loaded = lib.books().load(a.id).expect("load");
+    assert_eq!(loaded.manual_order, Some(1));
+    loaded.title = runs("Premier, renommé");
+    lib.books().save(&loaded).expect("save after rename");
+    let order = |id: Uuid| {
+        lib.books()
+            .list_meta()
+            .expect("list")
+            .into_iter()
+            .find(|m| m.id == id)
+            .and_then(|m| m.manual_order)
+    };
+    assert_eq!((order(b.id), order(a.id)), (Some(0), Some(1)));
+    let sorted =
+        book_use_cases::list_books_sorted(&lib.uow(), book_use_cases::BookSortKey::Manual, true)
+            .expect("sorted");
+    let in_order: Vec<Uuid> = sorted.iter().map(|m| m.id).collect();
+    assert_eq!(in_order, vec![b.id, a.id]);
+}
+
+/// A book was published when its latest row was; before it has any row,
+/// when it was created. Compared as instants: a vault writes dates back in
+/// its own spelling (§ 16).
+fn book_meta_carries_its_publication_date(lib: &dyn Library) {
+    let uow = lib.uow();
+    let db = rich_book(lib);
+    let meta = || {
+        lib.books()
+            .list_meta()
+            .expect("list")
+            .into_iter()
+            .find(|m| m.id == db.id)
+            .expect("listed")
+    };
+    let empty = meta();
+    assert_eq!(empty.published_at, empty.created_at);
+
+    let early = book_use_cases::add_entry(&uow, db.id, HashMap::new()).expect("entry");
+    let late = book_use_cases::add_entry(&uow, db.id, HashMap::new()).expect("entry");
+    book_use_cases::update_entry_published_at(&uow, db.id, early.id, "2030-01-01T00:00:00Z".into())
+        .expect("publish");
+    book_use_cases::update_entry_published_at(
+        &uow,
+        db.id,
+        late.id,
+        "2031-05-01T10:00:00+02:00".into(),
+    )
+    .expect("publish");
+    let instant = |text: &str| chrono::DateTime::parse_from_rfc3339(text).expect("RFC 3339");
+    assert_eq!(
+        instant(&meta().published_at),
+        instant("2031-05-01T08:00:00Z")
+    );
 }

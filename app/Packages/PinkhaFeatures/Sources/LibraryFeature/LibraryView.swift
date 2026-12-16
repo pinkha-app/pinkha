@@ -163,7 +163,7 @@ public struct LibraryView: View {
         }
     }
 
-    enum SortKey: String, CaseIterable, Identifiable {
+    enum SortKey: String, CaseIterable, Identifiable, SortMenuKey {
         case lastOpened, name, createdAt, updatedAt, publishedAt
         var id: String { rawValue }
         var label: LocalizedStringKey {
