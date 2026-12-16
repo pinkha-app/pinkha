@@ -816,6 +816,51 @@ hors service. Les fonctionnalités livrées entre-temps le sont avec une
 couverture unitaire et d'intégration seulement, et le test UI correspondant
 est à écrire une fois ce défaut corrigé.
 
+### Blocs verset de La Bible ONT (#401)
+
+Un bloc `BlockContent::Verse { reference, passage }` cite des versets de La
+Bible ONT et se tient à jour quand l'ONT change son texte.
+
+```
+ontbible.com/corpus/manifeste.json   schema 2, contrat 4, ETag, cache 5 min
+  └─ livres/<id>.<empreinte>.json    un fichier par livre, immuable sous son nom
+         │  infrastructure/ont_corpus.rs   lit le format du fil, cache disque
+         ▼
+  CorpusSource (application/verse_corpus.rs)   port, en termes Pinkha
+         │  use_cases/verses.rs   resolve_passage, corpus_catalog, refresh_leaf_verses
+         ▼
+  ffi/verses.rs   synchrone + block_on Tokio (comme import_from_notion)
+```
+
+- **La référence est la forme du site** : `bereshit/bereshit-1?v=1-3`. Le
+  second segment est l'**identifiant** d'unité, pas son numéro :
+  `bereshit/1?v=1-3` répond 404 (mesuré le 2026-12-16). Les unités ne
+  suivent pas les chapitres (`bereshit-7` couvre 7–8), et `?v=` numérote
+  dans l'unité.
+- **Aucun identifiant de livre en dur** : le sélecteur lit la table des
+  matières du corpus (`fichiers.plan`), ou les livres eux-mêmes à défaut.
+  L'ONT va renommer ses livres (`bereshit` → `be-reshit`).
+- **`contrat` inconnu → refus, cache intact** : un manifeste illisible ne
+  remplace jamais sur disque celui qu'on sait lire, et les blocs gardent leur
+  texte. Monter `KNOWN_CONTRACTS` est un geste délibéré, avec le rendu.
+- **Le bloc garde son texte** (`passage`, avec l'empreinte du livre) : il se
+  lit hors ligne, et une référence disparue du corpus garde son dernier texte.
+- **Le modèle est celui de Pinkha, pas celui du fil** : l'adaptateur aplatit
+  les nœuds ONT en `PassageRun` (texte stylé, hébreu, glose, saut). Un type de
+  nœud inconnu garde ses mots.
+- Rafraîchissement : `LeafView.task` → `refreshVerses()` ; Rust télécharge
+  puis écrit **bloc par bloc** ; Swift ne remplace que ces blocs en mémoire.
+- Cache disque : `Caches/Pinkha/OntCorpus/` (`VerseCorpusCache`), une version
+  par livre.
+- **Droits** : décision de l'auteur du 2026-12-16 (relayée par la session
+  Pinkha) — Gloire s'accorde l'usage du texte ONT dans Pinkha, et chaque bloc
+  porte « La Bible ONT » et un lien vers le passage
+  (`https://ontbible.com/fr/lire/…`, la forme que l'ONT partage). L'ONT
+  s'engage à ne pas casser `/corpus/` et à prévenir Pinkha de tout changement
+  (`~/ONTBible/SYNCHRONISATION.md`).
+- Le test `the_live_corpus_reads` (`#[ignore]`) lit le vrai corpus : à lancer à
+  la main après un préavis de l'ONT.
+
 ### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
 **Depuis le 2026-12-10, les appels à App Store Connect passent par

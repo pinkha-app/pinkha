@@ -72,6 +72,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     case bulleted = "Bulleted list", numbered = "Numbered list"
     case divider = "Divider"
     case image = "Image"
+    case verse = "ONT Bible verse"
     public var id: String { rawValue }
     /// User-facing label resolved through `Localizable.xcstrings`.
     /// `rawValue` is a `String` which SwiftUI never localizes, so call
@@ -89,6 +90,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .numbered: return "Numbered list"
         case .divider:  return "Divider"
         case .image:    return "Image"
+        case .verse:    return "La Bible ONT"
         }
     }
     public var icone: String {
@@ -104,12 +106,14 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .numbered: return "list.number"
         case .divider:  return "minus"
         case .image:    return "photo"
+        case .verse:    return "book.closed"
         }
     }
 
-    /// Types a text block can be turned into. An image needs a file, so it
-    /// is inserted through the image sources, never converted to.
+    /// Types a text block can be turned into. An image needs a file and a
+    /// verse a passage, so both are inserted through their own sheet, never
+    /// converted to.
     public static var convertible: [NewBlockType] {
-        allCases.filter { $0 != .image }
+        allCases.filter { $0 != .image && $0 != .verse }
     }
 }

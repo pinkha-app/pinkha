@@ -109,7 +109,7 @@ public enum TypedFfiError {
     }
 }
 
-private extension Decodable {
+extension Decodable {
     /// Decodes `Self` from a JSON `String`. Maps both bad UTF-8 and decode
     /// failures to `PinkhaError.Storage` so callers can route them through
     /// the existing `tryCatch(into:)` / `errorAlert` path.
