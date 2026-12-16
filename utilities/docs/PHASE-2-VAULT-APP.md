@@ -359,6 +359,44 @@ le fait (refus de `..` et des chemins absolus), puis **standardisés** et
 vérifiés préfixés par la racine : un lien symbolique ne fait pas sortir du
 vault.
 
+### 1.6 bis Tranché dans S1 (`CoordinatedVaultFiles`)
+
+- **`stat`, `walk` et `list` coordonnent avec
+  `.immediatelyAvailableMetadataOnly`**, pas `.withoutChanges` : « *read an
+  item's metadata without triggering a download* » (doc de l'option). Une
+  lecture coordonnée ordinaire d'un fantôme attendrait son téléchargement,
+  et `stat` part souvent du fil principal (§ 1.5, règle 7). `read` et
+  `read_many` gardent `.withoutChanges`, après avoir refusé les fantômes.
+- **Un fantôme a deux formes, les deux sont gérées** : l'ancienne
+  (`.X.icloud`, *plist* dont `NSURLNameKey` et `NSURLFileSizeKey` sont lus) et
+  la moderne (le fichier sous son vrai nom, `ubiquitousItemDownloadingStatus
+  == .notDownloaded`). Laquelle iOS 26/27 produit reste la question D3.
+  Quand un fichier et son `.X.icloud` coexistent (pendant un
+  téléchargement), le fichier l'emporte. `rename`, `move_to_trash` et
+  `write_atomic` sur un fantôme lèvent `NotDownloaded` après avoir demandé le
+  téléchargement ; un `rename` **vers** un nom occupé par un fantôme lève
+  `AlreadyExists`.
+- **Un `walk` qui rencontre une erreur s'arrête** (`errorHandler` rend
+  `false`) au lieu de sauter l'élément : un `walk` incomplet ferait oublier
+  des fichiers à l'index.
+- **La racine canonique se calcule par `realpath(3)` du plus proche ancêtre
+  existant** : `resolvingSymlinksInPath()` laisse intact un chemin qui
+  n'existe pas encore, et `/var/…/vault/Nouvelle.md` ne commençait plus par
+  `/private/var/…/vault`.
+- **`init(filePresenter:)` ne fait pas taire les rappels de nos propres
+  écritures.** Mesuré sur le simulateur iOS 27.2 : un *presenter* de la
+  racine passé au coordinateur reçoit quand même `presentedSubitemDidChange`
+  pour le fichier écrit **et** pour le temporaire de l'écriture atomique
+  (`Note.md.sb-…`), que personne n'a coordonné — ces avis viennent du
+  système qui observe le dossier, pas de la coordination. Conséquence pour
+  S3 : le *presenter* entend nos écritures ; il ne fait que marquer des
+  chemins sales, et la relecture retrouve les octets écrits par Pinkha sans
+  rien signaler (R3). Le coordinateur reste créé avec le *presenter* : c'est
+  ce qui évite l'interblocage d'un `savePresentedItemChanges` (doc).
+- **La portée de sécurité** n'est pas ouverte par `CoordinatedVaultFiles` :
+  le propriétaire de la vie du vault (S2) l'ouvre une fois et la referme une
+  fois (§ 2.3).
+
 ---
 
 ## 2. Ouvrir un vault
