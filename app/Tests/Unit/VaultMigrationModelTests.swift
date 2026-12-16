@@ -19,7 +19,7 @@ private func report(clean: Bool) -> MigrationReportFfi {
     MigrationReportFfi(
         clean: clean, resumed: false, snapshotPath: "/snapshots/pinkha-20261216-120000-before-migration.db",
         source: counts(), vault: clean ? counts() : counts(leaves: 2),
-        assets: MigrationAssetsFfi(copied: 2, alreadyThere: 0, missing: 0, different: 0, heic: 0),
+        assets: MigrationAssetsFfi(copied: 2, alreadyThere: 0, missing: 0, different: 0, heic: 0, heicFiles: []),
         mismatchCategories: clean ? [] : [
             MigrationCategoryFfi(kind: "leaf", category: "blocks", count: 2),
             MigrationCategoryFfi(kind: "book", category: "views", count: 1),

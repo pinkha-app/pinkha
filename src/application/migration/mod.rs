@@ -578,9 +578,6 @@ pub fn migrate_library_to_vault(
     let total = count(plan.assets.len());
     let mut copied: Vec<String> = Vec::new();
     for (i, (kind, name)) in plan.assets.iter().enumerate() {
-        if name.to_ascii_lowercase().ends_with(".heic") {
-            report.assets.heic += 1;
-        }
         match assets.read_asset(*kind, name) {
             Ok(Some(bytes)) => match destination.put_asset(name, &bytes) {
                 Ok(AssetOutcome::Written) => {
@@ -611,6 +608,14 @@ pub fn migrate_library_to_vault(
         }
         step(MigrationStep::Assets, count(i + 1), total);
     }
+    // Copied, but Obsidian will not display them: said, never silent.
+    let heic: BTreeSet<&str> = copied
+        .iter()
+        .filter(|name| report::is_heic(name))
+        .map(|name| report::bare_name(name))
+        .collect();
+    report.assets.heic = count(heic.len());
+    report.assets.heic_files = heic.into_iter().map(str::to_string).collect();
 
     // Re-read through a fresh index, and compare.
     step(MigrationStep::Verify, 0, 1);

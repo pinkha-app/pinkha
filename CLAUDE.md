@@ -801,17 +801,33 @@ ou **`sf:<nom du symbole>`**. Un seul sélecteur pour tous
 **nom** du fichier (`<uuid>.<ext>`), comme pour les couvertures ; les octets
 vivent dans `Application Support/Pinkha/Images/` (`ImageStorage`).
 
-- **Originaux conservés** (choix de l'auteur) : HEIC reste HEIC. L'affichage
-  passe TOUJOURS par `ImageStorage.thumbnail(maxPixelSize:)` (ImageIO), à la
-  largeur de colonne × l'échelle d'écran — une photo de 12 Mpx décodée
-  entière pèse ~48 Mo. Plein écran plafonné à 4 096 px.
+- **Pleine résolution, format lisible par Obsidian** (#489, VAULT-FORMAT
+  O6). À l'insertion, `VaultImageEncoder` (PinkhaCore) garde **octet pour
+  octet** ce qu'Obsidian affiche (JPEG, PNG, GIF, WebP, AVIF, BMP, SVG) et
+  réencode le reste (HEIC, HEIF, TIFF…) en **JPEG 0,9** (`<uuid>.jpg`, le
+  `file` du bloc suit), en PNG si l'image a de la transparence. Mêmes
+  dimensions, orientation et profil colorimétrique ; **GPS retiré** (une
+  feuille part en `.pinkha` ou se publie). Hors du fil principal :
+  `LeafViewModel.addImage` est `async`. L'appareil photo écrit directement
+  du JPEG 0,9. Le nommage et l'écriture du fichier restent en Swift
+  (`ImageStorage`, comme les couvertures) ; Rust n'enregistre que le bloc.
+  Les images d'avant #489 peuvent être en HEIC ; les couvertures acceptent
+  encore le HEIC (suite).
+- L'affichage passe TOUJOURS par `ImageStorage.thumbnail(maxPixelSize:)`
+  (ImageIO), à la largeur de colonne × l'échelle d'écran — une photo de
+  12 Mpx décodée entière pèse ~48 Mo. Plein écran plafonné à 4 096 px.
 - **Légende = les spans du bloc** (`spansOrEmpty` / `withSpans`) : éditeur
   riche, rafales et annulation réutilisés tels quels. Recherche, Markdown
   (`🖼 légende`) et réécriture des liens la voient.
 - **Pièges clavier** : Retour arrière au début d'une légende ne fusionne pas
   (ça supprimerait l'image) ; un texte ne se fusionne pas DANS une légende.
 - **Sources** (`ImageInsertion.swift`) : Photos (`loadTransferable(Data)`,
-  l'original), appareil photo (HEIC pleine taille), Fichiers, Coller.
+  l'original), appareil photo (JPEG pleine taille), Fichiers, Coller. Test UI
+  `--ui-test-insert-heic` : la feuille ouverte reçoit un HEIC par `addImage`
+  (le sélecteur n'est pas pilotable sur simulateur) ; la rangée d'image porte
+  `image-block-<fichier>` en identifiant d'accessibilité (jamais lu).
+- **Migration** : un HEIC copié dans le vault est un **avertissement** nommé
+  (nombre + noms `<uuid>.heic`), pas un écart — VAULT-FORMAT § 21.
 - **Les images voyagent avec la base** : réplique iCloud `Snapshots/Images/`
   (`CoverBackup.Folder`, mêmes règles que les couvertures : rien n'est
   effacé côté iCloud, la restauration ne recopie que ce qui manque),

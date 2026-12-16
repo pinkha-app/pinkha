@@ -643,6 +643,54 @@ fn a_run_again_after_a_crash_converges() {
 }
 
 #[test]
+fn heic_pictures_are_copied_and_named_in_a_warning() {
+    let (mut library, mut pictures) = small_library();
+    let photo = "0a0a0a0a-0000-0000-0000-000000000002.HEIC";
+    let scan = "0b0b0b0b-0000-0000-0000-000000000003.heif";
+    let absent = "0c0c0c0c-0000-0000-0000-000000000004.heic";
+    for name in [photo, scan, absent] {
+        library.leaves[0]
+            .leaf
+            .blocks
+            .push(Block::new(BlockContent::Image {
+                file: name.into(),
+                caption: Vec::new(),
+                width: Default::default(),
+            }));
+    }
+    pictures.insert(photo.to_string(), vec![1, 2, 3]);
+    pictures.insert(scan.to_string(), vec![4, 5, 6]);
+    let classic = Fixed {
+        library,
+        snapshots: RefCell::new(0),
+    };
+    let fs = Arc::new(MemoryFileSystem::new());
+    let report =
+        migrate_library_to_vault(&classic, &Pictures(pictures), &target(fs.clone()), &|_| {})
+            .expect("migration");
+
+    // Copied as they are: a warning, not a reason to refuse the vault.
+    assert!(fs.files().contains_key(&format!("_assets/{photo}")));
+    assert_eq!(
+        report.assets.heic, 2,
+        "the missing one is counted as missing"
+    );
+    assert_eq!(report.assets.heic_files, vec![photo, scan]);
+    assert_eq!(report.assets.missing, 1);
+    let text = report.render_text(false);
+    assert!(text.contains("warning   2 HEIC picture(s)"), "{text}");
+    assert!(text.contains(photo) && text.contains(scan));
+}
+
+#[test]
+fn a_heic_warning_names_only_the_file() {
+    assert!(report::is_heic("a.HeIc") && report::is_heic("b.heif"));
+    assert!(!report::is_heic("c.jpg") && !report::is_heic("heic"));
+    assert_eq!(report::bare_name("Photos/Trip to Rome/x.heic"), "x.heic");
+    assert_eq!(report::bare_name("x.heic"), "x.heic");
+}
+
+#[test]
 fn the_report_holds_no_content() {
     let mismatch = Mismatch {
         kind: ItemKind::Leaf,

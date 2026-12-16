@@ -7,7 +7,8 @@ import PinkhaCore
 // ── Adding an image to a leaf ─────────────────────────────────────────────────
 
 /// Where a new image comes from. Every path hands back the original bytes
-/// with their type, so the file keeps its format (HEIC stays HEIC).
+/// with their type; `LeafViewModel.addImage` then re-encodes what Obsidian
+/// cannot show (HEIC → JPEG) and keeps the rest byte for byte.
 public enum ImageSource: CaseIterable, Identifiable {
     case photos, camera, files, paste
     public var id: Self { self }
@@ -43,10 +44,15 @@ public enum ImageSource: CaseIterable, Identifiable {
     }
 }
 
-/// Original image bytes and the extension to store them under.
-public struct PickedImage {
+/// Image bytes as a source gave them, and the extension they came with.
+public struct PickedImage: Sendable {
     public let data: Data
     public let fileExtension: String
+
+    public init(data: Data, fileExtension: String) {
+        self.data = data
+        self.fileExtension = fileExtension
+    }
 }
 
 extension View {
@@ -152,8 +158,10 @@ private struct ImageInsertionModifier: ViewModifier {
 }
 
 /// The system camera. It returns a decoded picture, not a file, so it is
-/// written as HEIC at full size and best quality — the closest to an
-/// original the camera UI gives.
+/// written once as a full-size JPEG at `VaultImageEncoder.jpegQuality` —
+/// straight to the format the vault wants, rather than HEIC re-encoded
+/// later (two lossy passes). `jpegData` records the orientation; a camera
+/// picture carries no location. Encoding runs off the main thread.
 private struct CameraPicker: UIViewControllerRepresentable {
     let onDone: (PickedImage?) -> Void
 
@@ -175,12 +183,12 @@ private struct CameraPicker: UIViewControllerRepresentable {
         func imagePickerController(_ picker: UIImagePickerController,
                                    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             guard let image = info[.originalImage] as? UIImage else { return onDone(nil) }
-            if let heic = image.heicData() {
-                onDone(PickedImage(data: heic, fileExtension: "heic"))
-            } else if let jpeg = image.jpegData(compressionQuality: 1) {
-                onDone(PickedImage(data: jpeg, fileExtension: "jpg"))
-            } else {
-                onDone(nil)
+            let onDone = self.onDone
+            Task {
+                let jpeg = await Task.detached(priority: .userInitiated) {
+                    image.jpegData(compressionQuality: VaultImageEncoder.jpegQuality)
+                }.value
+                onDone(jpeg.map { PickedImage(data: $0, fileExtension: "jpg") })
             }
         }
 

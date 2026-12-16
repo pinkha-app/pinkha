@@ -275,10 +275,35 @@ private struct VaultMigrationReportList: View {
             LabeledContent("Already in the folder") { count(report.assets.alreadyThere) }
             LabeledContent("Missing from this device") { count(report.assets.missing) }
             LabeledContent("Different file under the same name") { count(report.assets.different) }
-            LabeledContent("HEIC photos") { count(report.assets.heic) }
+            if report.assets.heic > 0 { heicWarning }
         } header: {
             Text("Pictures")
         }
+    }
+
+    /// HEIC photos copied unchanged: the vault is still identical, but
+    /// Obsidian will not display them. Said, never silent. File names are
+    /// `<uuid>.heic`, so listing them shows no content.
+    private var heicWarning: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent {
+                count(report.assets.heic)
+            } label: {
+                Label("HEIC photos Obsidian cannot display", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+            Text("Copied as they are. New photos are stored as JPEG.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            ForEach(report.assets.heicFiles, id: \.self) { name in
+                Text(verbatim: name)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("vault-migration-heic-warning")
     }
 
     private var differencesSection: some View {

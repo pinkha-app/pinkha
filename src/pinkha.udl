@@ -216,7 +216,10 @@ dictionary MigrationAssetsFfi {
     u32 already_there;
     u32 missing;
     u32 different;
+    /// HEIC/HEIF copied unchanged: Obsidian does not display them. A
+    /// warning, with bare file names only.
     u32 heic;
+    sequence<string> heic_files;
 };
 
 /// One item that did not read back as written: kind, id, field — no content.

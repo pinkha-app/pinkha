@@ -39,7 +39,7 @@ pub struct LibraryCounts {
 }
 
 /// What became of the covers and images.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AssetCounts {
     /// Copied into `_assets/`.
     pub copied: u32,
@@ -49,9 +49,26 @@ pub struct AssetCounts {
     pub missing: u32,
     /// `_assets/` holds other bytes under that name: kept, not replaced.
     pub different: u32,
-    /// HEIC pictures copied as they are (VAULT-FORMAT O6: Obsidian does not
-    /// read HEIC; converting them is the author's decision, § 21).
+    /// HEIC/HEIF pictures copied as they are. Obsidian does not display them
+    /// (VAULT-FORMAT O6, § 21): a warning, not a mismatch — the vault still
+    /// reads back as the library. New pictures are JPEG since #489.
     pub heic: u32,
+    /// Their file names, sorted. Pinkha names pictures `<uuid>.<ext>`, so a
+    /// name carries no content; only the last path component is kept, in
+    /// case an image block held a path (`M-image-path`).
+    pub heic_files: Vec<String>,
+}
+
+/// True for the picture formats Obsidian cannot display that an iPhone
+/// produces: HEIC and HEIF.
+pub(crate) fn is_heic(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".heic") || lower.ends_with(".heif")
+}
+
+/// The last path component of an asset name.
+pub(crate) fn bare_name(name: &str) -> &str {
+    name.rsplit(['/', '\\']).next().unwrap_or(name)
 }
 
 /// One item that does not read back as it was written.
@@ -284,9 +301,17 @@ impl MigrationReport {
         let a = &self.assets;
         let _ = writeln!(
             out,
-            "assets    copied {} · already there {} · missing {} · different {} · HEIC kept {}",
-            a.copied, a.already_there, a.missing, a.different, a.heic
+            "assets    copied {} · already there {} · missing {} · different {}",
+            a.copied, a.already_there, a.missing, a.different
         );
+        if a.heic > 0 {
+            let _ = writeln!(
+                out,
+                "warning   {} HEIC picture(s) copied unchanged; Obsidian does not display them: {}",
+                a.heic,
+                a.heic_files.join(", ")
+            );
+        }
         let _ = writeln!(out, "mismatches {}", self.mismatches.len());
         for ((kind, category), n) in self.mismatches_by_category() {
             let _ = writeln!(out, "  {n:>6}  {} · {category}", kind.as_str());

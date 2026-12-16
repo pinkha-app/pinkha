@@ -101,13 +101,16 @@ impl From<LibraryCounts> for MigrationCountsFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MigrationAssetsFfi {
     pub copied: u32,
     pub already_there: u32,
     pub missing: u32,
     pub different: u32,
+    /// HEIC/HEIF copied unchanged, which Obsidian does not display: a
+    /// warning, with the bare file names (`<uuid>.heic`, no content).
     pub heic: u32,
+    pub heic_files: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +176,7 @@ impl From<MigrationReport> for MigrationReportFfi {
                 missing: report.assets.missing,
                 different: report.assets.different,
                 heic: report.assets.heic,
+                heic_files: report.assets.heic_files.clone(),
             },
             mismatch_categories: report
                 .mismatches_by_category()

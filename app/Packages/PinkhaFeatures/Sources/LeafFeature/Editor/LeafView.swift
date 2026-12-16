@@ -648,7 +648,10 @@ public struct LeafView: View {
         }
         .imageInsertion(
             isPresented: $showingImageInsertion,
-            onPicked: { picked in vm.addImage(picked, afterId: vm.activeBlockId) },
+            onPicked: { picked in
+                let afterId = vm.activeBlockId
+                Task { await vm.addImage(picked, afterId: afterId) }
+            },
             onError: { vm.errorMessage = $0 }
         )
         .sheet(isPresented: $showingBlockPicker) {
@@ -664,6 +667,10 @@ public struct LeafView: View {
         // fetches at most the manifest (cached five minutes) unless a book
         // actually changed.
         .task(id: vm.leafId) { await vm.refreshVerses() }
+        .task {
+            guard UITestImageSeed.isRequested, let photo = UITestImageSeed.heicPhoto() else { return }
+            await vm.addImage(photo, afterId: nil)
+        }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
                 createdAt: vm.createdAt,
