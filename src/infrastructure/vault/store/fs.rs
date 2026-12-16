@@ -99,6 +99,7 @@ fn unsupported(detail: impl Into<String>) -> io::Error {
 }
 
 /// `/usr/bin/trash -v` says `# Moved "<from>" to "<to>"`.
+#[cfg(any(target_os = "macos", test))]
 fn trashed_location(stdout: &str) -> Option<String> {
     let (_, rest) = stdout.rsplit_once("\" to \"")?;
     rest.trim_end().strip_suffix('"').map(str::to_string)
