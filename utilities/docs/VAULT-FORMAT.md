@@ -1407,3 +1407,73 @@ vault d'exemple ouvert tel quel. Captures conservées hors dépôt.
 Non vérifié ici (exige une interaction souris) : R2 (mise en évidence au clic),
 R5 (forme d'un `^id` généré), I4 (renommage d'une pièce jointe), le thème
 clair, et le Live Preview.
+
+## 16. Décisions de Gloire (2026-12-16)
+
+Prises sur pièces, après la vérification du § 15.
+
+| # | Décision |
+|---|---|
+| O1 couleur | **les 10 couleurs de Pinkha**, `<span style="color: var(--color-…)">` |
+| O2 souligné | `<u>` |
+| O3 icône d'encadré | **emoji en titre** : `> [!note] 💡` |
+| O4 verset | **encadré + lien** : `> [!verse] Bereshit 1:1-3 — La Bible ONT` |
+| O13 composter une étagère | **le dossier part entier** dans `.compost/`, ses feuilles avec lui ; restaurer ramène tout. Change le comportement actuel (où les feuilles restaient en place) |
+| Dates | **les deux** : voir ci-dessous |
+
+Les autres points suivent la recommandation du § 15 (O5 `<url>`, O6 `|240`/`|480`,
+O8 `sort:` natif + `pinkha_sort`, O9 `pinkha_view: calendar`, O12 marqueurs).
+
+### Dates : une heure murale pour Obsidian, un instant pour Pinkha
+
+Mesuré dans Obsidian 1.15.1 : une propriété n'est reconnue comme **date-heure**
+que sous la forme `YYYY-MM-DDTHH:mm` — **sans secondes, sans fuseau, sans
+`Z`**. Avec `+01:00`, `Z` ou des secondes, elle reste du texte. `YYYY-MM-DD`
+est reconnue comme date.
+
+Or `created_at` et `published_at` sont des **instants**. Une heure sans fuseau
+n'est qu'une **heure murale** : écrite à Paris, relue à Montréal, elle
+désignerait un autre instant. D'où deux propriétés :
+
+```yaml
+created: 2026-12-16T09:30          # heure murale, pour Obsidian (tri, Bases, calendrier)
+pinkha_created: 2026-12-16T08:30:00.123Z   # l'instant, qui fait foi pour Pinkha
+```
+
+- **Pinkha écrit les deux**, la première dans le fuseau de l'appareil.
+- **À la lecture**, si `created` ne correspond plus à `pinkha_created` dans le
+  fuseau courant **à la minute près**, c'est que quelqu'un l'a modifiée dans
+  Obsidian : **la modification gagne**, et l'instant est recalculé depuis
+  l'heure murale dans le fuseau courant.
+- Sinon `pinkha_created` fait foi (secondes et fuseau préservés).
+- Une note sans `pinkha_created` (écrite par Obsidian) prend l'instant de son
+  heure murale dans le fuseau courant.
+- `≅` (§ 2) compare les instants ; `created` est dérivé.
+- Même schéma pour `published` / `pinkha_published`, et pour une colonne Date
+  d'un livre si elle porte une heure.
+
+## 17. `.base` : n'écrire que si le sens change, et dans la forme d'Obsidian
+
+Obsidian réécrit un `.base` à l'ouverture (§ 15). Sur un vault partagé, une
+comparaison au texte produirait une **écriture en boucle** — Pinkha écrit sa
+forme, Obsidian la normalise, Pinkha la réécrit… — chaque tour transporté par
+iCloud, et avec deux appareils ouverts, des copies en conflit.
+
+**Invariant : Pinkha n'écrit un `.base` que si son *sens* change.** L'égalité
+sémantique (YAML lu, clés et listes comparées, guillemets et ordre ignorés)
+s'applique **avant d'écrire**, pas seulement en lecture.
+
+**Et quand il écrit, il écrit la forme normalisée d'Obsidian**, pour que la
+réécriture à l'ouverture soit sans effet :
+
+- les clés au premier niveau **dans l'ordre alphabétique** (le bloc `pinkha:`
+  arrive donc en tête, avant `filters`) ;
+- les guillemets d'Obsidian : aucun quand la valeur n'en exige pas, doubles
+  sinon ;
+- les chemins de propriété comme Obsidian les écrit (`groupBy.property:
+  Statut`, pas `note.Statut`) ; `note["Lu le"]` reste tel quel dans `sort`.
+
+**Test à verrouiller (phase 1)** : un `.base` écrit par Pinkha, ouvert dans
+Obsidian (VM `pinkha-obsidian`), **garde la même empreinte** (SHA-256). Les
+fichiers d'exemple réécrits par Obsidian le 2026-12-16 servent de référence de
+la forme normalisée.
