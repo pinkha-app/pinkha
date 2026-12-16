@@ -751,6 +751,26 @@ elle ; sinon elle suit le défaut, y compris quand il change.
   dans le même lot que la typographie. Changer l'une détache donc aussi
   l'autre du défaut.
 
+### Icônes : tous les emoji, et les SF Symbols (2026-12-16)
+
+Une icône (leaf, book, shelf, encadré) est une `String` : l'emoji lui-même,
+ou **`sf:<nom du symbole>`**. Un seul sélecteur pour tous
+(`EmojiPickerSheet`), deux onglets, recherche FR/EN sans accents.
+
+- **Catalogues générés, pas écrits à la main** (`utilities/scripts/icon-catalog/`) :
+  - emoji : `emoji-test.txt` d'Unicode + noms français CLDR (`cldr-json`),
+    filtrés par `renderable_emoji.swift`, qui ne garde que ce que CoreText
+    dessine en un seul glyphe Apple Color Emoji (un emoji trop récent
+    s'afficherait en carré vide) ; sans variantes de teint ;
+  - symboles : métadonnées de `CoreGlyphs.bundle` (ordre, catégories,
+    mots-clés, année) — sans les symboles réservés à Apple
+    (`symbol_restrictions`), sans variantes de langue (`.ar`, `.hi`…, iOS
+    choisit seul), jusqu'à la cible de déploiement (2025.1 = iOS 26.1).
+  - Régénérer après une mise à jour d'iOS/Xcode : relancer les deux scripts
+    sur une machine du même SDK.
+- L'affichage d'une icône `sf:` passe par `IconView` (PinkhaDesignSystem),
+  jamais par `Text(icon)`.
+
 ### Images dans une feuille (2026-12-16)
 
 `BlockContent::Image { file, caption, width }` : la base ne garde que le
