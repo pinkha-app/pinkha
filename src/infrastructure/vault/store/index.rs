@@ -18,9 +18,9 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Deserialize, Serialize};
+use rusqlite::{Connection, params};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
@@ -51,6 +51,9 @@ pub struct LeafRecord {
     pub place: Place,
     /// False while the id is provisional (§ 5.2).
     pub has_stored_id: bool,
+    /// The path a provisional id was derived from: reading the file again
+    /// after a move must give the same id.
+    pub id_path: String,
     pub shelf_id: Option<Uuid>,
     pub parent_leaf_id: Option<Uuid>,
     /// The book the leaf is a row of; for a composted leaf, the book whose
@@ -264,15 +267,25 @@ impl Index {
     /// aliases stay: the files cannot give them back.
     pub fn clear_items(&self) -> Result<(), PinkhaError> {
         self.conn
-            .execute_batch("DELETE FROM leaves; DELETE FROM shelves; DELETE FROM books; DELETE FROM links;")
+            .execute_batch(
+                "DELETE FROM leaves; DELETE FROM shelves; DELETE FROM books; DELETE FROM links;",
+            )
             .map_err(db)
     }
 
     // ------------------------------------------------------------ leaves
 
     pub fn put_leaf(&self, record: &LeafRecord) -> Result<(), PinkhaError> {
-        let fold = |text: &str| crate::application::text_fold::Folded::new(text).as_str().to_string();
-        let search = format!("{}\n{}", fold(&record.title_text()), fold(&record.body_text));
+        let fold = |text: &str| {
+            crate::application::text_fold::Folded::new(text)
+                .as_str()
+                .to_string()
+        };
+        let search = format!(
+            "{}\n{}",
+            fold(&record.title_text()),
+            fold(&record.body_text)
+        );
         let stem = super::paths::leaf_stem(super::paths::file_name(&record.path))
             .map(super::paths::name_key)
             .unwrap_or_default();
@@ -336,7 +349,10 @@ impl Index {
         self.leaves_where("place = ?1", &[&place.as_str()])
     }
 
-    pub fn live_leaves_in_shelf(&self, shelf: Option<Uuid>) -> Result<Vec<LeafRecord>, PinkhaError> {
+    pub fn live_leaves_in_shelf(
+        &self,
+        shelf: Option<Uuid>,
+    ) -> Result<Vec<LeafRecord>, PinkhaError> {
         match shelf {
             Some(id) => self.leaves_where("place = 'live' AND shelf_id = ?1", &[&id.to_string()]),
             None => self.leaves_where("place = 'live' AND shelf_id IS NULL", &[]),
@@ -354,10 +370,7 @@ impl Index {
             return self.leaves_where("1 = 1", &[]);
         }
         let prefix = format!("{dir}/");
-        self.leaves_where(
-            "substr(path, 1, length(?1)) = ?1",
-            &[&prefix],
-        )
+        self.leaves_where("substr(path, 1, length(?1)) = ?1", &[&prefix])
     }
 
     pub fn live_leaves_with_stem(&self, stem_key: &str) -> Result<Vec<LeafRecord>, PinkhaError> {
@@ -380,7 +393,10 @@ impl Index {
             .execute("DELETE FROM leaves WHERE id = ?1", params![id.to_string()])
             .map_err(db)?;
         self.conn
-            .execute("DELETE FROM links WHERE source = ?1", params![id.to_string()])
+            .execute(
+                "DELETE FROM links WHERE source = ?1",
+                params![id.to_string()],
+            )
             .map_err(db)?;
         Ok(())
     }
@@ -389,7 +405,10 @@ impl Index {
 
     pub fn set_links(&self, source: Uuid, targets: &[Uuid]) -> Result<(), PinkhaError> {
         self.conn
-            .execute("DELETE FROM links WHERE source = ?1", params![source.to_string()])
+            .execute(
+                "DELETE FROM links WHERE source = ?1",
+                params![source.to_string()],
+            )
             .map_err(db)?;
         for target in targets {
             self.conn
@@ -428,7 +447,10 @@ impl Index {
 
     pub fn set_block_ids(&self, leaf: Uuid, map: &HashMap<Uuid, Uuid>) -> Result<(), PinkhaError> {
         self.conn
-            .execute("DELETE FROM block_ids WHERE leaf_id = ?1", params![leaf.to_string()])
+            .execute(
+                "DELETE FROM block_ids WHERE leaf_id = ?1",
+                params![leaf.to_string()],
+            )
             .map_err(db)?;
         for (derived, kept) in map {
             self.conn
@@ -465,7 +487,10 @@ impl Index {
 
     pub fn set_entry_aliases(&self, book: Uuid, aliases: &[EntryAlias]) -> Result<(), PinkhaError> {
         self.conn
-            .execute("DELETE FROM entries WHERE book_id = ?1", params![book.to_string()])
+            .execute(
+                "DELETE FROM entries WHERE book_id = ?1",
+                params![book.to_string()],
+            )
             .map_err(db)?;
         for (position, alias) in aliases.iter().enumerate() {
             self.conn
@@ -564,7 +589,10 @@ impl Index {
     }
 
     pub fn shelf_at(&self, path: &str) -> Result<Option<ShelfRecord>, PinkhaError> {
-        Ok(self.shelves_where("path = ?1", &[&path])?.into_iter().next())
+        Ok(self
+            .shelves_where("path = ?1", &[&path])?
+            .into_iter()
+            .next())
     }
 
     pub fn shelves(&self, place: Place) -> Result<Vec<ShelfRecord>, PinkhaError> {
@@ -635,7 +663,10 @@ impl Index {
     }
 
     pub fn book_at(&self, folder: &str) -> Result<Option<BookRecord>, PinkhaError> {
-        Ok(self.books_where("path = ?1", &[&folder])?.into_iter().next())
+        Ok(self
+            .books_where("path = ?1", &[&folder])?
+            .into_iter()
+            .next())
     }
 
     pub fn books(&self, place: Place) -> Result<Vec<BookRecord>, PinkhaError> {
@@ -680,18 +711,5 @@ impl Index {
                 Err(e)
             }
         }
-    }
-
-    pub fn has_any_item(&self) -> Result<bool, PinkhaError> {
-        let found: Option<i64> = self
-            .conn
-            .query_row(
-                "SELECT 1 FROM leaves UNION SELECT 1 FROM shelves UNION SELECT 1 FROM books LIMIT 1",
-                [],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(db)?;
-        Ok(found.is_some())
     }
 }

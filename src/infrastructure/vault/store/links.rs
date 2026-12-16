@@ -41,7 +41,10 @@ impl IndexLinks<'_> {
             return None;
         }
         let name = paths::file_name(target);
-        let mut candidates = self.index.live_leaves_with_stem(&paths::name_key(name)).ok()?;
+        let mut candidates = self
+            .index
+            .live_leaves_with_stem(&paths::name_key(name))
+            .ok()?;
         if target.contains('/') {
             let wanted = paths::name_key(target);
             let suffix = format!("/{wanted}");

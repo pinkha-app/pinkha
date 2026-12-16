@@ -18,6 +18,7 @@ pub mod dates;
 pub mod error;
 pub mod file_name;
 pub mod leaf_format;
+pub mod store;
 pub mod yaml;
 
 pub use error::VaultFormatError;

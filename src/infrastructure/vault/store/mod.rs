@@ -76,6 +76,8 @@ pub(crate) struct Vault<'a> {
     fs: &'a dyn VaultFileSystem,
     zone: &'a dyn WallClockZone,
     index: &'a Index,
+    /// Book schemas read during this operation, by book id.
+    schemas: std::cell::RefCell<std::collections::HashMap<Uuid, crate::domain::book::Book>>,
 }
 
 impl MarkdownVaultStore {
@@ -151,12 +153,16 @@ impl MarkdownVaultStore {
         self.with(|vault| Ok(vault.index.book(id)?.map(|r| r.path)))
     }
 
-    fn with<T>(&self, work: impl FnOnce(&Vault<'_>) -> Result<T, PinkhaError>) -> Result<T, PinkhaError> {
+    fn with<T>(
+        &self,
+        work: impl FnOnce(&Vault<'_>) -> Result<T, PinkhaError>,
+    ) -> Result<T, PinkhaError> {
         let index = self.index.lock().unwrap_or_else(|e| e.into_inner());
         let vault = Vault {
             fs: self.fs.as_ref(),
             zone: self.zone.as_ref(),
             index: &index,
+            schemas: Default::default(),
         };
         work(&vault)
     }
@@ -222,7 +228,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
 /// Every leaf and book a block tree points to: the backlinks of § 5.4.
 pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
     use crate::infrastructure::vault::leaf_format::leaf_link_id;
-    let mut push = |id: Uuid, out: &mut Vec<Uuid>| {
+    let push = |id: Uuid, out: &mut Vec<Uuid>| {
         if !out.contains(&id) {
             out.push(id);
         }

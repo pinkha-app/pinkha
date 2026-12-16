@@ -143,7 +143,10 @@ mod tests {
         assert_eq!(again.order(), Some(4));
         assert_eq!(again.icon().as_deref(), Some("📚"));
         assert_eq!(again.name().as_deref(), Some("A: B"));
-        assert!(file.text().starts_with("kind: shelf\ncolor: teal\norder: 4\n"));
+        assert!(
+            file.text()
+                .starts_with("kind: shelf\ncolor: teal\norder: 4\n")
+        );
         file.set_icon(None);
         file.set_deleted(None);
         file.set_order(None);

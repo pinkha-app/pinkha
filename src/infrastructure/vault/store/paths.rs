@@ -12,7 +12,9 @@ pub const LEAF_EXTENSION: &str = ".md";
 pub const BASE_EXTENSION: &str = ".base";
 
 pub fn join(dir: &str, name: &str) -> String {
-    if dir.is_empty() {
+    if name.is_empty() {
+        dir.to_string()
+    } else if dir.is_empty() {
         name.to_string()
     } else {
         format!("{dir}/{name}")
@@ -79,7 +81,8 @@ pub fn is_in_compost(path: &str) -> bool {
 /// (`.obsidian/`, `.trash/`, `.compost/`, `.pinkha/`, `.pinkha.yaml`…), and
 /// the attachments at the root.
 pub fn is_ignored(dir: &str, name: &str) -> bool {
-    name.starts_with('.') || (dir.is_empty() && name == crate::infrastructure::vault::leaf_format::ASSETS_DIR)
+    name.starts_with('.')
+        || (dir.is_empty() && name == crate::infrastructure::vault::leaf_format::ASSETS_DIR)
 }
 
 #[cfg(test)]
@@ -90,6 +93,7 @@ mod tests {
     fn paths_compose() {
         assert_eq!(join("", "a.md"), "a.md");
         assert_eq!(join("A", "b.md"), "A/b.md");
+        assert_eq!(join(".compost", ""), ".compost");
         assert_eq!(parent("A/B/c.md"), "A/B");
         assert_eq!(parent("c.md"), "");
         assert_eq!(file_name("A/c.md"), "c.md");

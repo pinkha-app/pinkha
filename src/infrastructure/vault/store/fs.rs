@@ -228,11 +228,17 @@ impl MemoryFileSystem {
 
     /// Every path written, renamed to or removed, in order.
     pub fn writes(&self) -> Vec<String> {
-        self.writes.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.writes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn clear_writes(&self) {
-        self.writes.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.writes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
 
     /// Every file, path → text, sorted by path.
