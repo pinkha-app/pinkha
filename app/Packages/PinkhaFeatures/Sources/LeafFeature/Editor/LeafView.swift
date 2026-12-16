@@ -229,6 +229,8 @@ public struct LeafView: View {
                 }
             }
         }
+        // Read by `LeafPager` to paint around the page it turns.
+        .preference(key: LeafPageSurfaceKey.self, value: pageSurface)
     }
 
     // ── Main list ────────────────────────────────────────────────────────────

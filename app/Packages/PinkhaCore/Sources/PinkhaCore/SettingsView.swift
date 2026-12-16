@@ -189,6 +189,22 @@ public struct SettingsView: View {
                 }
 
                 Section {
+                    Picker(selection: $settings.bookPageTurn) {
+                        ForEach(BookPageTurn.allCases) { style in
+                            Text(style.label).tag(style)
+                        }
+                    } label: {
+                        Text("Page turn in books")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: settings.bookPageTurn) { _, _ in Haptic.tap() }
+                } header: {
+                    Text("Page turn in books")
+                } footer: {
+                    Text("In a leaf opened from a book, swipe from the left or right edge of the screen to the previous or next leaf, in the order the book shows. Curl folds the page like Apple Books, following where you grab it. Slide moves the page aside and shows the next leaf's title.")
+                }
+
+                Section {
                     Toggle("Long-press gesture", isOn: $settings.readerLongPressEnabled)
                         .tint(settings.accentColor)
                         .onChange(of: settings.readerLongPressEnabled) { _, _ in Haptic.toggle() }

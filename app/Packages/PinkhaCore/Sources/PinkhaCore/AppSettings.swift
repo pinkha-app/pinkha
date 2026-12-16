@@ -215,6 +215,24 @@ extension Font.Weight {
 ///    soft accent tint behind the matched block in addition to blurring
 ///    the rest of the doc. Off by default; some users prefer the
 ///    cleaner blur-only look.
+/// How a leaf of a book turns to the previous or next leaf of that book.
+public enum BookPageTurn: String, CaseIterable, Identifiable, Sendable {
+    /// Apple Books' page curl: the fold follows where the edge is grabbed.
+    case curl
+    /// The ONT reader's swipe: the page slides, a fold opens at its edge with
+    /// the next leaf's title in it.
+    case slide
+
+    public var id: String { rawValue }
+
+    public var label: LocalizedStringKey {
+        switch self {
+        case .curl:  return "Curl"
+        case .slide: return "Slide"
+        }
+    }
+}
+
 @MainActor
 @Observable
 public final class AppSettings {
@@ -654,6 +672,15 @@ public final class AppSettings {
     /// `UIApplicationDelegate`.
     public static let rotationLockKey    = "pinkha.settings.rotationLocked"
     private let linkPreviewsKey          = "pinkha.settings.linkPreviewsEnabled"
+    private let bookPageTurnKey          = "pinkha.settings.bookPageTurn"
+
+    /// How a leaf opened from a book turns to its neighbours. Slide by
+    /// default — the swipe the author already reads with in ONT.
+    public var bookPageTurn: BookPageTurn {
+        didSet {
+            UserDefaults.standard.set(bookPageTurn.rawValue, forKey: bookPageTurnKey)
+        }
+    }
 
     /// When on, the text-input caret + selection highlight use the
     /// chosen accent color. Off by default (white, à la Notion) so
@@ -929,6 +956,8 @@ public final class AppSettings {
         // one tap away. Power users opt in to quieter chrome in
         // Settings.
         self.hidesAccessoryOutsideLibraryRoot = UserDefaults.standard.bool(forKey: hidesAccessoryOffRootKey)
+        self.bookPageTurn = BookPageTurn(
+            rawValue: UserDefaults.standard.string(forKey: bookPageTurnKey) ?? "") ?? .slide
     }
 
     public var accentColor: Color { accentChoice.color }
@@ -950,5 +979,6 @@ public final class AppSettings {
         readerLongPressFingerCount = 2
         readerHidesStatusBar      = false
         hidesAccessoryOutsideLibraryRoot = false
+        bookPageTurn              = .slide
     }
 }
