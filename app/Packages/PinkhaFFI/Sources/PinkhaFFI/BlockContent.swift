@@ -27,9 +27,18 @@ public enum BlockContentFfi: Codable, Equatable {
     /// (`bereshit/bereshit-1?v=1-3`); `passage` is the text last fetched,
     /// refreshed by `refreshLeafVerses` when the corpus changes.
     case verse(reference: String, passage: VersePassageFfi?)
+    /// Markdown Pinkha does not interpret (a table, a titled callout, a
+    /// math block…), read from a vault file. Mirrors Rust
+    /// `BlockContent::Raw`. Shown read-only: its bytes go back to the file
+    /// unchanged, so nothing in the editor may rewrite them.
+    case raw(markdown: String)
+    /// A variant this build does not know, kept as the JSON it arrived in.
+    /// A leaf written by a newer core still opens, and saving it writes the
+    /// variant back as it was instead of dropping it.
+    case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -40,6 +49,7 @@ public enum BlockContentFfi: Codable, Equatable {
     private struct PayloadEmbed:   Codable { let url: String }
     private struct PayloadImage:   Codable { let file: String; let caption: [InlineTextFfi]?; let width: ImageWidthFfi? }
     private struct PayloadVerse:   Codable { let reference: String; let passage: VersePassageFfi? }
+    private struct PayloadRaw:     Codable { let markdown: String }
 
     public init(from decoder: Decoder) throws {
         // Unit variants (Divider, Breadcrumb) are bare strings in serde's externally-tagged format.
@@ -47,7 +57,12 @@ public enum BlockContentFfi: Codable, Equatable {
             if s == "Divider"    { self = .divider;    return }
             if s == "Breadcrumb" { self = .breadcrumb; return }
         }
-        let c = try decoder.container(keyedBy: K.self)
+        // A unit variant this build does not know (a bare string) is kept
+        // as it came; `.unknown` re-encodes it unchanged.
+        guard let c = try? decoder.container(keyedBy: K.self) else {
+            self = .unknown(try JSONValueFfi.unknownVariant(from: decoder, of: "BlockContent"))
+            return
+        }
         if let v = try? c.decode([InlineTextFfi].self, forKey: .Text)             { self = .text(v); return }
         if let v = try? c.decode(PayloadHeading.self,  forKey: .Heading)          { self = .heading(level: v.level, text: v.text); return }
         if let v = try? c.decode(PayloadQuote.self,    forKey: .Quote)            { self = .quote(icon: v.icon ?? "", text: v.text); return }
@@ -60,7 +75,10 @@ public enum BlockContentFfi: Codable, Equatable {
         if let v = try? c.decode(PayloadEmbed.self,    forKey: .Embed)            { self = .embed(url: v.url); return }
         if let v = try? c.decode(PayloadImage.self,    forKey: .Image)            { self = .image(file: v.file, caption: v.caption ?? [], width: v.width ?? .full); return }
         if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
-        throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown BlockContent"))
+        if let v = try? c.decode(PayloadRaw.self,      forKey: .Raw)              { self = .raw(markdown: v.markdown); return }
+        // A newer variant, or a known one whose payload changed shape: keep
+        // the JSON rather than make the whole leaf unreadable.
+        self = .unknown(try JSONValueFfi.unknownVariant(from: decoder, of: "BlockContent"))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -102,6 +120,11 @@ public enum BlockContentFfi: Codable, Equatable {
         case .verse(let reference, let passage):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadVerse(reference: reference, passage: passage), forKey: .Verse)
+        case .raw(let markdown):
+            var c = encoder.container(keyedBy: K.self)
+            try c.encode(PayloadRaw(markdown: markdown), forKey: .Raw)
+        case .unknown(let json):
+            var c = encoder.singleValueContainer(); try c.encode(json)
         }
     }
 
@@ -116,6 +139,8 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem(let s):  return s.map(\.content).joined()
         case .code(_, let t):           return t
         case .image(_, let s, _):       return s.map(\.content).joined()
+        // Searchable and copyable as the source it is.
+        case .raw(let markdown):        return markdown
         default:                        return ""
         }
     }
@@ -131,6 +156,16 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem(let s):  return s
         case .image(_, let s, _):       return s
         default:                        return []
+        }
+    }
+
+    /// `true` for content the editor must show but never rewrite: Markdown
+    /// kept byte for byte, and variants this build does not know. "Change
+    /// to" and text edits are withheld from these blocks.
+    public var isPreservedVerbatim: Bool {
+        switch self {
+        case .raw, .unknown: return true
+        default:             return false
         }
     }
 

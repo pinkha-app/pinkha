@@ -317,7 +317,7 @@ colonne « Écrite quand » le dit ; **absente = la valeur par défaut**.
 | `shelf_id` | — | — | **le dossier** | — |
 | `parent_leaf_id` | — | — | **le dossier** (§ 2.2) | — |
 | `blocks` | — | — | **le corps** du fichier | — |
-| *(livre)* valeurs des colonnes | **nom de la colonne** | selon le type (§ 9.3) | — | `Statut: "Lu"` |
+| *(livre)* valeurs des colonnes | **nom de la colonne** | selon le type (§ 9.3) | — | `Statut: Lu` |
 
 **Pourquoi `id`, `title`, `icon`, `cover`, `created`, `published` sans
 préfixe** : ce sont des notions universelles, que d'autres outils lisent déjà
@@ -360,14 +360,43 @@ que fait l'affichage `{}` de Rust pour `f32`/`f64`) — `1.4`, jamais
 
 ### 4.3 Règles YAML
 
-- > Pour les clés de Pinkha, remplacé par la forme normalisée d'Obsidian
-  > (§ 18.1, § 19.2) : sans guillemets quand c'est possible.
-- Chaînes **entre guillemets doubles** à l'écriture (YAML lirait `yes`,
-  `1.0`, `null`, `2024-01-01` comme autre chose qu'un texte). Nombres, cases
-  et dates-heures nus. `id` nu (un UUID n'est jamais ambigu).
+- **À l'écriture, tout le frontmatter prend la forme normalisée
+  d'Obsidian** (§ 18.1) — clés de Pinkha **et** valeurs de colonnes d'un
+  livre (§ 9.3), par un seul émetteur (`vault/yaml.rs`). Une chaîne est
+  **nue** sauf si la forme nue la changerait ; alors entre guillemets
+  doubles, ou simples si elle contient `"` sans `'`. Elle est donc entre
+  guillemets quand le schéma *core* de YAML 1.2 la lirait comme autre chose
+  qu'un texte (`"true"`, `"12"`, `"1.5"`, `"null"`, `"~"`, `""`), quand elle
+  commence par un indicateur (`"#tag"`, `"- x"`, `"[[Dune]]"`, `"@x"`), ou
+  quand elle contient `: ` ou ` #`. Nus : `Lu`, `À lire`, `📚 Livres`,
+  `2026-01-01` (même dans une colonne Texte : le schéma *core* n'a pas de
+  type date), `yes`, `a:b`, `<<`. Sur plusieurs lignes : bloc littéral
+  (`|-`). Nombres comme `String(nombre)` en JavaScript (`412`, `1.4`,
+  `1e+21`), cases `true` / `false`. `id` nu (un UUID n'est jamais ambigu).
+- **Pourquoi** : Obsidian réécrit **tout** le frontmatter dès qu'on modifie
+  une propriété dans son interface. Lu dans son paquet (1.15.1,
+  `obsidian.asar`, `app.js`) : la vue Propriétés (`MetadataEditor.save` →
+  `serialize()` → `saveFrontmatter`) et l'API `processFrontMatter`
+  reconstruisent le frontmatter entier par `stringifyYaml(propriétés)`, soit
+  `stringify(o, null, {nullStr: "", lineWidth: 0, aliasDuplicateObjects:
+  false})` du paquet npm `yaml` — **le même appel que pour un `.base`**
+  (§ 18.1). Une autre forme reviendrait en bruit de guillemets sur chaque
+  clé à chaque modification, transporté par iCloud, et casserait
+  l'aller-retour octet pour octet des clés non touchées. L'émetteur est
+  vérifié contre ce paquet (`yaml` 2.7.1, la version qu'Obsidian embarque
+  à une mineure près) sur ~1 500 valeurs :
+  `tests/fixtures/vault_book/obsidian/row-values.json`.
+- La vue Propriétés passe le résultat par `.trim()` (`processFrontMatter`,
+  non) : une **dernière** clé dont la valeur est un bloc `|+` (texte
+  finissant par deux sauts de ligne ou plus) y perd ses sauts de ligne
+  finaux. Cas limite, côté Obsidian.
 - À la lecture : **tout YAML valide** est accepté (Obsidian réécrit le
   frontmatter à sa façon quand on modifie une propriété ; il accepte aussi un
-  frontmatter JSON qu'il convertit).
+  frontmatter JSON qu'il convertit). Une ligne écrite par Pinkha **avant** le
+  2026-12-16 (chaînes toujours entre guillemets doubles, `Statut: "Lu"`) se
+  lit à la même valeur ; tant que sa valeur ne change pas, elle garde son
+  texte exact, guillemets compris (§ 1.2, § 19.2). Seule une clé dont la
+  valeur change est réécrite, dans la forme nouvelle.
 - Une clé inconnue (`tags`, `aliases`, une propriété de l'utilisateur) est
   **gardée**, à sa place, avec sa source exacte (§ 1.2).
 - Une note **sans frontmatter** (écrite par Obsidian) n'en reçoit un qu'à la
@@ -710,17 +739,19 @@ affiché vient de `properties: file.name: displayName: <nom de la colonne>`.
 | `PropertyType` | Type Obsidian | Exemple | Lecture d'une valeur écrite par Obsidian |
 |---|---|---|---|
 | `Title` | *(le nom du fichier)* | — | — |
-| `Text` | texte | `Résumé: "Un monde de sable"` | |
+| `Text` | texte | `Résumé: Un monde de sable` · `Résumé: "12"` | |
 | `Number` | nombre | `Pages: 412` | texte numérique → nombre |
-| `Selection(options)` | texte | `Statut: "Lu"` | une option inconnue est gardée (la liste d'options s'étend) |
-| `SelectionMultiple(options)` | liste | `Genres:` + `  - "SF"` | un texte seul → liste d'un élément |
+| `Selection(options)` | texte | `Statut: Lu` | une option inconnue est gardée (la liste d'options s'étend) |
+| `SelectionMultiple(options)` | liste | `Genres:` + `  - SF` | un texte seul → liste d'un élément |
 | `Date` | date ou date-heure | `Lu le: 2026-11-02` | écrit tel que stocké (date seule ou RFC 3339) |
 | `Checkbox` | case | `Prêté: true` | |
-| `Url` | texte | `Lien: "https://…"` | |
+| `Url` | texte | `Lien: https://…` | |
 | `Relation { book_id }` | liste de wikiliens | `Auteur:` + `  - "[[Ursula K. Le Guin]]"` | **O10** |
 | `Rollup { … }` | *(rien dans la note)* | — | **O11** |
 
 Valeurs vides : N7, la clé n'est pas écrite. `Checkbox(false)` est écrit.
+Guillemets : ceux d'Obsidian (§ 4.3) — un wikilien en a toujours (`[` en
+tête), un texte qui se lirait comme un nombre aussi (`"12"`).
 
 ### 9.4 Le `.base`
 
@@ -1628,9 +1659,9 @@ l'interprétation, jamais des octets.
   `pinkha_direction`, `pinkha_notion_id`, les 12 `pinkha_reader_*` (ordre du
   § 4.2), `pinkha_deleted`, puis les valeurs de colonnes d'une ligne de
   livre (codec des livres, dans l'ordre des colonnes).
-- Guillemets : la forme d'Obsidian (§ 18.1), comme pour les `.base`. Les
-  valeurs de colonnes gardent la forme du codec des livres (§ 4.3, texte
-  entre guillemets) — **écart à aligner**.
+- Guillemets : la forme d'Obsidian (§ 18.1), comme pour les `.base` —
+  **valeurs de colonnes comprises** (§ 4.3, aligné le 2026-12-16) : un seul
+  émetteur, `vault/yaml.rs`, écrit tout le frontmatter.
 - Une clé **inchangée** garde son texte exact ; une clé inconnue garde sa
   place. Une clé nouvelle de Pinkha va après la dernière clé de Pinkha qui
   la précède dans l'ordre ci-dessus ; s'il n'y en a aucune, en tête.

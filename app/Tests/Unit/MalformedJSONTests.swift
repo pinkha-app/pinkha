@@ -6,11 +6,19 @@ import PinkhaFFI
 @Suite("Malformed JSON — decode robustness")
 struct MalformedJSONTests {
 
-    @Test func unknownInlineStyleThrows() {
-        let badJson = "\"Pasunestyle\""
-        let data = badJson.data(using: .utf8)!
+    // Since PR "raw block mirrors": an unknown variant is kept, not thrown,
+    // so that a leaf written by a newer core still opens. Only values that
+    // are not shaped like a serde variant at all still throw.
+
+    @Test func unknownInlineStyleIsKept() throws {
+        let data = Data("\"Pasunestyle\"".utf8)
+        let decoded = try JSONDecoder().decode(InlineStyleFfi.self, from: data)
+        #expect(decoded == .unknown(.string("Pasunestyle")))
+    }
+
+    @Test func aNumberIsNotAnInlineStyle() {
         #expect(throws: DecodingError.self) {
-            _ = try JSONDecoder().decode(InlineStyleFfi.self, from: data)
+            _ = try JSONDecoder().decode(InlineStyleFfi.self, from: Data("42".utf8))
         }
     }
 
@@ -21,20 +29,23 @@ struct MalformedJSONTests {
         }
     }
 
-    @Test func malformedHeadingMissingLevelThrows() {
-        let badJson = "{\"Heading\": {\"text\": []}}"
-        let data = badJson.data(using: .utf8)!
+    @Test func anObjectWithTwoKeysIsNotABlockContent() {
+        let data = Data(#"{"Foo": 1, "Bar": 2}"#.utf8)
         #expect(throws: DecodingError.self) {
             _ = try JSONDecoder().decode(BlockContentFfi.self, from: data)
         }
     }
 
-    @Test func malformedTodoMissingDoneThrows() {
-        let badJson = "{\"Todo\": {\"text\": []}}"
-        let data = badJson.data(using: .utf8)!
-        #expect(throws: DecodingError.self) {
-            _ = try JSONDecoder().decode(BlockContentFfi.self, from: data)
-        }
+    @Test func malformedHeadingMissingLevelIsKeptVerbatim() throws {
+        let data = Data(#"{"Heading": {"text": []}}"#.utf8)
+        let decoded = try JSONDecoder().decode(BlockContentFfi.self, from: data)
+        #expect(decoded == .unknown(.object(["Heading": .object(["text": .array([])])])))
+    }
+
+    @Test func malformedTodoMissingDoneIsKeptVerbatim() throws {
+        let data = Data(#"{"Todo": {"text": []}}"#.utf8)
+        let decoded = try JSONDecoder().decode(BlockContentFfi.self, from: data)
+        #expect(decoded == .unknown(.object(["Todo": .object(["text": .array([])])])))
     }
 
     @Test func validDividerStringDecodes() throws {

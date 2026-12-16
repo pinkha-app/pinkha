@@ -18,8 +18,14 @@
 //! - mapping keys that are array indices (`"0"`, `"12"`) come first, in
 //!   numeric order, as in any JavaScript object.
 //!
-//! The vault's one YAML writer: the `.base` files of the book codec and the
-//! frontmatter of the leaf codec both go through it.
+//! Obsidian writes a note's frontmatter with the same call: its properties
+//! view (`MetadataEditor.save` → `saveFrontmatter`) and
+//! `FileManager.processFrontMatter` both rebuild the whole frontmatter with
+//! `stringifyYaml(properties)`.
+//!
+//! The vault's one YAML writer: the `.base` files of the book codec, the
+//! frontmatter of the leaf codec and the column values of a book row all go
+//! through it.
 
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -258,21 +264,6 @@ fn array_index(key: &str) -> Option<u32> {
     key.parse::<u32>().ok().filter(|i| *i != u32::MAX)
 }
 
-/// A nested mapping key, plain when YAML allows it.
-pub fn emit_key(key: &str) -> String {
-    scalar_key(key, false)
-}
-
-/// True when a value cannot be written plain.
-pub fn needs_quotes(value: &str) -> bool {
-    scalar_value(value, "") != value
-}
-
-/// A string in double quotes on a single line (`\n` stays escaped).
-pub fn double_quoted_line(value: &str) -> String {
-    double_quoted(value, true, "")
-}
-
 /// A mapping key (an "implicit key" in the `yaml` package's terms).
 fn scalar_key(key: &str, top_level: bool) -> String {
     if has_forced_double_quote_char(key)
@@ -366,6 +357,8 @@ pub fn resolves_to_non_string(s: &str) -> bool {
     core_schema_non_string(s) || !matches!(Yaml::from_str(s), Yaml::String(_))
 }
 
+/// The core schema has no merge key: `<<` stays plain, as the `yaml` package
+/// Obsidian bundles writes it (checked against it, `row-values.json`).
 fn core_schema_non_string(s: &str) -> bool {
     matches!(
         s,
@@ -379,8 +372,7 @@ fn core_schema_non_string(s: &str) -> bool {
             | "false"
             | "False"
             | "FALSE"
-    ) || s == "<<"
-        || is_core_int(s)
+    ) || is_core_int(s)
         || is_core_float(s)
 }
 
