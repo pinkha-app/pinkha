@@ -1740,6 +1740,9 @@ l'interprétation, jamais des octets.
 - le libellé d'un lien commence après son `[` : un `#` en tête de libellé
   n'y est **pas** un tag, même derrière un blanc (`[#a1](…)`), et l'écrivain
   l'échappe d'après le caractère qui le précède dans le texte (#429).
+- en tête du libellé d'un lien, ce qui lirait comme un bloc une fois le
+  libellé en début de ligne : `!` → `\!` (`> [!…` est l'en-tête d'un
+  encadré) et `]` → `&#93;` (`- [\] ` serait une case au statut `\`) (#454).
 
 ### 19.6 Identifiants
 

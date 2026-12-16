@@ -602,6 +602,47 @@ proptest! {
         prop_assert_eq!(&back_in_paris.leaf.created_at, &in_montreal.leaf.created_at);
     }
 
+    /// #454: the first line of a block, when it opens with a link whose
+    /// label looks like block syntax (`[!note]` is a callout header after
+    /// `> `, `[x]` a task after `- `). Narrow on purpose: the general
+    /// generator meets these shapes too rarely to replay them reliably.
+    #[test]
+    fn a_block_that_opens_with_a_link_round_trips(
+        label in prop_oneof![
+            prop::sample::select(vec![
+                "!", "!note", "!x|y", "!verse", "!tip] x", "!note]-", " ", "x", "X", "/", "^1",
+                "[x]", "!💡", "] ", "]", "x] ",
+            ]).prop_map(str::to_string),
+            (fragment(), fragment()).prop_map(|(a, b)| format!("{a}{b}")),
+        ],
+        url in link(),
+        rest in text(),
+        kind in 0_u8..6,
+    ) {
+        let runs = vec![
+            InlineText { content: label, styles: vec![InlineStyle::Link(url)] },
+            InlineText { content: rest, styles: vec![] },
+        ];
+        let content = match kind {
+            0 => BlockContent::Quote { icon: None, text: runs },
+            1 => BlockContent::Quote { icon: Some("💡".into()), text: runs },
+            2 => BlockContent::BulletedListItem(runs),
+            3 => BlockContent::Todo { text: runs, done: false },
+            4 => BlockContent::NumberedListItem(runs),
+            _ => BlockContent::Text(runs),
+        };
+        let mut leaf = Leaf::new(vec![]);
+        leaf.add_block(content);
+        let g = finish(leaf, "Sans titre".into());
+        let paris = PARIS;
+        let text = write(&g, &g.leaf, &paris, None);
+        let parsed = parse(&g, &text, &paris);
+        if let Some(difference) = leaf_difference(&g.leaf, &parsed.leaf, &HashSet::new()) {
+            prop_assert!(false, "{difference}\n--- file ---\n{text}");
+        }
+        prop_assert_eq!(write(&g, &parsed.leaf, &paris, None), text);
+    }
+
     /// Any text at all: no panic, and an unchanged file is written back as is.
     #[test]
     fn any_text_reads_and_is_written_back_as_it_was(

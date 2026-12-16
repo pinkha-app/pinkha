@@ -1,6 +1,68 @@
 //! Unit tests of the leaf codec as a whole: `write_leaf` and `parse_leaf`
 //! on hand-built leaves and files.
 
+/// #454: a block that opens with a link whose label looks like block syntax.
+/// After `> `, `[!…` is the header of an Obsidian callout: `> [!](…)` read
+/// back raw. Quotes, callouts, every list kind and the paragraph, nested in
+/// a quote too.
+#[test]
+fn blocks_that_open_with_a_callout_like_link_round_trip() {
+    let labels = [
+        "!", "!note", "!x|y", "!verse", "!tip] x", "!note]-", "!💡", " ", "x", "X", "/", "^1",
+        "[x]", "] ", "]\t", "]", "] x", "x] ", "\\] ",
+    ];
+    let urls = [
+        format!("pinkha://leaf/{}", Uuid::from_u128(0x4444)),
+        "https://example.org".to_string(),
+    ];
+    let mut failures = Vec::new();
+    for label in labels {
+        for url in &urls {
+            let runs = vec![InlineText {
+                content: label.into(),
+                styles: vec![InlineStyle::Link(url.clone())],
+            }];
+            let mut nested = Block::new(BlockContent::Quote {
+                icon: None,
+                text: text("outer"),
+            });
+            nested.children.push(Block::new(BlockContent::Quote {
+                icon: None,
+                text: runs.clone(),
+            }));
+            let mut leaf = Leaf::new(vec![]);
+            leaf.id = Uuid::from_u128(11);
+            leaf.add_block(BlockContent::Quote {
+                icon: None,
+                text: runs.clone(),
+            });
+            leaf.add_block(BlockContent::Quote {
+                icon: Some("💡".into()),
+                text: runs.clone(),
+            });
+            leaf.add_block(BlockContent::BulletedListItem(runs.clone()));
+            leaf.add_block(BlockContent::Todo {
+                text: runs.clone(),
+                done: true,
+            });
+            leaf.add_block(BlockContent::NumberedListItem(runs.clone()));
+            leaf.add_block(BlockContent::Text(runs.clone()));
+            leaf.blocks.push(nested);
+            let links = LinkTable::default();
+            let written = write(&leaf, "Sans titre", &links, None);
+            let parsed = parse(&written, "Sans titre", &links);
+            if let Some(difference) =
+                equivalence::leaf_difference(&leaf, &parsed.leaf, &Default::default())
+            {
+                failures.push(format!("[{label:?}]({url}): {difference}"));
+            } else if write(&parsed.leaf, "Sans titre", &links, None) != written {
+                failures.push(format!("[{label:?}]({url}): not a fixed point"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// #429: a link label that starts like a syntax (`#a1`, a tag) after a
 /// letter. The writer judged the `#` by the letter before it, the reader by
 /// the `[` it actually follows — and read a tag. Every character that opens
