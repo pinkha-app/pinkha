@@ -6338,6 +6338,50 @@
           }
         }
       }
+    },
+    "Markdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown"
+          }
+        }
+      }
+    },
+    "Read-only Markdown kept as written.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown en lecture seule, conservé tel qu’écrit."
+          }
+        }
+      }
+    },
+    "This block needs a newer version of Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce bloc demande une version plus récente de Pinkha."
+          }
+        }
+      }
+    },
+    "This block (%@) needs a newer version of Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce bloc (%@) demande une version plus récente de Pinkha."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

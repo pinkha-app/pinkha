@@ -210,6 +210,9 @@ public extension LeafView {
                 let prevIdx = idx - 1
                 // Text merged up into an image would become its caption.
                 if vm.blocks[prevIdx].content.isImage { return }
+                // A verbatim block has no spans to receive the text: the
+                // merge would delete this block and drop its words.
+                if vm.blocks[prevIdx].content.isPreservedVerbatim { return }
                 let prevId = vm.blocks[prevIdx].id
                 let mergeOffset = vm.blocks[prevIdx].spans.map(\.content).joined().count
                 vm.blocks[prevIdx].spans += spansToMerge

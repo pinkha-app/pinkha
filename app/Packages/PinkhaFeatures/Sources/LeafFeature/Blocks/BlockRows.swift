@@ -276,7 +276,11 @@ public struct BlockRowView: View {
                              file: file, width: width, cb: cb)
             case .verse(let reference, let passage):
                 VerseRowView(reference: reference, passage: passage)
-            default:
+            case .raw(let markdown):
+                RawBlockRowView(markdown: markdown, cb: cb)
+            case .unknown(let json):
+                UnknownBlockRowView(variantName: json.variantName)
+            case .book, .breadcrumb:
                 EmptyView()
             }
         }
@@ -324,25 +328,29 @@ public struct BlockRowView: View {
             // "Change to" — convert the existing block to another
             // type while preserving its inline content (text spans).
             // Routes through the same FFI as markdown shortcuts.
-            Menu {
-                ForEach(NewBlockType.convertible) { type in
-                    Button {
-                        cb.onConvertContent?(
-                            blockContent(for: type, preserving: block.spans)
-                        )
-                    } label: {
-                        Label {
-                            Text(type.displayName)
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon(type.icone))
+            // Withheld from verbatim blocks: they have no spans, so a
+            // conversion would replace their source with an empty block.
+            if !block.content.isPreservedVerbatim {
+                Menu {
+                    ForEach(NewBlockType.convertible) { type in
+                        Button {
+                            cb.onConvertContent?(
+                                blockContent(for: type, preserving: block.spans)
+                            )
+                        } label: {
+                            Label {
+                                Text(type.displayName)
+                            } icon: {
+                                Image(uiImage: Self.neutralIcon(type.icone))
+                            }
                         }
                     }
-                }
-            } label: {
-                Label {
-                    Text("Change to")
-                } icon: {
-                    Image(uiImage: Self.neutralIcon("arrow.triangle.2.circlepath"))
+                } label: {
+                    Label {
+                        Text("Change to")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("arrow.triangle.2.circlepath"))
+                    }
                 }
             }
             // "Color" — paints the whole block in one of the palette

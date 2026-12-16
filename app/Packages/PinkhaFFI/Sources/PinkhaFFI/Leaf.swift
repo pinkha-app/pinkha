@@ -303,6 +303,13 @@ public enum InlineStyleFfi: Codable, Equatable {
     case bold, italic, underline, strikethrough
     case color(String)
     case link(String)
+    /// Source text the host format could not interpret (a Markdown `#tag`,
+    /// a footnote mark, inline math…). Mirrors chaqaq `InlineStyle::Raw`:
+    /// the run's `content` is kept verbatim and shown in monospace.
+    case raw
+    /// A style this build does not know, kept as the JSON it arrived in so
+    /// that saving the run writes it back unchanged.
+    case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey { case Bold, Italic, Underline, Strikethrough, Color, Link }
 
@@ -314,14 +321,17 @@ public enum InlineStyleFfi: Codable, Equatable {
             case "Italic":       self = .italic;       return
             case "Underline":    self = .underline;    return
             case "Strikethrough":self = .strikethrough; return
+            case "Raw":          self = .raw;          return
             default: break
             }
         }
         // Associated variants are serialized as keyed objects.
-        let c = try decoder.container(keyedBy: K.self)
-        if let v = try? c.decode(String.self, forKey: .Color) { self = .color(v); return }
-        if let v = try? c.decode(String.self, forKey: .Link)  { self = .link(v);  return }
-        throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown InlineStyle"))
+        if let c = try? decoder.container(keyedBy: K.self) {
+            if let v = try? c.decode(String.self, forKey: .Color) { self = .color(v); return }
+            if let v = try? c.decode(String.self, forKey: .Link)  { self = .link(v);  return }
+        }
+        // A style from a newer core must not make the whole leaf unreadable.
+        self = .unknown(try JSONValueFfi.unknownVariant(from: decoder, of: "InlineStyle"))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -332,6 +342,8 @@ public enum InlineStyleFfi: Codable, Equatable {
         case .strikethrough:var c = encoder.singleValueContainer(); try c.encode("Strikethrough")
         case .color(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Color)
         case .link(let v):  var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Link)
+        case .raw:          var c = encoder.singleValueContainer(); try c.encode("Raw")
+        case .unknown(let json): var c = encoder.singleValueContainer(); try c.encode(json)
         }
     }
 }

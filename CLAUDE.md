@@ -363,6 +363,8 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `LeafFfi`, `BookFfi`, `BlockFfi`, `InlineTextFfi`, `InlineStyleFfi`, `BlockContentFfi`, `PropertyFfi`, `PropertyValueFfi`, `ViewFfi`, etc. — tous `Codable`, avec `init(from:)` / `encode(to:)` custom pour le format externally-tagged de serde.
 - Inits publics memberwise pour `InlineTextFfi`, `BlockFfi`, `PropertyFfi` (auto-synth Swift = internal pour structs publics).
 - Helpers sur `BlockContentFfi` : `plainText`, `spansOrEmpty`, `isTodo`, `doneTodo`, `withText`, `withSpans`, `toAttributedString`.
+- **Décodage tolérant aux variantes futures** : une variante inconnue de `BlockContentFfi` ou d'`InlineStyleFfi` se décode en `.unknown(JSONValueFfi)`, qui garde le JSON d'origine et le réécrit tel quel — une variante ajoutée côté Rust ne rend plus jamais une leaf illisible. Seule une valeur qui n'a pas la forme d'une variante serde (`{}`, un nombre, un objet à plusieurs clés) lève encore. Les entiers restent entiers (`Int64`/`UInt64`), jamais arrondis par `Double`.
+- **`.raw(markdown:)` / `InlineStyleFfi.raw`** (Markdown que Pinkha n'interprète pas, venu d'un vault) : bloc rendu en lecture seule, monospace, étiqueté « Markdown » (`RawBlockRowView`) ; « Change to » et la fusion par retour arrière lui sont retirés (`isPreservedVerbatim`), pour que ses octets repartent intacts. Une portion inline `.raw` s'affiche en monospace et survit à l'aller-retour `NSAttributedString` par `.pinkhaRaw` ; les styles inconnus, par `.pinkhaUnknownStyles`.
 
 **RichTextEditor** (`PinkhaRichText`) :
 - `ExpandingTextView : UITextView` — hauteur auto via `intrinsicContentSize`, hooks pour Shift+Enter et toggles bold/italic/underline (clavier hardware).

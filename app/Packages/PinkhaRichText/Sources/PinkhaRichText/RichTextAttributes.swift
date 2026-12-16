@@ -29,6 +29,13 @@ public extension NSAttributedString.Key {
     static let pinkhaItalic = NSAttributedString.Key("com.pinkha.italic")
     /// Obliqueness value stored alongside italic for fonts where `withSymbolicTraits` fails.
     static let pinkhaObliqueness = NSAttributedString.Key("NSObliqueness")
+    /// Marks a run as `InlineStyleFfi.raw`: source text shown in monospace
+    /// and written back verbatim.
+    static let pinkhaRaw = NSAttributedString.Key("com.pinkha.raw")
+    /// Styles this build does not know, as a JSON array string. A string
+    /// (not a Swift array) so that UIKit compares runs by value and keeps
+    /// equal neighbours together.
+    static let pinkhaUnknownStyles = NSAttributedString.Key("com.pinkha.unknown-styles")
 }
 
 // ── Font utilities ────────────────────────────────────────────────────────────
