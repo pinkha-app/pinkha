@@ -38,6 +38,10 @@ Markdown**, comme Obsidian, et cesse d'être une base propriétaire.
 
 ## 1. Le format du vault — la phase 0 tranche ces points
 
+> **Spécification détaillée : `VAULT-FORMAT.md`** (phase 0, #412) — chaque
+> champ, chaque bloc, les options de chaque point ouvert, et le vault
+> d'exemple `vault-samples/` à ouvrir dans Obsidian.
+
 L'invariant de tout le chantier, à vérifier par **property testing** :
 
 > **`parse(write(f)) ≅ f`** — le format du vault ne perd rien, **modulo les

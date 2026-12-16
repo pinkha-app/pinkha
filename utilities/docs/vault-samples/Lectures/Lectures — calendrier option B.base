@@ -1,0 +1,8 @@
+filters:
+  and:
+    - file.folder == "Lectures"
+    - file.ext == "md"
+views:
+  - type: calendar
+    name: Calendrier (option B)
+    pinkha_date: Lu le
