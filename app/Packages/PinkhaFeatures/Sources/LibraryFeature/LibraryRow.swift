@@ -58,6 +58,14 @@ public struct LibraryRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if hasConflictVersions {
+                // A discreet dot, never an alert (§ 4.2): the choice is
+                // made in the leaf.
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.primary)
+                    .accessibilityLabel(Text("Has other versions"))
+            }
             if isPlaceholder {
                 Image(systemName: "icloud.and.arrow.down")
                     .foregroundStyle(.secondary)
@@ -67,6 +75,11 @@ public struct LibraryRow: View {
         // A vault leaf whose file is still in iCloud: listed, greyed out,
         // never hidden (PHASE-2-VAULT-APP § 3.2). Opening it asks for it.
         .opacity(isPlaceholder ? 0.5 : 1)
+    }
+
+    private var hasConflictVersions: Bool {
+        guard case .leaf(let doc) = item, let store else { return false }
+        return store.conflictedLeafIds.contains(doc.id)
     }
 
     private var isPlaceholder: Bool {

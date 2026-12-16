@@ -171,6 +171,16 @@ fn placeholders_and_conflict_versions_are_named_to_the_app() {
         api.vault_conflicted_leaves().expect("conflicts"),
         vec![pain.clone()]
     );
+    // The host finds the conflict versions through the leaf's path (S4).
+    assert_eq!(
+        api.vault_leaf_path(pain.clone()).expect("path"),
+        Some(path.clone())
+    );
+    assert_eq!(
+        api.vault_leaf_path(Uuid::new_v4().to_string())
+            .expect("unknown"),
+        None
+    );
     let other = vault.files().read(&path).expect("text") + "\nL'autre version.\n";
     let copy = api
         .keep_version_copy(pain, other, "conflict, Mac".into())
@@ -218,6 +228,7 @@ fn the_classic_library_refuses_what_only_a_vault_does_and_is_otherwise_unchanged
         api.vault_census().err(),
         api.vault_unavailable_leaves().err(),
         api.vault_conflicted_leaves().err(),
+        api.vault_leaf_path(Uuid::new_v4().to_string()).err(),
         api.keep_both_leaf("{}".into(), "x".into()).err(),
         api.keep_version_copy(Uuid::new_v4().to_string(), String::new(), "x".into())
             .err(),

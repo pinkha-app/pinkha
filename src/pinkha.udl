@@ -369,6 +369,11 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     sequence<string> vault_conflicted_leaves();
 
+    /// Where leaf `id`'s file is, relative to the vault (none: unknown):
+    /// the host reaches its iCloud conflict versions through it.
+    [Throws=PinkhaError]
+    string? vault_leaf_path(string id);
+
     /// « Keep both »: the leaf as the editor holds it (`leaf_json`) saved
     /// beside the original as a new leaf, titled `title (suffix)`. Gives
     /// its id.

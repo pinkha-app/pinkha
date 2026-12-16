@@ -2020,6 +2020,9 @@ bibliothèque classique (par défaut, inchangée) et, sur option, un vault.
   deux ») refusent sur la base classique. `InvalidOperation` dans les deux cas.
 - Erreurs FFI dédiées : `Conflict(id)` (non récupérable) et
   `NotDownloaded(path)` (récupérable).
+- `vault_leaf_path(id)` (ajouté par S4) : le chemin du fichier d'une feuille,
+  relatif au vault ; l'app en a besoin pour atteindre ses versions en conflit
+  (`NSFileVersion`).
 
 
 ### 20.11 Les instantanés du vault (phase 2, R7)

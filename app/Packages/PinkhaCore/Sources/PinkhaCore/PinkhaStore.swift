@@ -116,6 +116,7 @@ public final class PinkhaStore {
         vaultAccess?.close()
         vaultAccess = nil
         unavailableLeafIds = []
+        conflictedLeafIds = []
         vaultChange = nil
         refreshing = false
         pendingRefresh = nil
@@ -249,6 +250,9 @@ public final class PinkhaStore {
             // Placeholders: listed, greyed out, never lost (§ 3.2).
             let ghosts = (try? api?.vaultUnavailableLeaves()) ?? []
             unavailableLeafIds = Set(ghosts)
+            // iCloud conflict versions waiting for a choice (§ 4.2).
+            let conflicted = (try? api?.vaultConflictedLeaves()) ?? []
+            conflictedLeafIds = Set(conflicted)
         }
         loadGeneration &+= 1
     }
@@ -257,6 +261,22 @@ public final class PinkhaStore {
 
     /// Leaves whose file is an iCloud placeholder: shown greyed out.
     public private(set) var unavailableLeafIds: Set<String> = []
+    /// Leaves whose file has iCloud conflict versions nobody chose
+    /// between: a dot on their row, a pill in their editor (§ 4.2).
+    public private(set) var conflictedLeafIds: Set<String> = []
+
+    /// A vault leaf's file: its absolute URL (for `NSFileVersion`) and its
+    /// vault path (for `refresh_vault`). `nil` outside a vault.
+    public func vaultFile(ofLeaf id: String) -> (url: URL, path: String)? {
+        guard let root = vaultAccess?.root,
+              let path = (try? api?.vaultLeafPath(id: id)) ?? nil
+        else { return nil }
+        return (root.appendingPathComponent(path), path)
+    }
+
+    /// The presenter of the open vault, for coordinators the app makes
+    /// outside `CoordinatedVaultFiles` (conflict resolution).
+    public var vaultPresenter: VaultPresenter? { vaultWatcher?.presenter }
 
     /// The last refresh that touched something: the ids it gave, and a
     /// counter so that the same ids twice still read as a change. Open
