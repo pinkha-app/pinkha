@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import PinkhaFFI
 
 // ── Sauvegarde automatique ────────────────────────────────────────────────
@@ -7,6 +8,59 @@ import PinkhaFFI
 // c'est-à-dire tout le monde, le jour où ça arrive. La perte du 2026-09-02
 // s'est produite pendant la nuit, sans fausse manœuvre : aucune protection
 // exigeant une action volontaire n'aurait changé quoi que ce soit.
+
+/// One series of automatic snapshots: the library it protects, the folder
+/// it goes to under `Snapshots/`, the prefix its rotation recognises, and
+/// where its cadence is remembered.
+///
+/// A vault has its own series (PHASE-2-VAULT-APP § 6.3), in a folder of its
+/// own — `Snapshots/Vault/<key>/` — so the classic rotation (prefix
+/// `pinkha-`) never sees its files, and each vault keeps its own cadence:
+/// switching vaults must not make one wait six hours because the other was
+/// just saved.
+public enum SnapshotSeries: Equatable, Hashable, Sendable {
+    case classic
+    case vault(key: String)
+
+    /// What every file of the series starts with — Rust's `SNAPSHOT_PREFIX`
+    /// and `VAULT_SNAPSHOT_PREFIX`.
+    public var filePrefix: String {
+        switch self {
+        case .classic: "pinkha-"
+        case .vault: "vault-"
+        }
+    }
+
+    /// The folders under `Snapshots/`; `nil` for a vault key that could not
+    /// be a single folder name (the registry makes UUIDs, but a path built
+    /// from stored data is checked, not trusted).
+    var folderComponents: [String]? {
+        switch self {
+        case .classic:
+            return []
+        case .vault(let key):
+            guard !key.isEmpty, key != ".", key != "..", !key.contains("/") else { return nil }
+            return ["Vault", key]
+        }
+    }
+
+    /// The classic series keeps the keys it always had: renaming them would
+    /// make every installed app take a snapshot at once, and lose the
+    /// « last backup » line until then.
+    var lastRunDefaultsKey: String {
+        switch self {
+        case .classic: "pinkha.snapshot.lastRun"
+        case .vault(let key): "pinkha.vaultSnapshot.\(key).lastRun"
+        }
+    }
+
+    var wentToCloudDefaultsKey: String {
+        switch self {
+        case .classic: "pinkha.snapshot.lastWentToCloud"
+        case .vault(let key): "pinkha.vaultSnapshot.\(key).lastWentToCloud"
+        }
+    }
+}
 
 /// Écrit périodiquement un instantané horodaté de la bibliothèque et n'en
 /// conserve qu'un petit nombre.
@@ -42,8 +96,7 @@ public enum LibrarySnapshots {
     /// disponible quelques secondes plus tard. Constaté sur appareil.
     public static let retryInterval: TimeInterval = 15 * 60
 
-    private static let derniereCleUserDefaults = "pinkha.snapshot.lastRun"
-    private static let derniereDestinationCleUserDefaults = "pinkha.snapshot.lastWentToCloud"
+    private static let log = Logger(subsystem: "com.gloiiire.pinkha", category: "snapshot")
 
     /// Où les instantanés sont écrits, et si c'est dans iCloud.
     ///
@@ -72,12 +125,18 @@ public enum LibrarySnapshots {
     /// depuis n'importe quel appareil, sans passer par pinkha. Une
     /// sauvegarde qu'on ne peut atteindre que depuis l'app qui a perdu les
     /// données ne vaut pas grand-chose.
-    static func cloudDirectory() -> URL? {
-        guard let conteneur = FileManager.default.url(forUbiquityContainerIdentifier: nil)
+    ///
+    /// `create: false` only names the folder: listing snapshots must not
+    /// create one, least of all inside a vault the user picked there.
+    static func cloudDirectory(for series: SnapshotSeries = .classic, create: Bool = true) -> URL? {
+        guard let components = series.folderComponents,
+              let conteneur = FileManager.default.url(forUbiquityContainerIdentifier: nil)
         else { return nil }
-        let dir = conteneur
+        let snapshots = conteneur
             .appendingPathComponent("Documents", isDirectory: true)
             .appendingPathComponent("Snapshots", isDirectory: true)
+        let dir = components.reduce(snapshots) { $0.appendingPathComponent($1, isDirectory: true) }
+        guard create else { return dir }
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             return dir
@@ -94,11 +153,40 @@ public enum LibrarySnapshots {
     /// `Covers/` est resté intact — un instantané rangé en voisin aurait
     /// donc survécu. Ce n'est pas une preuve, mais c'est la seule
     /// observation dont on dispose, et elle est gratuite à suivre.
-    public static func localDirectory() throws -> URL {
-        let dir = try DatabaseLocation.directory()
+    public static func localDirectory(for series: SnapshotSeries = .classic, create: Bool = true) throws -> URL {
+        guard let components = series.folderComponents else { throw CocoaError(.fileWriteInvalidFileName) }
+        let snapshots = try DatabaseLocation.directory()
             .appendingPathComponent("Snapshots", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = components.reduce(snapshots) { $0.appendingPathComponent($1, isDirectory: true) }
+        if create {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
         return dir
+    }
+
+    /// Where a vault's snapshots go: iCloud first, this device otherwise —
+    /// and never inside the vault, which they must outlive (§ 2.1, § 6.3).
+    /// `nil` when neither place is outside it.
+    ///
+    /// - Important: blocking (iCloud), like `destination()`.
+    public static func destination(for series: SnapshotSeries, outside vaultRoot: URL?) -> (url: URL, dansICloud: Bool)? {
+        choose(cloud: { cloudDirectory(for: series) },
+               local: { try? localDirectory(for: series) },
+               outside: vaultRoot)
+    }
+
+    /// The first candidate that is not inside `root`. Each is asked for (and
+    /// its folder created) only when the one before it is out.
+    static func choose(cloud: () -> URL?, local: () -> URL?, outside root: URL?) -> (url: URL, dansICloud: Bool)? {
+        if let dir = cloud(), !isInside(dir, root) { return (dir, true) }
+        if let dir = local(), !isInside(dir, root) { return (dir, false) }
+        return nil
+    }
+
+    /// True when `dir` is `root` or lies under it, symbolic links resolved.
+    static func isInside(_ dir: URL, _ root: URL?) -> Bool {
+        guard let root else { return false }
+        return VaultPaths.relative(dir, under: root) != nil
     }
 
     /// Dernier recours quand même `Application Support` est inaccessible.
@@ -131,22 +219,58 @@ public enum LibrarySnapshots {
     /// silence pendant des mois.
     @discardableResult
     public static func runIfDue(api: PinkhaApi, now: Date = Date()) -> Bool {
-        let defaults = UserDefaults.standard
-        let derniere = defaults.object(forKey: derniereCleUserDefaults) as? Date
-        guard shouldRun(last: derniere, now: now, wentToCloud: lastRunWentToCloud)
-        else { return false }
+        runIfDue(series: .classic, now: now,
+                 destination: { destination() },
+                 write: { _ = try api.snapshotLibrary(dir: $0.path, keep: keep) },
+                 // Les couvertures suivent la base dans iCloud (PRO-147).
+                 // Seules les nouvelles ou modifiées sont copiées : après la
+                 // première fois, ce passage ne coûte presque rien.
+                 afterCloudWrite: { CoverBackup.mirrorToCloud() })
+    }
 
-        let (dir, dansICloud) = destination()
+    /// The vault's automatic snapshot (PHASE-2-VAULT-APP § 6.3): the
+    /// classic cadence and rotation, into `Snapshots/Vault/<key>/`, outside
+    /// the vault.
+    ///
+    /// A read cancelled by the suspension makes Rust abandon the snapshot
+    /// (no file, no rotation). It then does not count as run, and the next
+    /// passage to the background tries again.
+    @discardableResult
+    public static func runVaultIfDue(api: PinkhaApi, key: String, vaultRoot: URL?, now: Date = Date()) -> Bool {
+        guard api.isVault() else { return false }
+        let series = SnapshotSeries.vault(key: key)
+        return runIfDue(series: series, now: now,
+                        destination: { destination(for: series, outside: vaultRoot) },
+                        write: { _ = try api.snapshotVault(dir: $0.path, keep: keep) })
+    }
+
+    /// The cadence, apart from what is written: whether it is due, where
+    /// to, and what is remembered afterwards. The tests drive it with their
+    /// own `defaults` and `write`.
+    static func runIfDue(series: SnapshotSeries,
+                         now: Date,
+                         defaults: UserDefaults = .standard,
+                         destination: () -> (url: URL, dansICloud: Bool)?,
+                         write: (URL) throws -> Void,
+                         afterCloudWrite: () -> Void = {}) -> Bool {
+        let derniere = defaults.object(forKey: series.lastRunDefaultsKey) as? Date
+        let versICloud = defaults.bool(forKey: series.wentToCloudDefaultsKey)
+        guard shouldRun(last: derniere, now: now, wentToCloud: versICloud) else { return false }
+        guard let (dir, dansICloud) = destination() else {
+            // Rare, and a library left without snapshots: an event, not a breadcrumb.
+            Observability.captureAsEvent(message: "snapshot: no folder outside the library for the \(series.filePrefix) series")
+            return false
+        }
         do {
-            _ = try api.snapshotLibrary(dir: dir.path, keep: keep)
-            defaults.set(now, forKey: derniereCleUserDefaults)
-            defaults.set(dansICloud, forKey: derniereDestinationCleUserDefaults)
-            // Les couvertures suivent la base dans iCloud (PRO-147). Seules
-            // les nouvelles ou modifiées sont copiées : après la première
-            // fois, ce passage ne coûte presque rien.
-            if dansICloud { CoverBackup.mirrorToCloud() }
+            let started = Date()
+            try write(dir)
+            log.notice("\(series.filePrefix, privacy: .public) snapshot written in \(Date().timeIntervalSince(started), privacy: .public) s (iCloud: \(dansICloud, privacy: .public))")
+            defaults.set(now, forKey: series.lastRunDefaultsKey)
+            defaults.set(dansICloud, forKey: series.wentToCloudDefaultsKey)
+            if dansICloud { afterCloudWrite() }
             return true
         } catch {
+            log.error("\(series.filePrefix, privacy: .public) snapshot failed: \(String(describing: error), privacy: .public)")
             Observability.capture(error)
             return false
         }
@@ -162,14 +286,18 @@ public enum LibrarySnapshots {
     }
 
     /// Date du dernier instantané réussi, pour l'afficher dans les réglages.
-    public static var lastRun: Date? {
-        UserDefaults.standard.object(forKey: derniereCleUserDefaults) as? Date
+    public static var lastRun: Date? { lastRun(of: .classic) }
+
+    public static func lastRun(of series: SnapshotSeries) -> Date? {
+        UserDefaults.standard.object(forKey: series.lastRunDefaultsKey) as? Date
     }
 
     /// Le dernier instantané est-il parti dans iCloud ? L'utilisateur doit
     /// pouvoir le savoir : « sauvegardé » sur le seul appareil qui peut
     /// tomber en panne n'a pas le même sens que « sauvegardé ailleurs ».
-    public static var lastRunWentToCloud: Bool {
-        UserDefaults.standard.bool(forKey: derniereDestinationCleUserDefaults)
+    public static var lastRunWentToCloud: Bool { lastRunWentToCloud(of: .classic) }
+
+    public static func lastRunWentToCloud(of series: SnapshotSeries) -> Bool {
+        UserDefaults.standard.bool(forKey: series.wentToCloudDefaultsKey)
     }
 }

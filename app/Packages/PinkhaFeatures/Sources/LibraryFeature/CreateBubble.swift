@@ -68,8 +68,9 @@ public struct CreateBubble: View {
     /// the overflow menu next to Trash / Imports — it's a navigation
     /// affordance, not a creation one.
     public var onShowAllLeaves: () -> Void = {}
-    /// False on a vault (PHASE-2-VAULT-APP § 6.2): Backup and the imports
-    /// work on the classic library only, and Rust refuses them on a vault.
+    /// False on a vault (PHASE-2-VAULT-APP § 6.2): the imports work on the
+    /// classic library only, and Rust refuses them on a vault. Backup stays:
+    /// it opens the vault's own.
     public var showsClassicLibraryTools: Bool = true
 
     /// Tracks whether the accessory is rendered next to the minimised tab
@@ -257,10 +258,10 @@ public struct CreateBubble: View {
             Divider()
             // Lands between "Import from…" and "Compost" on screen: the
             // menu is bottom-anchored, so source order reads bottom-up.
-            if showsClassicLibraryTools {
-                Button { onShowBackup() } label: {
-                    Label("Backup", systemImage: "externaldrive.badge.timemachine")
-                }
+            // Shown on a vault too: the host presents the vault's own
+            // Backup there (PHASE-2-VAULT-APP § 6.3).
+            Button { onShowBackup() } label: {
+                Label("Backup", systemImage: "externaldrive.badge.timemachine")
             }
             // Next to Backup: both look after the library as a whole.
             Button { onShowDuplicates() } label: {

@@ -1218,6 +1218,41 @@ suppression partout et qu'un fichier écrasé par erreur est écrasé partout :
   comme pour la base classique ; une copie `…-before-restore` ne prend
   jamais un nom déjà pris.
 
+**Câblé dans S6** (issue #473) — R7 n'avait aucun appelant Swift ; un vault
+n'avait donc aucun filet dans l'interface :
+
+- **Au passage en arrière-plan**, `LibrarySnapshots.runVaultIfDue` remplace
+  `runIfDue` en mode vault. `LibrarySnapshots` est généralisé par
+  `SnapshotSeries` (`.classic` / `.vault(key:)` : dossier, préfixe, clés de
+  cadence), pas dupliqué ; la série classique garde ses clés `UserDefaults`.
+  Chaque vault a sa propre cadence.
+- **Jamais dans le vault** : `LibrarySnapshots.choose` écarte un dossier
+  d'instantanés situé à l'intérieur de la racine du vault (liens symboliques
+  résolus par `VaultPaths.relative`) — le cas d'un vault choisi sur
+  `Documents/` du conteneur. iCloud d'abord, local ensuite, sinon rien
+  (signalé à Sentry), jamais dedans.
+- **Le temps de finir** : `beginBackgroundTask` autour de l'instantané (il
+  lit chaque fichier sous coordination, pas un `VACUUM INTO`). Si le sursis
+  expire, la suspension annule les lectures, Rust abandonne, et l'échec n'est
+  pas compté : le passage suivant réessaie.
+- **La vue** `VaultBackupView` (même entrée « Backup » du menu « … »), avec un
+  modèle testable `VaultBackupModel` derrière le protocole
+  `VaultBackupService` : liste (catalogue Swift, qui voit les fantômes
+  `.vault-….db.icloud` que `std::fs` ne voit pas), chiffres par
+  `inspect_vault_snapshot` sous `SnapshotCatalog.withLocalFile`, « Empty » et
+  les instantanés sans octets non restaurables, « Restore missing leaves »
+  derrière une confirmation, puis le compte rendu (restaurées, déjà là, place
+  prise, abîmées, sans octets, chemins restaurés, copie `…-before-restore`).
+  **Annuler** une restauration qui n'ajoute que des fichiers, c'est renvoyer
+  au Compost les feuilles restaurées : la vue les nomme.
+- **Export** : `export_vault` vers la feuille de partage, sous le nom d'un
+  instantané (`vault-….db`) — remis dans `Snapshots/Vault/<clé>/`, il
+  redevient restaurable. `export_vault_snapshot` (instantané → dossier
+  ordinaire) n'a pas encore d'entrée dans l'interface : le dossier se
+  choisit par `.fileImporter(allowedContentTypes: [.folder])`, à faire.
+- **Relevé** : un vault `libraryVanished` propose « Choose a snapshot », qui
+  ouvre cette vue.
+
 ### 6.4 Le relevé du lancement
 
 `LaunchCensus` garde sa logique ; en mode vault, il compare au lancement
@@ -1420,6 +1455,7 @@ document quand elle tranche quelque chose.
 | **S5** Swift — sonde corbeille | `TrashProbe` DEBUG (§ 5.3) | format du rapport | — | appareil seulement | **aucune** : peut partir dès aujourd'hui |
 | **R6** purge selon la sonde | le tableau de décision du § 5.3 appliqué | — | contrat : purge refusée par vault « choisi » si décidé | — | S5 (résultats), S1 |
 | **R7** instantanés du vault | `snapshot_vault`, rotation, « restaurer les manquantes », export, `LaunchCensus` par vault | rotation : jamais le dernier non vide ; restauration ne remplace jamais | instantané pris pendant une écriture : cohérent fichier par fichier | e2e : vault supprimé → restauré depuis l'instantané, toutes les feuilles par `id` | R5, R3 |
+| **S6** Swift — le filet du vault dans l'app (#473) | instantané au passage en arrière-plan, `VaultBackupView` (liste, « restaurer les manquantes », export), relevé → restauration (§ 6.3, « Câblé dans S6 ») | cadence par série, dossier jamais dans le vault, modèle de la vue (service simulé) | `PinkhaApi.openVault` + `CoordinatedVaultFiles` : instantané → deux feuilles effacées → restaurées à l'octet, rien d'autre touché | UI : en attente ; D9 | R7, S2 |
 
 ### 8.2 Ce qui peut avancer en parallèle
 
@@ -1453,7 +1489,7 @@ Chaque étape se fait sur une **build `device`** installée par
 | D6 | R3 + S2 | ouvrir un vault de 2 500 feuilles (généré par l'app depuis la bibliothèque de démo, **pas** la vraie) : premier passage, puis relance | les temps du § 7.2 sont remplacés par des mesures ; aucun *app hang* chez Sentry |
 | D7 | S4 | mode avion sur l'iPhone, éditer la même feuille sur le Mac et l'iPhone, rétablir le réseau | le conflit est montré ; chaque geste du § 4.4 donne le résultat attendu ; les versions résolues disparaissent du quota |
 | D8 | S2 | activer le mode vault, l'utiliser, revenir au classique | `library_census()` classique identique à celui d'avant ; aucun instantané classique perdu |
-| D9 | R7 | passer en arrière-plan, attendre l'instantané ; le retrouver dans Fichiers ; restaurer les manquantes après en avoir jeté et purgé deux | les deux reviennent, rien d'autre n'est touché |
+| D9 | R7 + S6 (câblé) | passer en arrière-plan, attendre l'instantané ; le retrouver dans Fichiers (`Pinkha ▸ Snapshots ▸ Vault ▸ <clé>`) ; restaurer les manquantes (« … » › Backup) après en avoir jeté et purgé deux ; exporter et ouvrir la feuille de partage | les deux reviennent, rien d'autre n'est touché ; le compte rendu nomme les deux chemins et la copie `…-before-restore` |
 
 ---
 

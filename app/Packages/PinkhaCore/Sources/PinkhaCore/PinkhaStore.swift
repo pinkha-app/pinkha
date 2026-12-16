@@ -274,6 +274,13 @@ public final class PinkhaStore {
         return (root.appendingPathComponent(path), path)
     }
 
+    /// The open vault's key and folder — what its snapshots are named after
+    /// and must stay outside of. `nil` on the classic library.
+    public var openVault: (key: String, root: URL)? {
+        guard case .open(let record) = vaultStatus, let root = vaultAccess?.root else { return nil }
+        return (record.key, root)
+    }
+
     /// The presenter of the open vault, for coordinators the app makes
     /// outside `CoordinatedVaultFiles` (conflict resolution).
     public var vaultPresenter: VaultPresenter? { vaultWatcher?.presenter }
