@@ -196,7 +196,7 @@ PinkhaFeatures              5 cibles avec DAG : LeafFeature ← BookFeature ← 
   │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, ExpandingBlockFAB
   │   ├─ Blocks/BlockRows, BlockRowsExtra, EmbedRowView, EmbedMetadata
   │   ├─ Sheets/BindLeafToBookSheet, LeafPublishDateSheet
-  │   ├─ Paging/LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
+  │   ├─ Paging/OpenedLeaf (seule porte d'entrée), LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
   │   └─ TabManager.swift   cache MRU des LeafViewModel ouverts (Safari-style tab switcher)
   │
   ├─ BookFeature            ← LeafFeature (NavigationLink → LeafView)
@@ -569,13 +569,40 @@ même délégué.
 
 ### Tourner les pages d'un Book (`LeafFeature/Paging/`)
 
-Une leaf ouverte depuis un Book (les cinq vues l'ouvrent par `LeafPager`, pas
-`LeafView`) passe à la précédente / suivante d'un balayage **depuis les bords**
-de l'écran (24 pt). Ailleurs (Library, Search, Shelf), `LeafView` nu : rien ne
-change. L'ordre est celui que le Book affiche (`BookViewModel.pageOrder`, tiré
-des rangées déjà triées par Rust), publié par `BookView` dans
-l'environnement `leafPageOrder` et lu **dans la rangée** (une destination
-poussée n'hérite pas de l'environnement du lien).
+Une leaf **reliée à un Book** passe à la précédente / suivante d'un balayage
+**depuis les bords** de l'écran (24 pt), **d'où qu'on l'ouvre** (#514) : vues
+du Book, accueil de la Library et ses récents, Shelf, Search (titre et
+extrait), lien de sous-page ou mention, lien `pinkha://leaf/`, sélecteur
+d'onglets. Une leaf volante s'ouvre comme avant : `LeafView` nu, aucun geste.
+
+**Une seule façon d'ouvrir une leaf : `OpenedLeaf`** (`Paging/OpenedLeaf.swift`).
+Aucun point d'entrée ne pousse `LeafView` ou `LeafPager` lui-même. La décision
+(`LeafOpening.decide`, fonction pure testée) :
+
+| ouverte depuis | ordre des pages |
+|---|---|
+| une vue du Book | celui que **cette vue** affiche — tri, filtre, recherche (`BookViewModel.pageOrder`, publié par `BookView` dans l'environnement `leafPageOrder` et lu **dans la rangée** : une destination poussée n'hérite pas de l'environnement du lien) |
+| partout ailleurs | celui de la **vue par défaut** du Book, lu en Rust en **un** appel : `leaf_book_context(leaf_id)` (`use_cases/page_turn.rs`) |
+| leaf volante, ou seule de son Book | aucune — `LeafView` nu |
+
+- **Vue par défaut** = la première vue List du Book, sinon sa première vue :
+  la règle de `BookViewModel` au chargement. Ses filtres et tris s'appliquent
+  (`book_use_cases::reading_order`) ; un regroupement par date se lit seau
+  après seau. Si le filtre exclut la leaf ouverte, on feuillette la même vue
+  **sans filtre** plutôt que de refuser de tourner.
+- **Leaf dans plusieurs Books** : le **plus ancien** Book (`created_at`, puis
+  l'id à égalité). Ni l'ordre de reliure ni une édition ne le déplacent.
+- Une rangée relie sa leaf par `Entry.leaf_id`, sinon par la cellule cachée
+  `__pinkha_page__` (que lisent les vues Swift). Le store SQLite ne charge que
+  les Books dont le blob mentionne l'id (`candidate_books_for_leaf`).
+- La décision est prise **une fois**, au premier `body`, et gardée
+  (`OpeningMemo`) : basculer ensuite entre `LeafView` et `LeafPager`
+  remonterait l'éditeur sous les doigts. `NavigationLink(destination:)`
+  construit la struct pour chaque rangée visible : l'appel Rust n'a lieu que
+  dans `body`, donc à l'ouverture.
+- Après un tour de page, c'est la `LeafView` arrivée qui s'inscrit
+  (`markOpened` dans son `onAppear`) : onglets, récents et contexte de
+  création suivent la leaf **à l'écran**, pas celle du chemin de navigation.
 
 Deux animations, réglage `AppSettings.bookPageTurn` :
 
@@ -599,6 +626,33 @@ Invariants :
   ONT) ; le bouton retour reste.
 - La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
   où son thème résolu est connu.
+- Ouverte depuis la Library, la leaf arrive par la transition **zoom** : le
+  balayage depuis le bord gauche tourne quand même la page, il ne dépile pas
+  (vérifié par XCUITest). Le pager ne touche ni à la minimisation de la barre
+  de navigation ni à la zone sûre : ce sont ceux de la `LeafView` intérieure,
+  avec leurs gardes (`.toolbarMinimizationSafeAreaAdjustment(.disabled)`).
+- Un résultat de recherche par extrait passe `scrollToBlockId` au pager, qui
+  ne l'applique qu'à la première leaf et l'oublie au premier tour.
+
+Tests : Rust `use_cases/page_turn.rs` (unitaires) + `tests/integration_page_turn.rs`
+(FFI) ; Swift `LeafOpeningTests` (décision), `LeafOpeningIntegrationTests`
+(ouverture depuis l'accueil, Search et une vue du Book, FFI réelle) ;
+XCUITest `PageTurnUITests`, sur un Book semé par `--ui-test-book` (« Page
+One » à « Page Three », visibles sur l'accueil) — slide, curl, et leaf volante
+qui ne tourne pas. Le réglage d'animation se force au lancement par
+`-pinkha.settings.bookPageTurn slide|curl`.
+
+> ⚠️ **Le curl ne démarre pas sous XCUITest** (simulateur, 2026-12-17), ni
+> depuis la Library ni depuis la vue du Book : le pan de
+> `UIPageViewController` passe à `.failed` juste après que
+> `gestureRecognizerShouldBegin` a dit oui (journal horodaté, pas une
+> hypothèse). Avant #514, l'overlay restait alors **collé** pour de bon — la
+> photo de la page quittée par-dessus la leaf vivante, et plus aucun tour
+> possible. `watchForAStillbornCurl` le rend désormais. Le test du curl est
+> marqué `XCTExpectFailure(strict: false)`. Une assertion « le titre arrivé
+> existe » ne prouve rien pour le curl : la leaf vivante change dès le début
+> du geste, sous l'overlay ; seul « le titre quitté a disparu, une fois posé »
+> prouve un tour (`assertSettled`). Reste à vérifier au doigt sur l'appareil.
 
 ### Sauvegarde : l'instantané se fait en Rust, jamais par copie de fichier
 
@@ -1544,6 +1598,7 @@ xcodebuild test -project app/Pinkha.xcodeproj -scheme Pinkha -destination 'id=<U
 **Launch arguments pour UI tests** (évitent `typeText`, flaky sur simulateur iOS 26) :
 - `--ui-test-data` : DB éphémère + 2 docs pré-seedés ("Seeded Note 1", "Seeded Note 2")
 - `--ui-test-clean` : DB éphémère vide (pour tester l'état vide)
+- `--ui-test-book` : en plus, un Book « Seeded Book » à trois leaves reliées, visibles sur l'accueil (tour de page hors du Book)
 - `--ui-test-backup` : ouvre la feuille « Backup » (celle du vault en mode vault) une fois la bibliothèque ouverte ; en DEBUG, `--ui-test-vault-restore` demande la restauration du plus récent instantané restaurable (la confirmation s'affiche) et `--ui-test-vault-restore-confirm` la confirme — vérifier ces écrans au simulateur sans toucher l'écran
 - **Règle** : toute fonctionnalité doit avoir des tests aux 3 niveaux, pas seulement les features critiques.
 

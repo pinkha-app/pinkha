@@ -14,11 +14,12 @@ public struct LeafPageStop: Equatable, Sendable {
     }
 }
 
-/// The leaves of a book in the order the book currently shows them.
+/// The leaves of a book in reading order.
 ///
-/// Built by the book from the rows it already holds — the active view's sort
-/// and filter — and handed to the leaf it opens. The leaf never queries the
-/// book back: the order it pages through is the one the reader just saw.
+/// From a book view, built from the rows the view already holds — its sort
+/// and filter — and handed to the leaf it opens: the leaf pages through what
+/// the reader just saw. From anywhere else, read from Rust in one call
+/// (`leaf_book_context`): the book's default view order.
 public struct LeafPageOrder: Equatable, Sendable {
     public let stops: [LeafPageStop]
 
@@ -51,8 +52,9 @@ private struct LeafPageOrderKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The order a book publishes for the leaves it opens. `nil` everywhere
-    /// outside a book — the Library, Search and shelves never page.
+    /// The order a book view publishes for the leaves it opens. `nil`
+    /// everywhere outside a book view — leaves opened there page through
+    /// their book's default view instead (`OpenedLeaf`).
     public var leafPageOrder: LeafPageOrder? {
         get { self[LeafPageOrderKey.self] }
         set { self[LeafPageOrderKey.self] = newValue }

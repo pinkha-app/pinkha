@@ -280,7 +280,6 @@ private struct ListRow: View {
     let onSetPublishDate: (String) -> Void
     let onDisappear: () -> Void
 
-    @Environment(TabManager.self) private var tabManager
     @Environment(\.leafPageOrder) private var pageOrder
     @Environment(PinkhaStore.self) private var store
     @State private var showingPublishDateSheet = false
@@ -288,9 +287,10 @@ private struct ListRow: View {
     public var body: some View {
         Group {
             if let leafId {
-                NavigationLink(destination: LeafPager(
-                    startVM: tabManager.open(leafId: leafId, api: api),
-                    order: pageOrder,
+                NavigationLink(destination: OpenedLeaf(
+                    leafId: leafId,
+                    api: api,
+                    bookOrder: pageOrder,
                     onDisappear: onDisappear
                 )) {
                     content

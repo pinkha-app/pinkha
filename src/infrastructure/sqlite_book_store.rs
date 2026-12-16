@@ -201,6 +201,15 @@ impl BookRepository for SqliteBookStore {
         self.metas_where("deleted_at IS NULL")
     }
 
+    fn candidate_books_for_leaf(&self, leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
+        // A `Uuid` prints as lowercase hex and dashes only, so it is safe to
+        // inline. Its serde form is lowercase; a page-link cell written by
+        // hand might not be, hence `lower(data)`.
+        self.metas_where(&format!(
+            "deleted_at IS NULL AND instr(lower(data), '{leaf_id}') > 0"
+        ))
+    }
+
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
         retry_with_backoff(|| {
             let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());

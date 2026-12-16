@@ -1460,6 +1460,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func keepVersionCopy(id: String, text: String, suffix: String) throws  -> String
     
     /**
+     * The book a leaf turns the pages of, wherever it was opened from:
+     * its leaves in the default view's order. `null` for an unbound leaf.
+     * A leaf in several books pages through the oldest one.
+     */
+    func leafBookContext(leafId: String) throws  -> LeafBookContextFfi?
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -2840,6 +2847,21 @@ open func keepVersionCopy(id: String, text: String, suffix: String)throws  -> St
         FfiConverterString.lower(id),
         FfiConverterString.lower(text),
         FfiConverterString.lower(suffix),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The book a leaf turns the pages of, wherever it was opened from:
+     * its leaves in the default view's order. `null` for an unbound leaf.
+     * A leaf in several books pages through the oldest one.
+     */
+open func leafBookContext(leafId: String)throws  -> LeafBookContextFfi?  {
+    return try  FfiConverterOptionTypeLeafBookContextFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_leaf_book_context(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
     )
 })
 }
@@ -6443,6 +6465,68 @@ public func FfiConverterTypeImportResultFfi_lower(_ value: ImportResultFfi) -> R
 
 
 /**
+ * The book a leaf pages through: its leaves in the default view's order,
+ * and the position of the asked leaf among them.
+ */
+public struct LeafBookContextFfi: Equatable, Hashable {
+    public var bookId: String
+    public var stops: [LeafPageStopFfi]
+    public var index: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bookId: String, stops: [LeafPageStopFfi], index: UInt32) {
+        self.bookId = bookId
+        self.stops = stops
+        self.index = index
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafBookContextFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafBookContextFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafBookContextFfi {
+        return
+            try LeafBookContextFfi(
+                bookId: FfiConverterString.read(from: &buf), 
+                stops: FfiConverterSequenceTypeLeafPageStopFfi.read(from: &buf), 
+                index: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafBookContextFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.bookId, into: &buf)
+        FfiConverterSequenceTypeLeafPageStopFfi.write(value.stops, into: &buf)
+        FfiConverterUInt32.write(value.index, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafBookContextFfi_lift(_ buf: RustBuffer) throws -> LeafBookContextFfi {
+    return try FfiConverterTypeLeafBookContextFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafBookContextFfi_lower(_ value: LeafBookContextFfi) -> RustBuffer {
+    return FfiConverterTypeLeafBookContextFfi.lower(value)
+}
+
+
+/**
  * Lightweight leaf metadata (no blocks).
  */
 public struct LeafMetaFfi: Equatable, Hashable {
@@ -6536,6 +6620,63 @@ public func FfiConverterTypeLeafMetaFfi_lift(_ buf: RustBuffer) throws -> LeafMe
 #endif
 public func FfiConverterTypeLeafMetaFfi_lower(_ value: LeafMetaFfi) -> RustBuffer {
     return FfiConverterTypeLeafMetaFfi.lower(value)
+}
+
+
+/**
+ * One leaf of a book, as the page turn announces it.
+ */
+public struct LeafPageStopFfi: Equatable, Hashable {
+    public var leafId: String
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(leafId: String, title: String) {
+        self.leafId = leafId
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafPageStopFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafPageStopFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafPageStopFfi {
+        return
+            try LeafPageStopFfi(
+                leafId: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafPageStopFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.leafId, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafPageStopFfi_lift(_ buf: RustBuffer) throws -> LeafPageStopFfi {
+    return try FfiConverterTypeLeafPageStopFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafPageStopFfi_lower(_ value: LeafPageStopFfi) -> RustBuffer {
+    return FfiConverterTypeLeafPageStopFfi.lower(value)
 }
 
 
@@ -10027,6 +10168,30 @@ fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLeafBookContextFfi: FfiConverterRustBuffer {
+    typealias SwiftType = LeafBookContextFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLeafBookContextFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLeafBookContextFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePublicationFfi: FfiConverterRustBuffer {
     typealias SwiftType = PublicationFfi?
 
@@ -10289,6 +10454,31 @@ fileprivate struct FfiConverterSequenceTypeLeafMetaFfi: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLeafMetaFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLeafPageStopFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [LeafPageStopFfi]
+
+    public static func write(_ value: [LeafPageStopFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLeafPageStopFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LeafPageStopFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LeafPageStopFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLeafPageStopFfi.read(from: &buf))
         }
         return seq
     }
@@ -10845,6 +11035,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_keep_version_copy() != 61195) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_book_context() != 20860) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_library_census() != 57563) {

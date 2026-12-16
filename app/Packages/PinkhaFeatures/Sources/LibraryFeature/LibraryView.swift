@@ -450,8 +450,9 @@ public struct LibraryView: View {
             switch route {
             case .leaf(let leafId):
                 if let api = store.api {
-                    LeafView(vm: tabManager.open(leafId: leafId, api: api),
-                             onDisappear: store.load)
+                    // Home, recents, shelves, deep links and the tab
+                    // switcher all land here: a leaf of a book pages.
+                    OpenedLeaf(leafId: leafId, api: api, onDisappear: store.load)
                         .navigationTransition(.zoom(sourceID: leafId, in: docZoom))
                 }
             case .shelf(let shelfId):

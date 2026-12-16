@@ -4,8 +4,8 @@ use crate::application::use_cases;
 use crate::domain::leaf::BlockContent;
 
 use super::types::{
-    BlockSearchHitFfi, BookMetaFfi, LeafMetaFfi, ShelfMetaFfi, book_meta_to_ffi, leaf_meta_to_ffi,
-    shelf_meta_to_ffi,
+    BlockSearchHitFfi, BookMetaFfi, LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, ShelfMetaFfi,
+    book_meta_to_ffi, leaf_meta_to_ffi, shelf_meta_to_ffi,
 };
 use super::validation::{get_block_id, parse_json, parse_uuid, parse_uuids, validate_string};
 use super::{PinkhaApi, PinkhaError};
@@ -510,5 +510,28 @@ impl PinkhaApi {
         use_cases::get_leaf_meta(&self.uow(), uuid)
             .map(leaf_meta_to_ffi)
             .map_err(PinkhaError::from)
+    }
+
+    /// The book `leaf_id` turns the pages of, with that book's leaves in
+    /// its default view's order — `None` for a leaf no book binds. One
+    /// crossing, so whatever opens a leaf can decide to page it.
+    pub fn leaf_book_context(
+        &self,
+        leaf_id: String,
+    ) -> Result<Option<LeafBookContextFfi>, PinkhaError> {
+        let uuid = parse_uuid(&leaf_id)?;
+        let context = use_cases::leaf_book_context(&self.uow(), uuid).map_err(PinkhaError::from)?;
+        Ok(context.map(|c| LeafBookContextFfi {
+            book_id: c.book_id.to_string(),
+            stops: c
+                .stops
+                .into_iter()
+                .map(|s| LeafPageStopFfi {
+                    leaf_id: s.leaf_id.to_string(),
+                    title: s.title,
+                })
+                .collect(),
+            index: u32::try_from(c.index).unwrap_or(u32::MAX),
+        }))
     }
 }

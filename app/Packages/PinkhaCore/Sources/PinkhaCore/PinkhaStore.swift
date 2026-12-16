@@ -218,12 +218,35 @@ public final class PinkhaStore {
                     _ = try api.createBook(title: title)
                 }
             }
+            // A book whose leaves also show on the Library home: the page
+            // turn from outside the book (issue #514).
+            if isUITest, args.contains("--ui-test-book"), let api {
+                try Self.seedUITestBook(api: api)
+            }
             if args.contains("--store-screenshots") {
                 demoLibrary = try api?.seedDemoLibrary()
             }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
         if api != nil { load() }
+    }
+
+    /// « Seeded Book » with three bound leaves, « Page One » to « Page
+    /// Three », shaped like a book made in the app: a Title column and the
+    /// hidden page-link column the book views read.
+    private static func seedUITestBook(api: PinkhaApi) throws {
+        let bookId = try api.createBook(title: "Seeded Book")
+        let columns = [("Name", "\"Title\""), ("__pinkha_page__", "\"Text\"")]
+        for (name, type) in columns {
+            let id = UUID().uuidString.lowercased()
+            try api.addProperty(
+                bookId: bookId,
+                propertyJson: "{\"id\":\"\(id)\",\"name\":\"\(name)\",\"type_\":\(type)}")
+        }
+        // In reading order: the book's default view, unsorted, keeps it.
+        for title in ["Page One", "Page Two", "Page Three"] {
+            _ = try api.createLeafInBook(bookId: bookId, title: title, valuesJson: "{}")
+        }
     }
 
     /// Opens a `.pinkha` file someone sent: imports it as a fresh copy at
