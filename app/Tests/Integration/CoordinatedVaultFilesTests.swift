@@ -198,6 +198,68 @@ struct CoordinatedVaultFilesTests {
         #expect(reads[3].failure == .NotDownloaded(path: "Ghost.md"))
     }
 
+    /// The guard of #482: a `readMany` makes one coordination per batch of
+    /// `readBatchSize` files — 3 for 600 —, never one per file, and gives
+    /// back every path in order. A batch with nothing to read (a missing
+    /// file, a ghost) asks no coordination at all.
+    @Test func readManyCoordinatesOncePerBatch() throws {
+        let vault = try VaultFixture(); defer { vault.cleanUp() }
+        let paths = (0..<600).map { "Shelf\($0 % 7)/Note\($0).md" }
+        for (index, path) in paths.enumerated() { try vault.write(path, "note \(index)") }
+        let files = CoordinatedVaultFiles(root: vault.root)
+        #expect(CoordinatedVaultFiles.readBatchSize == 250)
+
+        let reads = try files.readMany(paths: paths)
+        #expect(reads.map(\.path) == paths)
+        #expect(reads.enumerated().allSatisfy { $1.contents == Data("note \($0)".utf8) })
+        #expect(files.readCoordinations.get() == ReadCoordinations(batches: 3, singles: 0))
+
+        try vault.placeholder("Ghost.md")
+        _ = try files.readMany(paths: ["Ghost.md", "Missing.md"])
+        #expect(files.readCoordinations.get() == ReadCoordinations(batches: 3, singles: 0))
+    }
+
+    /// A grant that fails — on a device, a file that cannot be downloaded —
+    /// would fail every file of its batch: each is then read under its own
+    /// coordination, and keeps its own outcome.
+    @Test func aFailedGrantFallsBackToOneReadPerFile() throws {
+        let vault = try VaultFixture(); defer { vault.cleanUp() }
+        try vault.write("A.md", "a")
+        try vault.write("B.md", "b")
+        let files = CoordinatedVaultFiles(
+            root: vault.root, presenter: nil, iCloud: SystemICloudStatusSource(), inICloud: false,
+            grant: { _, _, queue, accessor in
+                queue.addOperation { accessor(NSError(domain: NSCocoaErrorDomain, code: CocoaError.ubiquitousFileUnavailable.rawValue)) }
+            })
+        let reads = try files.readMany(paths: ["A.md", "Missing.md", "B.md"])
+        #expect(reads.map(\.contents) == [Data("a".utf8), nil, Data("b".utf8)])
+        #expect(reads[1].failure == .NotFound(path: "Missing.md"))
+        #expect(files.readCoordinations.get() == ReadCoordinations(batches: 1, singles: 2))
+    }
+
+    /// A cancelled grant — a suspended app — cancels each file of the batch:
+    /// the snapshot is abandoned, the refresh retries (§ 6.3). Nothing is
+    /// read behind the system's back.
+    @Test func aCancelledGrantCancelsEveryFileOfTheBatch() throws {
+        let vault = try VaultFixture(); defer { vault.cleanUp() }
+        try vault.write("A.md", "a")
+        try vault.write("B.md", "b")
+        let files = CoordinatedVaultFiles(
+            root: vault.root, presenter: nil, iCloud: SystemICloudStatusSource(), inICloud: false,
+            grant: { _, _, queue, accessor in
+                queue.addOperation { accessor(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError)) }
+            })
+        let reads = try files.readMany(paths: ["A.md", "B.md"])
+        #expect(reads.map(\.path) == ["A.md", "B.md"])
+        for read in reads {
+            #expect(read.contents == nil)
+            guard case .Cancelled = read.failure else {
+                Issue.record("\(read.path): \(String(describing: read.failure))"); continue
+            }
+        }
+        #expect(files.readCoordinations.get() == ReadCoordinations(batches: 1, singles: 0))
+    }
+
     @Test func aPlaceholderIsReportedUnderItsRealNameAndNeverReadNorWritten() throws {
         let vault = try VaultFixture(); defer { vault.cleanUp() }
         let files = CoordinatedVaultFiles(root: vault.root)

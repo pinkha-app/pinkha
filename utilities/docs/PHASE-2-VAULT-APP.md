@@ -345,7 +345,7 @@ prend jamais le verrou de l'index.
 | Port | Coordination | Opération | Remarque |
 |---|---|---|---|
 | `read` | lecture, `.withoutChanges` | `Data(contentsOf:)` | refus si `ubiquitousItemDownloadingStatus == .notDownloaded` → `startDownloadingUbiquitousItem` + `NotDownloaded` |
-| `read_many` | `prepare(forReadingItemsAt: [racine])` puis une lecture coordonnée par fichier, **même coordinateur**, même fil | idem | « *much more efficient* » (doc `prepare(…)`) ; mesuré ×14 (§ 7.2) |
+| `read_many` | **une lecture coordonnée par fichier**, accordées par lots de 250 en **un** appel `coordinate(with: [readingIntent…], queue:)` (§ 1.6 ter, #482) | idem, dans l'accesseur, `intent.url`, matérialisation coupée | ×2,2–3,5 dans iCloud Drive face à `prepare` + un `coordinate` par fichier (§ 7.3) |
 | `walk`, `list` | **une** lecture coordonnée du dossier | `FileManager.enumerator(at:includingPropertiesForKeys:)` avec date, taille, dossier, téléchargement, conflit | c'est le motif de l'article Apple *Providing access to directories* |
 | `stat` | lecture `.withoutChanges` | `resourceValues(forKeys:)` | |
 | `write_atomic` | écriture, `.forReplacing` si le fichier existe | fichier existant : écrire dans `url(for: .itemReplacementDirectory, …)` puis `FileManager.replaceItemAt(_:withItemAt:)` ; nouveau fichier : `Data.write(to:options: .atomic)` | `replaceItemAt` « *ensures no data loss occurs* » et met à jour l'**enregistrement** existant ; un « supprimer puis déplacer » crée un autre enregistrement côté iCloud (DTS, forum 818723). Si `expected_fingerprint` est donné : relire et comparer **dans le bloc** (lecture autorisée dans une écriture, doc), sinon `Changed` |
@@ -396,6 +396,106 @@ vault.
 - **La portée de sécurité** n'est pas ouverte par `CoordinatedVaultFiles` :
   le propriétaire de la vie du vault (S2) l'ouvre une fois et la referme une
   fois (§ 2.3).
+
+### 1.6 ter Lire un lot : une coordination par fichier, accordées ensemble (#482)
+
+**La question.** Après #481, l'instantané d'un vault dans iCloud Drive passe
+l'essentiel de son temps dans `readMany` : une lecture coordonnée par fichier
+dans un `prepare`, 2,1–3,0 s pour 2 442 fichiers. Une seule lecture coordonnée
+du **dossier**, puis des lectures simples, en prend 33–67 ms. Est-ce correct ?
+
+**Non — c'est écrit en toutes lettres.**
+
+| Source | Ce qu'elle dit |
+|---|---|
+| `NSFileCoordinator.h` (iPhoneOS 27.3 SDK), commentaire de la section asynchrone | « *A coordinated reader of a directory that is not a file package does not wait for coordinated writers of contained items, or cause such writers to wait.* » |
+| doc `coordinate(readingItemAt:…)` | pour un dossier : « *does not wait if write operations are occurring on items inside the directory (but not on the directory itself)* » |
+| doc `coordinate(with:queue:byAccessor:)` | « *coordinated access to a directory that is not a file package is not affected by coordinated access to the directory's contents* » — sauf les écritures `.forDeleting`, `.forMoving`, `.forReplacing` **du dossier** |
+| forum 802972 (2025) | le demandeur le résume : coordonner un dossier ne prend qu'un verrou « *shallow* » ; la réponse DTS (lue par extrait seulement, page derrière une vérification) rappelle qu'un système de fichiers est une base partagée presque sans verrous |
+
+Un vault n'est pas un *file package* (un dossier qu'iOS présente comme un seul
+document, `.pages` par exemple). Donc **lire le dossier sous coordination ne
+fait attendre personne** : iCloud qui pose une version téléchargée, ou une app
+qui écrit sous coordination, peuvent écrire **pendant** notre lecture du
+fichier. Le test d'intégration le montre : la forme « dossier » rend des
+fichiers déchirés (§ 7.3).
+
+**`prepare` ne coordonne rien à lui seul.** Le même en-tête :
+« *The batchAccessor block you provide does not have exclusive access to the
+given items when it is invoked. Instead, you must call coordinated read and
+write methods for each individual item.* » Les 2,1–3,0 s mesurées sont
+**déjà** celles de `prepare` + un `coordinate(readingItemAt:)` par fichier :
+c'était le code d'avant #482. `prepare` ne fait que prévenir les *presenters*
+une fois.
+
+**`coordinate(with:queue:byAccessor:)` avec N intentions : une lecture
+coordonnée par fichier, en un appel.** Chaque `NSFileAccessIntent.readingIntent`
+est « *a specific read or write operation on a single document* » ; l'accesseur
+ne tourne que quand **toutes** sont accordées, et Apple le recommande :
+« *Wherever possible, invoke `coordinate(with:queue:byAccessor:)` once,
+passing in multiple file access intent objects* ». C'est donc exactement la
+garantie d'avant, fichier par fichier — et les *presenters* de chaque fichier
+reçoivent leur `relinquishPresentedItem(toReader:)`.
+
+**Est-ce que ça passe à l'échelle ?** En coût, linéaire : ~0,35 ms par fichier
+dans iCloud Drive, quelle que soit la taille du lot (100, 250 ou 2 442 : même
+temps, § 7.3), contre ~0,9–1,2 ms par fichier une à une. Hors iCloud, aucun
+gain : 151–165 ms dans les deux formes, pour 2 500 fichiers.
+
+**Les fantômes.** Un lot qui contient un fantôme **attend son téléchargement**
+avant d'accorder quoi que ce soit (mesuré : 2,1 s pour un fichier évincé dans
+un lot de 11), et sans réseau, le lot entier échouerait. D'où :
+
+1. **le tri avant l'octroi**, comme avant : nom `.X.icloud`, `SF_DATALESS`, ou
+   fantôme connu du registre → `NotDownloaded` sans rien coordonner. Fait **lot
+   par lot**, juste avant son octroi : un fichier ne peut être évincé sans être
+   vu que dans la fenêtre d'un lot ;
+2. **un octroi qui échoue** (autre qu'une annulation) relit chaque fichier du
+   lot sous sa propre coordination, avec la vérification iCloud de `read` :
+   l'échec d'un fichier reste le sien ;
+3. **un octroi annulé** (app suspendue : doc `NSFileCoordinator`, « *File
+   Coordinators and iOS* ») annule chaque fichier du lot : l'instantané est
+   abandonné, le `refresh` réessaie (§ 6.3, R7) ;
+4. **dans l'accesseur, la matérialisation est coupée** pour le fil
+   (`setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES,
+   IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)`, TN3150) : un
+   fichier devenu *dataless* après l'octroi lève `EDEADLK` au lieu de
+   télécharger. Mesuré sur le Mac : refus en moins d'une milliseconde,
+   `SF_DATALESS` toujours posé après. Le fil retrouve sa politique en sortant
+   (c'est un fil de pool).
+
+`.immediatelyAvailableMetadataOnly` ne sert pas ici : l'option accorde sans
+attendre le téléchargement, mais « *Attempting to actually read the item's
+contents during this coordinated read may give unexpected results or fail* »
+(doc de l'option). Elle reste celle de `walk`, `list` et `stat`.
+
+**Pourquoi pas « lecture simple + empreinte + relire ce qui a changé ».**
+L'idée : lire sans coordination, comparer l'empreinte, relire sous
+coordination les seuls fichiers suspects. Écartée, pour trois raisons :
+
+- **une empreinte ne prouve un fichier entier que comparée à une version
+  connue entière** — celle de l'index. Il faudrait la faire passer par le port
+  (`read_many(paths, expected)`), et un fichier qui a **changé** n'en a pas :
+  il faut le coordonner quand même. Le gain ne vaudrait que pour un vault à
+  jour… dont l'instantané, toutes les 6 h, est souvent la première lecture
+  complète depuis le lancement ;
+- **une lecture coordonnée fait plus qu'attendre** : elle prévient les
+  *presenters* du fichier (`relinquishPresentedItem(toReader:)`), et c'est
+  elle qu'un *file provider* non répliqué reçoit pour fournir la version
+  courante (doc `NSFileProviderExtension.startProvidingItem(at:)` :
+  « *The system then passes the error back to the original coordinated read
+  or write* »). Un vault choisi peut vivre chez un tel fournisseur ;
+- **le test de R7 ne tranche pas** : `a_snapshot_taken_during_writes_is_whole_file_by_file`
+  écrit par `write_atomic` (renommage atomique) **sans aucune coordination**.
+  Il dit qu'un renommage ne déchire rien — vrai avec ou sans coordination —,
+  pas qu'une écriture en place sous coordination ne déchire rien. Le nouveau
+  test d'intégration couvre ce second cas.
+
+**Ce que la coordination ne couvre pas, quelle que soit la forme** : une app
+qui écrit **sans** coordonner et **en place** (non atomiquement). Personne ne
+l'attend ; l'instantané peut alors garder un état intermédiaire de ce fichier,
+que l'instantané suivant remplacera. Les écritures de Pinkha, elles, sont
+atomiques et passent sous le verrou du store, que l'instantané tient.
 
 ---
 
@@ -1657,10 +1757,10 @@ deux `walk` d'avant la font échouer (vérifié). Côté Swift :
 
 - ~~Un vault dans iCloud demande toujours les clés iCloud de chaque
   entrée~~ — traité par #481 (§ 3.7) ; mesures ci-dessous.
-- `readMany` reste ~0,45 s pour 2 500 fichiers au premier plan sur le
+- ~~`readMany` reste ~0,45 s pour 2 500 fichiers au premier plan sur le
   simulateur : une coordination par fichier, exigée par Apple à l'intérieur
-  du `prepare`. **Dans iCloud Drive, c'est désormais le coût principal de
-  l'instantané** (ci-dessous).
+  du `prepare`~~ — toujours une coordination par fichier, mais accordées par
+  lots (#482, § 1.6 ter) ; mesures ci-dessous.
 
 #### Un vault dans iCloud, avant / après #481 (Mac)
 
@@ -1696,8 +1796,60 @@ puis 2 500 lectures simples, **36 ms** ; les lectures simples seules,
 66–245 ms. Dans iCloud Drive, chaque coordination parle au fournisseur de
 fichiers. Remplacer la coordination par fichier par celle du dossier est une
 question de correction autant que de vitesse (ce qu'Apple garantit à un
-lecteur qui coordonne un dossier, et pas ses fichiers) : à trancher doc en
-main, dans un chantier à part (#482).
+lecteur qui coordonne un dossier, et pas ses fichiers) : tranché par #482,
+ci-dessous.
+
+#### Les lectures d'un lot, avant / après #482 (Mac)
+
+**Tranché** (§ 1.6 ter) : la lecture coordonnée du dossier **n'est pas
+correcte** — elle ne fait attendre aucun écrivain des fichiers. La forme
+retenue garde une lecture coordonnée **par fichier**, mais les accorde par
+lots de 250 en un seul `coordinate(with:queue:byAccessor:)`.
+
+**Les formes, mesurées seules** (binaire Swift jetable `-O`, le dossier
+iCloud Drive jetable `pinkha-perf-20261216-482` : 2 500 `.md` de ~2,3 Kio en
+25 étagères, 58 évincés par `brctl evict` ; 2 442 lus ; 2 ou 3 passages ;
+charge de l'hôte 10–21) :
+
+| 2 442 fichiers, iCloud Drive | premier plan | arrière-plan (`taskpolicy -b`) | correcte ? |
+|---|---|---|---|
+| lectures simples | 30–56 ms | 158–172 ms | non |
+| une lecture coordonnée du dossier, lectures simples dedans | 33–67 ms | 79–157 ms | **non** (§ 1.6 ter) |
+| `prepare` + un `coordinate(readingItemAt:)` par fichier (avant) | 2,11–3,05 s | 2,89–3,00 s | oui |
+| **`coordinate(with:)`, une intention par fichier, lots de 250** (après) | **0,87–0,97 s** | **0,98–0,99 s** | oui |
+| idem, un seul lot de 2 442 | 0,85–0,99 s | 1,04–1,08 s | oui |
+| idem, lots de 100 | 0,98–1,09 s | — | oui |
+| `prepare` + `coordinate(with:)` | 0,87–0,89 s | — | oui (`prepare` n'ajoute rien) |
+
+Hors iCloud (dossier local, 2 500 fichiers) : `prepare` + un par fichier
+151–156 ms, `coordinate(with:)` 162–165 ms — aucun gain, aucune perte. Le
+gain vient du fournisseur de fichiers d'iCloud, qu'une coordination par
+appel interroge.
+
+**À travers le vrai store** (`PinkhaApi` + la vraie `CoordinatedVaultFiles`,
+Rust `--release`, même dossier, 58 fichiers réévincés avant chaque passage,
+deux passages en ordre inverse, 3 tours chacun ; charge de l'hôte 2,6–90) :
+
+| Phase | Avant | Après |
+|---|---|---|
+| `readMany` des 2 500 fichiers | 2,21–3,12 s | **0,95–1,19 s** |
+| instantané (`snapshot_vault`) | 2,30–2,51 s | **1,01–1,16 s** |
+| `refresh_vault(nil)` | 0,03–0,27 s | 0,03–0,14 s (inchangé) |
+| **arrière-plan** — `readMany` | 3,23–4,33 s | **1,22–1,34 s** |
+| **arrière-plan** — instantané | 3,69–4,08 s | **1,56–1,95 s** |
+
+Le premier `readMany` de chaque passage refuse les 47–57 fantômes et demande
+leur téléchargement (c'est voulu, § 3.2) : les tours suivants les lisent.
+
+**La garde** (#467 : des comptes, jamais des millisecondes) :
+`readManyCoordinatesOncePerBatch` — 600 fichiers, **3** coordinations, **0**
+par fichier ; un lot sans rien à lire n'en demande aucune. Et
+`filesRewrittenDuringABatchAreReadWhole` : un autre fil réécrit 24 fichiers
+**en place**, par morceaux de 1 Kio, sous coordination, pendant que
+`readMany` tourne ; chaque fichier rendu a l'empreinte d'une des trois
+versions écrites, le fantôme n'est jamais lu, aucun chemin ne manque. **Avec
+la forme « dossier », ce test échoue** : 97 lectures déchirées en une
+exécution (vérifié en remplaçant l'octroi, puis remis).
 
 ---
 
@@ -1760,7 +1912,7 @@ Chaque étape se fait sur une **build `device`** installée par
 | D3 | S1 | sur le Mac, créer 50 notes dans le vault Pinkha et dans le vault Obsidian ; sur l'iPhone, **sans les ouvrir**, journaliser `walk` | on sait enfin la forme d'un fantôme (`.X.icloud` ou nom réel + `notDownloaded`) dans les **deux** cas ; la Library les montre toutes, grisées |
 | D4 | S3 | retester `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope` sur le vault Obsidian | on note si elle rend quelque chose sur iOS 26/27 |
 | D5 | S3 | éditer une note dans Obsidian (Mac) pendant que Pinkha (iPhone) est ouvert sur une autre, puis sur la même | la Library se met à jour en < 5 s ; la feuille ouverte se recharge, ou propose le choix si l'on tapait |
-| D6 | #481 | protocole ci-dessous : un vault de **test** de 2 500 feuilles dans iCloud Drive, choisi sur l'iPhone ; une étagère évincée ; ouverture, arrière-plan, retour | `disagreements 0` à chaque ligne `iCloud walk` ; après le premier, `asked` = le nombre de fichiers évincés ; `snapshot written` en arrière-plan sous 10 s ; aucun *app hang* chez Sentry |
+| D6 | #481, #482 | protocole ci-dessous : un vault de **test** de 2 500 feuilles dans iCloud Drive, choisi sur l'iPhone ; une étagère évincée ; ouverture, arrière-plan, retour | `disagreements 0` à chaque ligne `iCloud walk` ; après le premier, `asked` = le nombre de fichiers évincés ; ligne `readMany` de l'instantané : `10 batches, 0 singles` ; `snapshot written` en arrière-plan sous 10 s ; aucun *app hang* chez Sentry |
 | D7 | S4 | mode avion sur l'iPhone, éditer la même feuille sur le Mac et l'iPhone, rétablir le réseau | le conflit est montré ; chaque geste du § 4.4 donne le résultat attendu ; les versions résolues disparaissent du quota |
 | D8 | S2 | activer le mode vault, l'utiliser, revenir au classique | `library_census()` classique identique à celui d'avant ; aucun instantané classique perdu |
 | D9 | R7 + S6 (câblé) | passer en arrière-plan, attendre l'instantané ; le retrouver dans Fichiers (`Pinkha ▸ Snapshots ▸ Vault ▸ <clé>`) ; restaurer les manquantes (« … » › Backup) après en avoir jeté et purgé deux ; exporter et ouvrir la feuille de partage | les deux reviennent, rien d'autre n'est touché ; le compte rendu nomme les deux chemins et la copie `…-before-restore` |
@@ -1804,6 +1956,14 @@ sans rien y écrire.
 6. **Passer en arrière-plan** (écran d'accueil) et attendre ~30 s. Lire la
    ligne `walk` suivante (`asked` attendu = `D`, les seuls fichiers
    *dataless*) et `snapshot written in … s` (attendu sous 10 s).
+   **Lire aussi la ligne de l'instantané** (#482) :
+   `readMany: 2500 files, R read, G not downloaded, B batches, S singles, T ms`.
+   Attendu : `R` = 2 400, `G` = 100, **`B` = 10** (une coordination par lot de
+   250, jamais une par fichier), **`S` = 0** (aucun octroi refusé), et `T`
+   **sous ~3 s** en arrière-plan — le Mac en fait 1,22–1,34 s sous
+   `taskpolicy -b` (§ 7.3). `S > 0` dit qu'un lot a vu son octroi échouer (un fichier évincé
+   entre le tri et l'octroi, ou sans réseau) : ses fichiers ont été relus un à
+   un, rien n'est perdu, mais la ligne mérite d'être notée.
 7. **Revenir dans l'app** : nouvelle ligne `walk`, même attendu que
    l'étape 6.
 8. **Vault Pinkha par défaut** (lecture seule) : rebasculer sur lui et
@@ -1966,6 +2126,26 @@ dont le chemin reprend celui de la page ci-dessous.
 - Forum 783958 (2025, *external ubiquity container*, extrait de recherche : page non lue, 429) — https://developer.apple.com/forums/thread/783958
 - DigUp PR 107 (octobre 2026, mesure tierce sur macOS 27) — https://github.com/ARahim3/DigUp/pull/107
 - Eclectic Light, *macOS Sonoma has changed iCloud Drive radically* — https://eclecticlight.co/2023/10/25/macos-sonoma-has-changed-icloud-drive-radically/
+
+**Lire un lot sous coordination** (lus le 2026-12-16, #482)
+
+- `NSFileCoordinator.h` d'iPhoneOS27.3.sdk : commentaire de la section
+  *Asynchronous File Coordination* (lecteur d'un dossier vs écrivains de son
+  contenu) et doc de `prepareForReadingItemsAtURLs:…` (« *does not have
+  exclusive access to the given items* »)
+- `coordinate(with:queue:byAccessor:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate(with:queue:byaccessor:)
+- `NSFileAccessIntent`, `readingIntent(with:options:)` — https://developer.apple.com/documentation/foundation/nsfileaccessintent, https://developer.apple.com/documentation/foundation/nsfileaccessintent/readingintent(with:options:)
+- `coordinate(readingItemAt:options:error:byAccessor:)` (règles d'attente fichier / dossier) — https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate(readingitemat:options:error:byaccessor:)
+- `prepare(forReadingItemsAt:options:writingItemsAt:options:error:byAccessor:)` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/prepare(forreadingitemsat:options:writingitemsat:options:error:byaccessor:)
+- `cancel()` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/cancel()
+- `ReadingOptions.immediatelyAvailableMetadataOnly` — https://developer.apple.com/documentation/foundation/nsfilecoordinator/readingoptions/immediatelyavailablemetadataonly
+- `NSFileProviderExtension.startProvidingItem(at:completionHandler:)` — https://developer.apple.com/documentation/fileprovider/nsfileproviderextension/startprovidingitem(at:completionhandler:)
+- TN3150 (`setiopolicy_np`, `IOPOL_MATERIALIZE_DATALESS_FILES_OFF`, `EDEADLK`) — https://developer.apple.com/documentation/technotes/tn3150-getting-ready-for-data-less-files
+- `sys/resource.h` d'iPhoneOS27.3.sdk : `IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES`, `setiopolicy_np` (iOS 2.0+)
+- *The Role of File Coordinators and Presenters* (archive, « *process batches of files* ») — https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileCoordinators/FileCoordinators.html
+- Forum 802972, *Recursively walk a directory using File Coordination* (2025 ; lu par extraits de recherche : la page exige une vérification humaine) — https://developer.apple.com/forums/thread/802972
+- Forum 734161, *NSFileCoordinator operations on a directory (and its content)* (2023, la même question, sans réponse) — https://developer.apple.com/forums/thread/734161
+- Forum 764270, *Downloading files from iCloud* (DTS, 2024 : « *Applying a coordinated read on a folder … doesn't necessarily download the folder recursively* » ; conseille une coordination par fichier) — https://developer.apple.com/forums/thread/764270
 
 **UniFFI 0.32** (le manuel en ligne a été réorganisé : lu à la source, étiquette
 `v0.32.0`, version verrouillée 0.32.2)

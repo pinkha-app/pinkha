@@ -44,17 +44,35 @@ public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @u
     let iCloud: ICloudStatusSource
     let ledger = ICloudStatusLedger()
 
+    /// How a batch of `readMany` is granted: `coordinate(with:queue:byAccessor:)`.
+    /// Replaced only by tests, which make a grant fail.
+    typealias Grant = @Sendable (
+        NSFileCoordinator, [NSFileAccessIntent], OperationQueue, @escaping @Sendable (Error?) -> Void
+    ) -> Void
+    private let grant: Grant
+
     /// `iCloud` and `inICloud` exist for tests: the simulator has no
     /// iCloud account, so a test plays one. `nil` asks the root.
-    public init(
+    public convenience init(
         root: URL, presenter: NSFilePresenter? = nil,
         iCloud: ICloudStatusSource = SystemICloudStatusSource(), inICloud: Bool? = nil
+    ) {
+        self.init(
+            root: root, presenter: presenter, iCloud: iCloud, inICloud: inICloud,
+            grant: { coordinator, intents, queue, accessor in
+                coordinator.coordinate(with: intents, queue: queue, byAccessor: accessor)
+            })
+    }
+
+    init(
+        root: URL, presenter: NSFilePresenter?, iCloud: ICloudStatusSource, inICloud: Bool?, grant: @escaping Grant
     ) {
         self.root = root.standardizedFileURL
         self.presenter = presenter
         self.iCloud = iCloud
         self.inICloud = inICloud
             ?? ((try? self.root.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true)
+        self.grant = grant
     }
 
     // MARK: - VaultFiles
@@ -64,37 +82,165 @@ public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @u
         return try readContents(path, at: try resolve(path), coordinator: coordinator, ghostCheck: .askICloud)
     }
 
+    /// How many files one coordinated grant of `readMany` covers (§ 1.6 ter).
+    /// Not one grant for the whole vault: a grant that fails — a file that
+    /// cannot be downloaded — fails every file it covers, and they are then
+    /// read again one by one; and while the reads run, coordinated writers of
+    /// those files wait. 250 files read in ~5 ms. Batches of 100, 250 or
+    /// 2,500 cost the same per file (§ 7.3).
+    static let readBatchSize = 250
+
+    /// The coordinations `readMany` made: the tests' guard (#482).
+    let readCoordinations = LockedValue(ReadCoordinations())
+
     public func readMany(paths: [String]) throws -> [VaultRead] {
-        // One `prepare` over the vault root, then every read on the same
-        // coordinator and thread: 185–299 ms for 2,500 files against
-        // 2.5–3.7 s with a coordinator per file (§ 7.2).
-        let coordinator = makeCoordinator()
+        // Every file gets its own coordinated read, as Apple requires — a
+        // coordinated read of the folder does not make the writers of its
+        // files wait (§ 1.6 ter). But the reads of a batch are granted in one
+        // `coordinate(with:queue:byAccessor:)` call: 0.87–0.97 s for 2,442
+        // files of iCloud Drive, against 2.1–3.0 s with one call per file
+        // inside a `prepare` (§ 7.3).
+        let started = ContinuousClock.now
+        let before = readCoordinations.get()
         var resolver = VaultPaths.Resolver(root: root)
         var outcomes: [VaultRead] = []
         outcomes.reserveCapacity(paths.count)
-        var coordinationError: NSError?
-        coordinator.prepare(
-            forReadingItemsAt: [root], options: .withoutChanges,
-            writingItemsAt: [], options: [],
-            error: &coordinationError
-        ) { completion in
-            for path in paths {
-                do {
-                    guard let url = resolver.resolve(path) else { throw outsideTheVault(path) }
-                    let bytes = try readContents(path, at: url, coordinator: coordinator, ghostCheck: .filterFirst)
-                    outcomes.append(VaultRead(path: path, contents: bytes, failure: nil))
-                } catch {
-                    outcomes.append(VaultRead(
-                        path: path, contents: nil,
-                        failure: VaultIoErrorMapping.map(error, path: path)))
+        var start = paths.startIndex
+        while start < paths.endIndex {
+            let end = min(start + Self.readBatchSize, paths.endIndex)
+            outcomes += readBatch(Array(paths[start..<end]), resolver: &resolver)
+            start = end
+        }
+        Self.logBatch(outcomes, coordinations: readCoordinations.get().since(before), elapsed: ContinuousClock.now - started)
+        return outcomes
+    }
+
+    /// One line per `readMany`: what step D6 reads on the iPhone (§ 8.3).
+    private static func logBatch(_ outcomes: [VaultRead], coordinations: ReadCoordinations, elapsed: Duration) {
+        let read = outcomes.filter { $0.contents != nil }.count
+        let ghosts = outcomes.filter { if case .NotDownloaded = $0.failure { true } else { false } }.count
+        let ms = elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000
+        ICloudWalkReport.log.notice("readMany: \(outcomes.count, privacy: .public) files, \(read, privacy: .public) read, \(ghosts, privacy: .public) not downloaded, \(coordinations.batches, privacy: .public) batches, \(coordinations.singles, privacy: .public) singles, \(ms, privacy: .public) ms")
+    }
+
+    /// One batch of `readMany`, its outcomes in the order of `paths`.
+    private func readBatch(_ paths: [String], resolver: inout VaultPaths.Resolver) -> [VaultRead] {
+        var outcomes = [VaultRead?](repeating: nil, count: paths.count)
+        var wanted: [GrantedRead] = []
+        // Ghosts are refused before the grant, which would otherwise wait
+        // for their download — and fail the whole batch without network.
+        // Checked batch by batch, just before its grant: the window in which
+        // a file can be evicted unseen stays a batch wide.
+        for (index, path) in paths.enumerated() {
+            do {
+                guard let url = resolver.resolve(path) else { throw outsideTheVault(path) }
+                try checkReadable(path, at: url, ghostCheck: .filterFirst)
+                wanted.append(GrantedRead(index: index, path: path, url: url))
+            } catch {
+                outcomes[index] = VaultRead(path: path, contents: nil, failure: VaultIoErrorMapping.map(error, path: path))
+            }
+        }
+        if !wanted.isEmpty {
+            for read in readGranted(wanted) {
+                outcomes[read.index] = read.outcome
+            }
+        }
+        return zip(paths, outcomes).map { path, outcome in
+            // Every path has its outcome; this one never happens.
+            outcome ?? VaultRead(path: path, contents: nil, failure: .Other(detail: "`\(path)` was not read"))
+        }
+    }
+
+    private struct GrantedRead {
+        let index: Int
+        let path: String
+        let url: URL
+        var outcome: VaultRead?
+    }
+
+    /// Reads `wanted` under one coordinated grant. When the grant fails for
+    /// a reason other than a cancellation, each file is read again under its
+    /// own coordination, so that one file's failure stays its own.
+    private func readGranted(_ wanted: [GrantedRead]) -> [GrantedRead] {
+        let batch = GrantedBatch(wanted)
+        let coordinator = makeCoordinator()
+        let intents = wanted.map { NSFileAccessIntent.readingIntent(with: $0.url, options: .withoutChanges) }
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = Self.qualityOfCallingThread()
+        let granted = DispatchSemaphore(value: 0)
+        readCoordinations.update { $0.batches += 1 }
+        grant(coordinator, intents, queue) { [self] error in
+            defer { granted.signal() }
+            if let error {
+                batch.failure = error
+                return
+            }
+            // Inside the grant, and only here: Apple's rule for the accessor.
+            // `intent.url` follows a file moved while we waited.
+            DatalessReads.withoutMaterializing {
+                for (position, intent) in intents.enumerated() {
+                    let path = batch.reads[position].path
+                    batch.reads[position].outcome = readGrantedFile(path, at: intent.url)
                 }
             }
-            completion()
         }
-        if let coordinationError {
-            throw VaultIoErrorMapping.map(coordinationError, path: "")
+        // The calling thread waits, as it did in `coordinate(readingItemAt:)`.
+        // A suspended app's wait is cancelled by the system (doc
+        // `NSFileCoordinator`, « File Coordinators and iOS »).
+        granted.wait()
+
+        guard let failure = batch.failure else { return batch.reads }
+        let mapped = VaultIoErrorMapping.map(failure, path: "")
+        if case .Cancelled = mapped {
+            // Every file of the batch is cancelled: the store retries, or the
+            // snapshot is abandoned (§ 6.3, R7).
+            return batch.reads.map { read in
+                var read = read
+                read.outcome = VaultRead(path: read.path, contents: nil, failure: mapped)
+                return read
+            }
         }
-        return outcomes
+        return batch.reads.map { read in
+            var read = read
+            readCoordinations.update { $0.singles += 1 }
+            do {
+                let bytes = try readContents(read.path, at: read.url, coordinator: makeCoordinator(), ghostCheck: .askICloud)
+                read.outcome = VaultRead(path: read.path, contents: bytes, failure: nil)
+            } catch {
+                read.outcome = VaultRead(path: read.path, contents: nil, failure: VaultIoErrorMapping.map(error, path: read.path))
+            }
+            return read
+        }
+    }
+
+    /// One file inside a granted batch. A file evicted after its check is
+    /// refused by the I/O policy, not downloaded.
+    private func readGrantedFile(_ path: String, at url: URL) -> VaultRead {
+        do {
+            return VaultRead(path: path, contents: try Data(contentsOf: url), failure: nil)
+        } catch where DatalessReads.isRefusal(error) {
+            return VaultRead(path: path, contents: nil, failure: startDownload(path, url))
+        } catch {
+            return VaultRead(path: path, contents: nil, failure: VaultIoErrorMapping.map(error, path: path))
+        }
+    }
+
+    /// The accessor's queue runs at the caller's quality of service: a
+    /// semaphore does not lend the waiting thread's priority.
+    static func qualityOfCallingThread() -> QualityOfService {
+        QualityOfService(rawValue: Int(qos_class_self().rawValue)) ?? .default
+    }
+
+    /// The batch between the calling thread and the accessor's queue.
+    private final class GrantedBatch: @unchecked Sendable {
+        // `@unchecked`: the accessor writes while the calling thread waits on
+        // the semaphore, and the calling thread reads after it — the
+        // semaphore orders the two.
+        var reads: [GrantedRead]
+        var failure: Error?
+
+        init(_ reads: [GrantedRead]) { self.reads = reads }
     }
 
     public func writeAtomic(path: String, contents: Data, expectedFingerprint: String?) throws {
@@ -261,6 +407,15 @@ public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @u
     private func readContents(
         _ path: String, at url: URL, coordinator: NSFileCoordinator, ghostCheck: GhostCheck
     ) throws -> Data {
+        try checkReadable(path, at: url, ghostCheck: ghostCheck)
+        return try coordinateRead(coordinator, url, options: .withoutChanges, path: path) { target in
+            try Data(contentsOf: target)
+        }
+    }
+
+    /// Throws `NotFound` for nothing, `NotDownloaded` for a ghost — after
+    /// asking iCloud for its bytes.
+    private func checkReadable(_ path: String, at url: URL, ghostCheck: GhostCheck) throws {
         switch locate(url) {
         case .missing: throw VaultIoError.NotFound(path: path)
         case .placeholder: throw startDownload(path, url)
@@ -273,9 +428,6 @@ public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @u
             let suspect = inICloud
                 && (iCloud.isDataless(at: url) || ledger.entry(path: path)?.status.download == .notDownloaded)
             if suspect { try refusePlaceholder(path, url) }
-        }
-        return try coordinateRead(coordinator, url, options: .withoutChanges, path: path) { target in
-            try Data(contentsOf: target)
         }
     }
 
@@ -530,5 +682,17 @@ public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @u
 
     static func milliseconds(_ date: Date) -> Int64 {
         Int64((date.timeIntervalSince1970 * 1000).rounded(.down))
+    }
+}
+
+/// What `readMany` asked of file coordination since its vault opened.
+struct ReadCoordinations: Equatable, Sendable {
+    /// `coordinate(with:queue:byAccessor:)` calls: one per batch.
+    var batches = 0
+    /// `coordinate(readingItemAt:)` calls: only after a batch's grant failed.
+    var singles = 0
+
+    func since(_ earlier: ReadCoordinations) -> ReadCoordinations {
+        ReadCoordinations(batches: batches - earlier.batches, singles: singles - earlier.singles)
     }
 }
