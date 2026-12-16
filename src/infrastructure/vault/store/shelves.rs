@@ -73,6 +73,7 @@ impl Vault<'_> {
             created_at: shelf.created_at.clone(),
             updated_at: shelf.updated_at.clone(),
             deleted_at: None,
+            claimed_id: None,
         })?;
         Ok(shelf)
     }

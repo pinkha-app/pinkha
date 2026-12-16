@@ -161,7 +161,7 @@ impl Vault<'_> {
             Some(r) => self.rename_book_folder(r, &wanted)?,
         };
 
-        let links = self.links(None);
+        let links = self.quiet_links();
         let inline = LeafInline { links: &links };
         let foreign = if book
             .properties
@@ -198,6 +198,7 @@ impl Vault<'_> {
             updated_at: now(),
             deleted_at: None,
             notion_id: book.notion_id.clone(),
+            claimed_id: None,
         })?;
         self.save_rows(&book, &folder)
     }

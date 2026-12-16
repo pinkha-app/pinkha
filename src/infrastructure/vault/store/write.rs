@@ -57,12 +57,35 @@ pub(crate) struct LeafWrite<'b> {
 }
 
 impl Vault<'_> {
+    /// The index's links as one leaf sees them; the names that resolve to
+    /// nothing are noted for [`Vault::index_links`].
     pub(crate) fn links(&self, current: Option<Uuid>) -> IndexLinks<'_> {
         IndexLinks {
             index: self.index,
             fs: self.fs,
             current,
+            misses: Some(&self.misses),
         }
+    }
+
+    /// The index's links for what is not a leaf being indexed (a `.base`).
+    pub(crate) fn quiet_links(&self) -> IndexLinks<'_> {
+        IndexLinks {
+            index: self.index,
+            fs: self.fs,
+            current: None,
+            misses: None,
+        }
+    }
+
+    /// Indexes what a leaf links to, and the names it could not resolve
+    /// since its text was last parsed (`unresolved_links`, § 7.1).
+    pub(crate) fn index_links(&self, id: Uuid, targets: &[Uuid]) -> Result<(), PinkhaError> {
+        self.index.set_links(id, targets)?;
+        let misses: Vec<String> = std::mem::take(&mut *self.misses.borrow_mut())
+            .into_iter()
+            .collect();
+        self.index.set_unresolved(id, &misses)
     }
 
     /// Reads a leaf's text. `id_path` is the path its provisional id comes
@@ -76,6 +99,7 @@ impl Vault<'_> {
         id: Option<Uuid>,
     ) -> Result<ParsedLeaf, PinkhaError> {
         let stem = paths::leaf_stem(paths::file_name(path)).unwrap_or(UNTITLED);
+        self.misses.borrow_mut().clear();
         let links = self.links(id);
         let parse_ctx = ParseContext {
             file_stem: stem,
@@ -118,7 +142,7 @@ impl Vault<'_> {
             return Ok(None);
         };
         let text = self.fs.read(&record.base_path)?;
-        let links = self.links(None);
+        let links = self.quiet_links();
         let inline = LeafInline { links: &links };
         let ctx = BaseContext::new(&record.path).with_inline(&inline);
         let book = parse_base(&text, &ctx)
@@ -367,7 +391,7 @@ impl Vault<'_> {
         )?;
         record.id_path = path.clone();
         self.index.put_leaf(&record)?;
-        self.index.set_links(record.id, &targets)?;
+        self.index_links(record.id, &targets)?;
         self.cache_passages(&leaf.blocks)?;
         Ok(record)
     }
@@ -390,11 +414,13 @@ impl Vault<'_> {
         link_targets(&leaf.blocks, &mut targets);
         let mut row_values = HashMap::new();
         // A book whose `.base` is a placeholder gives its rows no values
-        // until it downloads; the rows themselves are still read.
+        // until it downloads; the rows themselves are still read. So does
+        // one whose `.base` left since its folder was last refreshed.
         let schema = match ctx.book {
             Some(book_id) => match self.book_schema(book_id) {
                 Ok(schema) => schema,
                 Err(e) if super::scan::met_placeholder(&e) => None,
+                Err(PinkhaError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => None,
                 Err(e) => return Err(e),
             },
             None => None,
@@ -451,6 +477,7 @@ impl Vault<'_> {
             fingerprint: fingerprint(text),
             origin_dir: None,
             available: true,
+            claimed_id: None,
         };
         Ok((record, targets))
     }

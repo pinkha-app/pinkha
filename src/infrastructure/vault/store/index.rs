@@ -16,7 +16,8 @@
 //! The index never lives in the vault: a SQLite file synchronised by iCloud
 //! gets corrupted, and `.pinkha/` is for caches the app can refetch (§ 2.6).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, params};
 use serde::de::DeserializeOwned;
@@ -27,6 +28,12 @@ use crate::application::error::PinkhaError;
 use crate::domain::book::{BookMeta, PropertyValue};
 use crate::domain::leaf::{InlineText, LeafMeta};
 use crate::domain::shelf::{Shelf, ShelfMeta};
+
+use super::fs::{Download, EntryKind, FileStat};
+
+/// The version of the index's schema. An index of another version is
+/// rebuilt from the files at opening (PHASE-2-VAULT-APP § 7.1).
+pub const INDEX_VERSION: i32 = 2;
 
 /// Where an item is: in the library, or in the compost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +93,10 @@ pub struct LeafRecord {
     /// file is neither read nor written until it downloads.
     #[serde(default = "available_by_default")]
     pub available: bool,
+    /// The id its file states, when another file holds that id and this
+    /// one was given a provisional one (§ 5.1).
+    #[serde(default)]
+    pub claimed_id: Option<Uuid>,
 }
 
 fn available_by_default() -> bool {
@@ -134,6 +145,10 @@ pub struct ShelfRecord {
     pub created_at: String,
     pub updated_at: String,
     pub deleted_at: Option<String>,
+    /// The id its file states, when another folder holds that id and this
+    /// one was given a provisional one (a copy made in Finder, § 5.1).
+    #[serde(default)]
+    pub claimed_id: Option<Uuid>,
 }
 
 impl ShelfRecord {
@@ -169,6 +184,10 @@ pub struct BookRecord {
     pub updated_at: String,
     pub deleted_at: Option<String>,
     pub notion_id: Option<String>,
+    /// The id its file states, when another folder holds that id and this
+    /// one was given a provisional one (a copy made in Finder, § 5.1).
+    #[serde(default)]
+    pub claimed_id: Option<Uuid>,
 }
 
 impl BookRecord {
@@ -195,6 +214,9 @@ pub struct EntryAlias {
 
 pub struct Index {
     conn: Connection,
+    /// How many [`Index::transaction`] calls are running: SQLite has no
+    /// nested `BEGIN`, so an inner one joins the outer one.
+    depth: std::cell::Cell<u32>,
 }
 
 fn db(e: rusqlite::Error) -> PinkhaError {
@@ -251,7 +273,72 @@ CREATE TABLE IF NOT EXISTS entries (
     tabular INTEGER NOT NULL,
     PRIMARY KEY (book_id, entry_id)
 );
+CREATE TABLE IF NOT EXISTS files (
+    path TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    modified_ms INTEGER,
+    size INTEGER,
+    download TEXT NOT NULL,
+    has_conflicts INTEGER NOT NULL DEFAULT 0,
+    fingerprint TEXT
+);
+CREATE TABLE IF NOT EXISTS unresolved_links (
+    source TEXT NOT NULL,
+    stem_key TEXT NOT NULL,
+    PRIMARY KEY (source, stem_key)
+);
+CREATE INDEX IF NOT EXISTS unresolved_key ON unresolved_links(stem_key);
 ";
+
+/// What the index knew of a file at the last refresh: enough to tell,
+/// from a `walk`, that it did not change (§ 7.1). `modified_ms` is `None`
+/// for a file Pinkha just wrote: its date is not known yet, its bytes are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileRow {
+    pub kind: EntryKind,
+    pub modified_ms: Option<i64>,
+    pub size: Option<u64>,
+    pub download: Download,
+    pub has_conflicts: bool,
+    /// The SHA-256 of the bytes last read or written, when known.
+    pub fingerprint: Option<String>,
+}
+
+/// Milliseconds since the Unix epoch, as the host passes dates (§ 1.3).
+pub fn millis(time: Option<SystemTime>) -> Option<i64> {
+    let since = time?.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_millis()).ok()
+}
+
+impl FileRow {
+    pub fn of(stat: &FileStat, fingerprint: Option<String>) -> Self {
+        Self {
+            kind: stat.kind,
+            modified_ms: millis(stat.modified),
+            size: stat.size,
+            download: stat.download,
+            has_conflicts: stat.has_conflicts,
+            fingerprint,
+        }
+    }
+
+    /// True when `stat` says what this row says: the file did not change.
+    pub fn matches(&self, stat: &FileStat) -> bool {
+        self.kind == stat.kind
+            && self.modified_ms.is_some()
+            && self.modified_ms == millis(stat.modified)
+            && self.size == stat.size
+            && self.download == stat.download
+            && self.has_conflicts == stat.has_conflicts
+    }
+}
+
+fn kind_text(kind: EntryKind) -> &'static str {
+    match kind {
+        EntryKind::File => "file",
+        EntryKind::Dir => "dir",
+    }
+}
 
 fn to_json<T: Serialize>(value: &T) -> Result<String, PinkhaError> {
     Ok(serde_json::to_string(value)?)
@@ -274,7 +361,10 @@ impl Index {
             conn.execute_batch("PRAGMA journal_mode=WAL;").map_err(db)?;
         }
         conn.execute_batch(SCHEMA).map_err(db)?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            depth: std::cell::Cell::new(0),
+        })
     }
 
     /// Forgets every item, before a rebuild. The block ids and the row
@@ -282,9 +372,198 @@ impl Index {
     pub fn clear_items(&self) -> Result<(), PinkhaError> {
         self.conn
             .execute_batch(
-                "DELETE FROM leaves; DELETE FROM shelves; DELETE FROM books; DELETE FROM links;",
+                "DELETE FROM leaves; DELETE FROM shelves; DELETE FROM books; DELETE FROM links;
+                 DELETE FROM unresolved_links;",
             )
             .map_err(db)
+    }
+
+    /// The schema version this index was last built with (0: never).
+    pub fn version(&self) -> Result<i32, PinkhaError> {
+        self.conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(db)
+    }
+
+    pub fn set_version(&self, version: i32) -> Result<(), PinkhaError> {
+        self.conn
+            .execute_batch(&format!("PRAGMA user_version = {version}"))
+            .map_err(db)
+    }
+
+    // ------------------------------------------------------------ files
+
+    pub fn put_file(&self, path: &str, row: &FileRow) -> Result<(), PinkhaError> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO files
+                    (path, kind, modified_ms, size, download, has_conflicts, fingerprint)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    path,
+                    kind_text(row.kind),
+                    row.modified_ms,
+                    row.size.and_then(|s| i64::try_from(s).ok()),
+                    row.download.as_str(),
+                    row.has_conflicts,
+                    row.fingerprint,
+                ],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// The row of one path.
+    pub fn file(&self, path: &str) -> Result<Option<FileRow>, PinkhaError> {
+        Ok(self.files_where("path = ?1", path, "")?.remove(path))
+    }
+
+    /// The rows at `scope` and under it; every row for `""`.
+    pub fn files_within(&self, scope: &str) -> Result<BTreeMap<String, FileRow>, PinkhaError> {
+        let prefix = format!("{scope}/");
+        self.files_where(
+            "?1 = '' OR path = ?1 OR substr(path, 1, length(?2)) = ?2",
+            scope,
+            &prefix,
+        )
+    }
+
+    fn files_where(
+        &self,
+        condition: &str,
+        first: &str,
+        second: &str,
+    ) -> Result<BTreeMap<String, FileRow>, PinkhaError> {
+        let sql = format!(
+            "SELECT path, kind, modified_ms, size, download, has_conflicts, fingerprint
+             FROM files WHERE {condition}"
+        );
+        let mut stmt = self.conn.prepare(&sql).map_err(db)?;
+        let bound: Vec<&dyn rusqlite::ToSql> = if condition.contains("?2") {
+            vec![&first, &second]
+        } else {
+            vec![&first]
+        };
+        let rows = stmt
+            .query_map(bound.as_slice(), |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, Option<i64>>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, bool>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                ))
+            })
+            .map_err(db)?;
+        let mut out = BTreeMap::new();
+        for row in rows {
+            let (path, kind, modified_ms, size, download, has_conflicts, fingerprint) =
+                row.map_err(db)?;
+            out.insert(
+                path,
+                FileRow {
+                    kind: if kind == "dir" {
+                        EntryKind::Dir
+                    } else {
+                        EntryKind::File
+                    },
+                    modified_ms,
+                    size: size.and_then(|s| u64::try_from(s).ok()),
+                    download: Download::parse(&download),
+                    has_conflicts,
+                    fingerprint,
+                },
+            );
+        }
+        Ok(out)
+    }
+
+    /// Forgets the rows at `scope` and under it; every row for `""`.
+    pub fn forget_files_within(&self, scope: &str) -> Result<(), PinkhaError> {
+        let prefix = format!("{scope}/");
+        self.conn
+            .execute(
+                "DELETE FROM files
+                 WHERE ?1 = '' OR path = ?1 OR substr(path, 1, length(?2)) = ?2",
+                params![scope, prefix],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// Pinkha moved `from` to `to`: the rows follow, their dates unknown
+    /// (the next refresh checks their bytes against their fingerprints).
+    pub fn move_files(&self, from: &str, to: &str) -> Result<(), PinkhaError> {
+        let moved = self.files_within(from)?;
+        self.forget_files_within(from)?;
+        self.forget_files_within(to)?;
+        for (path, mut row) in moved {
+            row.modified_ms = None;
+            let rest = &path[from.len()..];
+            self.put_file(&format!("{to}{rest}"), &row)?;
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ unresolved links
+
+    /// The names a leaf's links could not resolve, by name key (§ 7.1): a
+    /// leaf of that name appearing makes the source resolve again.
+    pub fn set_unresolved(&self, source: Uuid, keys: &[String]) -> Result<(), PinkhaError> {
+        self.conn
+            .execute(
+                "DELETE FROM unresolved_links WHERE source = ?1",
+                params![source.to_string()],
+            )
+            .map_err(db)?;
+        for key in keys {
+            self.conn
+                .execute(
+                    "INSERT OR IGNORE INTO unresolved_links (source, stem_key) VALUES (?1, ?2)",
+                    params![source.to_string(), key],
+                )
+                .map_err(db)?;
+        }
+        Ok(())
+    }
+
+    pub fn unresolved_of(&self, source: Uuid) -> Result<Vec<String>, PinkhaError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT stem_key FROM unresolved_links WHERE source = ?1 ORDER BY stem_key")
+            .map_err(db)?;
+        let rows = stmt
+            .query_map(params![source.to_string()], |row| row.get::<_, String>(0))
+            .map_err(db)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(db)?);
+        }
+        Ok(out)
+    }
+
+    /// The leaves with a link they could not resolve to one of `keys`.
+    pub fn sources_missing(&self, keys: &[String]) -> Result<Vec<Uuid>, PinkhaError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT source FROM unresolved_links WHERE stem_key = ?1")
+            .map_err(db)?;
+        let mut out: Vec<Uuid> = Vec::new();
+        for key in keys {
+            let rows = stmt
+                .query_map(params![key], |row| row.get::<_, String>(0))
+                .map_err(db)?;
+            for row in rows {
+                if let Ok(id) = Uuid::parse_str(&row.map_err(db)?)
+                    && !out.contains(&id)
+                {
+                    out.push(id);
+                }
+            }
+        }
+        Ok(out)
     }
 
     // ------------------------------------------------------------ leaves
@@ -412,6 +691,12 @@ impl Index {
                 params![id.to_string()],
             )
             .map_err(db)?;
+        self.conn
+            .execute(
+                "DELETE FROM unresolved_links WHERE source = ?1",
+                params![id.to_string()],
+            )
+            .map_err(db)?;
         Ok(())
     }
 
@@ -448,6 +733,27 @@ impl Index {
         for row in rows {
             if let Ok(id) = Uuid::parse_str(&row.map_err(db)?) {
                 out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Every link and every unresolved name, sorted: for tests comparing
+    /// two indexes.
+    pub fn all_links(&self) -> Result<Vec<(String, String)>, PinkhaError> {
+        let mut out = Vec::new();
+        for sql in [
+            "SELECT source, target FROM links ORDER BY source, target",
+            "SELECT source, '?' || stem_key FROM unresolved_links ORDER BY source, stem_key",
+        ] {
+            let mut stmt = self.conn.prepare(sql).map_err(db)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(db)?;
+            for row in rows {
+                out.push(row.map_err(db)?);
             }
         }
         Ok(out)
@@ -728,15 +1034,36 @@ impl Index {
     }
 
     /// Runs `work` in one transaction: an index update is all or nothing.
+    /// Inside another transaction, `work` joins it.
     pub fn transaction<T>(
         &self,
         work: impl FnOnce() -> Result<T, PinkhaError>,
     ) -> Result<T, PinkhaError> {
+        self.attempt(|| work().map(Some))?
+            .ok_or_else(|| PinkhaError::Db("transaction abandoned".into()))
+    }
+
+    /// Like [`Index::transaction`], but `Ok(None)` abandons the work too:
+    /// everything it changed is rolled back.
+    pub fn attempt<T>(
+        &self,
+        work: impl FnOnce() -> Result<Option<T>, PinkhaError>,
+    ) -> Result<Option<T>, PinkhaError> {
+        if self.depth.get() > 0 {
+            return work();
+        }
         self.conn.execute_batch("BEGIN").map_err(db)?;
-        match work() {
-            Ok(value) => {
+        self.depth.set(1);
+        let outcome = work();
+        self.depth.set(0);
+        match outcome {
+            Ok(Some(value)) => {
                 self.conn.execute_batch("COMMIT").map_err(db)?;
-                Ok(value)
+                Ok(Some(value))
+            }
+            Ok(None) => {
+                self.conn.execute_batch("ROLLBACK").map_err(db)?;
+                Ok(None)
             }
             Err(e) => {
                 let _ = self.conn.execute_batch("ROLLBACK");
