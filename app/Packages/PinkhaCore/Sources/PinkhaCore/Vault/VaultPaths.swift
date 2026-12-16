@@ -11,20 +11,59 @@ public enum VaultPaths {
     /// `StdFileSystem::resolve`, plus the symbolic-link check that only the
     /// host can make.
     public static func resolve(_ path: String, under root: URL) -> URL? {
-        guard !path.hasPrefix("/") else { return nil }
-        let components = path.split(separator: "/", omittingEmptySubsequences: true)
-        guard !components.contains("..") else { return nil }
-        let meaningful = components.filter { $0 != "." }
-        var url = root
-        for component in meaningful {
-            url.appendPathComponent(String(component))
+        var resolver = Resolver(root: root)
+        return resolver.resolve(path)
+    }
+
+    /// `resolve` for a batch of paths under one root: the root and each
+    /// folder are made canonical once, not once per file. `realpath(3)`
+    /// stats every component of a path, and two of them per file were 690 ms
+    /// of the 1.5 s it took to read 2,500 files on the simulator
+    /// (PHASE-2-VAULT-APP § 7.3). Same answers as `resolve`, one by one.
+    public struct Resolver {
+        public let root: URL
+        private let canonicalRoot: String
+        private var canonicalFolders: [String: String] = [:]
+
+        public init(root: URL) {
+            self.root = root
+            canonicalRoot = VaultPaths.canonical(root)
         }
-        let canonicalRoot = canonical(root)
-        let canonicalURL = canonical(url)
-        guard canonicalURL == canonicalRoot || canonicalURL.hasPrefix(canonicalRoot + "/") else {
-            return nil
+
+        public mutating func resolve(_ path: String) -> URL? {
+            guard !path.hasPrefix("/") else { return nil }
+            let components = path.split(separator: "/", omittingEmptySubsequences: true)
+            guard !components.contains("..") else { return nil }
+            let meaningful = components.filter { $0 != "." }
+            guard !meaningful.isEmpty else { return root }
+            var url = root
+            for component in meaningful {
+                url.appendPathComponent(String(component))
+            }
+            let canonicalURL = canonical(of: url)
+            guard canonicalURL == canonicalRoot || canonicalURL.hasPrefix(canonicalRoot + "/") else {
+                return nil
+            }
+            return url
         }
-        return url
+
+        /// `realpath(folder)/name` equals `realpath(folder/name)` unless
+        /// `name` is itself a symbolic link — then the whole path is asked.
+        private mutating func canonical(of url: URL) -> String {
+            var info = Darwin.stat()
+            if lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK {
+                return VaultPaths.canonical(url)
+            }
+            let folder = url.deletingLastPathComponent()
+            let base: String
+            if let known = canonicalFolders[folder.path] {
+                base = known
+            } else {
+                base = VaultPaths.canonical(folder)
+                canonicalFolders[folder.path] = base
+            }
+            return base == "/" ? "/\(url.lastPathComponent)" : "\(base)/\(url.lastPathComponent)"
+        }
     }
 
     /// The vault path of `url` — the inverse of `resolve` — with a

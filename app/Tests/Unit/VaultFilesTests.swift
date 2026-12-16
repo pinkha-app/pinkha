@@ -165,6 +165,35 @@ struct VaultPathsTests {
         #expect(VaultPaths.resolve("escape/secret.md", under: root) == nil)
     }
 
+    /// The batch resolver of `readMany` caches each folder's canonical form:
+    /// it must answer exactly as `resolve` does, a link to a file outside
+    /// the vault included.
+    @Test func theBatchResolverAgreesWithResolve() throws {
+        let root = try makeRoot(); defer { try? FileManager.default.removeItem(at: root) }
+        let outside = try makeRoot(); defer { try? FileManager.default.removeItem(at: outside) }
+        let fm = FileManager.default
+        try fm.createDirectory(at: root.appendingPathComponent("Shelf"), withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: root.appendingPathComponent("Shelf/Note.md"))
+        try Data("s".utf8).write(to: outside.appendingPathComponent("secret.md"))
+        try fm.createSymbolicLink(at: root.appendingPathComponent("escape"), withDestinationURL: outside)
+        try fm.createSymbolicLink(
+            at: root.appendingPathComponent("Shelf/Link.md"),
+            withDestinationURL: outside.appendingPathComponent("secret.md"))
+        try fm.createSymbolicLink(
+            at: root.appendingPathComponent("Shelf/Inside.md"),
+            withDestinationURL: root.appendingPathComponent("Shelf/Note.md"))
+
+        var resolver = VaultPaths.Resolver(root: root)
+        let paths = ["", ".", "Shelf/Note.md", "Shelf/Link.md", "Shelf/Inside.md", "Shelf/New.md",
+                     "New/Deep/Leaf.md", "escape/secret.md", "escape", "../x.md", "/etc/hosts",
+                     "Shelf/Note.md"]
+        for path in paths {
+            #expect(resolver.resolve(path)?.path == VaultPaths.resolve(path, under: root)?.path, "\(path)")
+        }
+        #expect(resolver.resolve("Shelf/Link.md") == nil, "a link to a file outside")
+        #expect(resolver.resolve("Shelf/Inside.md") != nil)
+    }
+
     @Test func parentAndNameSplitTheLastComponent() {
         #expect(VaultPaths.parent(of: "a/b/c.md") == "a/b")
         #expect(VaultPaths.parent(of: "c.md") == "")

@@ -24,6 +24,30 @@ struct VaultSnapshotsTests {
         return url
     }
 
+    // MARK: Prepared destination
+
+    /// Resolved when the vault opened, used by the background passage: but
+    /// only for the series and the root it was chosen for (§ 7.3).
+    @Test func aPreparedDestinationServesOnlyItsSeriesAndRoot() {
+        let prepared = PreparedDestinations()
+        let series = SnapshotSeries.vault(key: "A")
+        let root = URL(fileURLWithPath: "/vaults/A", isDirectory: true)
+        let folder = URL(fileURLWithPath: "/snapshots/Vault/A", isDirectory: true)
+        #expect(prepared.destination(for: series, root: root) == nil, "nothing prepared yet")
+
+        prepared.remember((folder, true), for: series, root: root)
+        let found = prepared.destination(for: series, root: URL(fileURLWithPath: "/vaults/./A"))
+        #expect(found?.url == folder)
+        #expect(found?.dansICloud == true)
+        #expect(prepared.destination(for: .vault(key: "B"), root: root) == nil, "another vault")
+        #expect(prepared.destination(for: series, root: URL(fileURLWithPath: "/vaults/B")) == nil,
+                "the vault moved: chosen again")
+
+        // Resolved again with no folder outside the vault: forgotten.
+        prepared.remember(nil, for: series, root: root)
+        #expect(prepared.destination(for: series, root: root) == nil)
+    }
+
     // MARK: Series
 
     @Test func aVaultSeriesHasItsOwnFolderAndPrefix() {

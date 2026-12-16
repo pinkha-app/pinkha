@@ -1426,6 +1426,115 @@ Plus le passage FFI de 2 500 `VaultWalkEntry` (quelques centaines de Kio de
 `RustBuffer`), négligeable devant le reste. Le premier passage se fait en
 `Task.detached` derrière l'écran d'ouverture ; les suivants ne se voient pas.
 
+### 7.3 L'instantané au passage en arrière-plan — mesuré (#478)
+
+**Le symptôme** (S6, #476) : 2,9 s pour l'instantané d'un vault de 5 fichiers
+sur le simulateur iOS 27.2. Il tourne au passage en arrière-plan, sous
+`beginBackgroundTask` : il doit tenir bien en deçà du sursis d'iOS (~30 s).
+
+**Comment on a mesuré.** Des horodatages autour de chaque phase
+(`refresh`, `walk`, `read_many`, empreintes, écriture SQLite, rotation,
+résolution du dossier, attente du verrou du store), en trois endroits :
+
+- **Mac** (M3 Max, `--release`, disque, `LocalVaultFiles<StdFileSystem>`) —
+  test `measure_vault_snapshot` de `tests/e2e_vault_backup.rs`, ignoré par
+  défaut ;
+- **simulateur, premier plan** — un test d'intégration jetable, la vraie
+  `CoordinatedVaultFiles`, chaque appel au port chronométré ;
+- **l'app réelle sur le simulateur, en arrière-plan** — vault local amorcé
+  (5 puis 2 500 feuilles), lancement à froid, puis Réglages au premier plan ;
+  sortie de la console et journal `snapshot written in … s`.
+
+Rust en debug sur le simulateur (`ensure-ffi-fresh.sh`), comme le jour du
+symptôme. Simulateur jetable (`simulateur-jetable.sh`), rendu après.
+
+#### Où passait le temps
+
+| Phase | Mesuré | Verdict |
+|---|---|---|
+| clés iCloud de **chaque** entrée (`isUbiquitousItem`, `…DownloadingStatus`, `…HasUnresolvedConflicts`) | `walk` de 2 525 entrées dans l'app : **3 531 ms** avec, **26 ms** sans (premier plan) ; en arrière-plan, > 30 s avec, **27 ms** sans | **la cause** : un appel au démon iCloud par entrée, freiné en arrière-plan |
+| deux `walk` par instantané (celui du `refresh`, puis celui de la capture) | 270–310 ms chacun pour 2 500 (premier plan) | le second est inutile |
+| `VaultPaths.resolve` dans `readMany` : deux `realpath(3)` par fichier, dont un sur la racine | **690 ms** sur 1,5 s de `readMany` (2 500) | la racine et chaque dossier une seule fois suffisent |
+| vérification iCloud de chaque fichier lu (`refusePlaceholder`) | 160–207 ms (2 500, premier plan) | même cause que la première ligne |
+| résolution du dossier (`url(forUbiquityContainerIdentifier:)` + création) | 4–483 ms au passage, **hors** du temps journalisé | sur l'échéance : à faire avant |
+| écriture SQLite | 2–50 ms (5) ; 10–28 ms (2 500) | sans objet |
+| rotation (`inspect` du plus récent seulement, et seulement au-delà de 7) | ≤ 23 ms | sans objet |
+| attente du verrou du store | 5–230 µs | sans objet |
+| délai d'une coordination | aucun : l'accès commence en 2–3 ms | sans objet |
+
+**Le temps CPU tranche.** Le fil de l'instantané consomme **16–45 ms de CPU**
+à chaque passage (5 fichiers), quand le temps réel va de 35 ms à 2,9 s : les
+passages lents **attendent**, ils ne calculent pas. Ce qu'ils attendent, ce
+sont les réponses du démon iCloud, une par entrée et par clé — d'où un
+« coût fixe » qui ne dépendait pas du nombre de fichiers mais de la charge du
+système à ce moment-là. La charge de la machine hôte (moyenne de 30 à 980
+pendant ces mesures, d’autres sessions compilant) l'amplifie : une app en
+arrière-plan passe après tout le monde.
+
+**Deux pistes écartées par la mesure.** Passer l'instantané en
+`.userInitiated` l'a ralenti (4–19 s contre 0,09–2,4 s en `.utility`, mêmes
+conditions) : la priorité reste `.utility`. Supprimer le journal SQLite et ne
+synchroniser qu'une fois avant le renommage coûtait 2–6 ms de plus sur le Mac
+(`sync_all` y est un `F_FULLFSYNC`) sans rien gagner ailleurs : abandonné.
+
+#### Ce qui a changé
+
+1. **Les clés iCloud ne sont demandées que pour un vault dans iCloud.**
+   `CoordinatedVaultFiles` demande une fois, à sa création, si la racine est
+   ubiquitaire ; sinon, rien de ce qu'elle contient ne l'est (un `walk` ne
+   suit jamais un lien symbolique), et `walk`, `stat` et `readMany` s'en
+   tiennent aux clés locales. La réponse est la même qu'avant —
+   `notUbiquitous` —, l'index ne voit aucun changement.
+2. **Un seul `walk` par opération du store.** `Lens` retient le `walk("")`
+   jusqu'à la première écriture de Pinkha ; le `refresh` qui précède la
+   capture la lui laisse (`drop_prefetch`, qui garde le `walk`, au lieu de
+   `forget`).
+3. **`VaultPaths.Resolver`** : `readMany` rend la racine et chaque dossier
+   canoniques une fois par lot, et ne refait le chemin entier que pour un
+   fichier qui est lui-même un lien symbolique. Mêmes réponses que `resolve`
+   (test `theBatchResolverAgreesWithResolve`).
+4. **Le dossier des instantanés est résolu à l'ouverture du vault**
+   (`LibrarySnapshots.prepareVaultDestination`, depuis `VaultOpener`, hors du
+   fil principal), puis de nouveau **après** chaque instantané — le suivant
+   apprend ainsi qu'iCloud est arrivé, ou parti. Le passage en arrière-plan
+   ne fait plus que lire la réponse.
+
+#### Avant / après
+
+| Cas | Avant | Après |
+|---|---|---|
+| Mac, 5 fichiers | 3,0–3,6 ms, 3 appels au port | 2,1–5,3 ms, **2 appels** |
+| Mac, 2 500 fichiers | 83–125 ms | 91–135 ms (*) |
+| simulateur, premier plan, 5 fichiers | 16–39 ms | 7–20 ms |
+| simulateur, premier plan, 2 500 fichiers | **1,83–2,35 s** (`walk` 2 × 265–312 ms, `readMany` 1,11–1,56 s) | **0,65–0,69 s** (`walk` 30–42 ms, `readMany` 445–476 ms) |
+| app, arrière-plan, 5 fichiers | 85 ms – **2,4 s** (+ 4–483 ms de dossier), charge de l'hôte 30–150 ; jusqu'à 17,8 s avec le seul correctif du `walk` | **14–263 ms** (+ < 1 ms de dossier), charge de l'hôte **435–980** |
+| app, arrière-plan, 2 500 fichiers | **jamais fini** : le seul `walk` du `refresh` prend 27–28 s, l'app est suspendue avant d'écrire | **2,5–11,1 s**, tous écrits (charge de l'hôte 55–150) |
+
+(*) Sur le Mac l'instantané n'a jamais été le problème : ~0,1 s pour 2 500
+feuilles, un dixième de la cible d'une seconde. La différence avant/après y
+tient dans le bruit ; le gain est côté hôte iOS.
+
+#### La garde contre la régression
+
+`a_snapshot_crosses_to_the_host_a_fixed_number_of_times`
+(`tests/integration_ffi_vault_backup.rs`) compte les appels au port, pas les
+millisecondes (#467) : un instantané d'un vault à jour fait **un `walk` et un
+`read_many`**, rien d'autre, pour 3 comme pour 60 feuilles ; après des
+modifications faites ailleurs, le même nombre d'appels pour 3 et pour 60. Les
+deux `walk` d'avant la font échouer (vérifié). Côté Swift :
+`aVaultOutsideICloudIsNotAskedForICloudKeys`, et le test du `Resolver`.
+
+#### Ce qui reste
+
+- **Un vault dans iCloud** (`pinkhaCloud`, ou un dossier choisi dans iCloud
+  Drive) demande toujours les clés iCloud de chaque entrée : il en a besoin
+  (fantômes, conflits). Le simulateur n'a pas de compte iCloud : ce coût n'a
+  pas pu être mesuré ici. **À mesurer sur l'iPhone** — et, s'il est du même
+  ordre, lire l'état de téléchargement dans les résultats de la
+  `NSMetadataQuery` (§ 3.3) plutôt que fichier par fichier.
+- `readMany` reste ~0,45 s pour 2 500 fichiers au premier plan : une
+  coordination par fichier, exigée par Apple à l'intérieur du `prepare`.
+
 ---
 
 ## 8. Découpage en PR
