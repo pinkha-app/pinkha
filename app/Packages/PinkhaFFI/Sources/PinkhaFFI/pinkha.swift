@@ -722,7 +722,7 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Writes a leaf, its sub-pages and their covers to a `.pinkha` file
      * that another Pinkha opens as a fresh copy.
      */
-    func exportLeafBundle(leafId: String, destPath: String, coversDir: String) throws 
+    func exportLeafBundle(leafId: String, destPath: String, coversDir: String, imagesDir: String) throws 
     
     /**
      * The leaf as Markdown, for apps that are not Pinkha.
@@ -809,7 +809,7 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     /**
      * Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
      */
-    func importLeafBundle(sourcePath: String, coversDir: String) throws  -> String
+    func importLeafBundle(sourcePath: String, coversDir: String, imagesDir: String) throws  -> String
     
     /**
      * Imports a single standalone Notion page (and any nested child-
@@ -1700,13 +1700,14 @@ open func emptyTrash()throws  -> UInt32  {
      * Writes a leaf, its sub-pages and their covers to a `.pinkha` file
      * that another Pinkha opens as a fresh copy.
      */
-open func exportLeafBundle(leafId: String, destPath: String, coversDir: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+open func exportLeafBundle(leafId: String, destPath: String, coversDir: String, imagesDir: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_export_leaf_bundle(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(leafId),
         FfiConverterString.lower(destPath),
-        FfiConverterString.lower(coversDir),uniffiCallStatus
+        FfiConverterString.lower(coversDir),
+        FfiConverterString.lower(imagesDir),uniffiCallStatus
     )
 }
 }
@@ -1928,13 +1929,14 @@ open func importFromNotion(token: String, bookId: String, coversDir: String?, up
     /**
      * Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
      */
-open func importLeafBundle(sourcePath: String, coversDir: String)throws  -> String  {
+open func importLeafBundle(sourcePath: String, coversDir: String, imagesDir: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_import_leaf_bundle(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(sourcePath),
-        FfiConverterString.lower(coversDir),uniffiCallStatus
+        FfiConverterString.lower(coversDir),
+        FfiConverterString.lower(imagesDir),uniffiCallStatus
     )
 })
 }
@@ -4774,7 +4776,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_empty_trash() != 53275) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_bundle() != 286) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_bundle() != 19385) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_markdown() != 26120) {
@@ -4816,7 +4818,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion() != 14124) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_import_leaf_bundle() != 35309) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_import_leaf_bundle() != 23327) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_page() != 57882) {

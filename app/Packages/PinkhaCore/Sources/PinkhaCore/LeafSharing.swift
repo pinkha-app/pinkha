@@ -20,7 +20,8 @@ public enum LeafSharing {
         try api.exportLeafBundle(
             leafId: leafId,
             destPath: file.path,
-            coversDir: try CoverImageStorage.directory().path
+            coversDir: try CoverImageStorage.directory().path,
+            imagesDir: try ImageStorage.directory().path
         )
         return file
     }
@@ -33,7 +34,8 @@ public enum LeafSharing {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         return try api.importLeafBundle(
             sourcePath: url.path,
-            coversDir: try CoverImageStorage.directory().path
+            coversDir: try CoverImageStorage.directory().path,
+            imagesDir: try ImageStorage.directory().path
         )
     }
 

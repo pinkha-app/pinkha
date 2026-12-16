@@ -715,6 +715,31 @@ elle ; sinon elle suit le défaut, y compris quand il change.
   dans le même lot que la typographie. Changer l'une détache donc aussi
   l'autre du défaut.
 
+### Images dans une feuille (2026-12-16)
+
+`BlockContent::Image { file, caption, width }` : la base ne garde que le
+**nom** du fichier (`<uuid>.<ext>`), comme pour les couvertures ; les octets
+vivent dans `Application Support/Pinkha/Images/` (`ImageStorage`).
+
+- **Originaux conservés** (choix de l'auteur) : HEIC reste HEIC. L'affichage
+  passe TOUJOURS par `ImageStorage.thumbnail(maxPixelSize:)` (ImageIO), à la
+  largeur de colonne × l'échelle d'écran — une photo de 12 Mpx décodée
+  entière pèse ~48 Mo. Plein écran plafonné à 4 096 px.
+- **Légende = les spans du bloc** (`spansOrEmpty` / `withSpans`) : éditeur
+  riche, rafales et annulation réutilisés tels quels. Recherche, Markdown
+  (`🖼 légende`) et réécriture des liens la voient.
+- **Pièges clavier** : Retour arrière au début d'une légende ne fusionne pas
+  (ça supprimerait l'image) ; un texte ne se fusionne pas DANS une légende.
+- **Sources** (`ImageInsertion.swift`) : Photos (`loadTransferable(Data)`,
+  l'original), appareil photo (HEIC pleine taille), Fichiers, Coller.
+- **Les images voyagent avec la base** : réplique iCloud `Snapshots/Images/`
+  (`CoverBackup.Folder`, mêmes règles que les couvertures : rien n'est
+  effacé côté iCloud, la restauration ne recopie que ce qui manque),
+  archive d'export (`Images/`), paquet `.pinkha` (champ `images`, version 2
+  dès qu'il y a une image, plafond 256 Mo ; noms neufs à l'arrivée).
+- Reste à faire : purger les fichiers d'images dont le bloc n'existe plus
+  (au vidage du Compost), et importer les images Notion/Craft.
+
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
 « Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne

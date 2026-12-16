@@ -31,7 +31,12 @@ use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf};
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 1;
+pub const BUNDLE_VERSION: u32 = 2;
+
+/// Version written for a bundle without image blocks: any Pinkha since
+/// sharing exists can read it. Version 2 adds image blocks, which an older
+/// app cannot decode — it then says "update the app" instead of failing.
+const PLAIN_BUNDLE_VERSION: u32 = 1;
 
 const LEAF_LINK: &str = "pinkha://leaf/";
 
@@ -46,6 +51,9 @@ pub struct LeafBundle {
     /// Cover file name → image bytes, base 64. Filled by the FFI layer.
     #[serde(default)]
     pub covers: BTreeMap<String, String>,
+    /// Image-block file name → original bytes, base 64. Filled by the FFI.
+    #[serde(default)]
+    pub images: BTreeMap<String, String>,
 }
 
 /// A cover stored as a file next to the database (not a preset, not a URL).
@@ -119,10 +127,15 @@ pub fn collect_bundle(uow: &dyn UnitOfWork, root: Uuid) -> Result<LeafBundle, Pi
     }
     Ok(LeafBundle {
         format: BUNDLE_FORMAT.to_string(),
-        version: BUNDLE_VERSION,
+        version: if leaves.iter().any(|l| has_image(&l.blocks)) {
+            BUNDLE_VERSION
+        } else {
+            PLAIN_BUNDLE_VERSION
+        },
         root,
         leaves,
         covers: BTreeMap::new(),
+        images: BTreeMap::new(),
     })
 }
 
@@ -148,7 +161,45 @@ fn remap_runs(runs: &mut [InlineText], ids: &HashMap<Uuid, Uuid>) {
     }
 }
 
+fn has_image(blocks: &[Block]) -> bool {
+    blocks
+        .iter()
+        .any(|b| matches!(b.content, BlockContent::Image { .. }) || has_image(&b.children))
+}
+
+/// Every image file the bundle's leaves show, once each — what the FFI
+/// layer reads into `images` before writing the file.
+pub fn image_files(bundle: &LeafBundle) -> Vec<String> {
+    fn walk(blocks: &[Block], out: &mut Vec<String>) {
+        for block in blocks {
+            if let BlockContent::Image { file, .. } = &block.content
+                && !out.contains(file)
+            {
+                out.push(file.clone());
+            }
+            walk(&block.children, out);
+        }
+    }
+    let mut out = Vec::new();
+    for leaf in &bundle.leaves {
+        walk(&leaf.blocks, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
 fn remap_blocks(blocks: &mut [Block], ids: &HashMap<Uuid, Uuid>) {
+    remap_blocks_with_images(blocks, ids, &HashMap::new());
+}
+
+/// `images` maps each image file of the bundle to the name it was saved
+/// under on this device; an image missing from it keeps its old name and
+/// shows as "not found" rather than vanishing with its caption.
+fn remap_blocks_with_images(
+    blocks: &mut [Block],
+    ids: &HashMap<Uuid, Uuid>,
+    images: &HashMap<String, String>,
+) {
     for block in blocks.iter_mut() {
         // Block ids are drawn anew too: importing one's own file must not put
         // two blocks with one id in the same library.
@@ -192,10 +243,15 @@ fn remap_blocks(blocks: &mut [Block], ids: &HashMap<Uuid, Uuid>) {
             }
             // The caption may link to other leaves; the file itself is renamed
             // on import, with the other images of the bundle.
-            BlockContent::Image { caption, .. } => remap_runs(caption, ids),
+            BlockContent::Image { file, caption, .. } => {
+                if let Some(saved) = images.get(file.as_str()) {
+                    *file = saved.clone();
+                }
+                remap_runs(caption, ids)
+            }
             BlockContent::Divider | BlockContent::Breadcrumb | BlockContent::Code { .. } => {}
         }
-        remap_blocks(&mut block.children, ids);
+        remap_blocks_with_images(&mut block.children, ids, images);
     }
 }
 
@@ -234,6 +290,7 @@ pub fn import_bundle(
     uow: &dyn UnitOfWork,
     bundle: LeafBundle,
     covers: &HashMap<String, String>,
+    images: &HashMap<String, String>,
 ) -> Result<Uuid, PinkhaError> {
     check_bundle(&bundle)?;
     let ids: HashMap<Uuid, Uuid> = bundle
@@ -264,7 +321,7 @@ pub fn import_bundle(
             Some(c) if is_local_cover(&c) => covers.get(&c).cloned(),
             other => other,
         };
-        remap_blocks(&mut leaf.blocks, &ids);
+        remap_blocks_with_images(&mut leaf.blocks, &ids, images);
         uow.leaves().save(&leaf)?;
     }
     Ok(new_root)

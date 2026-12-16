@@ -85,6 +85,17 @@
         }
       }
     },
+    "%lld images are in iCloud but missing on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld images sont dans iCloud mais absentes de cet appareil."
+          }
+        }
+      }
+    },
     "%lld leaves follow the default again.": {
       "extractionState": "manual",
       "localizations": {
@@ -1955,6 +1966,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toutes les feuilles utilisent ce rendu, sauf celles que vous avez personnalisées depuis la feuille elle-même."
+          }
+        }
+      }
+    },
+    "Export writes your whole library — leaves, books, shelves, covers and images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’export écrit toute votre bibliothèque — feuilles, livres, étagères, couvertures et images — dans un seul fichier à garder où vous voulez. La base qu’il contient est en SQLite standard, lisible sans Pinkha."
           }
         }
       }
@@ -4194,6 +4216,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restaurer"
+          }
+        }
+      }
+    },
+    "Restore images": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer les images"
+          }
+        }
+      }
+    },
+    "Restoring also brings back the covers and images saved in iCloud. Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La restauration ramène aussi les couvertures et les images sauvegardées dans iCloud. Votre bibliothèque actuelle est d’abord enregistrée en instantané : une restauration peut toujours être annulée depuis cette liste."
           }
         }
       }

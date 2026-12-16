@@ -131,7 +131,7 @@ public struct BackupView: View {
                 Text(lastBackupText).foregroundStyle(.secondary)
             }
         } footer: {
-            Text("Export writes your whole library — leaves, books, shelves and cover images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.")
+            Text("Export writes your whole library — leaves, books, shelves, covers and images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.")
         }
     }
 
@@ -183,7 +183,7 @@ public struct BackupView: View {
                 restoreCovers()
             } label: {
                 HStack {
-                    Label("Restore cover images", systemImage: "photo.on.rectangle.angled")
+                    Label("Restore images", systemImage: "photo.on.rectangle.angled")
                     Spacer()
                     if restoringCovers {
                         ProgressView()
@@ -194,7 +194,7 @@ public struct BackupView: View {
             }
             .disabled(restoringCovers)
         } footer: {
-            Text("\(missingCovers) cover images are in iCloud but missing on this device.")
+            Text("\(missingCovers) images are in iCloud but missing on this device.")
         }
     }
 
@@ -207,7 +207,7 @@ public struct BackupView: View {
             restoringCovers = false
             store?.load()
             if let out, out.failed > 0 {
-                failure = "\(out.copied) cover images restored, \(out.failed) could not be read from iCloud. Try again in a moment."
+                failure = "\(out.copied) images restored, \(out.failed) could not be read from iCloud. Try again in a moment."
                 Haptic.warning()
             } else {
                 Haptic.success()
@@ -236,7 +236,7 @@ public struct BackupView: View {
         } header: {
             Text("Restore a snapshot")
         } footer: {
-            Text("Restoring also brings back cover images saved in iCloud. Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.")
+            Text("Restoring also brings back the covers and images saved in iCloud. Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.")
         }
     }
 
