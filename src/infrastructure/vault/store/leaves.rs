@@ -87,11 +87,12 @@ impl Vault<'_> {
             .ok_or(PinkhaError::NotFound(id))
     }
 
-    pub(crate) fn load_leaf(&self, id: Uuid) -> Result<Leaf, PinkhaError> {
+    /// A live leaf's record and the text its file holds now. A file moved
+    /// or renamed outside the app is found again by its id (§ 5.1) — its
+    /// folder first, then the whole vault (PHASE-2 § 7.1).
+    fn read_live_leaf(&self, id: Uuid) -> Result<(LeafRecord, String), PinkhaError> {
         let mut record = self.live_leaf(id)?;
         if self.fs.kind(&record.path)? != Some(EntryKind::File) {
-            // Moved or renamed outside the app: found again by its id
-            // (§ 5.1) — its folder first, then the whole vault (PHASE-2 § 7.1).
             self.refresh(Some(&[paths::parent(&record.path).to_string()]))?;
             if self.live_leaf(id).is_err() {
                 self.refresh(None)?;
@@ -99,6 +100,25 @@ impl Vault<'_> {
             record = self.live_leaf(id)?;
         }
         let text = self.fs.read(&record.path)?;
+        Ok((record, text))
+    }
+
+    /// The guard of § 4.3, met **before** an edit reads the leaf: when the
+    /// file no longer holds the text the editor was served, the edit is a
+    /// conflict. Met only at the save, it comes too late for a block edit:
+    /// the ids of blocks without `^id` derive from their position, a text
+    /// changed elsewhere deals them again, and the edit misses its block
+    /// first (PHASE-2-VAULT-APP § 4.5).
+    pub(crate) fn ensure_still_served(&self, id: Uuid, served: &str) -> Result<(), PinkhaError> {
+        let (_, text) = self.read_live_leaf(id)?;
+        if fingerprint(&text) != served {
+            return Err(PinkhaError::Conflict { leaf_id: id });
+        }
+        Ok(())
+    }
+
+    pub(crate) fn load_leaf(&self, id: Uuid) -> Result<Leaf, PinkhaError> {
+        let (record, text) = self.read_live_leaf(id)?;
         if fingerprint(&text) != record.fingerprint {
             // Changed outside the app: the index catches up on the way.
             let parsed = self.parse_text(

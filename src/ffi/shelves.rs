@@ -143,7 +143,9 @@ impl PinkhaApi {
     ) -> Result<(), PinkhaError> {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let parent = new_parent_leaf_id.as_deref().map(parse_uuid).transpose()?;
-        use_cases::update_leaf_parent(&self.uow(), leaf_uuid, parent).map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::update_leaf_parent(uow, leaf_uuid, parent)
+        })
     }
 
     /// Lists root pages (leaves with no parent). Drives the home view.

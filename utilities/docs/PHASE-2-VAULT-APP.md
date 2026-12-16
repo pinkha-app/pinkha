@@ -911,14 +911,50 @@ feuille.
   la modification non enregistrée est abandonnée). « La mémoire écrase le
   disque » n'est **pas** offert : c'est exactement l'écrasement silencieux
   que la garde existe pour empêcher, et « les deux » garde déjà la mémoire.
-- **Un conflit arrive aussi sous la forme `NotFound(id_de_bloc)`.** Mesuré
-  dans `VaultConflictIntegrationTests` : chaque appel d'édition FFI relit le
+- ~~**Un conflit arrive aussi sous la forme `NotFound(id_de_bloc)`.**~~
+  **Résolu côté Rust (issue #474).** Mesuré dans
+  `VaultConflictIntegrationTests` : chaque appel d'édition FFI relit le
   fichier **actuel** ; quand il a changé ailleurs, les ids de blocs sont
-  redistribués (§ 4.4) et `update_block` manque son bloc **avant** d'atteindre
-  la garde. Côté Swift, sur un vault, un `NotFound` qui ne nomme pas la
-  feuille elle-même est lu comme le même conflit. Plus propre, côté Rust :
-  vérifier l'empreinte servie **avant** d'appliquer une édition de
-  l'éditeur — à proposer à la piste Rust.
+  redistribués (§ 4.4) et `update_block` manquait son bloc **avant**
+  d'atteindre la garde. Swift lisait donc, sur un vault, un `NotFound` qui
+  ne nommait pas la feuille comme le même conflit — lecture ambiguë, un vrai
+  `NotFound` lui ressemblait. Désormais :
+  - **Où** : `PinkhaApi::edit_leaf`, au FFI — la racine de composition, qui
+    décide déjà que `get_leaf_json` est le chargement de l'éditeur
+    (`load_for_editing`) ; la comparaison elle-même vit dans le store
+    (`ensure_unchanged_since_served`), et **les ports ne changent pas**
+    (§ 4.3). Un trait `LeafRepository` ne sait pas distinguer la lecture
+    d'une édition de celle d'une recherche ou d'un partage ; refuser dans
+    `load` casserait celles-ci.
+  - **Quoi** : avant d'appliquer l'édition, l'empreinte servie est comparée
+    à celle du fichier ; différentes → `Conflict { leaf_id }`, rien lu ni
+    écrit. Si l'édition échoue quand même (le fichier a bougé entre la
+    vérification et sa propre lecture), la vérification est refaite : un
+    fichier changé fait de l'erreur un `Conflict`. La garde de `save`
+    reste, pour la même course quand l'édition réussit.
+  - **Les 24 points d'entrée couverts** — ceux qui chargent la feuille, la
+    changent et la sauvent par `LeafRepository::save`, donc ceux que la
+    garde de `save` refusait déjà : `update_leaf_title`, `_cover`, `_icon`,
+    `_accent_color`, `_locked`, `_published_at`, `_text_direction`,
+    `_theme`, `_reader_settings`, `update_leaf_parent`, `insert_block_tree`,
+    `add_block`, `add_child_block`, `update_block`, `set_block_color`,
+    `set_block_background_color`, `set_block_text_direction`,
+    `delete_block`, `duplicate_block`, `reorder_blocks`,
+    `reorder_child_blocks`, `move_block`, `indent_block`, `outdent_block`.
+  - **Hors de la vérification, comme R4 l'a voulu** : épingler, l'ordre
+    manuel, ranger sur une étagère, composter / restaurer / purger. Ce sont
+    les réécritures de la Library : elles passent par leurs propres
+    méthodes du port, repartent du fichier tel qu'il est, ne perdent rien —
+    et une feuille servie il y a longtemps ne doit pas les bloquer, puisque
+    l'empreinte servie ne s'efface pas à la fermeture de l'éditeur.
+  - **Un second défaut, trouvé par le test de propriété** : après un
+    changement extérieur, la première lecture rendait les ids dérivés, les
+    suivantes les remappaient avec la carte `block_ids` de l'ancien texte —
+    l'éditeur rouvert manquait ses blocs alors que rien n'avait changé
+    depuis. `block_ids` ne vaut plus que pour le texte pour lequel il a été
+    fait (VAULT-FORMAT § 20.9).
+  - **Swift** : `LeafViewModel.report` ne lit plus `NotFound` comme un
+    conflit ; un `NotFound` veut de nouveau dire « introuvable ».
 - **La version de l'éditeur** (`editorLeafJson`) part du JSON chargé, avec le
   titre, la couverture, l'icône et les blocs en mémoire, ré-imbriqués depuis
   leurs profondeurs (l'inverse de `flattenBlocks`) ; Rust la lit avec

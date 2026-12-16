@@ -327,6 +327,23 @@ impl MarkdownVaultStore {
         Ok(leaf)
     }
 
+    /// Refuses an edit of the editor before it starts (PHASE-2-VAULT-APP
+    /// § 4.5): [`PinkhaError::Conflict`] when the leaf was served to the
+    /// editor and its file holds something else now. A leaf never served
+    /// has no editor model to protect, and passes.
+    ///
+    /// Each edit the app sends (`update_block`, `update_leaf_title`…) loads
+    /// the leaf again before changing it; from a text changed elsewhere,
+    /// that load deals the ids of the blocks again, and the edit would miss
+    /// its block (`NotFound`) before the save's guard could name the
+    /// conflict.
+    pub fn ensure_unchanged_since_served(&self, id: Uuid) -> Result<(), PinkhaError> {
+        let Some(served) = self.served(id) else {
+            return Ok(());
+        };
+        self.with(|vault| vault.ensure_still_served(id, &served))
+    }
+
     /// Remembers the text a load served, for the guard of the next save.
     fn serve(&self, id: Uuid, fingerprint: Option<String>) {
         let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());

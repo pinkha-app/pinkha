@@ -47,6 +47,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
+use crate::application::error::PinkhaError as CoreError;
 use crate::infrastructure::no_op_unit_of_work::NoOpUnitOfWork;
 use crate::infrastructure::sqlite_book_store::SqliteBookStore;
 use crate::infrastructure::sqlite_leaf_store::SqliteLeafStore;
@@ -148,6 +149,45 @@ impl PinkhaApi {
             Backend::Classic { docs, dbs, shelves } => NoOpUnitOfWork::new(docs, dbs, shelves),
             Backend::Vault { store } => NoOpUnitOfWork::new(store, store, store),
         }
+    }
+
+    /// Runs an edit of `leaf` that loads it, changes it and saves it back
+    /// (PHASE-2-VAULT-APP § 4.5).
+    ///
+    /// On a vault, such an edit names its blocks by the ids of the text the
+    /// editor was served. When the file changed elsewhere since, it is
+    /// refused with `Conflict` before it reads anything, rather than
+    /// failing on a block whose id was dealt again (`NotFound`). These are
+    /// exactly the edits the save's guard (§ 4.3) already refuses after a
+    /// change elsewhere: the check names that conflict before the load.
+    ///
+    /// The file can still change between that check and the edit's own
+    /// read. An edit that then fails is checked once more: if the file no
+    /// longer holds the served text, its error was computed against a text
+    /// the editor never saw, and the answer is `Conflict` again. The save's
+    /// guard covers the same race for an edit that succeeds.
+    ///
+    /// The Library's own rewrites (pin, manual order, move to a shelf,
+    /// compost) go through their own port methods, start from the file as
+    /// it is, and stay outside, as R4 decided: they lose nothing, and a
+    /// leaf served long ago must not block them.
+    fn edit_leaf<T>(
+        &self,
+        leaf: Uuid,
+        edit: impl FnOnce(&NoOpUnitOfWork<'_>) -> Result<T, CoreError>,
+    ) -> Result<T, PinkhaError> {
+        let uow = self.uow();
+        let Backend::Vault { store } = &self.backend else {
+            return edit(&uow).map_err(PinkhaError::from);
+        };
+        store.ensure_unchanged_since_served(leaf)?;
+        edit(&uow).map_err(|error| match error {
+            CoreError::Conflict { .. } => error.into(),
+            error => match store.ensure_unchanged_since_served(leaf) {
+                Err(conflict @ CoreError::Conflict { .. }) => conflict.into(),
+                _ => error.into(),
+            },
+        })
     }
 
     /// The SQLite stores, for what only the classic library does (its
