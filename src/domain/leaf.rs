@@ -29,7 +29,7 @@ pub fn is_symbol_icon(icon: &str) -> bool {
 }
 
 /// Content variant of a block — determines how it is rendered and edited.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BlockContent {
     /// Rich-text paragraph.
     Text(Vec<InlineText>),
@@ -117,6 +117,10 @@ pub enum BlockContent {
         #[serde(default)]
         passage: Option<VersePassage>,
     },
+    /// Markdown that Pinkha cannot interpret (a table, a titled callout, a
+    /// math block…), read from a vault file. `markdown` is the exact source
+    /// text, shown as plain text and written back byte for byte.
+    Raw { markdown: String },
 }
 
 /// How wide an image block renders, relative to the text column.
@@ -129,7 +133,7 @@ pub enum ImageWidth {
 }
 
 /// A node in a leaf's block tree — may contain nested child blocks.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Block {
     /// Unique block identifier.
     pub id: Uuid,
@@ -255,7 +259,7 @@ impl From<&Leaf> for LeafMeta {
 }
 
 /// A leaf: a title, an optional cover, and an ordered list of top-level blocks.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Leaf {
     /// Leaf identifier.
     pub id: Uuid,

@@ -254,7 +254,8 @@ fn remap_blocks_with_images(
             BlockContent::Divider
             | BlockContent::Breadcrumb
             | BlockContent::Code { .. }
-            | BlockContent::Verse { .. } => {}
+            | BlockContent::Verse { .. }
+            | BlockContent::Raw { .. } => {}
         }
         remap_blocks_with_images(&mut block.children, ids, images);
     }
@@ -415,6 +416,8 @@ fn blocks_to_markdown(
                     None => continue,
                 }
             }
+            // Already Markdown: shared as it was written.
+            BlockContent::Raw { markdown } => format!("{indent}{markdown}"),
             BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
         };
         out.push(line);

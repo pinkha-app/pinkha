@@ -137,7 +137,9 @@ fn block_plain_text(content: &BlockContent) -> Option<String> {
                 .collect::<Vec<_>>()
                 .join(""),
         ),
-        BlockContent::Code { text, .. } => Some(text.clone()),
+        BlockContent::Code { text, .. } | BlockContent::Raw { markdown: text } => {
+            Some(text.clone())
+        }
         BlockContent::Verse {
             passage: Some(passage),
             ..
@@ -238,7 +240,9 @@ fn block_contains(block: &Block, query: &str) -> bool {
         | BlockContent::Image {
             caption: inlines, ..
         } => Folded::new(&title_text(inlines)).contains(query),
-        BlockContent::Code { text, .. } => Folded::new(text).contains(query),
+        BlockContent::Code { text, .. } | BlockContent::Raw { markdown: text } => {
+            Folded::new(text).contains(query)
+        }
         BlockContent::Verse {
             passage: Some(passage),
             ..

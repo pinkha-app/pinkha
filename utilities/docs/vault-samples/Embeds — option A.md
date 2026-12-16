@@ -1,6 +1,7 @@
 ---
 id: 810e4467-deeb-4065-90b8-4b81bbdc65ce
-created: 2026-12-16T09:30:00Z
+created: 2026-12-16T09:30
+pinkha_created: 2026-12-16T09:30:00+01:00
 ---
 
 Une vidéo :
@@ -13,4 +14,4 @@ Une page ordinaire :
 
 Une feuille du vault (embed interne) :
 
-![[Recettes/Pain]]
+![[Pain]]

@@ -1,0 +1,1037 @@
+//! Markdown to blocks (`VAULT-FORMAT.md` §§ 6, 8).
+//!
+//! A line-based scanner. Each recognised form is read **strictly** — the
+//! exact shape the writer produces, plus the common spellings Obsidian
+//! writes — and anything else becomes a raw block that keeps its lines.
+//! Containers (quotes, list items, `pinkha:children`) strip their prefix and
+//! read their inside with the same scanner.
+
+use std::collections::HashMap;
+
+use uuid::Uuid;
+
+use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText};
+use crate::domain::verse::SITE_PASSAGE_ROOT;
+
+use super::block_write::{CHILDREN_CLOSE, MEDIUM_WIDTH, SMALL_WIDTH, VERSE_LINK_TEXT, is_autolink};
+use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
+use super::inline_parse::parse_inline;
+use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
+use super::{ASSETS_DIR, BLANKS, LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
+
+/// A body read: its top-level blocks with their exact source.
+pub(crate) struct ParsedBody {
+    pub lead: String,
+    pub blocks: Vec<TopBlock>,
+    pub trailer: String,
+    pub refs: HashMap<Uuid, String>,
+}
+
+pub(crate) struct TopBlock {
+    pub block: Block,
+    pub gap: String,
+    pub source: String,
+    pub links: Vec<SeenLink>,
+}
+
+/// A block before ids are given.
+struct Node {
+    content: BlockContent,
+    children: Vec<Node>,
+    attributes: Option<Marker>,
+    reference: Option<String>,
+    first: usize,
+    last: usize,
+    links: Vec<SeenLink>,
+    /// List items carry their children themselves; so do quotes.
+    holds_children: bool,
+}
+
+impl Node {
+    fn new(content: BlockContent, first: usize, last: usize) -> Self {
+        let holds_children = matches!(
+            content,
+            BlockContent::BulletedListItem(_)
+                | BlockContent::NumberedListItem(_)
+                | BlockContent::Todo { .. }
+                | BlockContent::Quote { .. }
+        );
+        Self {
+            content,
+            children: Vec::new(),
+            attributes: None,
+            reference: None,
+            first,
+            last,
+            links: Vec::new(),
+            holds_children,
+        }
+    }
+
+    fn raw(lines: &[&str], first: usize, last: usize) -> Self {
+        Self::new(
+            BlockContent::Raw {
+                markdown: lines[first..=last].join("\n"),
+            },
+            first,
+            last,
+        )
+    }
+}
+
+pub(crate) fn parse_body(body: &str, leaf_id: Uuid, links: &dyn VaultLinks) -> ParsedBody {
+    // Line spans: (start, end without the newline).
+    let mut spans = Vec::new();
+    let mut start = 0;
+    for (i, byte) in body.bytes().enumerate() {
+        if byte == b'\n' {
+            spans.push((start, i));
+            start = i + 1;
+        }
+    }
+    if start < body.len() {
+        spans.push((start, body.len()));
+    }
+    let lines: Vec<&str> = spans
+        .iter()
+        .map(|&(s, e)| body[s..e].strip_suffix('\r').unwrap_or(&body[s..e]))
+        .collect();
+    let nodes = Scanner { links }.blocks(&lines);
+
+    let mut refs = HashMap::new();
+    let mut blocks = Vec::with_capacity(nodes.len());
+    let mut previous_end: Option<usize> = None;
+    let lead_end = nodes.first().map_or(body.len(), |n| spans[n.first].0);
+    let trailer_start = nodes.last().map_or(body.len(), |n| spans[n.last].1);
+    for (index, node) in nodes.into_iter().enumerate() {
+        let start = spans[node.first].0;
+        let end = spans[node.last].1;
+        let gap = previous_end.map_or_else(String::new, |p| body[p..start].to_string());
+        previous_end = Some(end);
+        let mut links = Vec::new();
+        collect_links(&node, &mut links);
+        let block = into_block(node, leaf_id, &[index], &mut refs);
+        blocks.push(TopBlock {
+            block,
+            gap,
+            source: body[start..end].to_string(),
+            links,
+        });
+    }
+    ParsedBody {
+        lead: body[..lead_end].to_string(),
+        blocks,
+        trailer: body[trailer_start..].to_string(),
+        refs,
+    }
+}
+
+fn collect_links(node: &Node, out: &mut Vec<SeenLink>) {
+    out.extend(node.links.iter().cloned());
+    for child in &node.children {
+        collect_links(child, out);
+    }
+}
+
+fn into_block(
+    node: Node,
+    leaf_id: Uuid,
+    path: &[usize],
+    refs: &mut HashMap<Uuid, String>,
+) -> Block {
+    let id = match &node.reference {
+        Some(reference) => block_id_for_reference(leaf_id, reference),
+        None => block_id_for_path(leaf_id, path),
+    };
+    if let Some(reference) = node.reference {
+        refs.insert(id, reference);
+    }
+    let attribute = |name: &str| {
+        node.attributes
+            .as_ref()
+            .and_then(|m| m.attribute(name))
+            .map(str::to_string)
+    };
+    let color = attribute("color").map(|c| colors::canonical(&c));
+    let background = attribute("background").map(|c| colors::canonical(&c));
+    let direction = attribute("dir");
+    let children = node
+        .children
+        .into_iter()
+        .enumerate()
+        .map(|(i, child)| {
+            let mut child_path = path.to_vec();
+            child_path.push(i);
+            into_block(child, leaf_id, &child_path, refs)
+        })
+        .collect();
+    Block {
+        id,
+        content: node.content,
+        children,
+        color,
+        background_color: background,
+        text_direction: direction,
+    }
+}
+
+struct Scanner<'a> {
+    links: &'a dyn VaultLinks,
+}
+
+fn is_blank(line: &str) -> bool {
+    line.trim_matches(BLANKS).is_empty()
+}
+
+/// Up to three spaces of indentation, as CommonMark allows.
+fn unindent(line: &str) -> Option<&str> {
+    let spaces = line.chars().take_while(|&c| c == ' ').count();
+    (spaces <= 3).then(|| &line[spaces..])
+}
+
+fn standalone_reference(line: &str) -> Option<String> {
+    let reference = line.trim_matches(BLANKS).strip_prefix('^')?;
+    is_block_reference(reference).then(|| reference.to_string())
+}
+
+fn fence_open(line: &str) -> Option<(char, usize, String)> {
+    let line = unindent(line)?;
+    let fence_char = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let len = line.chars().take_while(|&c| c == fence_char).count();
+    if len < 3 {
+        return None;
+    }
+    let info = line[len..].trim_matches(BLANKS);
+    if fence_char == '`' && info.contains('`') {
+        return None;
+    }
+    Some((fence_char, len, info.to_string()))
+}
+
+fn fence_closes(line: &str, fence_char: char, len: usize) -> bool {
+    unindent(line).is_some_and(|l| {
+        let run = l.chars().take_while(|&c| c == fence_char).count();
+        run >= len && l[run..].trim_matches(BLANKS).is_empty()
+    })
+}
+
+fn atx_heading(line: &str) -> Option<(u8, &str)> {
+    let line = unindent(line)?;
+    let level = line.chars().take_while(|&c| c == '#').count();
+    if !(1..=6).contains(&level) {
+        return None;
+    }
+    let rest = &line[level..];
+    if !(rest.is_empty() || rest.starts_with([' ', '\t'])) {
+        return None;
+    }
+    u8::try_from(level).ok().map(|l| (l, rest))
+}
+
+fn is_thematic_break(line: &str) -> bool {
+    let Some(line) = unindent(line) else {
+        return false;
+    };
+    let Some(first) = line.chars().next().filter(|c| matches!(c, '-' | '*' | '_')) else {
+        return false;
+    };
+    let marks = line.chars().filter(|&c| c == first).count();
+    marks >= 3 && line.chars().all(|c| c == first || c == ' ' || c == '\t')
+}
+
+fn is_setext_underline(line: &str) -> bool {
+    unindent(line).is_some_and(|l| {
+        let l = l.trim_end_matches(BLANKS);
+        !l.is_empty() && (l.chars().all(|c| c == '=') || l.chars().all(|c| c == '-'))
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListKind {
+    Bullet,
+    Ordered { first: bool },
+}
+
+/// A list item's marker and the text after it.
+fn list_marker(line: &str) -> Option<(ListKind, &str)> {
+    let line = unindent(line)?;
+    let first = line.chars().next()?;
+    let (kind, marker_len) = if matches!(first, '-' | '*' | '+') {
+        (ListKind::Bullet, 1)
+    } else {
+        let digits = line.chars().take_while(char::is_ascii_digit).count();
+        if !(1..=9).contains(&digits) || !line[digits..].starts_with(['.', ')']) {
+            return None;
+        }
+        let first = line[..digits].parse::<u64>().ok() == Some(1);
+        (ListKind::Ordered { first }, digits + 1)
+    };
+    let rest = &line[marker_len..];
+    if rest.is_empty() {
+        return Some((kind, ""));
+    }
+    let content = rest.strip_prefix([' ', '\t'])?;
+    Some((kind, content))
+}
+
+fn is_quote(line: &str) -> bool {
+    unindent(line).is_some_and(|l| l.starts_with('>'))
+}
+
+fn strip_quote(line: &str) -> &str {
+    let line = unindent(line).unwrap_or(line);
+    let rest = line.strip_prefix('>').unwrap_or(line);
+    rest.strip_prefix(' ').unwrap_or(rest)
+}
+
+const HTML_BLOCK_TAGS: [&str; 64] = [
+    "address",
+    "article",
+    "aside",
+    "base",
+    "basefont",
+    "blockquote",
+    "body",
+    "caption",
+    "center",
+    "col",
+    "colgroup",
+    "dd",
+    "details",
+    "dialog",
+    "dir",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "frame",
+    "frameset",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "head",
+    "header",
+    "hr",
+    "html",
+    "iframe",
+    "legend",
+    "li",
+    "link",
+    "main",
+    "menu",
+    "menuitem",
+    "nav",
+    "noframes",
+    "ol",
+    "optgroup",
+    "option",
+    "p",
+    "param",
+    "search",
+    "section",
+    "summary",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "title",
+    "tr",
+    "track",
+    "ul",
+    "script",
+    "style",
+];
+
+fn is_html_block_start(line: &str) -> bool {
+    let Some(line) = unindent(line) else {
+        return false;
+    };
+    let Some(rest) = line.strip_prefix('<') else {
+        return false;
+    };
+    let rest = rest.strip_prefix('/').unwrap_or(rest);
+    let name: String = rest
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let after = &rest[name.len()..];
+    (HTML_BLOCK_TAGS.contains(&name.as_str()) || name == "pre" || name == "textarea")
+        && (after.is_empty() || after.starts_with([' ', '\t', '>']) || after.starts_with("/>"))
+}
+
+/// A line that ends a paragraph by starting another block.
+fn interrupts_paragraph(line: &str) -> bool {
+    let trimmed = line.trim_start_matches(BLANKS);
+    atx_heading(line).is_some()
+        || fence_open(line).is_some()
+        || is_quote(line)
+        || is_thematic_break(line)
+        || matches!(list_marker(line), Some((ListKind::Bullet | ListKind::Ordered { first: true }, rest)) if !rest.trim_matches(BLANKS).is_empty())
+        || trimmed.starts_with("<!--")
+        || trimmed.starts_with("$$")
+        || is_html_block_start(line)
+}
+
+/// Splits a trailing ` ^id` off a line (or a line that is only `^id`).
+fn split_reference(line: &str) -> (&str, Option<String>) {
+    let trimmed = line.trim_end_matches(BLANKS);
+    if let Some(reference) = standalone_reference(trimmed) {
+        return ("", Some(reference));
+    }
+    if let Some(space) = trimmed.rfind([' ', '\t'])
+        && let Some(reference) = trimmed[space + 1..].strip_prefix('^')
+        && is_block_reference(reference)
+    {
+        return (&trimmed[..space], Some(reference.to_string()));
+    }
+    (line, None)
+}
+
+/// The text of a paragraph's lines: edges trimmed as Markdown does, a line
+/// that is only `<br>` standing for an empty line.
+fn paragraph_text(lines: &[&str]) -> String {
+    lines
+        .iter()
+        .map(|line| {
+            let line = line.trim_matches([' ', '\t']);
+            if line.eq_ignore_ascii_case("<br>") {
+                ""
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn image_extension(path: &str) -> bool {
+    let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    matches!(
+        extension.as_deref(),
+        Some(
+            "png"
+                | "jpg"
+                | "jpeg"
+                | "gif"
+                | "webp"
+                | "avif"
+                | "bmp"
+                | "svg"
+                | "heic"
+                | "heif"
+                | "tif"
+                | "tiff"
+        )
+    )
+}
+
+fn is_icon(title: &str) -> bool {
+    if let Some(symbol) = title.strip_prefix("sf:") {
+        return !symbol.is_empty() && !symbol.contains(char::is_whitespace);
+    }
+    !title.is_empty()
+        && !title.is_ascii()
+        && !title
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_alphabetic())
+}
+
+impl Scanner<'_> {
+    fn inline(&self, text: &str, links: &mut Vec<SeenLink>) -> Vec<InlineText> {
+        parse_inline(text, self.links, links)
+    }
+
+    fn blocks(&self, lines: &[&str]) -> Vec<Node> {
+        let mut nodes: Vec<Node> = Vec::new();
+        let mut i = 0;
+        let n = lines.len();
+        while i < n {
+            if is_blank(lines[i]) {
+                i += 1;
+                continue;
+            }
+            // `^id` alone, after a block that has none: that block's id (§ 8.3).
+            if let Some(reference) = standalone_reference(lines[i])
+                && (i + 1 >= n || is_blank(lines[i + 1]))
+                && let Some(previous) = nodes.last_mut()
+                && previous.reference.is_none()
+            {
+                previous.reference = Some(reference);
+                previous.last = i;
+                i += 1;
+                continue;
+            }
+            if lines[i].trim_matches(BLANKS) == "<!-- pinkha:children -->"
+                && let Some(previous) = nodes.last_mut()
+                && !previous.holds_children
+                && previous.children.is_empty()
+                && let Some(close) = matching_children_end(lines, i)
+            {
+                previous.children = self.blocks(&lines[i + 1..close]);
+                previous.last = close;
+                i = close + 1;
+                continue;
+            }
+            let start = i;
+            let mut attributes = None;
+            if let Some(marker) = parse_marker(lines[i]).filter(|m| m.directive == "block")
+                && i + 1 < n
+                && !is_blank(lines[i + 1])
+                && !starts_no_block(lines[i + 1])
+            {
+                attributes = Some(marker);
+                i += 1;
+            }
+            let (mut node, next) = self.block(lines, i);
+            if attributes.is_some() {
+                node.attributes = attributes;
+                node.first = start;
+            }
+            nodes.push(node);
+            i = next;
+        }
+        nodes
+    }
+
+    /// One block starting at `i`; the index after it.
+    fn block(&self, lines: &[&str], i: usize) -> (Node, usize) {
+        let line = lines[i];
+        let trimmed = line.trim_matches(BLANKS);
+        if looks_like_marker(line) {
+            return (self.marker_block(lines, i), i + 1);
+        }
+        if trimmed.starts_with("<!--") {
+            let end = (i..lines.len())
+                .find(|&k| lines[k].contains("-->") && (k > i || trimmed.len() > 4))
+                .unwrap_or(lines.len() - 1);
+            return (Node::raw(lines, i, end), end + 1);
+        }
+        if let Some((fence_char, len, info)) = fence_open(line) {
+            return self.code(lines, i, fence_char, len, info);
+        }
+        if let Some((level, rest)) = atx_heading(line) {
+            let (text, reference) = split_reference(rest);
+            let text = text.trim_matches(BLANKS);
+            let text = trim_closing_hashes(text);
+            let mut links = Vec::new();
+            let mut node = Node::new(
+                BlockContent::Heading {
+                    text: self.inline(text, &mut links),
+                    level,
+                },
+                i,
+                i,
+            );
+            node.reference = reference;
+            node.links = links;
+            return (node, i + 1);
+        }
+        if is_thematic_break(line) {
+            return (Node::new(BlockContent::Divider, i, i), i + 1);
+        }
+        if is_quote(line) {
+            return self.quote(lines, i);
+        }
+        if trimmed.starts_with('|') || is_html_block_start(line) || is_footnote_definition(trimmed)
+        {
+            let end = (i..lines.len())
+                .take_while(|&k| !is_blank(lines[k]))
+                .last()
+                .unwrap_or(i);
+            return (Node::raw(lines, i, end), end + 1);
+        }
+        if trimmed.starts_with("$$") || trimmed.starts_with("%%") {
+            let delimiter = &trimmed[..2];
+            let closes_itself =
+                trimmed.len() >= 4 && trimmed[2..].trim_end_matches(BLANKS).ends_with(delimiter);
+            let end = if closes_itself {
+                i
+            } else {
+                (i + 1..lines.len())
+                    .find(|&k| lines[k].trim_end_matches(BLANKS).ends_with(delimiter))
+                    .unwrap_or(lines.len() - 1)
+            };
+            return (Node::raw(lines, i, end), end + 1);
+        }
+        if line.starts_with('\t') || line.starts_with("    ") {
+            // Indented code: Pinkha has no form for it.
+            let end = (i..lines.len())
+                .take_while(|&k| {
+                    is_blank(lines[k]) || lines[k].starts_with('\t') || lines[k].starts_with("    ")
+                })
+                .filter(|&k| !is_blank(lines[k]))
+                .last()
+                .unwrap_or(i);
+            return (Node::raw(lines, i, end), end + 1);
+        }
+        if let Some((kind, content)) = list_marker(line) {
+            return self.list_item(lines, i, kind, content);
+        }
+        self.paragraph(lines, i)
+    }
+
+    fn marker_block(&self, lines: &[&str], i: usize) -> Node {
+        let Some(marker) = parse_marker(lines[i]) else {
+            return Node::raw(lines, i, i);
+        };
+        let uuid = |name: &str| marker.attribute(name).and_then(|v| Uuid::parse_str(v).ok());
+        let content = match marker.directive.as_str() {
+            "breadcrumb" if marker.attributes.is_empty() => BlockContent::Breadcrumb,
+            "leaf" => match uuid("id") {
+                Some(id) => BlockContent::Leaf { id },
+                None => return Node::raw(lines, i, i),
+            },
+            "book" => match uuid("id") {
+                Some(id) => BlockContent::Book { id },
+                None => return Node::raw(lines, i, i),
+            },
+            "embed" => match marker.attribute("url") {
+                Some(url) => BlockContent::Embed {
+                    url: url.to_string(),
+                },
+                None => return Node::raw(lines, i, i),
+            },
+            // A marker from a later version, or one out of place: kept as is.
+            _ => return Node::raw(lines, i, i),
+        };
+        Node::new(content, i, i)
+    }
+
+    fn code(
+        &self,
+        lines: &[&str],
+        i: usize,
+        fence_char: char,
+        len: usize,
+        info: String,
+    ) -> (Node, usize) {
+        let Some(close) = (i + 1..lines.len()).find(|&k| fence_closes(lines[k], fence_char, len))
+        else {
+            let end = lines.len() - 1;
+            return (Node::raw(lines, i, end), end + 1);
+        };
+        if !lines[i].starts_with(fence_char) {
+            // An indented fence would need its indentation removed from the code.
+            return (Node::raw(lines, i, close), close + 1);
+        }
+        let text = lines[i + 1..close].join("\n");
+        (
+            Node::new(
+                BlockContent::Code {
+                    language: info,
+                    text,
+                },
+                i,
+                close,
+            ),
+            close + 1,
+        )
+    }
+
+    fn quote(&self, lines: &[&str], i: usize) -> (Node, usize) {
+        let end = (i..lines.len())
+            .take_while(|&k| is_quote(lines[k]))
+            .last()
+            .unwrap_or(i);
+        let inner: Vec<&str> = lines[i..=end].iter().map(|l| strip_quote(l)).collect();
+        let node = self.quote_content(&inner).map_or_else(
+            || Node::raw(lines, i, end),
+            |mut node| {
+                node.first = i;
+                node.last = end;
+                node
+            },
+        );
+        (node, end + 1)
+    }
+
+    fn quote_content(&self, inner: &[&str]) -> Option<Node> {
+        let first = inner.first()?;
+        let (icon, body) = match first.strip_prefix("[!") {
+            Some(header) => {
+                let (kind, rest) = header.split_once(']')?;
+                if rest.starts_with(['+', '-']) {
+                    return None;
+                }
+                let title = rest.trim_matches(BLANKS);
+                if kind.eq_ignore_ascii_case("verse") {
+                    return self.verse(&inner[1..]);
+                }
+                if !kind.eq_ignore_ascii_case("note") || !is_icon(title) {
+                    return None;
+                }
+                (Some(title.to_string()), &inner[1..])
+            }
+            None => (None, inner),
+        };
+        let split = body.iter().position(|l| is_blank(l)).unwrap_or(body.len());
+        let (text_lines, rest) = body.split_at(split);
+        if let Some(first) = text_lines.first()
+            && (interrupts_paragraph(first)
+                || list_marker(first).is_some()
+                || looks_like_marker(first)
+                || text_lines
+                    .iter()
+                    .skip(1)
+                    .any(|l| interrupts_paragraph(l) || is_setext_underline(l)))
+        {
+            return None;
+        }
+        let mut links = Vec::new();
+        let text = paragraph_text(text_lines);
+        let text = if text == "&nbsp;" {
+            Vec::new()
+        } else {
+            self.inline(&text, &mut links)
+        };
+        let mut node = Node::new(BlockContent::Quote { icon, text }, 0, 0);
+        node.links = links;
+        if rest.iter().any(|l| !is_blank(l)) {
+            node.children = self.blocks(rest);
+        }
+        Some(node)
+    }
+
+    fn verse(&self, body: &[&str]) -> Option<Node> {
+        let last = body.iter().rev().find(|l| !is_blank(l))?;
+        let destination = last
+            .trim_matches(BLANKS)
+            .strip_prefix(&format!("[{VERSE_LINK_TEXT}]("))?
+            .strip_suffix(')')?;
+        let url = match destination
+            .strip_prefix('<')
+            .and_then(|d| d.strip_suffix('>'))
+        {
+            Some(bracketed) => bracketed
+                .replace("\\<", "<")
+                .replace("\\>", ">")
+                .replace("\\\\", "\\"),
+            None => destination.to_string(),
+        };
+        let reference = url
+            .strip_prefix(&format!("{SITE_PASSAGE_ROOT}/"))?
+            .to_string();
+        if reference.is_empty() {
+            return None;
+        }
+        let passage = self.links.passage(&reference);
+        Some(Node::new(BlockContent::Verse { reference, passage }, 0, 0))
+    }
+
+    fn list_item(&self, lines: &[&str], i: usize, kind: ListKind, content: &str) -> (Node, usize) {
+        let indented = |l: &str| l.starts_with('\t') || l.starts_with("    ");
+        let mut body: Vec<&str> = Vec::new();
+        let mut j = i + 1;
+        while j < lines.len() {
+            let line = lines[j];
+            if indented(line) {
+                body.push(line.strip_prefix('\t').unwrap_or_else(|| &line[4..]));
+                j += 1;
+            } else if is_blank(line) {
+                let next = (j..lines.len()).find(|&k| !is_blank(lines[k]));
+                match next {
+                    Some(k) if indented(lines[k]) => {
+                        // Blank to Markdown, but a code block may hold a
+                        // line of spaces: keep what follows the indent.
+                        body.extend(lines[j..k].iter().map(|l| {
+                            l.strip_prefix('\t')
+                                .or_else(|| l.strip_prefix("    "))
+                                .unwrap_or("")
+                        }));
+                        j = k;
+                    }
+                    _ => break,
+                }
+            } else {
+                break;
+            }
+        }
+        let last = j - 1;
+        let (todo, text_first) = match kind {
+            ListKind::Bullet => match todo_box(content) {
+                TodoBox::None => (None, content),
+                TodoBox::Done(rest) => (Some(true), rest),
+                TodoBox::Open(rest) => (Some(false), rest),
+                TodoBox::Other => return (Node::raw(lines, i, last), j),
+            },
+            ListKind::Ordered { .. } => (None, content),
+        };
+        let text_len = body
+            .iter()
+            .position(|l| {
+                is_blank(l)
+                    || interrupts_paragraph(l)
+                    || list_marker(l).is_some()
+                    || looks_like_marker(l)
+            })
+            .unwrap_or(body.len());
+        let mut text_lines: Vec<&str> = vec![text_first];
+        text_lines.extend(&body[..text_len]);
+        let mut reference = None;
+        let mut attributes = None;
+        if let Some(last_line) = text_lines.last_mut() {
+            let (rest, found) = split_reference(last_line);
+            reference = found;
+            let (rest, marker) = strip_item_marker(rest);
+            attributes = marker;
+            *last_line = rest;
+        }
+        let mut links = Vec::new();
+        let text = self.inline(&paragraph_text(&text_lines), &mut links);
+        let content = match (kind, todo) {
+            (_, Some(done)) => BlockContent::Todo { text, done },
+            (ListKind::Bullet, None) => BlockContent::BulletedListItem(text),
+            (ListKind::Ordered { .. }, None) => BlockContent::NumberedListItem(text),
+        };
+        let mut node = Node::new(content, i, last);
+        node.reference = reference;
+        node.attributes = attributes;
+        node.links = links;
+        node.children = self.blocks(&body[text_len..]);
+        (node, j)
+    }
+
+    fn paragraph(&self, lines: &[&str], i: usize) -> (Node, usize) {
+        let mut end = i;
+        while end + 1 < lines.len() && !is_blank(lines[end + 1]) {
+            let next = lines[end + 1];
+            if is_setext_underline(next) {
+                // `Title` over `===`: a heading Pinkha does not write.
+                return (Node::raw(lines, i, end + 1), end + 2);
+            }
+            if interrupts_paragraph(next) || looks_like_marker(next) {
+                break;
+            }
+            end += 1;
+        }
+        let paragraph_lines: Vec<&str> = lines[i..=end].to_vec();
+        let single = paragraph_lines.len() == 1;
+        let first = paragraph_lines[0].trim_matches(BLANKS);
+        if let Some(inner) = first.strip_prefix("![[").and_then(|l| l.strip_suffix("]]")) {
+            return (self.embed_line(lines, i, end, inner), end + 1);
+        }
+        if single && let Some(node) = self.single_line(first, i) {
+            return (node, end + 1);
+        }
+        if single && standalone_reference(first).is_some() {
+            // A `^id` with no block to name: kept as it is.
+            return (Node::raw(lines, i, end), end + 1);
+        }
+        let mut text_lines = paragraph_lines;
+        let mut reference = None;
+        if let Some(last) = text_lines.last_mut() {
+            let (rest, found) = split_reference(last);
+            if found.is_some() {
+                reference = found;
+                *last = rest;
+            }
+        }
+        if text_lines.len() > 1
+            && text_lines
+                .last()
+                .is_some_and(|l| l.trim_matches(BLANKS).is_empty())
+        {
+            text_lines.pop();
+        }
+        let text = paragraph_text(&text_lines);
+        let mut links = Vec::new();
+        let runs = if text == "&nbsp;" {
+            Vec::new()
+        } else {
+            self.inline(&text, &mut links)
+        };
+        let mut node = Node::new(BlockContent::Text(runs), i, end);
+        node.reference = reference;
+        node.links = links;
+        (node, end + 1)
+    }
+
+    /// A line alone in its paragraph that is a block of its own.
+    fn single_line(&self, line: &str, i: usize) -> Option<Node> {
+        if let Some(target) = line.strip_prefix("[[").and_then(|l| l.strip_suffix("]]"))
+            && !target.contains(['|', '[', ']', '#', '^'])
+            && let Some(leaf) = self.links.leaf_by_target(target)
+            && leaf.is_subpage
+        {
+            let mut node = Node::new(BlockContent::Leaf { id: leaf.id }, i, i);
+            node.links.push(SeenLink::SubPage {
+                target: target.to_string(),
+                id: leaf.id,
+            });
+            return Some(node);
+        }
+        if let Some(url) = line.strip_prefix('<').and_then(|l| l.strip_suffix('>'))
+            && is_autolink(url)
+        {
+            return Some(Node::new(
+                BlockContent::Embed {
+                    url: url.to_string(),
+                },
+                i,
+                i,
+            ));
+        }
+        None
+    }
+
+    fn embed_line(&self, lines: &[&str], i: usize, end: usize, inner: &str) -> Node {
+        let parts: Vec<&str> = inner.split('|').collect();
+        let path = parts[0];
+        if image_extension(path) {
+            let width = match parts.as_slice() {
+                [_] => ImageWidth::Full,
+                [_, size] => match size.trim_matches(BLANKS).parse::<u32>() {
+                    Ok(px) if px <= (SMALL_WIDTH + MEDIUM_WIDTH) / 2 => ImageWidth::Small,
+                    Ok(px) if px <= MEDIUM_WIDTH + MEDIUM_WIDTH / 2 => ImageWidth::Medium,
+                    Ok(_) => ImageWidth::Full,
+                    Err(_) => return Node::raw(lines, i, end),
+                },
+                _ => return Node::raw(lines, i, end),
+            };
+            let file = match path.strip_prefix(&format!("{ASSETS_DIR}/")) {
+                Some(name) if !name.contains('/') && image_extension(name) => name.to_string(),
+                _ => path.to_string(),
+            };
+            let mut links = Vec::new();
+            let caption = self.inline(&paragraph_text(&lines[i + 1..=end]), &mut links);
+            let mut node = Node::new(
+                BlockContent::Image {
+                    file,
+                    caption,
+                    width,
+                },
+                i,
+                end,
+            );
+            node.links = links;
+            return node;
+        }
+        if end != i || parts.len() != 1 || path.contains(['#', '^']) {
+            return Node::raw(lines, i, end);
+        }
+        if path.to_ascii_lowercase().ends_with(".base") {
+            return match self.links.book_by_target(path) {
+                Some(id) => {
+                    let mut node = Node::new(BlockContent::Book { id }, i, i);
+                    node.links.push(SeenLink::Book {
+                        target: path.to_string(),
+                        id,
+                    });
+                    node
+                }
+                None => Node::raw(lines, i, i),
+            };
+        }
+        match self.links.leaf_by_target(path) {
+            Some(leaf) => {
+                let mut node = Node::new(
+                    BlockContent::Embed {
+                        url: format!("{LEAF_LINK_PREFIX}{}", leaf.id),
+                    },
+                    i,
+                    i,
+                );
+                node.links.push(SeenLink::Leaf {
+                    target: path.to_string(),
+                    id: leaf.id,
+                });
+                node
+            }
+            None => Node::raw(lines, i, i),
+        }
+    }
+}
+
+enum TodoBox<'a> {
+    None,
+    Open(&'a str),
+    Done(&'a str),
+    /// `- [/]`, `- [-]`…: a status from a plugin, kept raw.
+    Other,
+}
+
+fn todo_box(content: &str) -> TodoBox<'_> {
+    let mut chars = content.chars();
+    let (Some('['), Some(mark), Some(']')) = (chars.next(), chars.next(), chars.next()) else {
+        return TodoBox::None;
+    };
+    let after = chars.as_str();
+    let rest = match after.strip_prefix([' ', '\t']) {
+        Some(rest) => rest,
+        None if after.is_empty() => "",
+        None => return TodoBox::None,
+    };
+    match mark {
+        ' ' => TodoBox::Open(rest),
+        'x' | 'X' => TodoBox::Done(rest),
+        _ => TodoBox::Other,
+    }
+}
+
+/// A `pinkha:block` marker at the end of an item's text, or as its whole text.
+fn strip_item_marker(text: &str) -> (&str, Option<Marker>) {
+    if let Some(marker) = parse_marker(text).filter(|m| m.directive == "block") {
+        return ("", Some(marker));
+    }
+    split_trailing_block_marker(text)
+}
+
+fn trim_closing_hashes(text: &str) -> &str {
+    let without = text.trim_end_matches('#');
+    if without.len() == text.len() {
+        return text;
+    }
+    if without.is_empty() {
+        return "";
+    }
+    if without.ends_with([' ', '\t']) {
+        without.trim_end_matches(BLANKS)
+    } else {
+        text
+    }
+}
+
+/// A marker line that is not a block itself: an attribute marker cannot sit
+/// on top of it.
+fn starts_no_block(line: &str) -> bool {
+    let trimmed = line.trim_matches(BLANKS);
+    trimmed == CHILDREN_CLOSE
+        || trimmed == "<!-- pinkha:/children -->"
+        || parse_marker(line).is_some_and(|m| matches!(m.directive.as_str(), "block" | "children"))
+}
+
+/// The `<!-- /pinkha:children -->` that closes the one opened at `open`.
+fn matching_children_end(lines: &[&str], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (k, line) in lines.iter().enumerate().skip(open) {
+        match line.trim_matches(BLANKS) {
+            "<!-- pinkha:children -->" => depth += 1,
+            // The grammar's `pinkha:/children` spelling is read too (§ 6.6).
+            CHILDREN_CLOSE | "<!-- pinkha:/children -->" => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(k);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `[^label]: text`, a footnote definition (not `[^x](url)`, a link).
+fn is_footnote_definition(line: &str) -> bool {
+    line.strip_prefix("[^")
+        .and_then(|rest| rest.split_once(']'))
+        .is_some_and(|(label, after)| !label.is_empty() && after.starts_with(':'))
+}

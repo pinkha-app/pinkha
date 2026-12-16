@@ -25,9 +25,17 @@ tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-t
 # Ordered concurrent page fetches during imports (`stream::buffered`).
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 uniffi = { version = "0.32", features = ["cli"] }
-uuid = { version = "1.23.2", features = ["serde", "v4"] }
+uuid = { version = "1.23.2", features = ["serde", "v4", "v5"] }
 # Search folds accents away (é → e, ḥ → h): Unicode decomposition (NFKD).
 unicode-normalization = "0.1"
+# Vault frontmatter reader (the writer is our own, `infrastructure/vault/yaml_emit.rs`).
+yaml-rust2 = "0.13"
+
+[dev-dependencies]
+# Property tests of the vault codec's round trips.
+proptest = "1"
+# Real time-zone rules (Paris, Montreal, DST) for the vault date tests.
+chrono-tz = "0.10"
 
 [[bin]]
 name = "uniffi-bindgen"

@@ -1,0 +1,483 @@
+//! Blocks to Markdown (`VAULT-FORMAT.md` §§ 6, 8, 15–16).
+//!
+//! Every function here returns lines **without** their container prefix:
+//! a quote adds `> ` to its children's lines, a list item a tab. The text of
+//! each line is protected so that it cannot start another block (§ 6.7).
+
+use std::collections::HashMap;
+
+use uuid::Uuid;
+
+use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineStyle, InlineText};
+use crate::domain::verse::{
+    ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
+};
+
+use super::inline_write::{link_destination, write_inline};
+use super::markers::write_marker;
+use super::{ASSETS_DIR, Separation, VaultLinks, colors, leaf_link_id};
+
+pub(crate) struct Env<'a> {
+    pub links: &'a dyn VaultLinks,
+    pub refs: &'a HashMap<Uuid, String>,
+}
+
+/// The width an image is written at, in pixels (O6-A).
+pub(crate) const SMALL_WIDTH: u32 = 240;
+pub(crate) const MEDIUM_WIDTH: u32 = 480;
+
+/// The line that closes `<!-- pinkha:children -->` (O12-A), written like an
+/// HTML closing tag, as the sample vault verified in Obsidian has it.
+pub(crate) const CHILDREN_CLOSE: &str = "<!-- /pinkha:children -->";
+
+/// The text of the link that closes a verse callout (O4-B).
+pub(crate) const VERSE_LINK_TEXT: &str = "Lire sur ontbible.com";
+
+/// One top-level block, its lines joined, no final newline. `ordinal` is its
+/// number when it is a numbered item (1 for the first of a run).
+pub(crate) fn encode_top_level(block: &Block, ordinal: usize, env: &Env<'_>) -> String {
+    encode_block(block, ordinal, env).join("\n")
+}
+
+/// Siblings, separated as § 6.1 says, numbered items counted per run.
+fn encode_siblings(blocks: &[Block], env: &Env<'_>) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut previous: Option<Separation> = None;
+    let mut ordinal = 0;
+    for block in blocks {
+        let separation = Separation::of(&block.content);
+        ordinal = next_ordinal(previous, ordinal, separation);
+        if let Some(previous) = previous
+            && Separation::between(previous, separation) == "\n\n"
+        {
+            lines.push(String::new());
+        }
+        lines.extend(encode_block(block, ordinal, env));
+        previous = Some(separation);
+    }
+    lines
+}
+
+/// The number of a numbered item: one more than the item before it in the
+/// same run, 1 when it starts a run.
+pub(crate) fn next_ordinal(previous: Option<Separation>, ordinal: usize, now: Separation) -> usize {
+    match (previous, now) {
+        (Some(Separation::Numbered), Separation::Numbered) => ordinal + 1,
+        (_, Separation::Numbered) => 1,
+        _ => 0,
+    }
+}
+
+fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
+    let reference = env.refs.get(&block.id);
+    let mut lines = Vec::new();
+    let attributes = block_attributes(block);
+    let is_list = Separation::of(&block.content) != Separation::Other;
+    if !is_list && let Some(marker) = &attributes {
+        lines.push(marker.clone());
+    }
+    match &block.content {
+        BlockContent::Text(runs) => {
+            let mut text = paragraph(runs, env);
+            if text.is_empty() {
+                text.push("&nbsp;".to_string());
+            } else if let [only] = text.as_mut_slice() {
+                keep_paragraph_apart_from_subpage(only, runs);
+            }
+            append_inline_reference(&mut text, reference);
+            lines.extend(text);
+        }
+        BlockContent::Heading { text, level } => {
+            let mut line = "#".repeat(usize::from(*level).clamp(1, 6));
+            let inline = write_inline(text, env.links).replace('\n', "<br>");
+            if !inline.is_empty() {
+                line.push(' ');
+                line.push_str(&protect_edges(&inline));
+            }
+            let mut text = vec![line];
+            append_inline_reference(&mut text, reference);
+            lines.extend(text);
+        }
+        BlockContent::Quote { icon, text } => {
+            let mut inner = Vec::new();
+            if let Some(icon) = icon.as_deref().filter(|i| !i.is_empty()) {
+                inner.push(format!("[!note] {icon}"));
+            }
+            let mut body = paragraph(text, env);
+            if body.is_empty() {
+                body.push("&nbsp;".to_string());
+            }
+            inner.extend(body);
+            if !block.children.is_empty() {
+                inner.push(String::new());
+                inner.extend(encode_siblings(&block.children, env));
+            }
+            lines.extend(quoted(inner));
+            append_own_line_reference(&mut lines, reference);
+            return lines;
+        }
+        BlockContent::Divider => lines.push("---".to_string()),
+        BlockContent::Todo { text, done } => {
+            let marker = if *done { "- [x]" } else { "- [ ]" };
+            return list_item(marker, text, block, attributes, reference, env);
+        }
+        BlockContent::BulletedListItem(text) => {
+            return list_item("-", text, block, attributes, reference, env);
+        }
+        BlockContent::NumberedListItem(text) => {
+            let marker = format!("{}.", ordinal.max(1));
+            return list_item(&marker, text, block, attributes, reference, env);
+        }
+        BlockContent::Code { language, text } => lines.extend(fenced(language, text)),
+        BlockContent::Breadcrumb => lines.push(write_marker("breadcrumb", &[])),
+        BlockContent::Book { id } => lines.push(match env.links.book_target(*id) {
+            Some(target) => format!("![[{target}]]"),
+            None => write_marker("book", &[("id", &id.to_string())]),
+        }),
+        BlockContent::Leaf { id } => lines.push(match env.links.leaf_target(*id) {
+            Some(target) if target.is_subpage => format!("[[{}]]", target.path),
+            _ => write_marker("leaf", &[("id", &id.to_string())]),
+        }),
+        BlockContent::Embed { url } => lines.push(embed(url, env)),
+        BlockContent::Image {
+            file,
+            caption,
+            width,
+        } => {
+            let path = if file.contains('/') {
+                file.clone()
+            } else {
+                format!("{ASSETS_DIR}/{file}")
+            };
+            let size = match width {
+                ImageWidth::Small => format!("|{SMALL_WIDTH}"),
+                ImageWidth::Medium => format!("|{MEDIUM_WIDTH}"),
+                ImageWidth::Full => String::new(),
+            };
+            lines.push(format!("![[{path}{size}]]"));
+            lines.extend(paragraph(caption, env));
+        }
+        BlockContent::Verse { reference, passage } => {
+            lines.extend(quoted(verse(reference, passage.as_ref(), env)));
+        }
+        BlockContent::Raw { markdown } => lines.extend(markdown.split('\n').map(str::to_string)),
+    }
+    let inline_reference = matches!(
+        block.content,
+        BlockContent::Text(_) | BlockContent::Heading { .. }
+    );
+    if !inline_reference {
+        append_own_line_reference(&mut lines, reference);
+    }
+    if !block.children.is_empty() {
+        lines.push(String::new());
+        lines.push(write_marker("children", &[]));
+        lines.push(String::new());
+        lines.extend(encode_siblings(&block.children, env));
+        lines.push(String::new());
+        lines.push(CHILDREN_CLOSE.to_string());
+    }
+    lines
+}
+
+/// `color`, `background`, `dir` — only those set (§ 6.5).
+fn block_attributes(block: &Block) -> Option<String> {
+    let set = |value: &Option<String>| value.clone().filter(|v| !v.is_empty());
+    let color = set(&block.color).map(|c| colors::canonical(&c));
+    let background = set(&block.background_color).map(|c| colors::canonical(&c));
+    let direction = set(&block.text_direction);
+    let mut attributes: Vec<(&str, &str)> = Vec::new();
+    if let Some(color) = &color {
+        attributes.push(("color", color));
+    }
+    if let Some(background) = &background {
+        attributes.push(("background", background));
+    }
+    if let Some(direction) = &direction {
+        attributes.push(("dir", direction));
+    }
+    (!attributes.is_empty()).then(|| write_marker("block", &attributes))
+}
+
+fn append_inline_reference(lines: &mut [String], reference: Option<&String>) {
+    if let (Some(reference), Some(last)) = (reference, lines.last_mut()) {
+        last.push_str(" ^");
+        last.push_str(reference);
+    }
+}
+
+/// Quotes, callouts, code and the others: `^id` on its own line, after a blank one (§ 8.3).
+fn append_own_line_reference(lines: &mut Vec<String>, reference: Option<&String>) {
+    if let Some(reference) = reference {
+        lines.push(String::new());
+        lines.push(format!("^{reference}"));
+    }
+}
+
+/// A paragraph's lines, each protected; no line at all for empty text.
+fn paragraph(runs: &[InlineText], env: &Env<'_>) -> Vec<String> {
+    let inline = write_inline(runs, env.links);
+    if inline.is_empty() {
+        return Vec::new();
+    }
+    inline.split('\n').map(protect_line).collect()
+}
+
+/// A line inside a block: an empty line becomes `<br>` (a blank line would
+/// end the block), what would start another block is escaped, and blanks at
+/// the edges become entities (§ 6.7).
+pub(crate) fn protect_line(line: &str) -> String {
+    if line.is_empty() {
+        return "<br>".to_string();
+    }
+    let mut out = protect_edges(line);
+    if out.starts_with(['-', '+', '=']) {
+        out.insert(0, '\\');
+    } else {
+        let digits = out.chars().take_while(char::is_ascii_digit).count();
+        if (1..=9).contains(&digits) && out[digits..].starts_with(['.', ')']) {
+            out.insert(digits, '\\');
+        }
+    }
+    out
+}
+
+/// Markdown trims spaces and tabs at a line's edges: the first and the last
+/// become entities.
+fn protect_edges(line: &str) -> String {
+    let entity = |c: char| if c == '\t' { "&#9;" } else { "&#32;" };
+    let mut out = String::with_capacity(line.len() + 10);
+    let chars: Vec<char> = line.chars().collect();
+    let last = chars.len().saturating_sub(1);
+    for (i, &c) in chars.iter().enumerate() {
+        if (i == 0 || i == last) && matches!(c, ' ' | '\t') {
+            out.push_str(entity(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A paragraph that is only `[[Cible]]` would read back as a sub-page block:
+/// the paragraph always carries an alias (§ 6.3).
+fn keep_paragraph_apart_from_subpage(line: &mut String, runs: &[InlineText]) {
+    let Some(inner) = line.strip_prefix("[[").and_then(|l| l.strip_suffix("]]")) else {
+        return;
+    };
+    if inner.contains(['|', '[', ']']) {
+        return;
+    }
+    let text: String = runs.iter().map(|r| r.content.as_str()).collect();
+    *line = format!("[[{inner}|{text}]]");
+}
+
+fn quoted(lines: Vec<String>) -> Vec<String> {
+    lines
+        .into_iter()
+        .map(|line| {
+            if line.is_empty() {
+                ">".to_string()
+            } else {
+                format!("> {line}")
+            }
+        })
+        .collect()
+}
+
+fn list_item(
+    marker: &str,
+    text: &[InlineText],
+    block: &Block,
+    attributes: Option<String>,
+    reference: Option<&String>,
+    env: &Env<'_>,
+) -> Vec<String> {
+    let body = paragraph(text, env);
+    let mut lines = Vec::with_capacity(body.len() + 1);
+    match body.split_first() {
+        Some((first, rest)) => {
+            lines.push(format!("{marker} {first}"));
+            lines.extend(rest.iter().map(|line| format!("\t{line}")));
+        }
+        None => lines.push(marker.to_string()),
+    }
+    if let Some(last) = lines.last_mut() {
+        if let Some(attributes) = attributes {
+            last.push(' ');
+            last.push_str(&attributes);
+        }
+        if let Some(reference) = reference {
+            last.push_str(" ^");
+            last.push_str(reference);
+        }
+    }
+    if let Some(first_child) = block.children.first() {
+        if Separation::of(&first_child.content) == Separation::Other {
+            lines.push(String::new());
+        }
+        for line in encode_siblings(&block.children, env) {
+            lines.push(if line.is_empty() {
+                line
+            } else {
+                format!("\t{line}")
+            });
+        }
+    }
+    lines
+}
+
+fn fenced(language: &str, text: &str) -> Vec<String> {
+    let fence_char = if language.contains('`') { '~' } else { '`' };
+    let longest = text
+        .split(|c| c != fence_char)
+        .map(|run| run.chars().count())
+        .max()
+        .unwrap_or(0);
+    let fence: String = std::iter::repeat_n(fence_char, (longest + 1).max(3)).collect();
+    let mut lines = vec![format!("{fence}{language}")];
+    if !text.is_empty() {
+        lines.extend(text.split('\n').map(str::to_string));
+    }
+    lines.push(fence);
+    lines
+}
+
+/// A URL CommonMark accepts between `<` and `>`.
+pub(crate) fn is_autolink(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return false;
+    };
+    let scheme_ok = (2..=32).contains(&scheme.len())
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'));
+    scheme_ok
+        && !rest
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>'))
+}
+
+fn embed(url: &str, env: &Env<'_>) -> String {
+    if let Some(target) = leaf_link_id(url).and_then(|id| env.links.leaf_target(id)) {
+        return format!("![[{}]]", target.path);
+    }
+    if is_autolink(url) {
+        return format!("<{url}>");
+    }
+    write_marker("embed", &[("url", url)])
+}
+
+fn verse(reference: &str, passage: Option<&VersePassage>, env: &Env<'_>) -> Vec<String> {
+    let label = passage.map_or_else(|| reference.to_string(), VersePassage::label);
+    let label = write_inline(
+        &[InlineText {
+            content: label,
+            styles: vec![],
+        }],
+        env.links,
+    );
+    let mut lines = vec![format!("[!verse] {label} — {ONT_ATTRIBUTION}")];
+    if let Some(passage) = passage.filter(|p| !p.verses.is_empty()) {
+        for verse in &passage.verses {
+            let text = write_inline(&passage_runs(&verse.runs), env.links).replace('\n', " ");
+            lines.push(protect_edges(
+                format!("{} {}", verse.n, text.trim()).trim_end(),
+            ));
+        }
+        lines.push(String::new());
+    }
+    let url = VerseReference::parse(reference).map_or_else(
+        |_| format!("{SITE_PASSAGE_ROOT}/{reference}"),
+        |parsed| parsed.web_url(),
+    );
+    lines.push(format!("[{VERSE_LINK_TEXT}]({})", link_destination(&url)));
+    lines
+}
+
+/// The reading text of a verse, as the ONT reader shows it: Hebrew as
+/// `(translit / עברית)`, glosses left to the cache.
+fn passage_runs(runs: &[PassageRun]) -> Vec<InlineText> {
+    runs.iter()
+        .filter_map(|run| match run {
+            PassageRun::Text {
+                text,
+                italic,
+                strong,
+                ..
+            } => {
+                let mut styles = Vec::new();
+                if *strong {
+                    styles.push(InlineStyle::Bold);
+                }
+                if *italic {
+                    styles.push(InlineStyle::Italic);
+                }
+                Some(InlineText {
+                    content: text.clone(),
+                    styles,
+                })
+            }
+            PassageRun::Hebrew {
+                transliteration: Some(t),
+                hebrew,
+            } => Some(InlineText {
+                content: format!("({t} / {hebrew})"),
+                styles: vec![],
+            }),
+            PassageRun::Hebrew {
+                transliteration: None,
+                hebrew,
+            } => Some(InlineText {
+                content: hebrew.clone(),
+                styles: vec![],
+            }),
+            PassageRun::Gloss { .. } => None,
+            PassageRun::LineBreak => Some(InlineText {
+                content: " ".to_string(),
+                styles: vec![],
+            }),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_that_would_start_a_block_are_escaped() {
+        assert_eq!(protect_line("- not a list"), "\\- not a list");
+        assert_eq!(protect_line("+1"), "\\+1");
+        assert_eq!(protect_line("==="), "\\===");
+        assert_eq!(protect_line("12. not a list"), "12\\. not a list");
+        assert_eq!(protect_line("3) nor this"), "3\\) nor this");
+        assert_eq!(protect_line("2026 was"), "2026 was");
+        assert_eq!(protect_line(" lead"), "&#32;lead");
+        assert_eq!(protect_line("\t- tab"), "&#9;- tab");
+        assert_eq!(protect_line("trail "), "trail&#32;");
+        assert_eq!(protect_line(" "), "&#32;");
+        assert_eq!(protect_line(""), "<br>");
+    }
+
+    #[test]
+    fn fences_outgrow_the_code_they_hold() {
+        assert_eq!(
+            fenced("rust", "fn x() {}"),
+            vec!["```rust", "fn x() {}", "```"]
+        );
+        assert_eq!(fenced("", "a ```` b"), vec!["`````", "a ```` b", "`````"]);
+        assert_eq!(fenced("we`ird", ""), vec!["~~~we`ird", "~~~"]);
+    }
+
+    #[test]
+    fn autolinks_need_a_scheme_and_no_blanks() {
+        assert!(is_autolink("https://obsidian.md"));
+        assert!(is_autolink("pinkha://leaf/x"));
+        assert!(!is_autolink("a b:c"));
+        assert!(!is_autolink("https://a b"));
+        assert!(!is_autolink("x:y"));
+        assert!(!is_autolink("no-scheme"));
+    }
+}
