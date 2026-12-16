@@ -81,6 +81,9 @@ pub(crate) struct Vault<'a> {
     index: &'a Index,
     /// Book schemas read during this operation, by book id.
     schemas: std::cell::RefCell<std::collections::HashMap<Uuid, crate::domain::book::Book>>,
+    /// What the index knew of the items it forgot during this operation:
+    /// an iCloud placeholder keeps that record (PHASE-2 § 3.2).
+    remembered: std::cell::RefCell<scan::Remembered>,
 }
 
 impl MarkdownVaultStore {
@@ -141,6 +144,21 @@ impl MarkdownVaultStore {
         })
     }
 
+    /// The live leaves whose file is an iCloud placeholder: listed like the
+    /// others, from what the index knew, but not readable until they
+    /// download (PHASE-2 § 3.2). The app greys them out.
+    pub fn unavailable_leaves(&self) -> Result<Vec<Uuid>, PinkhaError> {
+        self.with(|vault| {
+            Ok(vault
+                .index
+                .leaves(index::Place::Live)?
+                .into_iter()
+                .filter(|r| !r.available)
+                .map(|r| r.id)
+                .collect())
+        })
+    }
+
     /// The vault path of a leaf, live or composted: for tests and tooling.
     pub fn leaf_path(&self, id: Uuid) -> Result<Option<String>, PinkhaError> {
         self.with(|vault| Ok(vault.index.leaf(id)?.map(|r| r.path)))
@@ -166,9 +184,21 @@ impl MarkdownVaultStore {
             zone: self.zone.as_ref(),
             index: &index,
             schemas: Default::default(),
+            remembered: Default::default(),
         };
-        work(&vault)
+        work(&vault).map_err(vault_error)
     }
+}
+
+/// The store's errors as the use cases see them: a placeholder met on the
+/// way says so, whichever file it was.
+fn vault_error(error: PinkhaError) -> PinkhaError {
+    if let PinkhaError::Io(io) = &error
+        && let Some(VaultCondition::NotDownloaded { path }) = VaultCondition::of(io)
+    {
+        return PinkhaError::NotDownloaded { path: path.clone() };
+    }
+    error
 }
 
 // ---------------------------------------------------------------------------
@@ -268,5 +298,7 @@ pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
     }
 }
 
+#[cfg(test)]
+mod placeholder_tests;
 #[cfg(test)]
 mod tests;

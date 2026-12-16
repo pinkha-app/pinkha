@@ -81,6 +81,15 @@ pub struct LeafRecord {
     /// (unverified), so the index remembers it (§ 20).
     #[serde(default)]
     pub origin_dir: Option<String>,
+    /// False while the file is an iCloud placeholder (PHASE-2 § 3.2): the
+    /// record is what the index knew before, or a provisional one, and the
+    /// file is neither read nor written until it downloads.
+    #[serde(default = "available_by_default")]
+    pub available: bool,
+}
+
+fn available_by_default() -> bool {
+    true
 }
 
 impl LeafRecord {
@@ -424,6 +433,24 @@ impl Index {
                 .map_err(db)?;
         }
         Ok(())
+    }
+
+    /// What a leaf's file links to.
+    pub fn links_from(&self, source: Uuid) -> Result<Vec<Uuid>, PinkhaError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT target FROM links WHERE source = ?1 ORDER BY target")
+            .map_err(db)?;
+        let rows = stmt
+            .query_map(params![source.to_string()], |row| row.get::<_, String>(0))
+            .map_err(db)?;
+        let mut out = Vec::new();
+        for row in rows {
+            if let Ok(id) = Uuid::parse_str(&row.map_err(db)?) {
+                out.push(id);
+            }
+        }
+        Ok(out)
     }
 
     /// The leaves whose file links to one of `targets`.

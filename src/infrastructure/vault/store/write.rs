@@ -389,9 +389,17 @@ impl Vault<'_> {
         let mut targets = Vec::new();
         link_targets(&leaf.blocks, &mut targets);
         let mut row_values = HashMap::new();
-        if let Some(book_id) = ctx.book
-            && let Some(book) = self.book_schema(book_id)?
-        {
+        // A book whose `.base` is a placeholder gives its rows no values
+        // until it downloads; the rows themselves are still read.
+        let schema = match ctx.book {
+            Some(book_id) => match self.book_schema(book_id) {
+                Ok(schema) => schema,
+                Err(e) if super::scan::met_placeholder(&e) => None,
+                Err(e) => return Err(e),
+            },
+            None => None,
+        };
+        if let Some(book) = schema {
             let links = self.links(Some(leaf.id));
             let read = read_row(&book, &parsed.frontmatter, &leaf.title, &links, self.zone);
             for (column, value) in read.values {
@@ -442,6 +450,7 @@ impl Vault<'_> {
             row_values,
             fingerprint: fingerprint(text),
             origin_dir: None,
+            available: true,
         };
         Ok((record, targets))
     }

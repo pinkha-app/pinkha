@@ -1941,3 +1941,21 @@ Deux décisions de Gloire, issue #436.
   pas.
 - Pas de migration de `.compost/` : rien n'a été livré avec ce nom.
 
+### 20.7 Les fantômes iCloud (phase 2, R2)
+
+`PHASE-2-VAULT-APP.md` § 3.2. **Un fantôme n'est pas une suppression.**
+
+- Le port signale un fichier dont les octets ne sont pas sur l'appareil :
+  `stat` rend `Download::NotDownloaded`, `read` et `write_atomic_if` lèvent
+  `VaultCondition::NotDownloaded` sans rien lire ni écrire.
+- À la lecture du vault, un fantôme garde l'enregistrement que l'index avait
+  **au même chemin** (titre, icône, dates, liens), marqué `available = false` ;
+  inconnu, il reçoit un enregistrement provisoire (titre = nom du fichier,
+  id provisoire). `unavailable_leaves()` les donne à l'app.
+- Toute écriture qui passerait par un fantôme est refusée
+  (`PinkhaError::NotDownloaded`) : sauvegarde, renommage, compost,
+  restauration, et renommage d'une feuille qu'il lie.
+- Étagère dont le `.pinkha.yaml` est fantôme, livre dont le `.base` l'est :
+  ils gardent leur enregistrement ; un renommage de colonne attend ses lignes
+  fantômes.
+
