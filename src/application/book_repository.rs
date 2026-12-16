@@ -26,6 +26,14 @@ pub trait BookRepository: Send + Sync {
     /// Returns lightweight metadata for all books (no entries loaded).
     fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError>;
 
+    /// The live books that may bind `leaf_id` — a superset: callers still
+    /// load each one and look for the row. The default is every book; the
+    /// SQLite store narrows it to the books whose stored data mentions the
+    /// id, so opening a leaf does not decode the whole library.
+    fn candidate_books_for_leaf(&self, _leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
+        self.list_meta()
+    }
+
     /// Soft-deletes (or permanently removes) a book by ID.
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError>;
 

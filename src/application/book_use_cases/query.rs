@@ -3,7 +3,7 @@ use crate::application::text_fold::reading_order as compare_text;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::book::{
     Book, DateGranularity, DateGrouping, DateGroupingSource, Entry, Filter, FilterCondition, Group,
-    Order, PropertyValue, SortSource,
+    Order, PropertyValue, SortSource, View,
 };
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -21,15 +21,51 @@ pub fn query(
         .iter()
         .find(|v| v.id == view_id)
         .ok_or(PinkhaError::NotFound(view_id))?;
+    Ok(view_entries(&db, view, true))
+}
 
+/// The live entries of `db` as `view` shows them: its filters (unless
+/// `filtered` is false), then its sorts. Pure — [`query`] is this plus the
+/// load, and the page turn reads it without loading the book twice.
+pub(crate) fn view_entries(db: &Book, view: &View, filtered: bool) -> Vec<Entry> {
     let mut entries: Vec<Entry> = db
         .entries
         .iter()
         .filter(|e| !e.is_deleted())
-        .filter(|e| view.filters.iter().all(|f| apply_filter(e, f)))
+        .filter(|e| !filtered || view.filters.iter().all(|f| apply_filter(e, f)))
         .cloned()
         .collect();
+    sort_by_view(&mut entries, view);
+    entries
+}
 
+/// The order a reader goes through `view` top to bottom: [`view_entries`],
+/// then, when the view groups by date, its rows bucket after bucket.
+///
+/// Flattening the date tree is the same as a stable sort on the bucket's
+/// date: buckets are chronological in the view's direction, the "No date"
+/// bucket sinks last, and inside a bucket the view's own sort holds — what
+/// `BookViewModel.buildDateGroups` draws.
+pub(crate) fn reading_order(db: &Book, view: &View, filtered: bool) -> Vec<Entry> {
+    let mut entries = view_entries(db, view, filtered);
+    if let Some(grouping) = &view.date_grouping {
+        entries.sort_by(|a, b| {
+            match (
+                entry_ymd(a, &grouping.source, db),
+                entry_ymd(b, &grouping.source, db),
+            ) {
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
+                (Some(x), Some(y)) if grouping.ascending => x.cmp(&y),
+                (Some(x), Some(y)) => y.cmp(&x),
+            }
+        });
+    }
+    entries
+}
+
+fn sort_by_view(entries: &mut [Entry], view: &View) {
     for sort_rule in view.sorts.iter().rev() {
         entries.sort_by(|a, b| {
             let ord = match &sort_rule.source {
@@ -80,8 +116,6 @@ pub fn query(
             }
         });
     }
-
-    Ok(entries)
 }
 
 /// Runs `query` then enriches the result with computed Rollup values.

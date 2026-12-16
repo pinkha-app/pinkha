@@ -278,7 +278,6 @@ private struct TitleCell: View {
     let api: PinkhaApi
     let width: CGFloat
     let onDisappear: () -> Void
-    @Environment(TabManager.self) private var tabManager
     @Environment(\.leafPageOrder) private var pageOrder
 
     @State private var draft = ""
@@ -302,9 +301,10 @@ private struct TitleCell: View {
                 }
 
             if let leafId {
-                NavigationLink(destination: LeafPager(
-                    startVM: tabManager.open(leafId: leafId, api: api),
-                    order: pageOrder,
+                NavigationLink(destination: OpenedLeaf(
+                    leafId: leafId,
+                    api: api,
+                    bookOrder: pageOrder,
                     onDisappear: onDisappear
                 )) {
                     Image(systemName: "arrow.up.right.square")

@@ -110,6 +110,20 @@ dictionary BulkOutcomeFfi {
     u32 skipped;
 };
 
+/// One leaf of a book, as the page turn announces it.
+dictionary LeafPageStopFfi {
+    string leaf_id;
+    string title;
+};
+
+/// The book a leaf pages through: its leaves in the default view's order,
+/// and the position of the asked leaf among them.
+dictionary LeafBookContextFfi {
+    string book_id;
+    sequence<LeafPageStopFfi> stops;
+    u32 index;
+};
+
 /// Everything the library screen renders, fetched in one FFI crossing.
 /// How many items a library holds. Counts only, never content.
 dictionary LibraryCensusFfi {
@@ -738,6 +752,12 @@ interface PinkhaApi {
     /// Lightweight metadata for a single leaf (no block tree).
     [Throws=PinkhaError]
     LeafMetaFfi get_leaf_meta(string id);
+
+    /// The book a leaf turns the pages of, wherever it was opened from:
+    /// its leaves in the default view's order. `null` for an unbound leaf.
+    /// A leaf in several books pages through the oldest one.
+    [Throws=PinkhaError]
+    LeafBookContextFfi? leaf_book_context(string leaf_id);
 
     /// Lists trashed leaves (soft-deleted), most recently deleted first.
     [Throws=PinkhaError]

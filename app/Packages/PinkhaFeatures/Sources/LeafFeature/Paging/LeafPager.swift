@@ -4,9 +4,9 @@ import PinkhaCore
 
 /// A leaf of a book, which turns to the previous or next leaf of that book.
 ///
-/// Opened by the book's rows in place of a bare `LeafView`. Outside a book —
-/// the Library, Search, a shelf — leaves are still opened as `LeafView` and do
-/// not page at all.
+/// Mounted by `OpenedLeaf` — the one way the app opens a leaf — whenever the
+/// leaf is bound to a book, whatever it was opened from. A leaf no book binds
+/// is opened as a bare `LeafView` and does not page at all.
 ///
 /// ## One live leaf, always
 ///
@@ -55,6 +55,9 @@ public struct LeafPager: View {
     @State private var bridge: UIImage?
     /// Where a cancelled curl takes the reader back to.
     @State private var curlOrigin: LeafViewModel?
+    /// The search hit to reveal in the first leaf; dropped at the first turn,
+    /// so coming back to that leaf does not jump to it again.
+    @State private var scrollTarget: String?
 
     // The slide's state — ONT's names, in English.
 
@@ -86,11 +89,17 @@ public struct LeafPager: View {
     @State private var surface: LeafPageSurface = .fallback
     @State private var link = PageEdgeLink()
 
-    public init(startVM: LeafViewModel, order: LeafPageOrder?, onDisappear: (() -> Void)? = nil) {
+    public init(
+        startVM: LeafViewModel,
+        order: LeafPageOrder?,
+        onDisappear: (() -> Void)? = nil,
+        scrollToBlockId: String? = nil
+    ) {
         self.order = order ?? .empty
         self.onDisappear = onDisappear
         _currentLeafId = State(initialValue: startVM.leafId)
         _live = State(initialValue: startVM)
+        _scrollTarget = State(initialValue: scrollToBlockId)
     }
 
     private enum Arrival {
@@ -132,7 +141,7 @@ public struct LeafPager: View {
 
             Group {
                 if let live {
-                    LeafView(vm: live, onDisappear: nil)
+                    LeafView(vm: live, onDisappear: nil, scrollToBlockId: scrollTarget)
                         .id(live.leafId)
                         .environment(\.layoutDirection, outerLayoutDirection)
                         // A lifted page does not scroll. ONT : « on tournait
@@ -347,6 +356,7 @@ public struct LeafPager: View {
         // The keyboard belongs to the leaf that leaves.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         bridge = photo
+        scrollTarget = nil
         pending = target
         pendingArrival = arrival
         currentLeafId = target.leafId

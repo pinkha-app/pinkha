@@ -47,9 +47,9 @@ pub use publish::{
 };
 pub use types::{
     BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,
-    DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
-    LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
-    ShelfMetaFfi, SuperSearchResultsFfi,
+    DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafBookContextFfi, LeafMetaFfi,
+    LeafPageStopFfi, LibraryCensusFfi, LibrarySnapshotFfi, NotionDatabaseSummaryFfi,
+    NotionPageSummaryFfi, RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

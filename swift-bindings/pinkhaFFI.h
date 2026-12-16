@@ -791,6 +791,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_keep_both_leaf(uint64_t ptr, RustBu
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_keep_version_copy(uint64_t ptr, RustBuffer id, RustBuffer text, RustBuffer suffix, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_BOOK_CONTEXT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_BOOK_CONTEXT
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_book_context(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_CENSUS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_CENSUS
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_library_census(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -2112,6 +2117,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_keep_both_leaf(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_KEEP_VERSION_COPY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_KEEP_VERSION_COPY
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_keep_version_copy(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_BOOK_CONTEXT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_BOOK_CONTEXT
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_book_context(void
     
 );
 #endif
