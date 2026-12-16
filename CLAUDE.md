@@ -783,10 +783,17 @@ ou **`sf:<nom du symbole>`**. Un seul sélecteur pour tous
 (`EmojiPickerSheet`), deux onglets, recherche FR/EN sans accents.
 
 - **Catalogues générés, pas écrits à la main** (`utilities/scripts/icon-catalog/`) :
-  - emoji : `emoji-test.txt` d'Unicode + noms français CLDR (`cldr-json`),
+  - emoji : `emoji-test.txt` d'Unicode **18.0** + noms français CLDR
+    (`cldr-json` **49.0.0**, qui reproduit le catalogue à l'identique),
     filtrés par `renderable_emoji.swift`, qui ne garde que ce que CoreText
     dessine en un seul glyphe Apple Color Emoji (un emoji trop récent
-    s'afficherait en carré vide) ; sans variantes de teint ;
+    s'afficherait en carré vide). Les sources ne sont pas commitées, seul le
+    JSON dérivé l'est ; leurs URL épinglées sont en tête de `parse_emoji.py` ;
+  - teints de peau (#506) : une base qui prend les modificateurs Fitzpatrick
+    porte `t`, ses cinq formes du clair au foncé (312 emoji). Un emoji à
+    plusieurs personnes (🧑‍🤝‍🧑, 💏, 👫…) n'a que les formes où **tous ont le
+    même teint** — pas de teint par personne. Tout ou rien au filtre de
+    rendu : une forme qui ne se dessine pas retire `t` à sa base ;
   - symboles : métadonnées de `CoreGlyphs.bundle` (ordre, catégories,
     mots-clés, année) — sans les symboles réservés à Apple
     (`symbol_restrictions`), sans variantes de langue (`.ar`, `.hi`…, iOS
@@ -795,6 +802,18 @@ ou **`sf:<nom du symbole>`**. Un seul sélecteur pour tous
     sur une machine du même SDK.
 - L'affichage d'une icône `sf:` passe par `IconView` (PinkhaDesignSystem),
   jamais par `Text(icon)`.
+- **Teint au toucher long** : un appui long sur un emoji à teints (ou
+  l'action VoiceOver « Skin tone ») ouvre une palette en popover
+  (`.presentationCompactAdaptation(.popover)`, sinon l'iPhone en fait une
+  feuille). Le dernier teint choisi est retenu **par emoji de base** dans
+  `UserDefaults` (`SkinTonePreferences`, clé `leaf.icon.skinTones`), jamais
+  dans la bibliothèque. Une icône teintée n'est qu'une chaîne plus longue :
+  SQLite, le frontmatter du coffre et le `.pinkha` la gardent telle quelle
+  (tests `skin_toned_icons_round_trip_through_the_vault`,
+  `a_skin_toned_icon_survives_storage_and_sharing`).
+- Le bouton garde un `LongPressGesture` **simultané** : le doigt qui a ouvert
+  la palette se relève sur le bouton et déclencherait son tap ;
+  `swallowNextTap` avale ce tap-là.
 
 ### Images dans une feuille (2026-12-16)
 

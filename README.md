@@ -54,7 +54,8 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   way the ONT reader does, keeps the text for offline reading, refreshes itself
   when the ONT publishes a new version, and always credits « La Bible ONT »
   with a link to the passage.
-- **Icons**: any emoji or any SF Symbol.
+- **Icons**: any emoji or any SF Symbol. Long-press a people emoji to choose
+  its skin tone; the picker remembers the last one, as the emoji keyboard does.
 
 ### Organising
 

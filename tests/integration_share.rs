@@ -297,3 +297,37 @@ fn a_bundle_without_images_stays_readable_by_older_versions() {
     let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
     assert_eq!(bundle["version"], 1);
 }
+
+/// A skin-toned icon (one person, and a ZWJ pair with a tone on each
+/// person) survives SQLite, the `.pinkha` file and the import, byte for byte.
+#[test]
+fn a_skin_toned_icon_survives_storage_and_sharing() {
+    let icons = [
+        "\u{1F44B}\u{1F3FD}",
+        "\u{1F9D1}\u{1F3FD}\u{200D}\u{1F91D}\u{200D}\u{1F9D1}\u{1F3FD}",
+    ];
+    for icon in icons {
+        let s = sender();
+        s.api
+            .update_leaf_icon(s.root.clone(), Some(icon.to_string()))
+            .expect("icon");
+        assert_eq!(leaf(&s.api, &s.root)["icon"], json!(icon), "SQLite blob");
+        assert_eq!(
+            s.api
+                .get_leaf_meta(s.root.clone())
+                .expect("meta")
+                .icon
+                .as_deref(),
+            Some(icon),
+            "SQLite indexed column"
+        );
+
+        let file = share(&s);
+        let recipient = api();
+        let covers = scratch();
+        let copy = recipient
+            .import_leaf_bundle(path(&file), path(&covers), path(&covers))
+            .expect("import");
+        assert_eq!(leaf(&recipient, &copy)["icon"], json!(icon), ".pinkha");
+    }
+}

@@ -523,3 +523,42 @@ fn unknown_markers_and_odd_forms_stay_raw() {
         source
     );
 }
+
+/// A skin-toned icon is a longer string, not a new kind of icon: one person
+/// (base + modifier), two people (a ZWJ sequence with a modifier on each
+/// person) and a gendered one (modifier, ZWJ, sign, VS16). Each must leave
+/// the frontmatter and a callout header exactly as it went in.
+#[test]
+fn skin_toned_icons_round_trip_through_the_vault() {
+    let icons = [
+        "\u{1F44B}\u{1F3FD}",
+        "\u{1F9D1}\u{1F3FD}\u{200D}\u{1F91D}\u{200D}\u{1F9D1}\u{1F3FD}",
+        "\u{1F64B}\u{1F3FF}\u{200D}\u{2640}\u{FE0F}",
+    ];
+    for icon in icons {
+        let mut leaf = Leaf::new(text("Équipe"));
+        leaf.id = Uuid::from_u128(0x70);
+        leaf.icon = Some(icon.into());
+        leaf.add_block(BlockContent::Quote {
+            icon: Some(icon.into()),
+            text: text("Bienvenue"),
+        });
+        let links = LinkTable::default();
+        let written = write(&leaf, "Équipe", &links, None);
+        let parsed = parse(&written, "Équipe", &links);
+        assert_eq!(
+            parsed.leaf.icon.as_deref(),
+            Some(icon),
+            "frontmatter: {written}"
+        );
+        assert!(
+            matches!(&parsed.leaf.blocks[0].content,
+                     BlockContent::Quote { icon: Some(i), .. } if i == icon),
+            "callout header: {written}"
+        );
+        assert_eq!(
+            write(&parsed.leaf, "Équipe", &links, Some(&parsed)),
+            written
+        );
+    }
+}
