@@ -156,3 +156,172 @@ fn keeping_another_version_copies_it_byte_for_byte_under_a_new_id() {
             .is_err()
     );
 }
+
+/// `text` with `paragraph` as the first block of its body: every block
+/// after it moves one place down, so the ids derived from positions move.
+fn with_first_paragraph(text: &str, paragraph: &str) -> String {
+    let body = text
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n").map(|end| 4 + end + 5))
+        .unwrap_or(0);
+    format!("{}{paragraph}\n\n{}", &text[..body], &text[body..])
+}
+
+fn ids(leaf: &Leaf) -> Vec<Uuid> {
+    leaf.blocks.iter().map(|b| b.id).collect()
+}
+
+#[test]
+fn an_edit_meets_a_change_made_elsewhere_before_it_reads_the_leaf() {
+    let (store, fs) = MarkdownVaultStore::in_memory().expect("store");
+    let mut leaf = Leaf::new(runs("Pain"));
+    for body in ["Farine.", "Eau.", "Sel."] {
+        leaf.blocks
+            .push(crate::domain::leaf::Block::new(BlockContent::Text(runs(
+                body,
+            ))));
+    }
+    LeafRepository::save(&store, &leaf).expect("save");
+    let editing = store.load_for_editing(leaf.id).expect("serve");
+    store
+        .ensure_unchanged_since_served(leaf.id)
+        .expect("nothing changed elsewhere");
+
+    let path = store.leaf_path(leaf.id).expect("path").expect("indexed");
+    let elsewhere = with_first_paragraph(&fs.read(&path).expect("text"), "Levain.");
+    fs.write_externally(&path, &elsewhere).expect("edit");
+    fs.clear_writes();
+
+    // Why the check comes first: the load each edit makes deals the ids of
+    // the blocks again, and the editor's ids no longer name them.
+    let reloaded = LeafRepository::load(&store, leaf.id).expect("load");
+    assert!(
+        ids(&editing).iter().any(|id| !ids(&reloaded).contains(id)),
+        "the derived ids moved"
+    );
+    let refused = store.ensure_unchanged_since_served(leaf.id).unwrap_err();
+    assert!(
+        matches!(refused, PinkhaError::Conflict { leaf_id } if leaf_id == leaf.id),
+        "{refused:?}"
+    );
+    assert!(fs.writes().is_empty(), "{:?}", fs.writes());
+    assert_eq!(fs.read(&path).expect("text"), elsewhere);
+
+    // A leaf no editor was served has no model to protect.
+    let other = Leaf::new(runs("Levain"));
+    LeafRepository::save(&store, &other).expect("save");
+    store
+        .ensure_unchanged_since_served(other.id)
+        .expect("never served");
+    // Served again, the editor edits from the new text.
+    store.load_for_editing(leaf.id).expect("reload");
+    store
+        .ensure_unchanged_since_served(leaf.id)
+        .expect("served the current text");
+    // A leaf that went away is not found, not in conflict.
+    LeafRepository::delete(&store, leaf.id).expect("discard");
+    assert!(matches!(
+        store.ensure_unchanged_since_served(leaf.id),
+        Err(PinkhaError::NotFound(id)) if id == leaf.id
+    ));
+}
+
+#[test]
+fn the_editors_own_saves_keep_the_check_quiet() {
+    let (store, _fs) = MarkdownVaultStore::in_memory().expect("store");
+    let mut editing = leaf_with(&store, "Pain", "Farine.");
+    for body in ["Un.", "Deux."] {
+        editing.blocks[0].content = BlockContent::Text(runs(body));
+        LeafRepository::save(&store, &editing).expect("save");
+        store
+            .ensure_unchanged_since_served(editing.id)
+            .expect("the served text follows the editor's saves");
+    }
+    LeafRepository::set_pinned(&store, editing.id, true).expect("pin");
+    store
+        .ensure_unchanged_since_served(editing.id)
+        .expect("and Pinkha's own rewrites");
+}
+
+#[test]
+fn block_ids_survive_the_reload_of_each_edit_while_the_file_is_unchanged() {
+    let (store, _fs) = MarkdownVaultStore::in_memory().expect("store");
+    let mut leaf = Leaf::new(runs("Pain"));
+    for body in ["Farine.", "Eau.", "Sel."] {
+        leaf.blocks
+            .push(crate::domain::leaf::Block::new(BlockContent::Text(runs(
+                body,
+            ))));
+    }
+    LeafRepository::save(&store, &leaf).expect("save");
+    let served = ids(&store.load_for_editing(leaf.id).expect("serve"));
+    assert_eq!(served, ids(&leaf));
+
+    // Each edit as the FFI makes it: check, load, change, save.
+    let edit = |change: &dyn Fn(&mut Leaf)| {
+        store
+            .ensure_unchanged_since_served(leaf.id)
+            .expect("unchanged");
+        let mut loaded = LeafRepository::load(&store, leaf.id).expect("load");
+        change(&mut loaded);
+        LeafRepository::save(&store, &loaded).expect("save");
+    };
+    // Removing the first block moves every other one up a place…
+    edit(&|l: &mut Leaf| {
+        l.blocks.remove(0);
+    });
+    let after_delete = ids(&LeafRepository::load(&store, leaf.id).expect("load"));
+    assert_eq!(after_delete, served[1..], "the rest keep their ids");
+    // …inserting one moves them down…
+    let fresh = crate::domain::leaf::Block::new(BlockContent::Text(runs("Levain.")));
+    let fresh_id = fresh.id;
+    edit(&move |l: &mut Leaf| l.blocks.insert(0, fresh.clone()));
+    let after_insert = ids(&LeafRepository::load(&store, leaf.id).expect("load"));
+    assert_eq!(after_insert, [&[fresh_id], &served[1..]].concat());
+    // …and reordering swaps them: every id still names its block.
+    edit(&|l: &mut Leaf| l.blocks.reverse());
+    let reloaded = LeafRepository::load(&store, leaf.id).expect("load");
+    let texts: Vec<_> = reloaded
+        .blocks
+        .iter()
+        .map(|b| (b.id, body_text(std::slice::from_ref(b))))
+        .collect();
+    assert_eq!(
+        texts,
+        vec![
+            (served[2], "Sel.\n".to_string()),
+            (served[1], "Eau.\n".to_string()),
+            (fresh_id, "Levain.\n".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn the_kept_block_ids_hold_only_for_the_text_they_were_made_for() {
+    let (store, fs) = MarkdownVaultStore::in_memory().expect("store");
+    let mut leaf = Leaf::new(runs("Pain"));
+    for body in ["Farine.", "Eau."] {
+        leaf.blocks
+            .push(crate::domain::leaf::Block::new(BlockContent::Text(runs(
+                body,
+            ))));
+    }
+    LeafRepository::save(&store, &leaf).expect("save");
+    let path = store.leaf_path(leaf.id).expect("path").expect("indexed");
+    let elsewhere = with_first_paragraph(&fs.read(&path).expect("text"), "Levain.");
+    fs.write_externally(&path, &elsewhere).expect("edit");
+
+    // The editor reopens the leaf: the first load after the change sees it…
+    let served = ids(&store.load_for_editing(leaf.id).expect("serve"));
+    // …and every later load of the same text gives the same ids, though
+    // the index now knows that text: the ids kept for the old one are not
+    // dealt to the blocks that took their places.
+    for _ in 0..2 {
+        let again = LeafRepository::load(&store, leaf.id).expect("load");
+        assert_eq!(ids(&again), served);
+    }
+    assert!(
+        !served.contains(&leaf.blocks[0].id),
+        "« Levain. » does not take the id « Farine. » had"
+    );
+}

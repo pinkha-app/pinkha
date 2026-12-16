@@ -16,18 +16,10 @@ public extension LeafViewModel {
 
     /// Where every failed call of the editor lands. A vault conflict is not
     /// an error message: it is a choice (§ 4.4), and retrying would write
-    /// the version that lost.
+    /// the version that lost. Rust names it `Conflict` before an edit reads
+    /// the leaf (§ 4.5), so a `NotFound` always means not found.
     func report(_ error: Error) {
         if case PinkhaError.Conflict = error {
-            if conflict == nil { conflict = .changedElsewhere }
-            return
-        }
-        // On a vault, an edit names its block by an id the index derived
-        // from the text the editor loaded. When the file changed elsewhere,
-        // those ids are dealt again (§ 4.4), and the edit misses its block
-        // before reaching the fingerprint guard: the same race, met earlier.
-        // Measured in `VaultConflictIntegrationTests`.
-        if case PinkhaError.NotFound(let missing) = error, missing != leafId, api.isVault() {
             if conflict == nil { conflict = .changedElsewhere }
             return
         }

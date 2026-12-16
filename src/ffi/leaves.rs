@@ -65,7 +65,9 @@ impl PinkhaApi {
     pub fn update_leaf_title(&self, id: String, new_title: String) -> Result<(), PinkhaError> {
         validate_string(&new_title, "new_title")?;
         let uuid = parse_uuid(&id)?;
-        use_cases::update_leaf_title(&self.uow(), uuid, &new_title).map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| {
+            use_cases::update_leaf_title(uow, uuid, &new_title)
+        })
     }
 
     /// Sets or clears the cover of a leaf.
@@ -74,7 +76,7 @@ impl PinkhaApi {
             validate_string(c, "cover")?;
         }
         let uuid = parse_uuid(&id)?;
-        use_cases::update_leaf_cover(&self.uow(), uuid, cover).map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| use_cases::update_leaf_cover(uow, uuid, cover))
     }
 
     /// Sets or clears the page icon. Accepts an emoji, a local cover-dir
@@ -84,7 +86,7 @@ impl PinkhaApi {
             validate_string(i, "icon")?;
         }
         let uuid = parse_uuid(&id)?;
-        use_cases::update_leaf_icon(&self.uow(), uuid, icon).map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| use_cases::update_leaf_icon(uow, uuid, icon))
     }
 
     /// Sets (or clears with `None`) the per-leaf accent color name
@@ -100,8 +102,9 @@ impl PinkhaApi {
             validate_string(c, "accent_color")?;
         }
         let uuid = parse_uuid(&id)?;
-        use_cases::update_leaf_accent_color(&self.uow(), uuid, accent_color)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| {
+            use_cases::update_leaf_accent_color(uow, uuid, accent_color)
+        })
     }
 
     /// Sets the read-only lock on a leaf. Used by the editor toggle and
@@ -110,7 +113,7 @@ impl PinkhaApi {
     /// editing imported content.
     pub fn update_leaf_locked(&self, id: String, locked: bool) -> Result<(), PinkhaError> {
         let uuid = parse_uuid(&id)?;
-        use_cases::update_leaf_locked(&self.uow(), uuid, locked).map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| use_cases::update_leaf_locked(uow, uuid, locked))
     }
 
     /// Overrides the leaf's user-editable `published_at`.
@@ -127,8 +130,9 @@ impl PinkhaApi {
                 detail: "published_at too long".to_string(),
             });
         }
-        use_cases::update_leaf_published_at(&self.uow(), uuid, new_published_at)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| {
+            use_cases::update_leaf_published_at(uow, uuid, new_published_at)
+        })
     }
 
     /// Pins or unpins a leaf. The home view's PINNED section surfaces
@@ -162,8 +166,9 @@ impl PinkhaApi {
         let uuid = parse_uuid(&leaf_id)?;
         let parent = parent_id.as_deref().map(parse_uuid).transpose()?;
         let block: crate::domain::leaf::Block = parse_json(&block_json)?;
-        use_cases::insert_block_tree(&self.uow(), uuid, block, parent, index as usize)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| {
+            use_cases::insert_block_tree(uow, uuid, block, parent, index as usize)
+        })
     }
 
     /// Appends a block to a leaf. `block_content_json` must be a JSON-encoded
@@ -175,7 +180,7 @@ impl PinkhaApi {
     ) -> Result<String, PinkhaError> {
         let uuid = parse_uuid(&leaf_id)?;
         let content: BlockContent = parse_json(&block_content_json)?;
-        let doc = use_cases::add_block(&self.uow(), uuid, content).map_err(PinkhaError::from)?;
+        let doc = self.edit_leaf(uuid, |uow| use_cases::add_block(uow, uuid, content))?;
         doc.blocks
             .last()
             .map(|b| b.id.to_string())
@@ -195,8 +200,9 @@ impl PinkhaApi {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
         let content: BlockContent = parse_json(&content_json)?;
-        use_cases::update_block(&self.uow(), leaf_uuid, block_uuid, content)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::update_block(uow, leaf_uuid, block_uuid, content)
+        })
     }
 
     /// Sets the block-level *background* color, or clears it when `color`
@@ -213,8 +219,9 @@ impl PinkhaApi {
         }
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
-        use_cases::set_block_background_color(&self.uow(), leaf_uuid, block_uuid, background_color)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::set_block_background_color(uow, leaf_uuid, block_uuid, background_color)
+        })
     }
 
     /// Sets the per-block writing direction (`"ltr"` / `"rtl"`), or
@@ -230,8 +237,9 @@ impl PinkhaApi {
         }
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
-        use_cases::set_block_text_direction(&self.uow(), leaf_uuid, block_uuid, text_direction)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::set_block_text_direction(uow, leaf_uuid, block_uuid, text_direction)
+        })
     }
 
     /// Sets the per-leaf writing direction (`"ltr"` / `"rtl"`), or
@@ -246,8 +254,9 @@ impl PinkhaApi {
             validate_string(d, "text_direction")?;
         }
         let uuid = parse_uuid(&id)?;
-        use_cases::update_leaf_text_direction(&self.uow(), uuid, text_direction)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| {
+            use_cases::update_leaf_text_direction(uow, uuid, text_direction)
+        })
     }
 
     /// Sets the per-leaf theme name, or clears with `None` to
@@ -257,7 +266,7 @@ impl PinkhaApi {
             validate_string(t, "theme")?;
         }
         let uuid = parse_uuid(&id)?;
-        use_cases::update_leaf_theme(&self.uow(), uuid, theme).map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| use_cases::update_leaf_theme(uow, uuid, theme))
     }
 
     /// Persists the leaf's reader-settings bundle: font scale, family,
@@ -279,8 +288,9 @@ impl PinkhaApi {
             None => None,
             Some(raw) => Some(parse_json::<ReaderSettings>(&raw)?),
         };
-        use_cases::update_leaf_reader_settings(&self.uow(), uuid, settings)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(uuid, |uow| {
+            use_cases::update_leaf_reader_settings(uow, uuid, settings)
+        })
     }
 
     /// Puts every leaf back on the app-wide default rendering and returns
@@ -306,15 +316,18 @@ impl PinkhaApi {
         }
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
-        use_cases::set_block_color(&self.uow(), leaf_uuid, block_uuid, color)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::set_block_color(uow, leaf_uuid, block_uuid, color)
+        })
     }
 
     /// Removes a block (and all its children) from a leaf.
     pub fn delete_block(&self, leaf_id: String, block_id: String) -> Result<(), PinkhaError> {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
-        use_cases::delete_block(&self.uow(), leaf_uuid, block_uuid).map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::delete_block(uow, leaf_uuid, block_uuid)
+        })
     }
 
     /// Duplicates a block (and all its children, with fresh UUIDs) and
@@ -328,9 +341,9 @@ impl PinkhaApi {
     ) -> Result<String, PinkhaError> {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
-        use_cases::duplicate_block(&self.uow(), leaf_uuid, block_uuid)
-            .map(|id| id.to_string())
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::duplicate_block(uow, leaf_uuid, block_uuid).map(|id| id.to_string())
+        })
     }
 
     /// Reorders the root-level blocks of a leaf according to `order`.
@@ -338,7 +351,9 @@ impl PinkhaApi {
     pub fn reorder_blocks(&self, leaf_id: String, order: Vec<String>) -> Result<(), PinkhaError> {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let uuids = parse_uuids(order)?;
-        use_cases::reorder_blocks(&self.uow(), leaf_uuid, uuids).map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::reorder_blocks(uow, leaf_uuid, uuids)
+        })
     }
 
     /// Appends a child block under `parent_id`. Returns the new block UUID string.
@@ -351,9 +366,9 @@ impl PinkhaApi {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let parent_uuid = parse_uuid(&parent_id)?;
         let content: BlockContent = parse_json(&block_content_json)?;
-        use_cases::add_child_block(&self.uow(), leaf_uuid, parent_uuid, content)
-            .map(get_block_id)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::add_child_block(uow, leaf_uuid, parent_uuid, content).map(get_block_id)
+        })
     }
 
     /// Reorders the children of `parent_id` according to `order`.
@@ -366,8 +381,9 @@ impl PinkhaApi {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let parent_uuid = parse_uuid(&parent_id)?;
         let uuids = parse_uuids(order)?;
-        use_cases::reorder_child_blocks(&self.uow(), leaf_uuid, parent_uuid, uuids)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::reorder_child_blocks(uow, leaf_uuid, parent_uuid, uuids)
+        })
     }
 
     /// Moves a block to a new parent. Pass `None` for `new_parent_id` to move
@@ -381,8 +397,9 @@ impl PinkhaApi {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
         let parent_uuid = new_parent_id.as_deref().map(parse_uuid).transpose()?;
-        use_cases::move_block(&self.uow(), leaf_uuid, block_uuid, parent_uuid)
-            .map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::move_block(uow, leaf_uuid, block_uuid, parent_uuid)
+        })
     }
 
     /// Indents a block — moves it under the previous sibling at the same
@@ -391,7 +408,9 @@ impl PinkhaApi {
     pub fn indent_block(&self, leaf_id: String, block_id: String) -> Result<(), PinkhaError> {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
-        use_cases::indent_block(&self.uow(), leaf_uuid, block_uuid).map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::indent_block(uow, leaf_uuid, block_uuid)
+        })
     }
 
     /// Outdents a block — moves it out of its current parent up to the
@@ -400,7 +419,9 @@ impl PinkhaApi {
     pub fn outdent_block(&self, leaf_id: String, block_id: String) -> Result<(), PinkhaError> {
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let block_uuid = parse_uuid(&block_id)?;
-        use_cases::outdent_block(&self.uow(), leaf_uuid, block_uuid).map_err(PinkhaError::from)
+        self.edit_leaf(leaf_uuid, |uow| {
+            use_cases::outdent_block(uow, leaf_uuid, block_uuid)
+        })
     }
 
     /// Searches leaf titles for `query` (case-insensitive).

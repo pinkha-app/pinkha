@@ -1826,8 +1826,9 @@ use cases ─► ports ─► MarkdownVaultStore ─► leaf_format / book_forma
 - **Reconstructible** : `rebuild_index()` le refait depuis les fichiers.
   Deux tables seulement ne se reconstruisent pas, et leur perte est ce que
   le format permet déjà : `block_ids` (l'id d'un bloc non référencé à
-  travers une sauvegarde, N1) et `entries` (l'id d'une ligne quand il
-  diffère de celui de sa feuille, § 9.1).
+  travers une sauvegarde, N1 — valable pour le seul texte pour lequel il a
+  été fait, § 20.9) et `entries` (l'id d'une ligne quand il diffère de
+  celui de sa feuille, § 9.1).
 - **Lecture du dossier** (§ 2) : `X/` à côté de `X.md` = sous-pages ; un
   dossier avec un `.base` Pinkha = un livre (`<dossier>.base` d'abord) ;
   tout autre dossier = une étagère. `.`-quelque chose et `_assets/` (à la
@@ -2002,6 +2003,20 @@ de l'éditeur sur un fichier changé ailleurs.**
 - « Garder les deux » : `keep_both` (la version de l'éditeur) et
   `keep_version_copy` (le texte d'une autre version), en nouvelle feuille à
   côté de l'originale, nouvel `id`, titre suffixé.
+- **La garde passe aussi avant l'édition** (issue #474) :
+  `ensure_unchanged_since_served(id)` compare l'empreinte servie au texte du
+  fichier **avant** qu'une édition ne relise la feuille, et rend `Conflict`
+  s'ils diffèrent. Sans elle, une édition de bloc manquait son bloc
+  (`NotFound`) avant d'atteindre la garde de `save` : relu depuis un texte
+  changé ailleurs, les blocs sans `^id` reçoivent d'autres ids
+  (`PHASE-2-VAULT-APP.md` § 4.5). Une feuille jamais servie passe.
+- **`block_ids` ne vaut que pour le texte pour lequel il a été fait** : la
+  table `block_ids_text` retient, par feuille, l'empreinte de ce texte, et
+  une lecture d'un autre texte ne remappe rien. Avant, la première lecture
+  après un changement extérieur rendait les ids dérivés, et les suivantes
+  (l'index ayant appris le nouveau texte) les remappaient avec la carte de
+  l'ancien : deux lectures du même fichier ne donnaient pas les mêmes ids,
+  et un bloc né ailleurs pouvait hériter de l'id d'un autre.
 
 ### 20.10 Le pont FFI (phase 2, R5)
 

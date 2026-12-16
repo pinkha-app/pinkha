@@ -131,9 +131,7 @@ impl Vault<'_> {
             &Ctx::of(record),
             Some(record.id),
         )?;
-        if fingerprint(&text) == record.fingerprint {
-            parsed.remap_block_ids(&self.index.block_ids(record.id)?);
-        }
+        parsed.remap_block_ids(&self.index.block_ids(record.id, &fingerprint(&text))?);
         Ok(parsed)
     }
 
@@ -397,7 +395,8 @@ impl Vault<'_> {
         let parsed = self.parse_text(&text, &path, &path, &ctx, Some(leaf.id))?;
         let mut map = HashMap::new();
         zip_block_ids(&parsed.leaf.blocks, &leaf.blocks, &mut map);
-        self.index.set_block_ids(leaf.id, &map)?;
+        self.index
+            .set_block_ids(leaf.id, &fingerprint(&text), &map)?;
         let updated_at = match (&known, unchanged) {
             (Some(record), true) => record.updated_at.clone(),
             _ => now(),

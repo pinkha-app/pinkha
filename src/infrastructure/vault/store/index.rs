@@ -9,7 +9,8 @@
 //! § 9.1 already allow:
 //!
 //! - `block_ids`: the id a block had in the app, for the position-derived id
-//!   the next read gives it (§ 8.2), so a block keeps its id across a save;
+//!   the next read gives it (§ 8.2), so a block keeps its id across a save —
+//!   valid for the text it was made for only (`block_ids_text`);
 //! - `entries`: the id a book row had in the app when it differs from its
 //!   leaf's id (in the vault, `Entry.id` = `Leaf.id`, § 9.1).
 //!
@@ -19,7 +20,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -264,6 +265,10 @@ CREATE TABLE IF NOT EXISTS block_ids (
     derived TEXT NOT NULL,
     kept TEXT NOT NULL,
     PRIMARY KEY (leaf_id, derived)
+);
+CREATE TABLE IF NOT EXISTS block_ids_text (
+    leaf_id TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS entries (
     book_id TEXT NOT NULL,
@@ -783,7 +788,15 @@ impl Index {
 
     // ------------------------------------------------------------ block ids
 
-    pub fn set_block_ids(&self, leaf: Uuid, map: &HashMap<Uuid, Uuid>) -> Result<(), PinkhaError> {
+    /// Remembers `derived → kept` for the leaf's text whose fingerprint is
+    /// `text`: the ids a read of **that** text derives, mapped back to the
+    /// ids the app holds.
+    pub fn set_block_ids(
+        &self,
+        leaf: Uuid,
+        text: &str,
+        map: &HashMap<Uuid, Uuid>,
+    ) -> Result<(), PinkhaError> {
         self.conn
             .execute(
                 "DELETE FROM block_ids WHERE leaf_id = ?1",
@@ -798,10 +811,33 @@ impl Index {
                 )
                 .map_err(db)?;
         }
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO block_ids_text (leaf_id, fingerprint) VALUES (?1, ?2)",
+                params![leaf.to_string(), text],
+            )
+            .map_err(db)?;
         Ok(())
     }
 
-    pub fn block_ids(&self, leaf: Uuid) -> Result<HashMap<Uuid, Uuid>, PinkhaError> {
+    /// The `derived → kept` map of the leaf, when it was made for the text
+    /// whose fingerprint is `text`; empty otherwise. A text changed
+    /// elsewhere puts its blocks at other positions: the old map would give
+    /// their ids to other blocks, and a load that saw the change would
+    /// disagree with the next one (§ 4.4: invalidate the kept ids).
+    pub fn block_ids(&self, leaf: Uuid, text: &str) -> Result<HashMap<Uuid, Uuid>, PinkhaError> {
+        let made_for: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT fingerprint FROM block_ids_text WHERE leaf_id = ?1",
+                params![leaf.to_string()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        if made_for.as_deref() != Some(text) {
+            return Ok(HashMap::new());
+        }
         let mut stmt = self
             .conn
             .prepare("SELECT derived, kept FROM block_ids WHERE leaf_id = ?1")

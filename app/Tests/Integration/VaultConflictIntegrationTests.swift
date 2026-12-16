@@ -79,6 +79,17 @@ struct VaultConflictIntegrationTests {
         #expect(try world.text(file) == theirs, "the other version is untouched")
     }
 
+    @Test func aBlockNotFoundOnAVaultIsAnErrorNotAConflict() throws {
+        let world = try ConflictWorld(); defer { world.cleanUp() }
+        let (_, vm, file) = try editing(world)
+        vm.flushAllBursts()
+        let before = try world.text(file)
+        vm.report(PinkhaError.NotFound(id: UUID().uuidString.lowercased()))
+        #expect(vm.conflict == nil, "Rust names a conflict itself (§ 4.5)")
+        #expect(vm.errorMessage != nil)
+        #expect(try world.text(file) == before)
+    }
+
     @Test func keepBothSavesTheEditorsVersionBesideTheirs() throws {
         let world = try ConflictWorld(); defer { world.cleanUp() }
         let (api, vm, file) = try editing(world)
