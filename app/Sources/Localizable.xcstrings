@@ -8608,13 +8608,24 @@
         }
       }
     },
-    "HEIC photos": {
+    "HEIC photos Obsidian cannot display": {
       "extractionState": "manual",
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos HEIC"
+            "value": "Photos HEIC qu’Obsidian n’affiche pas"
+          }
+        }
+      }
+    },
+    "Copied as they are. New photos are stored as JPEG.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiées telles quelles. Les nouvelles photos sont enregistrées en JPEG."
           }
         }
       }

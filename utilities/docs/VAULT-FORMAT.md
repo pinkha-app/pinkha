@@ -1078,7 +1078,7 @@ pas modifié (§ 1.2). Légende = texte riche, sur les lignes qui suivent
 l'image dans le même paragraphe (sans ligne vide).
 
 **Format.** Obsidian **ne lit pas le HEIC**, que le sélecteur de photos de
-Pinkha produit aujourd'hui.
+Pinkha produisait jusqu'au 2026-12-16.
 
 | | Choix | Coût |
 |---|---|---|
@@ -1087,6 +1087,30 @@ Pinkha produit aujourd'hui.
 | 3 | HEIC + copie JPEG | deux fichiers à garder d'accord |
 
 **Recommandation : 2.** Le vault est fait pour être lu ailleurs.
+
+**En place depuis #489 (2026-12-16), pour les nouvelles images.**
+`VaultImageEncoder` (PinkhaCore, ImageIO) s'applique à l'insertion, pour les
+quatre sources (Photos, appareil photo, Fichiers, Coller), hors du fil
+principal :
+
+| entrée | stockée |
+|---|---|
+| JPEG, PNG, GIF, WebP, AVIF, BMP, SVG (ce qu'Obsidian affiche) | **octets inchangés** ; l'extension suit les octets, pas l'étiquette |
+| HEIC, HEIF, TIFF… (tout autre format qu'ImageIO décode) | **JPEG** qualité 0,9 → `<uuid>.jpg` |
+| idem **avec transparence** | **PNG** (le JPEG n'a pas d'alpha : fond noir sinon) |
+| illisible par ImageIO | inchangée (jamais perdue) |
+| appareil photo | JPEG 0,9 directement (une seule compression avec perte) |
+
+Le réencodage garde les dimensions en pixels, l'orientation (étiquette, pas
+pixels tournés) et le profil colorimétrique (Display P3) ; il **retire le
+GPS**, en EXIF comme en XMP (`kCGImagePropertyGPSDictionary` à nul dans
+`CGImageDestinationAddImageFromSource`). Une feuille voyage en `.pinkha` et
+peut être publiée : elle ne dit plus où ses photos ont été prises. Une image
+déjà lisible garde ses octets, **métadonnées comprises** : pas de seconde
+compression d'un JPEG.
+
+Reste en suite : les **couvertures** (`CoverImageStorage`) acceptent encore
+le HEIC ; et la conversion des HEIC **existants** (§ 21).
 
 ### O7 — D'où vient le titre
 
@@ -1221,7 +1245,7 @@ Complété par le § 21.3 (ce que la phase 3 a trouvé en plus) :
 | feuille reliée à plusieurs livres | reliée au plus ancien ; les autres lignes deviennent des feuilles qui la lient |
 | feuille reliée **et** dans une étagère | dans le dossier du livre |
 | colonne au nom réservé (§ 9.6) | renommée `<nom> (colonne)` |
-| images HEIC | JPEG (si O6-2) |
+| images HEIC | copiées telles quelles + avertissement nommé (§ 21) ; les nouvelles sont en JPEG (O6) |
 | `__pinkha_page__` | supprimée |
 
 ---
@@ -2138,10 +2162,20 @@ par élément, quand la comparaison s'en est servie.
 | `M-shelf-parent-cleared` | étagère sous un parent absent, au compost, ou dans un cycle | à la racine |
 | `M-image-path` | bloc image dont le fichier n'est pas un nom nu | gardé tel quel, non copié |
 
-**HEIC** (§ 12, O6-2) : **non converti** ; le rapport compte les HEIC
-copiés tels quels. Convertir demande un décodeur HEIC (ImageIO côté app,
-`sips` sur Mac) et réécrit le nom du fichier dans les blocs : décision de
-Gloire, sur pièces (le vrai instantané n'en contient aucun).
+**HEIC** (§ 12, O6-2) : **non converti**, mais **jamais en silence**
+(#489). Un HEIC/HEIF copié est un **avertissement**, pas un écart : le vault
+relit toujours la bibliothèque à l'identique, le verdict reste propre. Le
+rapport donne leur nombre et leurs **noms de fichier** (`<uuid>.heic`,
+dernier composant seul — aucun contenu) : ligne `warning` de
+`pinkha-migrate`, encadré orange « HEIC photos Obsidian cannot display » de
+l'app (`MigrationAssetsFfi.heic_files`). Un HEIC manquant compte comme
+manquant, pas comme HEIC.
+
+Conversion des existants : **suite à part**. Il faudrait décoder (ImageIO
+côté app, `sips` sur Mac), réécrire le nom dans chaque bloc et couverture
+qui le cite — par le store du vault, puisque la base classique n'est jamais
+écrite — et revérifier. Pas simple ni sans risque pour un cas absent du vrai
+instantané ; les nouvelles images sont en JPEG depuis #489.
 
 ### 21.4 Le compost reste lisible
 

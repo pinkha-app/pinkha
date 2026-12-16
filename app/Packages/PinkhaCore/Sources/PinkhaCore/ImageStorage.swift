@@ -7,9 +7,12 @@ import UniformTypeIdentifiers
 /// `Application Support/Pinkha/Images/<uuid>.<ext>`. The leaf only stores
 /// the file name; the bytes never enter its JSON (the rule covers follow).
 ///
-/// Originals are kept as they came (HEIC, JPEG, PNG…): the author chose full
-/// resolution over lighter backups. Display goes through `thumbnail`, which
-/// decodes at screen size — a 12 MP photo decoded whole is ~48 MB of memory.
+/// Pictures are kept at full resolution: the author chose that over lighter
+/// backups. Formats Obsidian shows (JPEG, PNG, GIF, WebP…) keep their bytes;
+/// the others (HEIC…) are re-encoded as JPEG before `save` by
+/// `VaultImageEncoder`. Files written before that rule may still be HEIC.
+/// Display goes through `thumbnail`, which decodes at screen size — a 12 MP
+/// photo decoded whole is ~48 MB of memory.
 public enum ImageStorage {
     public static func directory() throws -> URL {
         let base = try FileManager.default.url(
@@ -25,7 +28,7 @@ public enum ImageStorage {
         return try? directory().appendingPathComponent(file)
     }
 
-    /// Writes the original bytes under a fresh name and returns that name.
+    /// Writes the bytes as given under a fresh name and returns that name.
     @discardableResult
     public static func save(_ data: Data, fileExtension: String) throws -> String {
         let name = UUID().uuidString.lowercased() + "." + sanitized(fileExtension)

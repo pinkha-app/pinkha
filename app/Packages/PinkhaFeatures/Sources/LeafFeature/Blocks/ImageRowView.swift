@@ -55,6 +55,8 @@ struct ImageRowView: View {
                 .accessibilityLabel(block.content.plainText.isEmpty
                                     ? Text("Image") : Text(block.content.plainText))
                 .accessibilityAddTraits(.isImage)
+                // Never spoken; lets a UI test see which file is shown.
+                .accessibilityIdentifier("image-block-\(file)")
         } else if missing {
             Label("Image not found on this device", systemImage: "photo.badge.exclamationmark")
                 .font(.footnote)

@@ -5276,16 +5276,26 @@ public struct MigrationAssetsFfi: Equatable, Hashable {
     public var alreadyThere: UInt32
     public var missing: UInt32
     public var different: UInt32
+    /**
+     * HEIC/HEIF copied unchanged: Obsidian does not display them. A
+     * warning, with bare file names only.
+     */
     public var heic: UInt32
+    public var heicFiles: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(copied: UInt32, alreadyThere: UInt32, missing: UInt32, different: UInt32, heic: UInt32) {
+    public init(copied: UInt32, alreadyThere: UInt32, missing: UInt32, different: UInt32, 
+        /**
+         * HEIC/HEIF copied unchanged: Obsidian does not display them. A
+         * warning, with bare file names only.
+         */heic: UInt32, heicFiles: [String]) {
         self.copied = copied
         self.alreadyThere = alreadyThere
         self.missing = missing
         self.different = different
         self.heic = heic
+        self.heicFiles = heicFiles
     }
 
     
@@ -5308,7 +5318,8 @@ public struct FfiConverterTypeMigrationAssetsFfi: FfiConverterRustBuffer {
                 alreadyThere: FfiConverterUInt32.read(from: &buf), 
                 missing: FfiConverterUInt32.read(from: &buf), 
                 different: FfiConverterUInt32.read(from: &buf), 
-                heic: FfiConverterUInt32.read(from: &buf)
+                heic: FfiConverterUInt32.read(from: &buf), 
+                heicFiles: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -5318,6 +5329,7 @@ public struct FfiConverterTypeMigrationAssetsFfi: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.missing, into: &buf)
         FfiConverterUInt32.write(value.different, into: &buf)
         FfiConverterUInt32.write(value.heic, into: &buf)
+        FfiConverterSequenceString.write(value.heicFiles, into: &buf)
     }
 }
 
