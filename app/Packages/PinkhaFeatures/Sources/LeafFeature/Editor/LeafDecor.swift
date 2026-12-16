@@ -95,6 +95,8 @@ public struct LeafDecorView: View {
         }
         .buttonStyle(.plain)
         .disabled(verrouille)
+        .accessibilityIdentifier("leaf-icon")
+        .accessibilityValue(icone ?? "")
     }
 
     private var coverMenu: some View {

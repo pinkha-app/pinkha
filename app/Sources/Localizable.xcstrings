@@ -1584,6 +1584,17 @@
         }
       }
     },
+    "Dark skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau foncée"
+          }
+        }
+      }
+    },
     "Decrease Brightness": {
       "extractionState": "manual",
       "localizations": {
@@ -1632,6 +1643,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Par défaut"
+          }
+        }
+      }
+    },
+    "Default skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur de peau par défaut"
           }
         }
       }
@@ -2892,6 +2914,17 @@
         }
       }
     },
+    "Light skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau claire"
+          }
+        }
+      }
+    },
     "Line Break": {
       "comment": "Editor toolbar button — VoiceOver label",
       "extractionState": "manual",
@@ -3048,6 +3081,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moyenne"
+          }
+        }
+      }
+    },
+    "Medium skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau légèrement mate"
+          }
+        }
+      }
+    },
+    "Medium-dark skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau mate"
+          }
+        }
+      }
+    },
+    "Medium-light skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau moyennement claire"
           }
         }
       }
@@ -4617,6 +4683,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connectez-vous pour importer toute base à laquelle vous avez donné accès."
+          }
+        }
+      }
+    },
+    "Skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur de peau"
           }
         }
       }

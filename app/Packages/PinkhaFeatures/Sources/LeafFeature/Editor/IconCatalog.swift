@@ -18,10 +18,28 @@ public enum IconCatalog {
         public let value: String
         /// Folded name and keywords, French and English, for search.
         let searchText: String
+        /// The five toned forms, light to dark (`SkinTone` order), when the
+        /// emoji takes skin tones; empty otherwise. Multi-person emoji carry
+        /// only the forms where every person shares one tone.
+        public let toneVariants: [String]
         public var id: String { value }
         public var isSymbol: Bool { value.hasPrefix(IconCatalog.symbolPrefix) }
         public var symbolName: String? {
             isSymbol ? String(value.dropFirst(IconCatalog.symbolPrefix.count)) : nil
+        }
+        public var supportsSkinTones: Bool { toneVariants.count == SkinTone.allCases.count }
+
+        /// The form to show and store for `tone`; `nil`, or an emoji that
+        /// takes no tone, gives the base itself.
+        public func variant(_ tone: SkinTone?) -> String {
+            guard let tone, supportsSkinTones else { return value }
+            return toneVariants[tone.rawValue]
+        }
+
+        init(value: String, searchText: String, toneVariants: [String] = []) {
+            self.value = value
+            self.searchText = searchText
+            self.toneVariants = toneVariants
         }
     }
 
@@ -33,13 +51,34 @@ public enum IconCatalog {
         public var id: String { key }
     }
 
-    public static let emoji: [Section] = load("emoji") { (raw: [EmojiGroup]) in
+    public static let emoji: [Section] = load("emoji", emojiSections(from:))
+
+    /// The emoji catalogue as bundled (`emoji.json`). A toned form is not an
+    /// item of its own: it hangs off its base, so search finds it by the
+    /// base's name.
+    static func emojiSections(from raw: [EmojiGroup]) -> [Section] {
         raw.map { group in
             Section(key: group.name, items: group.emojis.map { e in
-                Item(value: e.e, searchText: fold(([e.en, e.fr] + (e.k ?? [])).joined(separator: " ")))
+                Item(value: e.e,
+                     searchText: fold(([e.en, e.fr] + (e.k ?? [])).joined(separator: " ")),
+                     toneVariants: e.t ?? [])
             })
         }
     }
+
+    /// The emoji whose base or toned form is `icon` — so a toned icon
+    /// already in use (a recent, the current selection) reopens its palette.
+    public static func toneFamily(of icon: String) -> Item? {
+        toneFamilies[icon]
+    }
+
+    private static let toneFamilies: [String: Item] = {
+        var index: [String: Item] = [:]
+        for item in emoji.flatMap(\.items) where item.supportsSkinTones {
+            for form in [item.value] + item.toneVariants { index[form] = item }
+        }
+        return index
+    }()
 
     public static let symbols: [Section] = load("sf-symbols") { (raw: [SymbolCategory]) in
         raw.map { category in
@@ -73,15 +112,17 @@ public enum IconCatalog {
 
     // MARK: Bundled JSON
 
-    private struct EmojiGroup: Decodable {
+    struct EmojiGroup: Decodable {
         let name: String
         let emojis: [EmojiEntry]
     }
-    private struct EmojiEntry: Decodable {
+    struct EmojiEntry: Decodable {
         let e: String
         let en: String
         let fr: String
         let k: [String]?
+        /// Toned forms, light to dark; absent when the emoji takes no tone.
+        let t: [String]?
     }
     private struct SymbolCategory: Decodable {
         let key: String

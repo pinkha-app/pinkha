@@ -38,8 +38,19 @@ public struct EmojiPickerSheet: View {
     @State private var query = ""
     @State private var input = ""
     @State private var inputOpen = false
+    /// The last tone chosen per base emoji; the grid shows each emoji in it.
+    @State private var tones = SkinTonePreferences().all
 
     enum Kind: Hashable { case emoji, symbols }
+
+    /// One square of a grid: what it shows and picks on a tap, and the emoji
+    /// whose tones a long press offers (nil for an emoji without tones and
+    /// for symbols).
+    struct GridCell: Identifiable {
+        let icon: String
+        let family: IconCatalog.Item?
+        var id: String { icon }
+    }
 
     public var body: some View {
         NavigationStack {
@@ -54,7 +65,8 @@ public struct EmojiPickerSheet: View {
                     if inputOpen && kind == .emoji { customInput }
 
                     if query.isEmpty && !recents.isEmpty {
-                        section(title: "Recents", items: recents)
+                        section(title: "Recents", handle: "icon-recent",
+                                cells: recents.map { GridCell(icon: $0, family: IconCatalog.toneFamily(of: $0)) })
                     }
                     let sections = IconCatalog.filter(kind == .emoji ? IconCatalog.emoji : IconCatalog.symbols,
                                                       query: query)
@@ -62,8 +74,11 @@ public struct EmojiPickerSheet: View {
                         ContentUnavailableView.search(text: query)
                     }
                     ForEach(sections) { section in
-                        self.section(title: LocalizedStringKey(section.key),
-                                     items: section.items.map(\.value))
+                        self.section(title: LocalizedStringKey(section.key), handle: "icon-cell",
+                                     cells: section.items.map { item in
+                                         GridCell(icon: item.variant(tones[item.value]),
+                                                  family: item.supportsSkinTones ? item : nil)
+                                     })
                     }
                 }
                 .padding(20)
@@ -108,6 +123,22 @@ public struct EmojiPickerSheet: View {
         dismiss()
     }
 
+    /// Remembers `tone` for this emoji, as the keyboard does, then picks
+    /// the toned form.
+    private func pick(_ family: IconCatalog.Item, tone: SkinTone?) {
+        SkinTonePreferences().remember(tone, for: family.value)
+        tones[family.value] = tone
+        pick(family.variant(tone))
+    }
+
+    /// The selected icon is highlighted in whichever form the grid shows it.
+    private func isSelected(_ cell: GridCell) -> Bool {
+        guard let selection else { return false }
+        if selection == cell.icon { return true }
+        guard let family = cell.family else { return false }
+        return selection == family.value || family.toneVariants.contains(selection)
+    }
+
     private var customInput: some View {
         HStack(spacing: 10) {
             TextField("Emoji", text: $input)
@@ -130,26 +161,22 @@ public struct EmojiPickerSheet: View {
         }
     }
 
-    private func section(title: LocalizedStringKey, items: [String]) -> some View {
+    /// `handle` prefixes each cell's accessibility identifier, so recents
+    /// and the catalogue never share one.
+    private func section(title: LocalizedStringKey, handle: String, cells: [GridCell]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
-                ForEach(items, id: \.self) { icon in
-                    Button { pick(icon) } label: {
-                        PickerCell(icon: icon)
-                            .frame(width: 44, height: 44)
-                            .background(selection == icon
-                                        ? settings.accentColor.opacity(0.18)
-                                        : Color.secondary.opacity(0.10))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(icon.hasPrefix(IconCatalog.symbolPrefix)
-                                        ? Text(String(icon.dropFirst(IconCatalog.symbolPrefix.count)))
-                                        : Text(icon))
+                ForEach(cells) { cell in
+                    IconGridCell(cell: cell,
+                                 isSelected: isSelected(cell),
+                                 accent: settings.accentColor,
+                                 handle: handle,
+                                 onPick: { pick($0) },
+                                 onPickTone: { pick($0, tone: $1) })
                 }
             }
         }
@@ -160,6 +187,102 @@ public struct EmojiPickerSheet: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
             .first
             .map(String.init)
+    }
+}
+
+/// A grid square. A tap picks what it shows. On an emoji that takes skin
+/// tones, a long press — or the VoiceOver action "Skin tone" — opens the
+/// tone palette above it, as Apple's emoji keyboard does.
+private struct IconGridCell: View {
+    let cell: EmojiPickerSheet.GridCell
+    let isSelected: Bool
+    let accent: Color
+    let handle: String
+    let onPick: (String) -> Void
+    let onPickTone: (IconCatalog.Item, SkinTone?) -> Void
+    @State private var tonesOpen = false
+    /// The finger that opened the palette lifts on the Button, which would
+    /// fire its tap: this swallows that one tap.
+    @State private var swallowNextTap = false
+
+    var body: some View {
+        Button {
+            if swallowNextTap { swallowNextTap = false; return }
+            onPick(cell.icon)
+        } label: {
+            PickerCell(icon: cell.icon)
+                .frame(width: 44, height: 44)
+                .background(isSelected ? accent.opacity(0.18) : Color.secondary.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in openTones() },
+                             isEnabled: cell.family != nil)
+        // The arrow on the cell's bottom edge puts the palette above the
+        // finger, as on the keyboard (respected since iOS 18.1).
+        .popover(isPresented: $tonesOpen, arrowEdge: .bottom) {
+            if let family = cell.family {
+                SkinTonePalette(family: family, current: cell.icon, accent: accent) { tone in
+                    tonesOpen = false
+                    onPickTone(family, tone)
+                }
+                .presentationCompactAdaptation(.popover)
+            }
+        }
+        .onChange(of: tonesOpen) { _, open in
+            if !open { swallowNextTap = false }
+        }
+        .accessibilityLabel(cell.icon.hasPrefix(IconCatalog.symbolPrefix)
+                            ? Text(String(cell.icon.dropFirst(IconCatalog.symbolPrefix.count)))
+                            : Text(cell.icon))
+        .accessibilityIdentifier("\(handle)-\(cell.family?.value ?? cell.icon)")
+        .accessibilityActions {
+            if cell.family != nil {
+                Button("Skin tone") { openTones() }
+            }
+        }
+    }
+
+    private func openTones() {
+        guard cell.family != nil else { return }
+        swallowNextTap = true
+        Haptic.soft()
+        tonesOpen = true
+    }
+}
+
+/// The default yellow, a hairline, then the five tones — each the size of
+/// a grid square, on the system popover background so it follows dark mode.
+private struct SkinTonePalette: View {
+    let family: IconCatalog.Item
+    /// The form the grid shows, highlighted here.
+    let current: String
+    let accent: Color
+    let onChoose: (SkinTone?) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            swatch(nil)
+            Divider().frame(height: 28)
+            ForEach(SkinTone.allCases) { swatch($0) }
+        }
+        .padding(8)
+        .fixedSize()
+    }
+
+    private func swatch(_ tone: SkinTone?) -> some View {
+        let form = family.variant(tone)
+        return Button { onChoose(tone) } label: {
+            Text(form)
+                .font(.system(size: 30))
+                .frame(width: 44, height: 44)
+                .background(form == current ? accent.opacity(0.18) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tone?.accessibilityName ?? "Default skin tone")
+        .accessibilityAddTraits(form == current ? .isSelected : [])
+        .accessibilityIdentifier(SkinTone.accessibilityIdentifier(tone))
     }
 }
 
