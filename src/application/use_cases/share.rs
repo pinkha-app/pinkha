@@ -190,6 +190,9 @@ fn remap_blocks(blocks: &mut [Block], ids: &HashMap<Uuid, Uuid>) {
                     styles: vec![],
                 }]);
             }
+            // The caption may link to other leaves; the file itself is renamed
+            // on import, with the other images of the bundle.
+            BlockContent::Image { caption, .. } => remap_runs(caption, ids),
             BlockContent::Divider | BlockContent::Breadcrumb | BlockContent::Code { .. } => {}
         }
         remap_blocks(&mut block.children, ids);
@@ -325,6 +328,13 @@ fn blocks_to_markdown(
                 format!("{indent}1. {}", runs_to_markdown(runs))
             }
             BlockContent::Code { language, text } => format!("```{language}\n{text}\n```"),
+            // Markdown cannot carry a local file: the caption stands in.
+            BlockContent::Image { caption, .. } if plain(caption).trim().is_empty() => {
+                format!("{indent}🖼 Image")
+            }
+            BlockContent::Image { caption, .. } => {
+                format!("{indent}🖼 {}", runs_to_markdown(caption))
+            }
             BlockContent::Divider => "---".to_string(),
             BlockContent::Leaf { id } => format!(
                 "{indent}→ {}",

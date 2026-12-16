@@ -238,6 +238,7 @@ fn rewrite_inlines_in_content(
         BlockContent::Todo { text, .. } => Some(text),
         BlockContent::BulletedListItem(t) => Some(t),
         BlockContent::NumberedListItem(t) => Some(t),
+        BlockContent::Image { caption, .. } => Some(caption),
         BlockContent::Divider
         | BlockContent::Breadcrumb
         | BlockContent::Book { .. }

@@ -192,6 +192,9 @@ func blockContent(for type: NewBlockType,
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
     case .divider:  return .divider
+    // Not offered in "Change to" (`NewBlockType.convertible`): an image
+    // needs a file. Keep the text if it is ever reached.
+    case .image:    return .text(spans)
     }
 }
 
@@ -266,6 +269,9 @@ public struct BlockRowView: View {
                 ChildLeafRowView(childLeafId: id, cb: cb)
             case .embed(let url):
                 EmbedRowView(url: url, cb: cb)
+            case .image(let file, _, let width):
+                ImageRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                             file: file, width: width, cb: cb)
             default:
                 EmptyView()
             }
@@ -315,7 +321,7 @@ public struct BlockRowView: View {
             // type while preserving its inline content (text spans).
             // Routes through the same FFI as markdown shortcuts.
             Menu {
-                ForEach(NewBlockType.allCases) { type in
+                ForEach(NewBlockType.convertible) { type in
                     Button {
                         cb.onConvertContent?(
                             blockContent(for: type, preserving: block.spans)

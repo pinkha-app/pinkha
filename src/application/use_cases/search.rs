@@ -112,7 +112,10 @@ fn block_plain_text(content: &BlockContent) -> Option<String> {
         | BlockContent::Quote { text: inlines, .. }
         | BlockContent::Todo { text: inlines, .. }
         | BlockContent::BulletedListItem(inlines)
-        | BlockContent::NumberedListItem(inlines) => Some(
+        | BlockContent::NumberedListItem(inlines)
+        | BlockContent::Image {
+            caption: inlines, ..
+        } => Some(
             inlines
                 .iter()
                 .map(|i| i.content.as_str())
@@ -220,7 +223,10 @@ fn block_contains(block: &Block, query: &str) -> bool {
         | BlockContent::Quote { text: inlines, .. }
         | BlockContent::Todo { text: inlines, .. }
         | BlockContent::BulletedListItem(inlines)
-        | BlockContent::NumberedListItem(inlines) => inlines
+        | BlockContent::NumberedListItem(inlines)
+        | BlockContent::Image {
+            caption: inlines, ..
+        } => inlines
             .iter()
             .any(|i| i.content.to_lowercase().contains(query)),
         BlockContent::Code { text, .. } => text.to_lowercase().contains(query),

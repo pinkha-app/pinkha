@@ -445,7 +445,7 @@ public extension LeafView {
             if !vm.locked && editMode == .inactive && !keyboardVisible {
                 ExpandingBlockFAB(
                     isExpanded: $blockFABExpanded,
-                    onSelect: { type in vm.addBlock(type: type, afterId: vm.activeBlockId) },
+                    onSelect: { type in insertBlock(type) },
                     onOpenFullPicker: { showingBlockPicker = true }
                 )
                 .padding(.trailing, 24)
@@ -463,6 +463,23 @@ public extension LeafView {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(.scale.combined(with: .opacity))
             }
+        }
+    }
+}
+
+extension LeafView {
+    /// Every "add a block" entry point lands here. An image needs a source
+    /// first, so it opens the source dialog instead of an empty block.
+    func insertBlock(_ type: NewBlockType) {
+        guard type == .image else {
+            vm.addBlock(type: type, afterId: vm.activeBlockId)
+            return
+        }
+        // From the block picker sheet: let it finish dismissing before the
+        // dialog presents, or UIKit drops the second presentation.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            showingImageInsertion = true
         }
     }
 }

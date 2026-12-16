@@ -82,6 +82,25 @@ pub enum BlockContent {
         /// references or any `http(s)://` URL for external bookmarks.
         url: String,
     },
+    /// A picture kept at full resolution next to the database, in the
+    /// images folder the app owns. `file` is only its name (`<uuid>.<ext>`):
+    /// the bytes never enter the leaf JSON, the same rule as covers.
+    Image {
+        file: String,
+        #[serde(default)]
+        caption: Vec<InlineText>,
+        #[serde(default)]
+        width: ImageWidth,
+    },
+}
+
+/// How wide an image block renders, relative to the text column.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ImageWidth {
+    Small,
+    Medium,
+    #[default]
+    Full,
 }
 
 /// A node in a leaf's block tree — may contain nested child blocks.
@@ -448,6 +467,41 @@ impl Leaf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_image_block_round_trips_and_defaults_to_full_width() {
+        let json = r#"{"Image":{"file":"4f2a.heic"}}"#;
+        let content: BlockContent = serde_json::from_str(json).expect("minimal image");
+        match &content {
+            BlockContent::Image {
+                file,
+                caption,
+                width,
+            } => {
+                assert_eq!(file, "4f2a.heic");
+                assert!(caption.is_empty());
+                assert_eq!(*width, ImageWidth::Full);
+            }
+            other => panic!("not an image: {other:?}"),
+        }
+        let small = BlockContent::Image {
+            file: "a.png".into(),
+            caption: vec![InlineText {
+                content: "Sunset".into(),
+                styles: vec![],
+            }],
+            width: ImageWidth::Small,
+        };
+        let back: BlockContent =
+            serde_json::from_str(&serde_json::to_string(&small).expect("json")).expect("parse");
+        assert!(matches!(
+            back,
+            BlockContent::Image {
+                width: ImageWidth::Small,
+                ..
+            }
+        ));
+    }
+
     #[test]
     fn paragraph_spacing_defaults_to_the_layout_from_before_it_existed() {
         let old: ReaderSettings =

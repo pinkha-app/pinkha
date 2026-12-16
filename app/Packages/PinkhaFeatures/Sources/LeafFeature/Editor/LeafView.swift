@@ -43,6 +43,8 @@ public struct LeafView: View {
     /// Drives the flush-on-background below.
     @Environment(\.scenePhase) var scenePhase
     @State var showingBlockPicker = false
+    /// The image sources dialog (Photos, camera, Files, paste).
+    @State var showingImageInsertion = false
     @State var editMode: EditMode = .inactive
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
@@ -640,8 +642,13 @@ public struct LeafView: View {
             vm.addChildLeafBlock(childLeafId: pending.childLeafId)
             composer.pendingChildPage = nil
         }
+        .imageInsertion(
+            isPresented: $showingImageInsertion,
+            onPicked: { picked in vm.addImage(picked, afterId: vm.activeBlockId) },
+            onError: { vm.errorMessage = $0 }
+        )
         .sheet(isPresented: $showingBlockPicker) {
-            BlockPickerSheet { type in vm.addBlock(type: type, afterId: vm.activeBlockId) }
+            BlockPickerSheet { type in insertBlock(type) }
         }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
