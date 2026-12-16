@@ -24,8 +24,9 @@ import PinkhaFFI
 /// The security scope of a picked folder is opened and closed by whoever
 /// owns the vault's lifetime (`VaultRegistry`), not here: one access per
 /// vault, not one per file (§ 2.3).
-public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
-    // `@unchecked`: every stored property is immutable. The presenter is
+public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @unchecked Sendable {
+    // `@unchecked`: every stored property is immutable, or guards its own
+    // state (`ledger`, `lastWalkReport`). The presenter is
     // only handed to `NSFileCoordinator(filePresenter:)`, which Apple
     // documents for use from any thread.
 
@@ -38,20 +39,29 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
     /// answer is always « not ubiquitous », for the root and everything
     /// under it — a walk never follows a symbolic link out.
     let inICloud: Bool
-    private let askedKeys: Set<URLResourceKey>
+    /// Inside iCloud, the keys are asked only where the answer may have
+    /// changed since the last time (`ICloudStatusLedger`, § 3.7).
+    let iCloud: ICloudStatusSource
+    let ledger = ICloudStatusLedger()
 
-    public init(root: URL, presenter: NSFilePresenter? = nil) {
+    /// `iCloud` and `inICloud` exist for tests: the simulator has no
+    /// iCloud account, so a test plays one. `nil` asks the root.
+    public init(
+        root: URL, presenter: NSFilePresenter? = nil,
+        iCloud: ICloudStatusSource = SystemICloudStatusSource(), inICloud: Bool? = nil
+    ) {
         self.root = root.standardizedFileURL
         self.presenter = presenter
-        inICloud = (try? self.root.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
-        askedKeys = inICloud ? Self.statKeys : Self.localStatKeys
+        self.iCloud = iCloud
+        self.inICloud = inICloud
+            ?? ((try? self.root.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true)
     }
 
     // MARK: - VaultFiles
 
     public func read(path: String) throws -> Data {
         let coordinator = makeCoordinator()
-        return try readContents(path, at: try resolve(path), coordinator: coordinator)
+        return try readContents(path, at: try resolve(path), coordinator: coordinator, ghostCheck: .askICloud)
     }
 
     public func readMany(paths: [String]) throws -> [VaultRead] {
@@ -71,7 +81,7 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
             for path in paths {
                 do {
                     guard let url = resolver.resolve(path) else { throw outsideTheVault(path) }
-                    let bytes = try readContents(path, at: url, coordinator: coordinator)
+                    let bytes = try readContents(path, at: url, coordinator: coordinator, ghostCheck: .filterFirst)
                     outcomes.append(VaultRead(path: path, contents: bytes, failure: nil))
                 } catch {
                     outcomes.append(VaultRead(
@@ -152,8 +162,10 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
             // Metadata only: a coordinated read without this option would
             // wait for a placeholder to download.
             return try coordinateRead(coordinator, url, options: .immediatelyAvailableMetadataOnly, path: path) { target in
-                let values = try target.resourceValues(forKeys: self.askedKeys)
-                return Self.stat(of: values)
+                let values = try target.resourceValues(forKeys: Self.localStatKeys)
+                // Always asked, never taken from the ledger: a `stat` is how
+                // a signal (`didGain`, an opened leaf) learns the truth.
+                return try self.iCloudStat(of: target, path: path, local: Self.stat(of: values), plan: .ask)
             }
         }
     }
@@ -236,13 +248,32 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
 
     // MARK: - Reading
 
-    private func readContents(_ path: String, at url: URL, coordinator: NSFileCoordinator) throws -> Data {
+    /// How a read makes sure it is not reading a ghost, whose coordinated
+    /// read would wait for the download (§ 3.2).
+    private enum GhostCheck {
+        /// Ask iCloud: one file, one round trip.
+        case askICloud
+        /// A batch: ask iCloud only about a dataless file, or one the walk
+        /// found not downloaded (§ 3.7).
+        case filterFirst
+    }
+
+    private func readContents(
+        _ path: String, at url: URL, coordinator: NSFileCoordinator, ghostCheck: GhostCheck
+    ) throws -> Data {
         switch locate(url) {
         case .missing: throw VaultIoError.NotFound(path: path)
         case .placeholder: throw startDownload(path, url)
         case .present: break
         }
-        try refusePlaceholder(path, url)
+        switch ghostCheck {
+        case .askICloud:
+            try refusePlaceholder(path, url)
+        case .filterFirst:
+            let suspect = inICloud
+                && (iCloud.isDataless(at: url) || ledger.entry(path: path)?.status.download == .notDownloaded)
+            if suspect { try refusePlaceholder(path, url) }
+        }
         return try coordinateRead(coordinator, url, options: .withoutChanges, path: path) { target in
             try Data(contentsOf: target)
         }
@@ -262,8 +293,11 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
             var options: FileManager.DirectoryEnumerationOptions = [.producesRelativePathURLs]
             if !recursive { options.insert(.skipsSubdirectoryDescendants) }
             var enumerationError: Error?
+            // Only the local keys: they come in bulk with the enumeration.
+            // The iCloud keys would not — one daemon round trip per URL,
+            // listed here or not (§ 3.7).
             guard let enumerator = FileManager.default.enumerator(
-                at: folder, includingPropertiesForKeys: Array(self.askedKeys), options: options,
+                at: folder, includingPropertiesForKeys: Array(Self.localStatKeys), options: options,
                 errorHandler: { _, error in
                     // Stop rather than skip: a walk that silently missed a
                     // file would let the index forget it.
@@ -274,22 +308,35 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
 
             var real: [String: VaultWalkEntry] = [:]
             var placeholders: [String: VaultWalkEntry] = [:]
+            var report = ICloudWalkReport()
+            let started = ContinuousClock.now
             for case let item as URL in enumerator {
                 let relative = VaultPaths.join(dir, item.relativePath)
-                let values = try item.resourceValues(forKeys: self.askedKeys)
+                let values = try item.resourceValues(forKeys: Self.localStatKeys)
                 if values.isSymbolicLink == true { continue }  // never followed
                 let name = VaultPaths.name(of: relative)
                 if values.isRegularFile == true,
                    VaultPlaceholder.realName(ofPlaceholderNamed: name) != nil,
                    let entry = placeholderEntry(stub: item, parent: VaultPaths.parent(of: relative)) {
                     placeholders[entry.path] = entry
+                    report.placeholders += 1
                     continue
                 }
                 guard values.isRegularFile == true || values.isDirectory == true else { continue }
-                real[relative] = VaultWalkEntry(path: relative, stat: Self.stat(of: values))
+                var stat = Self.stat(of: values)
+                if self.inICloud {
+                    stat = try self.iCloudStat(of: item, path: relative, local: stat, report: &report)
+                }
+                real[relative] = VaultWalkEntry(path: relative, stat: stat)
             }
             if let enumerationError {
                 throw VaultIoErrorMapping.map(enumerationError, path: dir)
+            }
+            if self.inICloud, recursive {
+                // What the walk did not meet is gone: forget its answer.
+                self.ledger.keepOnly(Set(real.keys), under: dir)
+                self.lastWalkReport.set(report)
+                if dir.isEmpty { report.publish(elapsed: ContinuousClock.now - started) }
             }
             // A file present under its real name wins over a placeholder
             // left beside it during a download.
@@ -331,13 +378,75 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
     /// The modern form of a placeholder: the file under its real name,
     /// whose status says its bytes are elsewhere.
     private func refusePlaceholder(_ path: String, _ url: URL) throws {
-        if inICloud {
-            let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
-            let state = VaultDownloadState.of(
-                isUbiquitous: values?.isUbiquitousItem, status: values?.ubiquitousItemDownloadingStatus)
-            if state == .notDownloaded { throw startDownload(path, url) }
+        if inICloud, (try? iCloud.status(at: url))?.download == .notDownloaded {
+            throw startDownload(path, url)
         }
         if case .placeholder = locate(url) { throw startDownload(path, url) }
+    }
+
+    // MARK: - iCloud keys (§ 3.7)
+
+    /// What the last full walk of an iCloud vault asked: the log's line,
+    /// and the tests' count of round trips.
+    let lastWalkReport = LockedValue(ICloudWalkReport())
+
+    private func iCloudStat(
+        of url: URL, path: String, local: VaultStat, plan forced: ICloudStatusLedger.Plan
+    ) throws -> VaultStat {
+        var report = ICloudWalkReport()
+        return try iCloudStat(of: url, path: path, local: local, report: &report, plan: forced)
+    }
+
+    /// `local` with what iCloud says of it: asked, or remembered from the
+    /// last time when the file has not changed since.
+    private func iCloudStat(
+        of url: URL, path: String, local: VaultStat, report: inout ICloudWalkReport,
+        plan forced: ICloudStatusLedger.Plan? = nil
+    ) throws -> VaultStat {
+        report.entries += 1
+        var stat = local
+        guard inICloud else { return stat }
+        guard local.kind == .file else {
+            // A folder has no bytes to download nor versions to choose.
+            stat.download = .local
+            return stat
+        }
+        let dataless = iCloud.isDataless(at: url)
+        if dataless { report.dataless += 1 }
+        let plan = forced ?? ledger.plan(
+            path: path, isDataless: dataless, modifiedMs: local.modifiedMs, size: local.size)
+        let status: ICloudStatus
+        switch plan {
+        case .reuse(let remembered):
+            status = remembered
+        case .ask:
+            status = try iCloud.status(at: url)
+            report.asked += 1
+            if dataless != (status.download == .notDownloaded) { report.disagreements += 1 }
+            ledger.record(path: path, modifiedMs: local.modifiedMs, size: local.size, status: status)
+        }
+        if status.download == .notDownloaded { report.notDownloaded += 1 }
+        stat.download = status.download
+        stat.hasConflicts = status.hasConflicts
+        return stat
+    }
+
+    /// Asks iCloud again about every file the walks remember, and gives the
+    /// paths whose answer changed — a conflict version that came while the
+    /// file kept its date, which no walk can see (§ 3.7). Blocking, one
+    /// round trip per file: off the main thread, and stopped by
+    /// `isCancelled` when the app leaves.
+    public func sweepConflicts(isCancelled: () -> Bool) -> [String] {
+        guard inICloud else { return [] }
+        var changed: [String] = []
+        for path in ledger.paths {
+            if isCancelled() { break }
+            // Paths a walk produced: inside the root, no `..`.
+            let url = root.appendingPathComponent(path)
+            guard let status = try? iCloud.status(at: url) else { continue }
+            if ledger.update(path: path, status: status) { changed.append(path) }
+        }
+        return changed
     }
 
     /// Asks iCloud for the bytes and gives the error to throw now, without
@@ -408,20 +517,15 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
         .contentModificationDateKey, .fileSizeKey,
     ]
 
-    static let statKeys: Set<URLResourceKey> = localStatKeys.union([
-        .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
-        .ubiquitousItemHasUnresolvedConflictsKey,
-    ])
-
+    /// The local part of a stat; `iCloudStat` adds iCloud's.
     static func stat(of values: URLResourceValues) -> VaultStat {
         let isDirectory = values.isDirectory == true
         return VaultStat(
             kind: isDirectory ? .dir : .file,
             modifiedMs: values.contentModificationDate.map(milliseconds),
             size: isDirectory ? nil : values.fileSize.map { UInt64(max(0, $0)) },
-            download: VaultDownloadState.of(
-                isUbiquitous: values.isUbiquitousItem, status: values.ubiquitousItemDownloadingStatus),
-            hasConflicts: values.ubiquitousItemHasUnresolvedConflicts == true)
+            download: .notUbiquitous,
+            hasConflicts: false)
     }
 
     static func milliseconds(_ date: Date) -> Int64 {

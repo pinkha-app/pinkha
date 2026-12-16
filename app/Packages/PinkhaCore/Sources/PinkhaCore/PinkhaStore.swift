@@ -274,6 +274,15 @@ public final class PinkhaStore {
         return (root.appendingPathComponent(path), path)
     }
 
+    /// An opened leaf's file is read again for its state: a `stat` asks
+    /// iCloud afresh, so a conflict that came while the app was away shows
+    /// on the editor without waiting for the sweep (§ 3.7). Cheap — one
+    /// file — and nothing happens when the file did not change.
+    public func recheckVaultLeaf(_ id: String) {
+        guard let file = vaultFile(ofLeaf: id) else { return }
+        refreshVault(.paths([file.path]))
+    }
+
     /// The open vault's key and folder — what its snapshots are named after
     /// and must stay outside of. `nil` on the classic library.
     public var openVault: (key: String, root: URL)? {

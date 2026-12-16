@@ -47,9 +47,15 @@ public enum VaultOpener {
         if access.record.kind == .pinkhaCloud {
             VaultWatcher.downloadAhead(root: access.root)
         }
+        let files = CoordinatedVaultFiles(root: access.root, presenter: watcher.presenter)
+        if files.inICloud {
+            // The walks reuse iCloud's answers; the sweep catches what a
+            // walk cannot see (§ 3.7).
+            watcher.attachConflictSweep(files)
+        }
         do {
             let api = try PinkhaApi.openVault(
-                files: CoordinatedVaultFiles(root: access.root, presenter: watcher.presenter),
+                files: files,
                 indexPath: try registry.indexPath(for: key),
                 cacheDir: try registry.cacheDirectory(for: key))
             // Where its snapshots go, resolved now — far from the passage to

@@ -216,19 +216,51 @@ final class VaultMetadataQuery: @unchecked Sendable {
 /// registered in the background can deadlock another process, and the
 /// app « may be terminated by the system » (doc `NSFileCoordinator`).
 public final class VaultWatcher: @unchecked Sendable {
-    // `@unchecked`: `active` is guarded by `lock`; the rest is immutable.
+    // `@unchecked`: every mutable property is guarded by `lock`; the rest
+    // is immutable.
     public let presenter: VaultPresenter
     public let changes: VaultChangeQueue
     private let query: VaultMetadataQuery?
     private let root: URL
     private let lock = NSLock()
     private var active = false
+    private var sweeper: ICloudConflictSweeping?
+    private let sweepSchedule: ConflictSweepSchedule
+    private let now: @Sendable () -> Date
+    private let runSweep: @Sendable (@escaping @Sendable () -> Void) -> Void
+    private var lastSweep: Date?
+    /// Bumped by `pause` and by each new sweep: a sweep whose generation
+    /// is no longer current stops.
+    private var sweepGeneration = 0
 
-    public init(root: URL, watchesContainer: Bool, changes: VaultChangeQueue = VaultChangeQueue()) {
+    /// `sweepSchedule`, `now` and `runSweep` exist for tests: the clock,
+    /// and where `resume` sends the sweep (off its thread: one iCloud
+    /// round trip per file).
+    public init(
+        root: URL, watchesContainer: Bool, changes: VaultChangeQueue = VaultChangeQueue(),
+        sweepSchedule: ConflictSweepSchedule = ConflictSweepSchedule(),
+        now: @escaping @Sendable () -> Date = { Date() },
+        runSweep: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = {
+            DispatchQueue.global(qos: .utility).async(execute: $0)
+        }
+    ) {
         self.root = root
         self.changes = changes
+        self.sweepSchedule = sweepSchedule
+        self.now = now
+        self.runSweep = runSweep
         presenter = VaultPresenter(root: root, changes: changes)
         query = watchesContainer ? VaultMetadataQuery(root: root, changes: changes) : nil
+    }
+
+    /// For an iCloud vault: what sweeps its conflicts after a return to the
+    /// app (§ 3.7). The walk at opening has just asked every file, so the
+    /// first sweep is due one interval from now.
+    public func attachConflictSweep(_ sweeper: ICloudConflictSweeping) {
+        lock.withLock {
+            self.sweeper = sweeper
+            lastSweep = now()
+        }
     }
 
     /// At opening and at `.active`. The caller refreshes the whole vault
@@ -241,17 +273,50 @@ public final class VaultWatcher: @unchecked Sendable {
         guard starting else { return }
         NSFileCoordinator.addFilePresenter(presenter)
         query?.start()
+        runSweep { [weak self] in
+            self?.sweepConflictsIfDue()
+        }
     }
 
-    /// At `.background`, and when the vault closes.
+    /// At `.background`, and when the vault closes. Stops a running sweep.
     public func pause() {
         let stopping = lock.withLock { () -> Bool in
             defer { active = false }
+            sweepGeneration &+= 1
             return active
         }
         guard stopping else { return }
         NSFileCoordinator.removeFilePresenter(presenter)
         query?.stop()
+    }
+
+    /// A conflict version can come while the app is away and the file keeps
+    /// its date: no signal, and the walk reuses its last answer. So after
+    /// a return, at most once per interval, every file is asked again and
+    /// the changed ones go to the next refresh. Blocking. Returns the
+    /// paths marked, `nil` when no sweep ran or it was stopped.
+    @discardableResult
+    func sweepConflictsIfDue() -> [String]? {
+        let started = lock.withLock { () -> (ICloudConflictSweeping, Int)? in
+            guard active, let sweeper, sweepSchedule.isDue(lastSweep: lastSweep, now: now()) else { return nil }
+            sweepGeneration &+= 1
+            return (sweeper, sweepGeneration)
+        }
+        guard let (sweeper, generation) = started else { return nil }
+        let isCancelled = { [self] in lock.withLock { sweepGeneration != generation || !active } }
+        let changed = sweeper.sweepConflicts(isCancelled: isCancelled)
+        // A stopped sweep leaves `lastSweep` alone: the next return retries.
+        let finished = lock.withLock { () -> Bool in
+            guard sweepGeneration == generation, active else { return false }
+            lastSweep = now()
+            return true
+        }
+        guard finished else { return nil }
+        if !changed.isEmpty {
+            VaultRegistry.log.notice("the conflict sweep found \(changed.count, privacy: .public) changed files")
+            changes.mark(changed)
+        }
+        return changed
     }
 
     public var isActive: Bool { lock.withLock { active } }
@@ -260,18 +325,19 @@ public final class VaultWatcher: @unchecked Sendable {
     /// that is not on the device: « the number of files is small and each
     /// file is itself relatively small » (§ 3.2). Images wait to be shown.
     /// Blocking: from a detached task.
-    public static func downloadAhead(root: URL) {
-        let keys: [URLResourceKey] = [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]
-        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) else { return }
+    public static func downloadAhead(root: URL, iCloud: ICloudStatusSource = SystemICloudStatusSource()) {
+        // A ghost by its name, or by the dataless flag: nothing asked of
+        // the iCloud daemon file by file (§ 3.7). Asking an item that is
+        // already here to download does nothing.
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
+        else { return }
         var asked = 0
         for case let url as URL in enumerator {
             let name = url.lastPathComponent
             let real = VaultPlaceholder.realName(ofPlaceholderNamed: name) ?? name
             guard real.hasSuffix(".md") || real.hasSuffix(".base") || real == ".pinkha.yaml" else { continue }
-            let values = try? url.resourceValues(forKeys: Set(keys))
             let isPlaceholder = real != name
-            let notDownloaded = values?.ubiquitousItemDownloadingStatus == .notDownloaded
-            guard isPlaceholder || notDownloaded else { continue }
+            guard isPlaceholder || iCloud.isDataless(at: url) else { continue }
             let target = isPlaceholder ? url.deletingLastPathComponent().appendingPathComponent(real) : url
             if (try? FileManager.default.startDownloadingUbiquitousItem(at: target)) != nil { asked += 1 }
         }
