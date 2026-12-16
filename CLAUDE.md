@@ -110,6 +110,7 @@ src/
       book_leaf_sync.rs     orchestration cross-domain (Leaf + Book) — update_entry_propagating_title, delete_book_cascade, set_published_at_source…
     resilience.rs           retry_with_backoff (exponentiel, 3 essais, transient-only)
     error.rs                PinkhaError (NotFound / InvalidOperation / Io / Json / Db)
+    page/                   render_page : une feuille → une page web autonome (phase 5, PAGES.md) — pur, déterministe, sans JS, assainisseur maison, contraste 7:1 testé
   infrastructure/           stockage (dépend de application)
     migrations.rs                  migrations SQLite versionnées + rename_legacy_schema (documents→leaves, databases→books, folders→shelves, folder_id→shelf_id, parent_doc_id→parent_leaf_id) idempotent
     sqlite_leaf_store.rs           SqliteLeafStore : local-first

@@ -245,7 +245,9 @@ c'est la première fonction serveur.
 
 - L'app **rend le HTML en Rust** (le même rendu que la lecture) et l'envoie,
   sans aucune synchro ; images par **URL présignée S3**, jamais à travers la
-  Lambda (~6 Mo de réponse max).
+  Lambda (~6 Mo de réponse max). Le rendu (`application/page/`), ses règles
+  bloc par bloc, son assainisseur et sa table de contraste :
+  [`PAGES.md`](PAGES.md).
 - **Les pages vivent sur `pages.pinkha.app`** (décision de Gloire,
   2026-12-16 — pas de domaine à acheter). Ce qui compense le risque d'un
   sous-domaine du domaine principal :
