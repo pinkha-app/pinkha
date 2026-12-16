@@ -9,7 +9,6 @@
 pub mod client;
 pub mod error;
 pub mod page;
-pub mod plain_page;
 pub mod ports;
 
 pub use client::{PublishClient, PublishOutcome, RetryPolicy, shared_signing_lock};

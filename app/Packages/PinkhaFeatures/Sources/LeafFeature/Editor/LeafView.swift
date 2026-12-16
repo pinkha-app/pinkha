@@ -96,6 +96,10 @@ public struct LeafView: View {
     /// and edits its row's property values for this leaf.
     /// Triggered from the overflow menu in the toolbar.
     @State var showingAttachToBookSheet = false
+    /// Publishing to the web. Optional: previews and tests that build a
+    /// `LeafView` without it simply get no Publish entry.
+    @Environment(PublishCenter.self) var publishing: PublishCenter?
+    @State var showingPublishSheet = false
     /// PRO-62 : "Themes & settings" sheet (text size + theme grid +
     /// brightness + customize theme sub-sheet). Triggered from the
     /// overflow menu's "Themes & settings" row.
@@ -667,6 +671,19 @@ public struct LeafView: View {
         // fetches at most the manifest (cached five minutes) unless a book
         // actually changed.
         .task(id: vm.leafId) { await vm.refreshVerses() }
+        // The Publish sheet sits behind the UIKit overflow menu, which UI
+        // tests cannot drive reliably (cf. `--ui-test-reader-customize`).
+        // `.task`, not `onAppear`: presenting from `onAppear` reopens the
+        // update recursion documented in CLAUDE.md.
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--ui-test-published") {
+                publishing?.seedUITestPublication(leafId: vm.leafId)
+            }
+            if args.contains("--ui-test-publish-sheet") {
+                showingPublishSheet = true
+            }
+        }
         .task {
             guard UITestImageSeed.insertsImage || UITestImageSeed.setsCover,
                   let photo = UITestImageSeed.heicPhoto() else { return }
@@ -682,6 +699,19 @@ public struct LeafView: View {
                 onSave: { iso in vm.savePublishedAt(iso) }
             )
             .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showingPublishSheet) {
+            // Passed in, not read from the environment: an iOS 26 sheet
+            // does not reliably inherit it (cf. BackupView).
+            if let publishing {
+                PublishLeafSheet(
+                    center: publishing,
+                    api: vm.api,
+                    leafId: vm.leafId,
+                    prepare: { vm.flushAllBursts() }
+                )
+                .presentationDetents([.medium, .large])
+            }
         }
         .sheet(isPresented: $showingAttachToBookSheet) {
             BindLeafToBookSheet(leafId: vm.leafId)

@@ -169,6 +169,21 @@ public extension LeafView {
         // flip `isOverflowMenuOpen` precisely enough to hide the
         // FAB + UndoRedoPill while the popover is on screen — making
         // the menu render bright.
+        // A published leaf says so, quietly: a secondary globe that opens
+        // the Publish sheet.
+        if isPublishedToWeb {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showingPublishSheet = true
+                } label: {
+                    Image(systemName: "globe")
+                        .foregroundStyle(.secondary)
+                }
+                .tint(.primary)
+                .accessibilityLabel("Published to the web")
+                .accessibilityIdentifier("published-indicator")
+            }
+        }
         ToolbarItem(placement: .primaryAction) {
             let isPinned = (store.allLeaves
                 .first(where: { $0.id == vm.leafId })?.pinnedAt ?? "")
@@ -199,6 +214,8 @@ public extension LeafView {
                 onShareText: { sourceView in
                     presentTextShareSheet(sourceView: sourceView)
                 },
+                isPublished: isPublishedToWeb,
+                onShowPublish: { showingPublishSheet = true },
                 onMenuOpen: { isOverflowMenuOpen = true },
                 onMenuClose: { isOverflowMenuOpen = false }
             )
@@ -268,6 +285,11 @@ public extension LeafView {
     /// `.pinkha` file another Pinkha opens. It used to share a
     /// `pinkha://leaf/<id>` link, which only ever opened on the device
     /// that held the leaf: the recipient got a dead link.
+    /// This leaf has a public page (its token is in the Keychain).
+    var isPublishedToWeb: Bool {
+        publishing?.publication(for: vm.leafId) != nil
+    }
+
     func presentShareSheet(sourceView: UIView) {
         vm.flushAllBursts()
         let title = vm.title.isEmpty ? String(localized: "Untitled") : vm.title

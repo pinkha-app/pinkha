@@ -11,7 +11,10 @@ use std::sync::Mutex;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use pinkha::application::publish::{AppAttest, AttestFailure, Publication, PublicationStore};
-use pinkha::{AppAttestProvider, AttestError, KeychainError, PublishKeychain, StoredPublication};
+use pinkha::{
+    AppAttestProvider, AttestError, CleanImage, ImageCleanError, KeychainError,
+    PublishImageCleaner, PublishKeychain, StoredPublication,
+};
 use ring::digest::{SHA256, digest};
 
 fn hex(bytes: &[u8]) -> String {
@@ -177,4 +180,43 @@ impl PublicationStore for MemoryKeychain {
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex(digest(&SHA256, bytes).as_ref())
+}
+
+/// A stand-in for `VaultImageEncoder`: removes every `GPS:…;` segment of
+/// the bytes, turns a `.heic` into a `.jpg`, and refuses an image marked
+/// `STUCK-GPS`.
+#[derive(Debug, Default)]
+pub struct MarkerCleaner {
+    pub calls: Mutex<u32>,
+}
+
+impl PublishImageCleaner for MarkerCleaner {
+    fn clean(&self, data: Vec<u8>, file_extension: String) -> Result<CleanImage, ImageCleanError> {
+        *self.calls.lock().expect("calls") += 1;
+        if data.windows(9).any(|window| window == b"STUCK-GPS") {
+            return Err(ImageCleanError::LocationNotRemovable);
+        }
+        let mut cleaned = Vec::with_capacity(data.len());
+        let mut i = 0;
+        while i < data.len() {
+            if data[i..].starts_with(b"GPS:") {
+                match data[i..].iter().position(|&b| b == b';') {
+                    Some(end) => i += end + 1,
+                    None => break,
+                }
+            } else {
+                cleaned.push(data[i]);
+                i += 1;
+            }
+        }
+        let file_extension = if file_extension == "heic" {
+            "jpg".to_string()
+        } else {
+            file_extension
+        };
+        Ok(CleanImage {
+            data: cleaned,
+            file_extension,
+        })
+    }
 }

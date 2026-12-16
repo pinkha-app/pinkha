@@ -96,12 +96,12 @@ pub trait PublicationStore: Send + Sync {
 }
 
 /// Renders the page of one leaf, once its id is known: images are served
-/// under `/<page_id>/<name>`. `linked` maps every published leaf to its
-/// page URL, so a link to a published leaf becomes a link to its page.
+/// under `/<page_id>/<name>`. `published` maps every published leaf to its
+/// page id (this one included), so a link to a published leaf becomes a link to its page.
 pub trait PageSource {
     fn render(
         &self,
         page_id: &str,
-        linked: &HashMap<Uuid, String>,
+        published: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, PublishError>;
 }

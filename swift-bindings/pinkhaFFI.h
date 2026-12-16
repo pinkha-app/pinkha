@@ -278,6 +278,13 @@ typedef void (*UniffiCallbackInterfaceMigrationProgressListenerMethod0)(uint64_t
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_IMAGE_CLEANER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_IMAGE_CLEANER_METHOD0
+typedef void (*UniffiCallbackInterfacePublishImageCleanerMethod0)(uint64_t, RustBuffer, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD0
 typedef void (*UniffiCallbackInterfacePublishKeychainMethod0)(uint64_t, RustBuffer* _Nonnull, 
@@ -402,6 +409,15 @@ typedef struct UniffiVTableCallbackInterfaceMigrationProgressListener {
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceMigrationProgressListenerMethod0 _Nonnull onProgress;
 } UniffiVTableCallbackInterfaceMigrationProgressListener;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PUBLISH_IMAGE_CLEANER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PUBLISH_IMAGE_CLEANER
+typedef struct UniffiVTableCallbackInterfacePublishImageCleaner {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfacePublishImageCleanerMethod0 _Nonnull clean;
+} UniffiVTableCallbackInterfacePublishImageCleaner;
 
 #endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN
@@ -1270,6 +1286,26 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_leaf_path(uint64_t ptr, RustB
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_unavailable_leaves(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHIMAGECLEANER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHIMAGECLEANER
+uint64_t uniffi_pinkha_fn_clone_publishimagecleaner(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_PUBLISHIMAGECLEANER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_PUBLISHIMAGECLEANER
+void uniffi_pinkha_fn_free_publishimagecleaner(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_PUBLISHIMAGECLEANER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_PUBLISHIMAGECLEANER
+void uniffi_pinkha_fn_init_callback_vtable_publishimagecleaner(const UniffiVTableCallbackInterfacePublishImageCleaner* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHIMAGECLEANER_CLEAN
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHIMAGECLEANER_CLEAN
+RustBuffer uniffi_pinkha_fn_method_publishimagecleaner_clean(uint64_t ptr, RustBuffer data, RustBuffer file_extension, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHKEYCHAIN
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHKEYCHAIN
 uint64_t uniffi_pinkha_fn_clone_publishkeychain(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1322,7 +1358,7 @@ void uniffi_pinkha_fn_free_publisher(uint64_t handle, RustCallStatus *_Nonnull o
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CONSTRUCTOR_PUBLISHER_NEW
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CONSTRUCTOR_PUBLISHER_NEW
-uint64_t uniffi_pinkha_fn_constructor_publisher_new(RustBuffer base_url, uint64_t attest, uint64_t keychain, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_pinkha_fn_constructor_publisher_new(RustBuffer base_url, uint64_t attest, uint64_t keychain, uint64_t cleaner, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_FORGET_PUBLICATION
@@ -1333,6 +1369,11 @@ void uniffi_pinkha_fn_method_publisher_forget_publication(uint64_t ptr, RustBuff
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_IS_CONFIGURED
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_IS_CONFIGURED
 int8_t uniffi_pinkha_fn_method_publisher_is_configured(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PREVIEW_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PREVIEW_PAGE
+RustBuffer uniffi_pinkha_fn_method_publisher_preview_page(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustBuffer covers_dir, RustBuffer language, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLICATION_FOR_LEAF
@@ -1347,7 +1388,7 @@ RustBuffer uniffi_pinkha_fn_method_publisher_publications(uint64_t ptr, RustCall
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
-RustBuffer uniffi_pinkha_fn_method_publisher_publish(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_pinkha_fn_method_publisher_publish(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustBuffer covers_dir, RustBuffer language, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_UNPUBLISH
@@ -2633,6 +2674,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_unavailable_leaves(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHIMAGECLEANER_CLEAN
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHIMAGECLEANER_CLEAN
+uint16_t uniffi_pinkha_checksum_method_publishimagecleaner_clean(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_ATTEST_KEY_ID
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_ATTEST_KEY_ID
 uint16_t uniffi_pinkha_checksum_method_publishkeychain_attest_key_id(void
@@ -2672,6 +2719,12 @@ uint16_t uniffi_pinkha_checksum_method_publisher_forget_publication(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_IS_CONFIGURED
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_IS_CONFIGURED
 uint16_t uniffi_pinkha_checksum_method_publisher_is_configured(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PREVIEW_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PREVIEW_PAGE
+uint16_t uniffi_pinkha_checksum_method_publisher_preview_page(void
     
 );
 #endif

@@ -20,6 +20,8 @@ struct ContentView: View {
     @State private var composer = Composer()
     @State private var tabManager = TabManager()
     @State private var readerMode = ReaderMode()
+    /// Publishing leaves to the web (PUBLISH-API): App Attest, Keychain.
+    @State private var publishing = PublishCenter.live()
     /// App-wide ambient-light monitor — drives `ReaderAppearance.ambient`
     /// ("Match Surroundings"). One instance for the whole app, injected
     /// via `@Environment` so any leaf can read its `isDark` derived
@@ -207,6 +209,7 @@ struct ContentView: View {
             .environment(composer)
             .environment(tabManager)
             .environment(store)
+            .environment(publishing)
             .simultaneousGesture(swipeUpGesture)
             // Create bubble : single glass accessory hosting the four primary
             // entry points — new leaf, new book, new shelf and an
