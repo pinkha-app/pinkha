@@ -243,6 +243,13 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER_METHOD0
+typedef void (*UniffiCallbackInterfaceMigrationProgressListenerMethod0)(uint64_t, RustBuffer, uint32_t, uint32_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD0
 typedef void (*UniffiCallbackInterfaceVaultFilesMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
@@ -313,6 +320,15 @@ typedef void (*UniffiCallbackInterfaceVaultFilesMethod9)(uint64_t, RustBuffer, R
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER
+typedef struct UniffiVTableCallbackInterfaceMigrationProgressListener {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceMigrationProgressListenerMethod0 _Nonnull onProgress;
+} UniffiVTableCallbackInterfaceMigrationProgressListener;
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_VAULT_FILES
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_VAULT_FILES
 typedef struct UniffiVTableCallbackInterfaceVaultFiles {
@@ -330,6 +346,26 @@ typedef struct UniffiVTableCallbackInterfaceVaultFiles {
     UniffiCallbackInterfaceVaultFilesMethod9 _Nonnull writeAtomic;
 } UniffiVTableCallbackInterfaceVaultFiles;
 
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_MIGRATIONPROGRESSLISTENER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_MIGRATIONPROGRESSLISTENER
+uint64_t uniffi_pinkha_fn_clone_migrationprogresslistener(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_MIGRATIONPROGRESSLISTENER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_MIGRATIONPROGRESSLISTENER
+void uniffi_pinkha_fn_free_migrationprogresslistener(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_MIGRATIONPROGRESSLISTENER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_MIGRATIONPROGRESSLISTENER
+void uniffi_pinkha_fn_init_callback_vtable_migrationprogresslistener(const UniffiVTableCallbackInterfaceMigrationProgressListener* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_MIGRATIONPROGRESSLISTENER_ON_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_MIGRATIONPROGRESSLISTENER_ON_PROGRESS
+void uniffi_pinkha_fn_method_migrationprogresslistener_on_progress(uint64_t ptr, RustBuffer step, uint32_t done, uint32_t total, RustCallStatus *_Nonnull out_status
+);
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PINKHAAPI
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PINKHAAPI
@@ -704,6 +740,16 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_snapshots(uint64_t ptr, RustBu
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_vault_snapshots(uint64_t ptr, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MIGRATE_LIBRARY_TO_VAULT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MIGRATE_LIBRARY_TO_VAULT
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_migrate_library_to_vault(uint64_t ptr, uint64_t dest_files, RustBuffer index_path, RustBuffer cache_dir, RustBuffer sources, RustBuffer progress, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MIGRATION_DESTINATION_STATE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MIGRATION_DESTINATION_STATE
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_migration_destination_state(uint64_t ptr, uint64_t dest_files, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCK
@@ -1437,6 +1483,12 @@ uint16_t uniffi_pinkha_checksum_func_evaluate_vault_launch(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_MIGRATIONPROGRESSLISTENER_ON_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_MIGRATIONPROGRESSLISTENER_ON_PROGRESS
+uint16_t uniffi_pinkha_checksum_method_migrationprogresslistener_on_progress(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_BLOCK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_add_block(void
@@ -1860,6 +1912,18 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_snapshots(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_vault_snapshots(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIGRATE_LIBRARY_TO_VAULT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIGRATE_LIBRARY_TO_VAULT
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_migrate_library_to_vault(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIGRATION_DESTINATION_STATE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIGRATION_DESTINATION_STATE
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_migration_destination_state(void
     
 );
 #endif

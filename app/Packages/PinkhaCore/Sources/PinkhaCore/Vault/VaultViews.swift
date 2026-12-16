@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import PinkhaFFI
 
@@ -36,6 +37,12 @@ public struct VaultSettingsView: View {
     @State private var importing = false
     @State private var failure: String?
     @State private var rebuilding = false
+    /// The migration of the classic library (PINKHA-CLOUD § 4): built
+    /// while the app is on it.
+    @State private var migration: VaultMigrationModel?
+    /// The folder picker answers the migration, not the toggle.
+    @State private var pickingForMigration = false
+    @State private var showingMigration = false
 
     public init() {}
 
@@ -49,6 +56,16 @@ public struct VaultSettingsView: View {
                     }))
             } footer: {
                 Text("Your current library is not modified. Leaves created here will not appear in it before the migration.")
+            }
+
+            if settings.libraryBackend == .classic, let migration {
+                VaultMigrationSection(
+                    model: migration,
+                    onChooseFolder: {
+                        pickingForMigration = true
+                        importing = true
+                    },
+                    onShowReport: { showingMigration = true })
             }
 
             if settings.libraryBackend != .classic {
@@ -80,18 +97,59 @@ public struct VaultSettingsView: View {
                    : LocalizedStringKey("Pinkha folder (on this iPhone)")) {
                 choose { try await VaultChoice.pinkhaFolder() }
             }
-            Button("Choose a folder…") { importing = true }
+            Button("Choose a folder…") {
+                pickingForMigration = false
+                importing = true
+            }
             Button("Cancel", role: .cancel) {}
         }
+        // One importer for both: a second `.fileImporter` on the same view
+        // is not presented reliably.
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            let forMigration = pickingForMigration
+            pickingForMigration = false
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
-                choose { try await VaultChoice.picked(url) }
+                if forMigration {
+                    Task { await migration?.choose(folder: url) }
+                } else {
+                    choose { try await VaultChoice.picked(url) }
+                }
             case .failure(let error):
                 failure = error.localizedDescription
             }
         }
+        .confirmationDialog(
+            "Convert your library to files?",
+            isPresented: Binding(get: { migration?.confirming == true },
+                                 set: { if !$0 { migration?.confirming = false } }),
+            titleVisibility: .visible
+        ) {
+            Button(migration?.phase == .available(continuing: true)
+                   ? LocalizedStringKey("Continue")
+                   : LocalizedStringKey("Convert")) {
+                runMigration()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your current library (SQLite) stays as it is: nothing is deleted. Pinkha takes a snapshot of it first, then writes every item into “\(migration?.destination?.displayName ?? "")”. Switching is offered only if every item reads back identical.")
+        }
+        .sheet(isPresented: $showingMigration) {
+            if let migration {
+                VaultMigrationSheet(model: migration) { backend in
+                    showingMigration = false
+                    settings.libraryBackend = backend
+                }
+            }
+        }
+        // Rebuilt when the library changes under this screen; never while
+        // a migration runs. `.task`, not `onAppear`: a fresh turn of the
+        // run loop (the update recursion CLAUDE.md documents).
+        .task(id: migrationContext) {
+            await prepareMigration()
+        }
+        .navigationBarBackButtonHidden(migration?.isRunning == true)
         .alert("The folder could not be opened", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } })
         ) {
@@ -125,6 +183,61 @@ public struct VaultSettingsView: View {
         case .open(let record): record.displayName
         case .unreachable(let record, _): record?.displayName
         case .opening, .classic: nil
+        }
+    }
+
+    private var migrationContext: String {
+        "\(settings.libraryBackend.storageValue)#\(store.connectionID)#\(store.vaultStatus == .classic)"
+    }
+
+    private func prepareMigration() async {
+        guard settings.libraryBackend == .classic, store.vaultStatus == .classic else {
+            if migration?.isRunning != true { migration = nil }
+            return
+        }
+        if let migration, migration.isRunning || migration.report != nil { return }
+        let model = VaultMigrationModel(service: Self.migrationService(for: store.api))
+        migration = model
+        await model.check()
+    }
+
+    /// Nil when the open library is not the classic one: nothing to convert.
+    private static func migrationService(for api: PinkhaApi?) -> (any VaultMigrationService)? {
+        guard let api, !api.isVault() else { return nil }
+        #if DEBUG
+        // UI tests run on an ephemeral library: they convert it into an
+        // ephemeral vault, never into the simulator's Pinkha folder.
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--ui-test-data") || args.contains("--ui-test-clean") {
+            let base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("pinkha-ui-test-migration-\(UUID().uuidString)", isDirectory: true)
+            let registry = VaultRegistry(
+                supportDirectory: base.appendingPathComponent("Vaults", isDirectory: true),
+                cachesDirectory: base.appendingPathComponent("Caches", isDirectory: true),
+                pinkhaRoot: { _ in base.appendingPathComponent("Library", isDirectory: true) })
+            return LiveVaultMigration(
+                api: api, registry: { registry }, iCloudAvailable: { false },
+                fixedFolders: (snapshot: base.appendingPathComponent("Snapshots", isDirectory: true),
+                               covers: base.appendingPathComponent("Covers", isDirectory: true),
+                               images: base.appendingPathComponent("Images", isDirectory: true)))
+        }
+        #endif
+        return LiveVaultMigration(api: api)
+    }
+
+    /// Runs the confirmed migration in its sheet. The screen stays awake,
+    /// and iOS is asked for time should the user leave the app meanwhile.
+    private func runMigration() {
+        guard let migration else { return }
+        showingMigration = true
+        Haptic.tap()
+        Task {
+            UIApplication.shared.isIdleTimerDisabled = true
+            let background = UIApplication.shared.beginBackgroundTask(withName: "vault-migration")
+            await migration.migrate()
+            if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+            UIApplication.shared.isIdleTimerDisabled = false
+            if migration.switchTarget != nil { Haptic.success() } else { Haptic.warning() }
         }
     }
 

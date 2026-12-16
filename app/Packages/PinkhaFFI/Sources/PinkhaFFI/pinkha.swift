@@ -623,6 +623,218 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+/**
+ * Told of each step of a migration, on the thread that runs it (never the
+ * main thread). An implementation never calls back into `PinkhaApi`.
+ */
+public protocol MigrationProgressListener: AnyObject, Sendable {
+    
+    func onProgress(step: MigrationStepFfi, done: UInt32, total: UInt32) 
+    
+}
+/**
+ * Told of each step of a migration, on the thread that runs it (never the
+ * main thread). An implementation never calls back into `PinkhaApi`.
+ */
+open class MigrationProgressListenerImpl: MigrationProgressListener, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_migrationprogresslistener(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_migrationprogresslistener(handle, $0) }
+    }
+
+    
+
+    
+open func onProgress(step: MigrationStepFfi, done: UInt32, total: UInt32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_migrationprogresslistener_on_progress(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeMigrationStepFfi_lower(step),
+        FfiConverterUInt32.lower(done),
+        FfiConverterUInt32.lower(total),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceMigrationProgressListener {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceMigrationProgressListener = UniffiVTableCallbackInterfaceMigrationProgressListener(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeMigrationProgressListener.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface MigrationProgressListener: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeMigrationProgressListener.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface MigrationProgressListener: handle missing in uniffiClone")
+            }
+        },
+        onProgress: { (
+            uniffiHandle: UInt64,
+            step: RustBuffer,
+            done: UInt32,
+            total: UInt32,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeMigrationProgressListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onProgress(
+                     step: try FfiConverterTypeMigrationStepFfi_lift(step),
+                     done: try FfiConverterUInt32.lift(done),
+                     total: try FfiConverterUInt32.lift(total)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceMigrationProgressListener> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceMigrationProgressListener>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitMigrationProgressListener() {
+    uniffi_pinkha_fn_init_callback_vtable_migrationprogresslistener(UniffiCallbackInterfaceMigrationProgressListener.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationProgressListener: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<MigrationProgressListener>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = MigrationProgressListener
+
+    public static func lift(_ handle: UInt64) throws -> MigrationProgressListener {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return MigrationProgressListenerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: MigrationProgressListener) -> UInt64 {
+         if let rustImpl = value as? MigrationProgressListenerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationProgressListener {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: MigrationProgressListener, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationProgressListener_lift(_ handle: UInt64) throws -> MigrationProgressListener {
+    return try FfiConverterTypeMigrationProgressListener.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationProgressListener_lower(_ value: MigrationProgressListener) -> UInt64 {
+    return FfiConverterTypeMigrationProgressListener.lower(value)
+}
+
+
+
+
+
+
 public protocol PinkhaApiProtocol: AnyObject, Sendable {
     
     /**
@@ -1003,6 +1215,19 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * The vault snapshots in `dir`, newest first. Works on either backend.
      */
     func listVaultSnapshots(dir: String) throws  -> [String]
+    
+    /**
+     * Migrates the classic library into the vault behind `dest_files`:
+     * snapshot first (in `sources.snapshot_dir`), then every item from that
+     * snapshot, pictures copied, the vault re-read through a fresh index and
+     * compared item by item. The classic library is never written. Blocking.
+     */
+    func migrateLibraryToVault(destFiles: VaultFiles, indexPath: String, cacheDir: String, sources: MigrationSourcesFfi, progress: MigrationProgressListener?) throws  -> MigrationReportFfi
+    
+    /**
+     * What the folder behind `dest_files` holds (either backend).
+     */
+    func migrationDestinationState(destFiles: VaultFiles) throws  -> MigrationDestinationFfi
     
     /**
      * Moves a block under a parent, or to the root when `new_parent_id` is null.
@@ -2489,6 +2714,39 @@ open func listVaultSnapshots(dir: String)throws  -> [String]  {
     uniffi_pinkha_fn_method_pinkhaapi_list_vault_snapshots(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Migrates the classic library into the vault behind `dest_files`:
+     * snapshot first (in `sources.snapshot_dir`), then every item from that
+     * snapshot, pictures copied, the vault re-read through a fresh index and
+     * compared item by item. The classic library is never written. Blocking.
+     */
+open func migrateLibraryToVault(destFiles: VaultFiles, indexPath: String, cacheDir: String, sources: MigrationSourcesFfi, progress: MigrationProgressListener?)throws  -> MigrationReportFfi  {
+    return try  FfiConverterTypeMigrationReportFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_migrate_library_to_vault(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVaultFiles_lower(destFiles),
+        FfiConverterString.lower(indexPath),
+        FfiConverterString.lower(cacheDir),
+        FfiConverterTypeMigrationSourcesFfi_lower(sources),
+        FfiConverterOptionTypeMigrationProgressListener.lower(progress),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What the folder behind `dest_files` holds (either backend).
+     */
+open func migrationDestinationState(destFiles: VaultFiles)throws  -> MigrationDestinationFfi  {
+    return try  FfiConverterTypeMigrationDestinationFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_migration_destination_state(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVaultFiles_lower(destFiles),uniffiCallStatus
     )
 })
 }
@@ -5013,6 +5271,545 @@ public func FfiConverterTypeLibrarySnapshotFfi_lower(_ value: LibrarySnapshotFfi
 }
 
 
+public struct MigrationAssetsFfi: Equatable, Hashable {
+    public var copied: UInt32
+    public var alreadyThere: UInt32
+    public var missing: UInt32
+    public var different: UInt32
+    public var heic: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(copied: UInt32, alreadyThere: UInt32, missing: UInt32, different: UInt32, heic: UInt32) {
+        self.copied = copied
+        self.alreadyThere = alreadyThere
+        self.missing = missing
+        self.different = different
+        self.heic = heic
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationAssetsFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationAssetsFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationAssetsFfi {
+        return
+            try MigrationAssetsFfi(
+                copied: FfiConverterUInt32.read(from: &buf), 
+                alreadyThere: FfiConverterUInt32.read(from: &buf), 
+                missing: FfiConverterUInt32.read(from: &buf), 
+                different: FfiConverterUInt32.read(from: &buf), 
+                heic: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationAssetsFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.copied, into: &buf)
+        FfiConverterUInt32.write(value.alreadyThere, into: &buf)
+        FfiConverterUInt32.write(value.missing, into: &buf)
+        FfiConverterUInt32.write(value.different, into: &buf)
+        FfiConverterUInt32.write(value.heic, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationAssetsFfi_lift(_ buf: RustBuffer) throws -> MigrationAssetsFfi {
+    return try FfiConverterTypeMigrationAssetsFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationAssetsFfi_lower(_ value: MigrationAssetsFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationAssetsFfi.lower(value)
+}
+
+
+public struct MigrationCategoryFfi: Equatable, Hashable {
+    public var kind: String
+    public var category: String
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String, category: String, count: UInt32) {
+        self.kind = kind
+        self.category = category
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationCategoryFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationCategoryFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationCategoryFfi {
+        return
+            try MigrationCategoryFfi(
+                kind: FfiConverterString.read(from: &buf), 
+                category: FfiConverterString.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationCategoryFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterString.write(value.category, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationCategoryFfi_lift(_ buf: RustBuffer) throws -> MigrationCategoryFfi {
+    return try FfiConverterTypeMigrationCategoryFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationCategoryFfi_lower(_ value: MigrationCategoryFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationCategoryFfi.lower(value)
+}
+
+
+public struct MigrationCountsFfi: Equatable, Hashable {
+    public var liveLeaves: UInt32
+    public var compostedLeaves: UInt32
+    public var liveBooks: UInt32
+    public var compostedBooks: UInt32
+    public var rows: UInt32
+    public var liveShelves: UInt32
+    public var compostedShelves: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(liveLeaves: UInt32, compostedLeaves: UInt32, liveBooks: UInt32, compostedBooks: UInt32, rows: UInt32, liveShelves: UInt32, compostedShelves: UInt32) {
+        self.liveLeaves = liveLeaves
+        self.compostedLeaves = compostedLeaves
+        self.liveBooks = liveBooks
+        self.compostedBooks = compostedBooks
+        self.rows = rows
+        self.liveShelves = liveShelves
+        self.compostedShelves = compostedShelves
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationCountsFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationCountsFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationCountsFfi {
+        return
+            try MigrationCountsFfi(
+                liveLeaves: FfiConverterUInt32.read(from: &buf), 
+                compostedLeaves: FfiConverterUInt32.read(from: &buf), 
+                liveBooks: FfiConverterUInt32.read(from: &buf), 
+                compostedBooks: FfiConverterUInt32.read(from: &buf), 
+                rows: FfiConverterUInt32.read(from: &buf), 
+                liveShelves: FfiConverterUInt32.read(from: &buf), 
+                compostedShelves: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationCountsFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.liveLeaves, into: &buf)
+        FfiConverterUInt32.write(value.compostedLeaves, into: &buf)
+        FfiConverterUInt32.write(value.liveBooks, into: &buf)
+        FfiConverterUInt32.write(value.compostedBooks, into: &buf)
+        FfiConverterUInt32.write(value.rows, into: &buf)
+        FfiConverterUInt32.write(value.liveShelves, into: &buf)
+        FfiConverterUInt32.write(value.compostedShelves, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationCountsFfi_lift(_ buf: RustBuffer) throws -> MigrationCountsFfi {
+    return try FfiConverterTypeMigrationCountsFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationCountsFfi_lower(_ value: MigrationCountsFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationCountsFfi.lower(value)
+}
+
+
+/**
+ * One item that did not read back as written: kind, id, field — no content.
+ */
+public struct MigrationMismatchFfi: Equatable, Hashable {
+    public var kind: String
+    public var id: String
+    public var field: String
+    public var category: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String, id: String, field: String, category: String) {
+        self.kind = kind
+        self.id = id
+        self.field = field
+        self.category = category
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationMismatchFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationMismatchFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationMismatchFfi {
+        return
+            try MigrationMismatchFfi(
+                kind: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                field: FfiConverterString.read(from: &buf), 
+                category: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationMismatchFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.field, into: &buf)
+        FfiConverterString.write(value.category, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationMismatchFfi_lift(_ buf: RustBuffer) throws -> MigrationMismatchFfi {
+    return try FfiConverterTypeMigrationMismatchFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationMismatchFfi_lower(_ value: MigrationMismatchFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationMismatchFfi.lower(value)
+}
+
+
+/**
+ * N1–N11 (`equivalence`: met while comparing) or a change the migration
+ * made before writing (VAULT-FORMAT § 12, § 21).
+ */
+public struct MigrationNormalisationFfi: Equatable, Hashable {
+    public var code: String
+    public var equivalence: Bool
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, equivalence: Bool, count: UInt32) {
+        self.code = code
+        self.equivalence = equivalence
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationNormalisationFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationNormalisationFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationNormalisationFfi {
+        return
+            try MigrationNormalisationFfi(
+                code: FfiConverterString.read(from: &buf), 
+                equivalence: FfiConverterBool.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationNormalisationFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterBool.write(value.equivalence, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationNormalisationFfi_lift(_ buf: RustBuffer) throws -> MigrationNormalisationFfi {
+    return try FfiConverterTypeMigrationNormalisationFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationNormalisationFfi_lower(_ value: MigrationNormalisationFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationNormalisationFfi.lower(value)
+}
+
+
+/**
+ * What a migration did. `clean`: the vault reads back as the library, item
+ * by item — the only state in which switching is offered.
+ */
+public struct MigrationReportFfi: Equatable, Hashable {
+    public var clean: Bool
+    public var resumed: Bool
+    public var snapshotPath: String
+    public var source: MigrationCountsFfi
+    public var vault: MigrationCountsFfi
+    public var assets: MigrationAssetsFfi
+    public var mismatchCategories: [MigrationCategoryFfi]
+    public var mismatches: [MigrationMismatchFfi]
+    public var skipped: [MigrationSkippedFfi]
+    public var normalisations: [MigrationNormalisationFfi]
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clean: Bool, resumed: Bool, snapshotPath: String, source: MigrationCountsFfi, vault: MigrationCountsFfi, assets: MigrationAssetsFfi, mismatchCategories: [MigrationCategoryFfi], mismatches: [MigrationMismatchFfi], skipped: [MigrationSkippedFfi], normalisations: [MigrationNormalisationFfi], text: String) {
+        self.clean = clean
+        self.resumed = resumed
+        self.snapshotPath = snapshotPath
+        self.source = source
+        self.vault = vault
+        self.assets = assets
+        self.mismatchCategories = mismatchCategories
+        self.mismatches = mismatches
+        self.skipped = skipped
+        self.normalisations = normalisations
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationReportFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationReportFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationReportFfi {
+        return
+            try MigrationReportFfi(
+                clean: FfiConverterBool.read(from: &buf), 
+                resumed: FfiConverterBool.read(from: &buf), 
+                snapshotPath: FfiConverterString.read(from: &buf), 
+                source: FfiConverterTypeMigrationCountsFfi.read(from: &buf), 
+                vault: FfiConverterTypeMigrationCountsFfi.read(from: &buf), 
+                assets: FfiConverterTypeMigrationAssetsFfi.read(from: &buf), 
+                mismatchCategories: FfiConverterSequenceTypeMigrationCategoryFfi.read(from: &buf), 
+                mismatches: FfiConverterSequenceTypeMigrationMismatchFfi.read(from: &buf), 
+                skipped: FfiConverterSequenceTypeMigrationSkippedFfi.read(from: &buf), 
+                normalisations: FfiConverterSequenceTypeMigrationNormalisationFfi.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationReportFfi, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.clean, into: &buf)
+        FfiConverterBool.write(value.resumed, into: &buf)
+        FfiConverterString.write(value.snapshotPath, into: &buf)
+        FfiConverterTypeMigrationCountsFfi.write(value.source, into: &buf)
+        FfiConverterTypeMigrationCountsFfi.write(value.vault, into: &buf)
+        FfiConverterTypeMigrationAssetsFfi.write(value.assets, into: &buf)
+        FfiConverterSequenceTypeMigrationCategoryFfi.write(value.mismatchCategories, into: &buf)
+        FfiConverterSequenceTypeMigrationMismatchFfi.write(value.mismatches, into: &buf)
+        FfiConverterSequenceTypeMigrationSkippedFfi.write(value.skipped, into: &buf)
+        FfiConverterSequenceTypeMigrationNormalisationFfi.write(value.normalisations, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationReportFfi_lift(_ buf: RustBuffer) throws -> MigrationReportFfi {
+    return try FfiConverterTypeMigrationReportFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationReportFfi_lower(_ value: MigrationReportFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationReportFfi.lower(value)
+}
+
+
+public struct MigrationSkippedFfi: Equatable, Hashable {
+    public var kind: String
+    public var id: String
+    public var reason: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String, id: String, reason: String) {
+        self.kind = kind
+        self.id = id
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationSkippedFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationSkippedFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationSkippedFfi {
+        return
+            try MigrationSkippedFfi(
+                kind: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationSkippedFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationSkippedFfi_lift(_ buf: RustBuffer) throws -> MigrationSkippedFfi {
+    return try FfiConverterTypeMigrationSkippedFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationSkippedFfi_lower(_ value: MigrationSkippedFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationSkippedFfi.lower(value)
+}
+
+
+/**
+ * Where the classic library's snapshot goes (outside the vault) and where
+ * its covers and images are.
+ */
+public struct MigrationSourcesFfi: Equatable, Hashable {
+    public var snapshotDir: String
+    public var coversDir: String
+    public var imagesDir: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(snapshotDir: String, coversDir: String, imagesDir: String) {
+        self.snapshotDir = snapshotDir
+        self.coversDir = coversDir
+        self.imagesDir = imagesDir
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MigrationSourcesFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationSourcesFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationSourcesFfi {
+        return
+            try MigrationSourcesFfi(
+                snapshotDir: FfiConverterString.read(from: &buf), 
+                coversDir: FfiConverterString.read(from: &buf), 
+                imagesDir: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MigrationSourcesFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.snapshotDir, into: &buf)
+        FfiConverterString.write(value.coversDir, into: &buf)
+        FfiConverterString.write(value.imagesDir, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationSourcesFfi_lift(_ buf: RustBuffer) throws -> MigrationSourcesFfi {
+    return try FfiConverterTypeMigrationSourcesFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationSourcesFfi_lower(_ value: MigrationSourcesFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationSourcesFfi.lower(value)
+}
+
+
 /**
  * Summary of a Notion book returned by `list_notion_databases` for
  * the picker UI.
@@ -5838,6 +6635,213 @@ public func FfiConverterTypeVaultWalkEntry_lower(_ value: VaultWalkEntry) -> Rus
 }
 
 
+/**
+ * What a destination folder holds: the migration runs only into `Empty`,
+ * `ObsidianOnly` (a `.obsidian/` left alone) or `Interrupted` (a run
+ * again continues it).
+ */
+
+public enum MigrationDestinationFfi: Equatable, Hashable {
+    
+    case empty
+    case obsidianOnly
+    case interrupted
+    case migrated
+    case notEmpty
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MigrationDestinationFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationDestinationFfi: FfiConverterRustBuffer {
+    typealias SwiftType = MigrationDestinationFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationDestinationFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .empty
+        
+        case 2: return .obsidianOnly
+        
+        case 3: return .interrupted
+        
+        case 4: return .migrated
+        
+        case 5: return .notEmpty
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MigrationDestinationFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .empty:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .obsidianOnly:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .interrupted:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .migrated:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .notEmpty:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationDestinationFfi_lift(_ buf: RustBuffer) throws -> MigrationDestinationFfi {
+    return try FfiConverterTypeMigrationDestinationFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationDestinationFfi_lower(_ value: MigrationDestinationFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationDestinationFfi.lower(value)
+}
+
+
+
+
+public enum MigrationStepFfi: Equatable, Hashable {
+    
+    case snapshot
+    case shelves
+    case books
+    case leaves
+    case bodies
+    case rows
+    case compost
+    case assets
+    case verify
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MigrationStepFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMigrationStepFfi: FfiConverterRustBuffer {
+    typealias SwiftType = MigrationStepFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MigrationStepFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .snapshot
+        
+        case 2: return .shelves
+        
+        case 3: return .books
+        
+        case 4: return .leaves
+        
+        case 5: return .bodies
+        
+        case 6: return .rows
+        
+        case 7: return .compost
+        
+        case 8: return .assets
+        
+        case 9: return .verify
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MigrationStepFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .snapshot:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .shelves:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .books:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .leaves:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .bodies:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .rows:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .compost:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .assets:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .verify:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationStepFfi_lift(_ buf: RustBuffer) throws -> MigrationStepFfi {
+    return try FfiConverterTypeMigrationStepFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMigrationStepFfi_lower(_ value: MigrationStepFfi) -> RustBuffer {
+    return FfiConverterTypeMigrationStepFfi.lower(value)
+}
+
+
+
 public 
 enum PinkhaError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -6484,6 +7488,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverterRustBuffer {
+    typealias SwiftType = MigrationProgressListener?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMigrationProgressListener.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMigrationProgressListener.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeVaultLaunchRecordFfi: FfiConverterRustBuffer {
     typealias SwiftType = VaultLaunchRecordFfi?
 
@@ -6730,6 +7758,106 @@ fileprivate struct FfiConverterSequenceTypeLeafMetaFfi: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMigrationCategoryFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [MigrationCategoryFfi]
+
+    public static func write(_ value: [MigrationCategoryFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMigrationCategoryFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MigrationCategoryFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MigrationCategoryFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMigrationCategoryFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMigrationMismatchFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [MigrationMismatchFfi]
+
+    public static func write(_ value: [MigrationMismatchFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMigrationMismatchFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MigrationMismatchFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MigrationMismatchFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMigrationMismatchFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMigrationNormalisationFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [MigrationNormalisationFfi]
+
+    public static func write(_ value: [MigrationNormalisationFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMigrationNormalisationFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MigrationNormalisationFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MigrationNormalisationFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMigrationNormalisationFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMigrationSkippedFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [MigrationSkippedFfi]
+
+    public static func write(_ value: [MigrationSkippedFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMigrationSkippedFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MigrationSkippedFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MigrationSkippedFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMigrationSkippedFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNotionDatabaseSummaryFfi: FfiConverterRustBuffer {
     typealias SwiftType = [NotionDatabaseSummaryFfi]
 
@@ -6929,6 +8057,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_pinkha_checksum_func_evaluate_vault_launch() != 3274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_migrationprogresslistener_on_progress() != 21169) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_add_block() != 17705) {
@@ -7142,6 +8273,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_vault_snapshots() != 53279) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_migrate_library_to_vault() != 37141) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_migration_destination_state() != 11310) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_move_block() != 4264) {
@@ -7418,6 +8555,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitMigrationProgressListener()
     uniffiCallbackInitVaultFiles()
     return InitializationResult.ok
 }()
