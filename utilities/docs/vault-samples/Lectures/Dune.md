@@ -4,9 +4,9 @@ created: 2026-01-11T09:00:00Z
 published: 2026-02-20T00:00:00Z
 Auteur:
   - "[[Frank Herbert]]"
-Statut: "Lu"
+Statut: Lu
 Genres:
-  - "SF"
+  - SF
 Pages: 412
 Lu le: 2026-02-20
 Prêté: false

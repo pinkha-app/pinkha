@@ -9,8 +9,12 @@
 //!   column order; [`is_row_key`] tells which existing keys to replace;
 //! - reading: the leaf codec hands its parsed frontmatter through
 //!   [`FrontmatterLookup`], and [`read_row`] returns the values by column id;
-//! - [`frontmatter_entry`] writes one key in the § 4.3 style (strings in
-//!   double quotes, dates and numbers bare), for a codec that wants it.
+//! - [`frontmatter_entry`] writes one key in Obsidian's normalised form
+//!   (§ 4.3, § 18.1) through the vault's one YAML emitter, like every other
+//!   key of the frontmatter.
+//!
+//! Reading accepts any YAML: a row written in the older always-double-quoted
+//! style reads to the same values.
 
 use std::collections::HashMap;
 
@@ -19,7 +23,7 @@ use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
 use super::dates::{self, DateParts, WallClockZone};
-use super::yaml;
+use super::yaml::{self, Node};
 use crate::domain::book::{Book, Property, PropertyType, PropertyValue};
 use crate::domain::leaf::InlineText;
 
@@ -34,12 +38,15 @@ pub fn instant_key(column: &str) -> String {
     format!("{INSTANT_KEY_PREFIX}{column}")
 }
 
-/// A frontmatter value, typed the way the file writes it.
+/// A frontmatter value, typed the way the file writes it. Every variant is
+/// written the way Obsidian's `stringifyYaml` writes the JavaScript value it
+/// holds for the property (§ 4.3): a string plain unless plain would read
+/// back as something else, a number as `String(number)`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FrontmatterValue {
-    /// A string, written in double quotes.
     Text(String),
-    /// A date or date-time, written bare so Obsidian recognises it.
+    /// A date or date-time: a string to YAML, as to Obsidian. It never needs
+    /// quotes, so it stays bare and Obsidian recognises it.
     Date(String),
     Number(f64),
     Checkbox(bool),
@@ -47,41 +54,28 @@ pub enum FrontmatterValue {
 }
 
 impl FrontmatterValue {
-    pub fn to_yaml(&self) -> Yaml {
+    /// The value in the vault's YAML tree, as Obsidian holds it in memory.
+    pub fn to_node(&self) -> Node {
         match self {
-            Self::Text(s) | Self::Date(s) => Yaml::String(s.clone()),
-            Self::Number(n) => Yaml::Real(format!("{n}")),
-            Self::Checkbox(b) => Yaml::Boolean(*b),
-            Self::List(items) => Yaml::Array(items.iter().map(Self::to_yaml).collect()),
+            Self::Text(s) | Self::Date(s) => Node::Str(s.clone()),
+            Self::Number(n) => Node::Float(*n),
+            Self::Checkbox(b) => Node::Bool(*b),
+            Self::List(items) => Node::Seq(items.iter().map(Self::to_node).collect()),
         }
     }
 
-    /// The value as written after `key: ` (a list starts on the next line).
-    fn inline_text(&self) -> String {
-        match self {
-            Self::Text(s) => yaml::double_quoted_line(s),
-            Self::Date(s) if !yaml::needs_quotes(s) => s.clone(),
-            Self::Date(s) => yaml::double_quoted_line(s),
-            Self::Number(n) if n.is_finite() => format!("{n}"),
-            Self::Number(n) => yaml::js_number(*n),
-            Self::Checkbox(b) => b.to_string(),
-            Self::List(_) => "[]".to_string(),
-        }
+    pub fn to_yaml(&self) -> Yaml {
+        yaml::to_yaml(&self.to_node())
     }
 }
 
-/// One frontmatter entry in the § 4.3 style, without a trailing newline.
+/// One frontmatter entry, without a trailing newline: the lines Obsidian
+/// writes for this property when it rewrites the frontmatter.
 pub fn frontmatter_entry(key: &str, value: &FrontmatterValue) -> String {
-    let key = yaml::emit_key(key);
-    match value {
-        FrontmatterValue::List(items) if !items.is_empty() => {
-            let lines: Vec<String> = items
-                .iter()
-                .map(|item| format!("  - {}", item.inline_text()))
-                .collect();
-            format!("{key}:\n{}", lines.join("\n"))
-        }
-        other => format!("{key}: {}", other.inline_text()),
+    let document = yaml::emit(&Node::Map(vec![(key.to_string(), value.to_node())]));
+    match document.strip_suffix('\n') {
+        Some(entry) => entry.to_string(),
+        None => document,
     }
 }
 
@@ -531,8 +525,146 @@ mod tests {
             .collect();
         assert_eq!(
             text.join("\n"),
-            "Auteur:\n  - \"[[Frank Herbert]]\"\nStatut: \"Lu\"\nGenres:\n  - \"SF\"\nPages: 412\nLu le: 2026-02-20\nPrêté: false"
+            "Auteur:\n  - \"[[Frank Herbert]]\"\nStatut: Lu\nGenres:\n  - SF\nPages: 412\nLu le: 2026-02-20\nPrêté: false"
         );
+    }
+
+    /// Strings a plain scalar would turn into something else, in every value
+    /// type that writes a string: quoted exactly as Obsidian quotes them.
+    const NEED_QUOTES: [(&str, &str); 14] = [
+        ("true", "\"true\""),
+        ("False", "\"False\""),
+        ("12", "\"12\""),
+        ("-1.5", "\"-1.5\""),
+        ("null", "\"null\""),
+        ("~", "\"~\""),
+        ("", "\"\""),
+        ("#tag", "\"#tag\""),
+        ("a #b", "\"a #b\""),
+        ("a: b", "\"a: b\""),
+        ("key:", "\"key:\""),
+        ("- item", "\"- item\""),
+        ("[[Dune]]", "\"[[Dune]]\""),
+        ("\"Lu\"", "'\"Lu\"'"),
+    ];
+
+    /// Strings Obsidian leaves plain: they read back as the same text.
+    const STAY_PLAIN: [&str; 11] = [
+        "Lu",
+        "À lire",
+        "États-Unis",
+        "naïve café",
+        "📚",
+        "📚 Livres",
+        "2026-01-01",
+        "2026-12-16T09:30",
+        "yes",
+        "a:b",
+        "https://example.org/a?b=c#d",
+    ];
+
+    fn read_back(entry: &str) -> Yaml {
+        parse(&format!("{entry}\n"))["k"].clone()
+    }
+
+    #[test]
+    fn text_values_quote_only_what_plain_would_change() {
+        for (value, quoted) in NEED_QUOTES {
+            let entry = frontmatter_entry("k", &FrontmatterValue::Text(value.into()));
+            assert_eq!(entry, format!("k: {quoted}"), "{value:?}");
+            assert_eq!(read_back(&entry), Yaml::String(value.into()), "{value:?}");
+        }
+        for value in STAY_PLAIN {
+            let entry = frontmatter_entry("k", &FrontmatterValue::Text(value.into()));
+            assert_eq!(entry, format!("k: {value}"));
+            assert_eq!(read_back(&entry), Yaml::String(value.into()), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn date_values_are_strings_like_any_other() {
+        for (value, quoted) in NEED_QUOTES {
+            assert_eq!(
+                frontmatter_entry("k", &FrontmatterValue::Date(value.into())),
+                format!("k: {quoted}")
+            );
+        }
+        for value in [
+            "2026-01-01",
+            "2026-12-16T09:30",
+            "2026-12-16T09:30:00+01:00",
+            "2026-12-16T08:30:00Z",
+        ] {
+            assert_eq!(
+                frontmatter_entry("k", &FrontmatterValue::Date(value.into())),
+                format!("k: {value}")
+            );
+        }
+    }
+
+    #[test]
+    fn list_items_quote_like_single_values() {
+        let items: Vec<FrontmatterValue> = NEED_QUOTES
+            .iter()
+            .map(|(v, _)| FrontmatterValue::Text(v.to_string()))
+            .chain(
+                STAY_PLAIN
+                    .iter()
+                    .map(|v| FrontmatterValue::Text(v.to_string())),
+            )
+            .collect();
+        let entry = frontmatter_entry("k", &FrontmatterValue::List(items.clone()));
+        let expected: Vec<String> = NEED_QUOTES
+            .iter()
+            .map(|(_, q)| format!("  - {q}"))
+            .chain(STAY_PLAIN.iter().map(|v| format!("  - {v}")))
+            .collect();
+        assert_eq!(entry, format!("k:\n{}", expected.join("\n")));
+        assert_eq!(
+            read_back(&entry),
+            FrontmatterValue::List(items).to_yaml(),
+            "every item reads back as the same text"
+        );
+    }
+
+    #[test]
+    fn numbers_and_checkboxes_are_never_quoted() {
+        for (n, text) in [(412.0, "412"), (-3.5, "-3.5"), (0.1, "0.1"), (-0.0, "0")] {
+            let entry = frontmatter_entry("k", &FrontmatterValue::Number(n));
+            assert_eq!(entry, format!("k: {text}"));
+            let back = match read_back(&entry) {
+                Yaml::Integer(i) => Some(i as f64),
+                other => other.as_f64(),
+            };
+            assert_eq!(back, Some(n));
+        }
+        assert_eq!(
+            frontmatter_entry("k", &FrontmatterValue::Checkbox(false)),
+            "k: false"
+        );
+    }
+
+    #[test]
+    fn the_old_double_quoted_style_reads_to_the_same_values() {
+        let book = sample_book();
+        let herbert = Uuid::new_v4();
+        let links = Links(vec![(herbert, "Frank Herbert")]);
+        let old = "Auteur:\n  - \"[[Frank Herbert]]\"\nStatut: \"Lu\"\nGenres:\n  - \"SF\"\nPages: 412\nLu le: 2026-02-20\nPrêté: false\nLien: \"https://a.org\"\nRésumé: \"12\"\n";
+        let new = "Auteur:\n  - \"[[Frank Herbert]]\"\nStatut: Lu\nGenres:\n  - SF\nPages: 412\nLu le: 2026-02-20\nPrêté: false\nLien: https://a.org\nRésumé: \"12\"\n";
+        let old_read = read_row(&book, &parse(old), &[], &links, &zone());
+        let new_read = read_row(&book, &parse(new), &[], &links, &zone());
+        assert_eq!(old_read, new_read);
+        assert_eq!(old_read.values.len(), 8);
+        assert_eq!(
+            old_read.values.get(&book.properties[8].id),
+            Some(&PropertyValue::Text("12".into()))
+        );
+        // What Pinkha writes for these values is the new form.
+        let written: Vec<String> = row_frontmatter(&book, &new_read.values, &links)
+            .iter()
+            .map(|(k, v)| frontmatter_entry(k, v))
+            .collect();
+        assert_eq!(format!("{}\n", written.join("\n")), new);
     }
 
     #[test]
@@ -704,9 +836,12 @@ mod tests {
         let entry = |k: &str, v: FrontmatterValue| frontmatter_entry(k, &v);
         assert_eq!(
             entry("a: b", FrontmatterValue::Text("x\ny".into())),
-            "\"a: b\": \"x\\ny\""
+            "\"a: b\": |-\n  x\n  y"
         );
         assert_eq!(entry("n", FrontmatterValue::Number(1.4)), "n: 1.4");
+        assert_eq!(entry("n", FrontmatterValue::Number(412.0)), "n: 412");
+        assert_eq!(entry("n", FrontmatterValue::Number(1e21)), "n: 1e+21");
+        assert_eq!(entry("n", FrontmatterValue::Number(1.5e-7)), "n: 1.5e-7");
         assert_eq!(entry("n", FrontmatterValue::Number(f64::NAN)), "n: .nan");
         assert_eq!(
             entry("d", FrontmatterValue::Date("2026-02-20".into())),
