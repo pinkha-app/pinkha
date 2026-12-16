@@ -77,7 +77,14 @@ public struct LibraryView: View {
     @AppStorage("leaves.hidePinnedSection") var hidePinnedSection: Bool = false
     /// The Pinned section folded down to its title — tap "Pinned" to toggle.
     /// Folding unpins nothing and keeps the order; remembered across launches.
-    @AppStorage("leaves.pinnedCollapsed") var pinnedCollapsed: Bool = false
+    @AppStorage("leaves.pinnedCollapsed") var pinnedCollapsedStored: Bool = false
+    /// What the section renders from. A change that goes through
+    /// `@AppStorage` (UserDefaults) can land outside `withAnimation`'s
+    /// transaction, so folding snapped instead of animating; this @State
+    /// animates, and is mirrored into storage on change.
+    /// Seeded from storage at creation, so a folded section does not flash
+    /// open on launch.
+    @State var pinnedCollapsed: Bool = UserDefaults.standard.bool(forKey: "leaves.pinnedCollapsed")
     /// Sort key for the PINNED section. Defaults to `.manual` so the
     /// drag-and-drop order is honoured ; users can pick any other key
     /// from the menu in the section header to fall back to a
@@ -594,6 +601,7 @@ public struct LibraryView: View {
             } header: {
                 pinnedSectionHeader
             }
+            .onChange(of: pinnedCollapsed) { _, folded in pinnedCollapsedStored = folded }
         }
     }
 
@@ -664,7 +672,7 @@ public struct LibraryView: View {
         HStack {
             Button {
                 Haptic.tap()
-                withAnimation(.snappy) { pinnedCollapsed.toggle() }
+                withAnimation(.smooth(duration: 0.35)) { pinnedCollapsed.toggle() }
             } label: {
                 HStack(spacing: 6) {
                     SectionHeader(title: "Pinned")
