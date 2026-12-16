@@ -1174,3 +1174,164 @@ interface PinkhaApi {
     [Async, Throws=PinkhaError]
     ImportResultFfi import_from_craft_combined(string realm_path, string textbundle_root);
 };
+
+// ── Publishing a leaf to the web (PUBLISH-API.md) ─────────────────────────────
+
+/// What `DCAppAttestService` can answer, besides success.
+[Error]
+interface AttestError {
+    /// No App Attest here (the simulator).
+    Unsupported();
+    /// The platform no longer knows this key (`DCError.invalidKey`).
+    InvalidKey(string detail);
+    Failed(string detail);
+};
+
+/// App Attest, implemented by the host with `DCAppAttestService`. Rust
+/// calls these off the main thread and waits; an implementation may block
+/// on Apple's completion handlers, and never calls back into Rust.
+[Trait, WithForeign]
+interface AppAttestProvider {
+    boolean is_supported();
+
+    /// A new key in the Secure Enclave; its id, standard base64.
+    [Throws=AttestError]
+    string generate_key();
+
+    /// The CBOR attestation object of `key_id` for this 32-byte hash.
+    [Throws=AttestError]
+    bytes attest_key(string key_id, bytes client_data_hash);
+
+    /// The assertion of `key_id` over this 32-byte hash.
+    [Throws=AttestError]
+    bytes generate_assertion(string key_id, bytes client_data_hash);
+};
+
+[Error]
+interface KeychainError {
+    Failed(string detail);
+};
+
+/// One page token. In the synchronized Keychain: service
+/// `app.pinkha.pages`, account = `page_id`, `kSecAttrGeneric` = `leaf_id`.
+dictionary StoredPublication {
+    string page_id;
+    string leaf_id;
+    string token;
+    string url;
+};
+
+/// The Keychain, implemented by the host. The App Attest key id lives on
+/// this device only; page tokens are synchronized (iCloud Keychain), so
+/// any device of the account can update or unpublish a page.
+[Trait, WithForeign]
+interface PublishKeychain {
+    [Throws=KeychainError]
+    string? attest_key_id();
+
+    /// None: forget the key id.
+    [Throws=KeychainError]
+    void set_attest_key_id(string? key_id);
+
+    [Throws=KeychainError]
+    sequence<StoredPublication> publications();
+
+    /// Creates or replaces the item of `publication.page_id`.
+    [Throws=KeychainError]
+    void save_publication(StoredPublication publication);
+
+    /// No-op when absent.
+    [Throws=KeychainError]
+    void remove_publication(string page_id);
+};
+
+/// The API's documented error codes (PUBLISH-API § 8).
+enum PublishErrorCode {
+    "PayloadInvalid",
+    "AttestRequired",
+    "AttestInvalid",
+    "AttestCounter",
+    "AttestKeyUnknown",
+    "AttestationInvalid",
+    "ChallengeInvalid",
+    "TokenInvalid",
+    "PageNotFound",
+    "TooLarge",
+    "UnsupportedType",
+    "QuotaExceeded",
+    "StorageFull",
+    "Internal",
+};
+
+[Error]
+interface PublishError {
+    /// This build has no API address (`PINKHA_API_URL`).
+    NotConfigured();
+    /// No App Attest on this device (the simulator).
+    AttestUnavailable();
+    Attest(string detail);
+    Keychain(string detail);
+    /// No answer from the server, after retries.
+    Network(string detail);
+    /// The service is busy (API Gateway throttling), after retries.
+    Throttled();
+    /// One of the API's documented errors.
+    Rejected(PublishErrorCode code, string detail);
+    /// Over a page limit; checked before asking.
+    PageTooLarge(string detail);
+    /// No token for this leaf on this device.
+    NotPublished();
+    Render(string detail);
+    /// A response that breaks the contract.
+    Protocol(string detail);
+};
+
+/// A published leaf (its token stays in Rust and the Keychain).
+dictionary PublicationFfi {
+    string leaf_id;
+    string page_id;
+    string url;
+};
+
+dictionary PublishOutcomeFfi {
+    string page_id;
+    string url;
+    /// This call reserved the page.
+    boolean first_publish;
+    u32 uploaded_images;
+    /// Images the server already held, not sent again.
+    u32 skipped_images;
+    /// False when the page's HTML had not changed.
+    boolean uploaded_html;
+};
+
+/// Publishes leaves as public pages. The methods that reach the server
+/// block until done: call them off the main thread. One signed call at a
+/// time for the whole process (App Attest's counter).
+interface Publisher {
+    /// `base_url`: the API's address; empty when this build has none.
+    [Throws=PublishError]
+    constructor(string base_url, AppAttestProvider attest, PublishKeychain keychain);
+
+    boolean is_configured();
+
+    /// Publishes the leaf, or updates its page. Image files are read from
+    /// `images_dir`.
+    [Throws=PublishError]
+    PublishOutcomeFfi publish(PinkhaApi api, string leaf_id, string images_dir);
+
+    /// Removes the page with its token only (no App Attest).
+    [Throws=PublishError]
+    void unpublish(string leaf_id);
+
+    [Throws=PublishError]
+    sequence<PublicationFfi> publications();
+
+    [Throws=PublishError]
+    PublicationFfi? publication_for_leaf(string leaf_id);
+
+    /// Drops the leaf's token without asking the server (after
+    /// `TokenInvalid`): the next publish reserves a new page.
+    [Throws=PublishError]
+    void forget_publication(string leaf_id);
+};

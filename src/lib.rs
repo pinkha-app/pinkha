@@ -21,14 +21,15 @@ pub mod ffi;
 pub mod infrastructure;
 
 pub use ffi::{
-    BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,
-    DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
-    LibrarySnapshotFfi, MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi,
-    MigrationDestinationFfi, MigrationMismatchFfi, MigrationNormalisationFfi,
+    AppAttestProvider, AttestError, BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi,
+    DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, KeychainError,
+    LeafMetaFfi, LibraryCensusFfi, LibrarySnapshotFfi, MigrationAssetsFfi, MigrationCategoryFfi,
+    MigrationCountsFfi, MigrationDestinationFfi, MigrationMismatchFfi, MigrationNormalisationFfi,
     MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi, MigrationSourcesFfi,
     MigrationStepFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, PinkhaApi, PinkhaError,
-    RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi, VaultDownload, VaultEntryKind,
-    VaultFiles, VaultIoError, VaultLaunchAssessmentFfi, VaultLaunchRecordFfi,
+    PublicationFfi, PublishError, PublishErrorCode, PublishKeychain, PublishOutcomeFfi, Publisher,
+    RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi, VaultDownload,
+    VaultEntryKind, VaultFiles, VaultIoError, VaultLaunchAssessmentFfi, VaultLaunchRecordFfi,
     VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat,
     VaultWalkEntry, evaluate_vault_launch,
 };
