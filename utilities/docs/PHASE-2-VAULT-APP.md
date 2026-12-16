@@ -1434,10 +1434,10 @@ Chaque PR vise `device`, porte ses tests aux **trois niveaux** (CLAUDE.md,
 « règle non négociable »), et met à jour `VAULT-FORMAT.md` § 20 ou ce
 document quand elle tranche quelque chose.
 
-> **XCUITest est hors service depuis le 2026-09-02** (CLAUDE.md). Le troisième
-> niveau Swift est donc **écrit** (il compile et documente le parcours) et
-> **marqué en attente** de ce correctif, comme les fonctionnalités livrées
-> depuis. La vérification sur l'appareil (colonne D) le remplace en attendant.
+> **XCUITest a été hors service du 2026-09-02 au 2026-12-16** (CLAUDE.md,
+> « Sentry `debug` reste éteint », #477). Les PR de cette période ont eu la
+> vérification sur l'appareil (colonne D) à la place du troisième niveau
+> Swift ; il fonctionne de nouveau et peut maintenant leur être ajouté.
 
 ### 8.1 Les PR
 

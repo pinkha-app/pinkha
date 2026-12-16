@@ -914,32 +914,66 @@ jamais le sien mélangé à l'autre :
   `ContentView` l'observe par `.onChange(of: store.launchVerdict)`, et
   `libraryVanished` propose « Choose a snapshot » → la sauvegarde du vault.
 
-### ⚠️ Les tests XCUITest ne passent plus — l'app ne se déclare jamais au repos
+### Sentry `debug` reste éteint — il bloquait l'app au lancement, et XCUITest (#477)
 
-Constaté le 2026-09-02 : XCUITest n'obtient plus l'arbre d'accessibilité de
-l'app. Les requêtes échouent en `Timed out while evaluating UI query` ou
-`Error getting main window kAXErrorServerNotFound`, précédées de :
+Du 2026-09-02 au 2026-12-16, XCUITest n'obtenait plus l'arbre
+d'accessibilité (`App event loop idle notification not received`,
+`kAXErrorServerNotFound`, `Timed out while evaluating UI query`), et l'app
+restait parfois sur un écran vide au lancement. **Une seule cause, trouvée
+par `sample <pid>` pendant le blocage** : un interblocage (*deadlock*) de
+sentry-cocoa 8.x, qui n'existe que quand `options.debug` vaut `true` — ce
+qui était le cas de toutes les builds Debug.
+
+Les deux piles, identiques dans les huit blocages échantillonnés :
 
 ```
-t = 64.29s   App event loop idle notification not received, will attempt to continue.
+io.sentry.default        LoadValidator.internalCheckForDuplicatedSDK      (debug seulement)
+                           → objc_copyClassNamesForImage
+                             → dyld … withLoadersReadLock   ← TIENT le verrou de dyld, suspendu
+io.sentry.app-hang-tracker  SentryANRTrackerV1.ANRDetected
+                           → getCurrentThreadsWithStackTrace (tous les fils suspendus)
+                             → symbolicate_internal → sentrycrashdl_dladdr  (debug seulement)
+                               → withLoadersReadLock → __ulock_wait   ← ATTEND ce verrou, pour toujours
+main-thread              … → dyld … withLoadersReadLock → __ulock_wait
 ```
 
-Touche des tests **préexistants** — `testAppLaunchesAndShowsGreeting`,
-`testFloatingButtonOpensCreateSheet`, `testCancelCreateSheetClosesIt` —
-donc indépendant de toute fonctionnalité récente. Vérifié par bisection :
-l'échec est identique avec et sans les changements en cours.
+Le traqueur de blocages se déclenche dès que le fil principal cale 2 s — ce
+qui arrive au premier lancement d'une build Debug sur une machine chargée,
+et à chaque lancement sous XCUITest. Il suspend tous les fils, dont celui
+du validateur qui tenait le verrou de dyld, puis attend ce verrou pour
+symboliser. Rien ne le relâchera plus. Amont : getsentry/sentry-cocoa#4056
+et #5609, corrigé seulement en 9.x (PR #6562).
 
-L'app se lance et s'utilise normalement à la main ; seul XCUITest est
-aveugle. La cause est donc une animation ou une boucle de mise à jour qui
-ne s'arrête jamais sur l'écran d'accueil — famille déjà nommée plus haut
-(écriture non gardée dans un rappel de mise en page). À traiter par
-instrumentation, pas par hypothèses : `sample <pid>` pendant que le test
-attend donnera l'épine en une lecture.
+Mesures sur un simulateur iOS 27.2 jetable, premier lancement après
+installation (`sample` sur chaque blocage) :
 
-**Conséquence pratique** : le troisième niveau de la pyramide de tests est
-hors service. Les fonctionnalités livrées entre-temps le sont avec une
-couverture unitaire et d'intégration seulement, et le test UI correspondant
-est à écrire une fois ce défaut corrigé.
+| | blocages |
+|---|---|
+| avant, juste après une grosse compilation | **8 / 20** |
+| avant, ensuite (avec et sans `--ui-test-data`, mode vault) | 0 / 35 |
+| avant, Sentry désactivé | 0 / 20 |
+| **après** le correctif | **0 / 65** |
+| relances à chaud, avant | 0 / 40 |
+
+Le taux dépend de la charge de la machine — il faut que le fil principal
+cale 2 s. **XCUITest, lui, le déclenche à coup sûr** :
+`testAppLaunchesAndShowsGreeting` échouait 3 fois sur 3 avant (même paire
+de piles échantillonnée pendant l'attente), passe 4 fois sur 4 après
+(« Wait for … to idle » en 4 à 9 s), et toute la suite `PinkhaUITests`
+passe : 23 réussis, 12 ignorés exprès (`ImportUITests`, `XCTSkip`), 0 échec.
+Correctif : `options.debug = false`, dans `Observability.configure`. Les
+builds Release n'ont jamais eu `debug` : elles n'étaient pas touchées.
+
+**Le troisième niveau de la pyramide de tests est de nouveau en service.**
+Les fonctionnalités livrées entre-temps sans leur test UI peuvent
+maintenant l'avoir.
+
+Règle : **ne jamais rallumer `options.debug`** tant que Pinkha est en
+sentry-cocoa 8.x — deux tests unitaires (`SentryOptionsTests`) le
+verrouillent. Ce qu'on perd : les journaux du SDK dans la console. Pour les
+lire le temps d'une enquête, une build locale jamais commitée, en sachant
+qu'elle peut geler au lancement. Passer en sentry-cocoa 9.x lèverait la
+contrainte ; c'est un changement de version majeure, donc un chantier à part.
 
 ### Blocs verset de La Bible ONT (#401)
 
@@ -1124,6 +1158,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Init au démarrage dans `PinkhaApp.init()`. Hook `tryCatch(into:)` dans `Resilience.swift` capture les `PinkhaError.Storage` (transient) + toutes les erreurs non-typées. `NotFound` / `InvalidOperation` restent silencieux (états utilisateur attendus, pas des bugs).
   - **Distributed tracing** : le header `sentry-trace` est ajouté aux requêtes URLSession (vers `notion-proxy` notamment) par l'intégration réseau de Sentry, installée dès que `enableNetworkBreadcrumbs` est actif (défaut) — `SentryNetworkTracker.addTraceWithoutTransactionToTask`. Il ne dépend **pas** de `enableAutoPerformanceTracing` (vérifié dans sentry-cocoa 8.58.3). Aucun code custom requis dans `NotionOAuth2.swift`.
   - **Performance automatique coupée** (`Observability.measurePerformance = false`, 2026-12-10) : elle démarre le *frames tracker* de Sentry, un `CADisplayLink` qui réveille le thread principal à **chaque image** même écran immobile — 0,6–0,9 % de CPU en permanence contre 0,0 % sans, mesuré au repos sur l'accueil. Perdus : temps de démarrage, images lentes/figées, transactions d'écran. Gardés : plantages, blocages (app hang V1, son propre thread), terminaisons watchdog, erreurs. À rallumer le temps d'une build si l'on a besoin de mesures, puis à recouper.
+  - **`options.debug` toujours éteint, même en Debug** (#477, 2026-12-16) : en sentry-cocoa 8.x il fait interbloquer le validateur de chargement et le traqueur de blocages sur le verrou de dyld — écran vide au lancement, et XCUITest aveugle. Cf. la section « Sentry `debug` reste éteint ».
   - 2 projets Sentry séparés dans l'org `Pinkha-app` : `apple-ios` (app) + `notion-proxy` (backend). `tracesSampleRate` à 1.0 en debug, 0.2 en release.
 - **Pipelines d'extraction** (`src/extractors/`) :
   - Architecture `Extractor` trait (async, `Config` associé, `ImportResult`)
