@@ -126,7 +126,8 @@ pub(crate) fn write_inline(runs: &[InlineText], links: &dyn VaultLinks) -> Strin
             link,
         });
     }
-    let plan = escape_plan(&chars, &raw, &piece_end);
+    let mut plan = escape_plan(&chars, &raw, &piece_end);
+    escape_label_starts(&pieces, &chars, &mut plan);
     let refs: Vec<&Piece> = pieces.iter().collect();
     let mut out = String::new();
     emit(&refs, 0, &plan, &mut out);
@@ -209,6 +210,8 @@ enum Escape {
     None,
     Backslash,
     Ampersand,
+    /// `&#93;`: a `]` that a backslash cannot keep apart (`- [\] ` is a task box).
+    Bracket,
 }
 
 /// Which characters must be escaped so that they cannot open a syntax
@@ -263,6 +266,28 @@ fn escape_plan(chars: &[char], raw: &[bool], piece_end: &[bool]) -> Vec<Escape> 
             }
         })
         .collect()
+}
+
+/// What opens a Markdown link's label must not read as block syntax once
+/// the label stands first on a line (#454):
+///
+/// - `!`: after `> `, `[!…` is the header of an Obsidian callout;
+/// - `]`: after `- `, `[\] ` is a task box with the status `\`, so the
+///   bracket is written `&#93;`.
+fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
+    let mut previous: Option<&LinkMode> = None;
+    for piece in pieces {
+        let opens_label =
+            matches!(piece.link, LinkMode::Markdown(_)) && previous != Some(&piece.link);
+        if opens_label && !piece.style.raw {
+            match chars.get(piece.start) {
+                Some('!') => plan[piece.start] = Escape::Backslash,
+                Some(']') => plan[piece.start] = Escape::Bracket,
+                _ => {}
+            }
+        }
+        previous = Some(&piece.link);
+    }
 }
 
 fn emit(pieces: &[&Piece], level: usize, plan: &[Escape], out: &mut String) {
@@ -362,6 +387,7 @@ fn emit_text(piece: &Piece, plan: &[Escape], out: &mut String) {
                 out.push(c);
             }
             Escape::Ampersand => out.push_str("&amp;"),
+            Escape::Bracket => out.push_str("&#93;"),
         }
     }
 }
