@@ -898,6 +898,31 @@ et leurs couvertures en base 64. « Partager en texte » envoie du Markdown.
   d'où l'attente avant d'ouvrir la copie.
 - Aucun serveur, aucun compte : la fiche App Privacy ne change pas.
 
+### Publier une feuille sur le web (phase 5, 2026-12-16)
+
+Contrat : `utilities/docs/PUBLISH-API.md` (tenu par Pinkha Manager), types
+dans `crates/publish-api`, serveur dans `server/api`.
+
+- **Rust mène le flux** (`application/publish/`) : clé App Attest, réservation,
+  manifeste, envois présignés (images d'abord, HTML en dernier), mise à jour,
+  dépublication, reprises. HTTP par `reqwest` sur le runtime Tokio des
+  extracteurs (`infrastructure/publish_http.rs`) — choisi plutôt qu'URLSession
+  pour que tout le flux tourne dans `cargo test` contre un serveur local.
+- **Swift fournit deux traits étrangers** (`ffi/publish.rs`) :
+  `AppAttestProvider` (`DeviceAppAttest`, qui attend les rappels d'Apple sur
+  le fil de Rust) et `PublishKeychain` (`SystemPublishKeychain` : `keyId` sur
+  cet appareil seul, jetons **synchronisés**, service `app.pinkha.pages`,
+  compte = page, `kSecAttrGeneric` = feuille, libellé = URL).
+- **Une seule requête signée à la fois pour tout le processus**
+  (`shared_signing_lock`) : le compteur d'Apple refuse un ordre inversé.
+- `PublishCenter` (PinkhaCore) porte le `Publisher` ; l'adresse vient de
+  `PINKHA_API_URL` (Info.plist ← `Secrets.xcconfig`), vide tant que le serveur
+  n'est pas déployé : la feuille le dit.
+- **Rendu** : `plain_page.rs` attend `render_page` derrière `PageSource`.
+- Tests UI : `--ui-test-publish-sheet` ouvre la feuille, `--ui-test-published`
+  marque la feuille comme publiée dans un trousseau **en mémoire** — un test
+  n'écrit jamais dans le vrai trousseau synchronisé.
+
 ### Relevé au lancement (`LaunchCensus`)
 
 À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**

@@ -83,6 +83,10 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 - **Share a leaf** as a `.pinkha` file (the leaf, its sub-pages, its images),
   which another Pinkha opens as a fresh copy. No server, no account.
 - **Share as text** sends Markdown.
+- **Publish to the web** (in progress, the server is not deployed yet): a
+  leaf becomes a public page, readable by anyone with the link, with no
+  account. Update it or unpublish it from any of your devices. See
+  `utilities/docs/PUBLISH-API.md`.
 
 ---
 

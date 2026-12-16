@@ -8772,6 +8772,296 @@
           }
         }
       }
+    },
+    "Publish to the web": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier sur le web"
+          }
+        }
+      }
+    },
+    "Published — update or unpublish": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiée — mettre à jour ou dépublier"
+          }
+        }
+      }
+    },
+    "A public page, for anyone with the link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une page publique, pour qui a le lien"
+          }
+        }
+      }
+    },
+    "Not published": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non publiée"
+          }
+        }
+      }
+    },
+    "Published to the web": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiée sur le web"
+          }
+        }
+      }
+    },
+    "The page will be public to anyone with the link.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La page sera publique pour toute personne qui a le lien."
+          }
+        }
+      }
+    },
+    "Copy link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le lien"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir"
+          }
+        }
+      }
+    },
+    "Publish": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier"
+          }
+        }
+      }
+    },
+    "Update page": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre à jour la page"
+          }
+        }
+      }
+    },
+    "Unpublish": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier"
+          }
+        }
+      }
+    },
+    "Unpublish this page?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier cette page ?"
+          }
+        }
+      }
+    },
+    "The link stops working within a few minutes. The leaf stays in your library.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le lien cesse de fonctionner d’ici quelques minutes. La feuille reste dans votre bibliothèque."
+          }
+        }
+      }
+    },
+    "Publishing…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publication…"
+          }
+        }
+      }
+    },
+    "Updating…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mise à jour…"
+          }
+        }
+      }
+    },
+    "Unpublishing…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublication…"
+          }
+        }
+      }
+    },
+    "Publish under a new link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier sous un nouveau lien"
+          }
+        }
+      }
+    },
+    "Publishing isn't available in this build.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication n’est pas disponible dans cette version."
+          }
+        }
+      }
+    },
+    "Publishing needs App Attest, which this device doesn't offer. The simulator never does.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication exige App Attest, que cet appareil n’offre pas. Le simulateur ne l’offre jamais."
+          }
+        }
+      }
+    },
+    "Publishing failed. Try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication a échoué. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "The server can't be reached. Check your connection and try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur est injoignable. Vérifiez votre connexion et réessayez."
+          }
+        }
+      }
+    },
+    "The server is busy. Try again in a few seconds.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur est occupé. Réessayez dans quelques secondes."
+          }
+        }
+      }
+    },
+    "This leaf is too large to publish: at most 100 images, 10 MB per image, 50 MB in all.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille est trop lourde pour être publiée : 100 images au plus, 10 Mo par image, 50 Mo en tout."
+          }
+        }
+      }
+    },
+    "This leaf isn't published from this device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille n’est pas publiée depuis cet appareil."
+          }
+        }
+      }
+    },
+    "This device can no longer update this page. Publish it again under a new link.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil ne peut plus mettre à jour cette page. Publiez-la de nouveau sous un nouveau lien."
+          }
+        }
+      }
+    },
+    "This page no longer exists. Publish it again under a new link.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page n’existe plus. Publiez-la de nouveau sous un nouveau lien."
+          }
+        }
+      }
+    },
+    "You've reached today's publishing limit. Try again tomorrow.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez atteint la limite de publications du jour. Réessayez demain."
+          }
+        }
+      }
+    },
+    "Publishing is unavailable for now.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication est indisponible pour le moment."
+          }
+        }
+      }
+    },
+    "The server had a problem. Try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur a rencontré un problème. Réessayez plus tard."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
