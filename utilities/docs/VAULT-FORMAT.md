@@ -119,12 +119,11 @@ fichier**. Ouvrir un vault Obsidian de 3 000 notes ne réécrit rien.
 │   └── Les Dépossédés.md
 ├── _assets/                       PIÈCES JOINTES : images, couvertures
 │   └── 3202ea4c-….png
-├── .compost/                      le COMPOST (caché dans Fichiers et Obsidian)
+├── .trash/                        le COMPOST, partagé avec la corbeille d'Obsidian (§ 2.5)
 │   └── Recettes/Ancienne recette.md
 ├── .pinkha/                       caches de Pinkha, reconstructibles
 │   └── passages/…json
-├── .obsidian/                     à Obsidian — jamais lu, jamais écrit
-└── .trash/                        la corbeille d'Obsidian — ignorée
+└── .obsidian/                     à Obsidian — jamais lu, jamais écrit
 ```
 
 ### 2.1 Étagères (Shelf)
@@ -189,25 +188,41 @@ au § 9.
 - **Format** : Obsidian n'accepte pas le **HEIC** (formats d'image listés :
   AVIF, BMP, GIF, JPEG, PNG, SVG, WebP). Voir **O6**.
 
-### 2.5 Compost (`.compost/`)
+### 2.5 Compost (`.trash/`, partagé avec Obsidian)
 
-- **Jeter, c'est déplacer** vers `.compost/`, **en reproduisant le chemin
-  d'origine** : `Recettes/Pain.md` → `.compost/Recettes/Pain.md`. Le dossier
+> Décision de Gloire du 2026-12-16 : le Compost **est** le dossier `.trash/`
+> d'Obsidian (Réglages → Fichiers et liens → Fichiers supprimés → « Déplacer
+> vers la corbeille d'Obsidian »). Il s'appelait `.compost/` jusque-là ; rien
+> n'a été livré avec ce nom, seuls les exemples et les tests ont été renommés.
+> Détail au § 20.6.
+
+- **Jeter, c'est déplacer** vers `.trash/`, **en reproduisant le chemin
+  d'origine** : `Recettes/Pain.md` → `.trash/Recettes/Pain.md`. Le dossier
   de sous-pages suit sa page.
+- Obsidian, d'après ce qu'on en sait, y range ses fichiers **à plat**, sans
+  le chemin d'origine — **non vérifié**. Pinkha lit donc **tout** ce qui est
+  dans `.trash/`, quelle qu'en soit la disposition.
 - La feuille reçoit `pinkha_deleted: <date-heure>` dans son frontmatter (la
   seule écriture que fait le geste).
 - **Restaurer** = le déplacement inverse ; si la place est prise, suffixe
   (§ 3.3). Le frontmatter perd `pinkha_deleted`.
-- **Vider le compost** = la seule suppression réelle de l'app, confirmée.
+- **Vider le compost** (ou purger un élément) **déplace vers la corbeille du
+  système** — la Corbeille du Finder, ou « Supprimés récemment » d'iCloud
+  Drive. Pinkha ne supprime **jamais** lui-même un fichier de
+  l'utilisateur, même à la purge. Si le système refuse, l'élément reste dans
+  `.trash/` et la purge échoue avec une erreur que l'app montre (décision du
+  2026-12-16, § 20.6). Les fichiers qu'Obsidian a mis dans `.trash/` se
+  vident de la même façon.
 - Une **ligne de livre** supprimée (`Entry.deleted_at`) : sa feuille va dans
-  `.compost/<Livre>/`.
+  `.trash/<Livre>/`.
 - Un **livre** ou une **étagère** jetés : le dossier entier.
 - **⚠️ Changement de comportement à décider (O13)** : aujourd'hui, composter
   une étagère **ne** composte **pas** ses feuilles — elles remontent à la
   racine de la Library (cf. « Root-ness », `CLAUDE.md`). Déplacer le dossier
   emporte les feuilles avec lui. Voir O13.
-- Le point initial cache `.compost/` dans Fichiers et dans Obsidian. C'est
-  voulu. Le compost d'Obsidian (`.trash/`) n'apparaît pas dans Pinkha.
+- Le point initial cache `.trash/` dans Fichiers et dans Obsidian. C'est
+  voulu. Ce qu'Obsidian y jette apparaît dans le Compost de Pinkha, et
+  inversement.
 
 ### 2.6 `.pinkha/` — caches
 
@@ -220,8 +235,8 @@ sauf la lecture hors ligne d'un verset jusqu'au prochain réseau.
 | Règle | Détail |
 |---|---|
 | `.obsidian/` | jamais lu, jamais écrit, jamais indexé |
-| `.trash/` | ignoré (la corbeille d'Obsidian) |
-| `.compost/`, `.pinkha/` | non indexés comme feuilles vivantes |
+| `.trash/` | **le Compost**, partagé avec Obsidian : lu (quelle que soit sa disposition), jamais vivant, jamais dans la recherche |
+| `.pinkha/` | non indexé |
 | tout autre chemin commençant par `.` | ignoré |
 | une note sans `id` | identifiant **provisoire** (§ 5.2) ; l'`id` s'écrit à la **première écriture** de Pinkha dans ce fichier, jamais à la lecture |
 | syntaxe inconnue | bloc brut, réécrit à l'identique (§ 6.8) |
@@ -313,7 +328,7 @@ colonne « Écrite quand » le dit ; **absente = la valeur par défaut**.
 | `text_direction` | `pinkha_direction` | texte | `Some` | `pinkha_direction: rtl` |
 | `notion_id` | `pinkha_notion_id` | texte | `Some` | `pinkha_notion_id: 1a2b…` |
 | `reader_settings` | `pinkha_reader_*` (12 clés, § 4.2) | nombre / case / texte | `Some` | — |
-| *(compost)* | `pinkha_deleted` | date-heure | dans `.compost/` | — |
+| *(compost)* | `pinkha_deleted` | date-heure | dans `.trash/` | — |
 | `shelf_id` | — | — | **le dossier** | — |
 | `parent_leaf_id` | — | — | **le dossier** (§ 2.2) | — |
 | `blocks` | — | — | **le corps** du fichier | — |
@@ -1161,7 +1176,7 @@ que sous une liste ou une citation.
 
 | | Comportement | Conséquence |
 |---|---|---|
-| **A** | le dossier part entier dans `.compost/`, feuilles comprises ; restaurer ramène tout | ce qu'attend quiconque supprime un dossier dans Fichiers ou Obsidian ; **change** le comportement actuel |
+| **A** | le dossier part entier dans `.trash/` (`.compost/` à l'époque), feuilles comprises ; restaurer ramène tout | ce qu'attend quiconque supprime un dossier dans Fichiers ou Obsidian ; **change** le comportement actuel |
 | **B** | les feuilles remontent au parent, le dossier vide part au compost ; elles gardent `pinkha_from_shelf: <id>` pour revenir à la restauration | reproduit le comportement actuel ; une clé de plus et un déplacement par feuille |
 
 **Recommandation : A**, en disant dans la confirmation « et ses N feuilles ».
@@ -1226,7 +1241,7 @@ signale dans son rapport — l'invariant du § 1.1 se vérifie **après** :
 | `Lectures/Lectures — calendrier option B.base` | O9-B isolé |
 | `Auteurs/` (`Auteurs.base` + 2 lignes) | cible de la relation |
 | `_assets/3202ea4c-….png` | une image de 48 × 32 px |
-| `.compost/Recettes/Ancienne recette.md` | le compost |
+| `.trash/Recettes/Ancienne recette.md` | le compost (`.compost/` jusqu'au § 20.6) |
 | `.gitignore` | garde `.obsidian/` hors du dépôt si on ouvre le dossier sur place |
 
 ---
@@ -1243,7 +1258,7 @@ noter **oui / non / autre (décrire)**.
 
 | # | Vérifier | Attendu |
 |---|---|---|
-| G1 | l'arbre des fichiers | `Recettes`, `Lectures`, `Auteurs`, `_assets` visibles ; **ni** `.compost` **ni** `.pinkha.yaml` |
+| G1 | l'arbre des fichiers | `Recettes`, `Lectures`, `Auteurs`, `_assets` visibles ; **ni** `.trash` **ni** `.pinkha.yaml` |
 | G2 | `Tous les blocs.md` → panneau Propriétés | `id`, `icon`, `cover`, `created`, `pinkha_theme`… listés ; `created` reconnu comme **date-heure** (icône calendrier-horloge) malgré le `Z` |
 | G3 | même note, `pinkha_reader_font_scale` | type **nombre** |
 | G4 | juste après la copie : `touch /tmp/repere-vault` ; ouvrir puis fermer chaque note **sans rien taper** ; puis, dans la copie, `find . -type f -newer /tmp/repere-vault -not -path './.obsidian/*'` | **rien** : Obsidian n'a réécrit aucun fichier |
@@ -1378,7 +1393,7 @@ noter **oui / non / autre (décrire)**.
 
 | # | Vérifier | Attendu |
 |---|---|---|
-| X1 | recherche « Ancienne recette » | **aucun** résultat (`.compost/` est caché) |
+| X1 | recherche « Ancienne recette » | **aucun** résultat (`.trash/` est caché) |
 
 ## 15. Résultats de la vérification — Obsidian 1.15.1, 2026-12-16
 
@@ -1454,7 +1469,7 @@ Prises sur pièces, après la vérification du § 15.
 | O2 souligné | `<u>` |
 | O3 icône d'encadré | **emoji en titre** : `> [!note] 💡` |
 | O4 verset | **encadré + lien** : `> [!verse] Bereshit 1:1-3 — La Bible ONT` |
-| O13 composter une étagère | **le dossier part entier** dans `.compost/`, ses feuilles avec lui ; restaurer ramène tout. Change le comportement actuel (où les feuilles restaient en place) — la section « root-ness » de `CLAUDE.md` (`ShelfRepository::delete` non destructif) sera mise à jour **dans la PR qui change ce comportement**, pas avant |
+| O13 composter une étagère | **le dossier part entier** dans `.trash/` (alors `.compost/`), ses feuilles avec lui ; restaurer ramène tout. Change le comportement actuel (où les feuilles restaient en place) — la section « root-ness » de `CLAUDE.md` (`ShelfRepository::delete` non destructif) sera mise à jour **dans la PR qui change ce comportement**, pas avant |
 | Dates | **les deux** : voir ci-dessous |
 
 Les autres points suivent la recommandation du § 15 (O5 `<url>`, O6 `|240`/`|480`,
@@ -1787,8 +1802,8 @@ use cases ─► ports ─► MarkdownVaultStore ─► leaf_format / book_forma
 | `rebuild_index()` | relit tout le vault ; finit un renommage de colonne interrompu |
 | `search_leaves(query)` | recherche titre + texte par l'index (repli des accents de l'app) |
 | `leaf_path` / `shelf_path` / `book_path` | où vit un élément (outils, tests) |
-| `VaultFileSystem` | `read`, `write_atomic`, `create_dir_all`, `list`, `kind`, `modified`, `rename` (n'écrase jamais), `remove_permanently` (purge seulement) |
-| `StdFileSystem`, `MemoryFileSystem` | disque (fichier temporaire + rename), mémoire (journal des écritures) |
+| `VaultFileSystem` | `read`, `write_atomic`, `create_dir_all`, `list`, `kind`, `modified`, `rename` (n'écrase jamais), `move_to_trash` (purge seulement), `remove_empty_dir` (un dossier vide seulement) — **aucune méthode de suppression** (§ 20.6) |
+| `StdFileSystem`, `MemoryFileSystem` | disque (fichier temporaire + rename ; corbeille du système, ou `with_trash_folder` pour les tests), mémoire (journal des écritures, liste de la corbeille) |
 
 ### 20.2 L'index
 
@@ -1807,7 +1822,7 @@ use cases ─► ports ─► MarkdownVaultStore ─► leaf_format / book_forma
 - **Lecture du dossier** (§ 2) : `X/` à côté de `X.md` = sous-pages ; un
   dossier avec un `.base` Pinkha = un livre (`<dossier>.base` d'abord) ;
   tout autre dossier = une étagère. `.`-quelque chose et `_assets/` (à la
-  racine) ne sont jamais lus. Un `.md` illisible (frontmatter invalide)
+  racine) ne sont jamais lus comme feuilles vivantes ; `.trash/` est lu à part, comme le Compost (§ 20.6). Un `.md` illisible (frontmatter invalide)
   reste hors de l'index, et intact.
 - Un fichier renommé ou déplacé hors de l'app est retrouvé par son `id` :
   un `load` qui ne trouve plus le fichier relance la lecture du vault.
@@ -1818,9 +1833,9 @@ use cases ─► ports ─► MarkdownVaultStore ─► leaf_format / book_forma
 |---|---|---|
 | S1 | Date du compost d'une étagère | `deleted:` dans son `.pinkha.yaml` |
 | S2 | Date du compost d'un livre | `pinkha.deleted` dans son `.base` |
-| S3 | Nom déjà pris dans le compost | suffixe (`.compost/Note 2.md`) ; la restauration retrouve le nom tiré du titre |
+| S3 | Nom déjà pris dans le compost | suffixe (`.trash/Note 2.md`) ; la restauration retrouve le nom tiré du titre |
 | S4 | Dossier d'origine disparu à la restauration | le plus proche dossier vivant au-dessus, sinon la racine |
-| S5 | Dossiers miroirs vides laissés dans le compost | retirés quand un élément en revient (aucun fichier touché) |
+| S5 | Dossiers miroirs vides laissés dans le compost | retirés quand un élément en revient ou part à la corbeille du système ; seulement un dossier **vide** (`remove_empty_dir`), aucun fichier touché |
 | S6 | Feuille dont le nom est celui d'un dossier existant | la feuille prend le suffixe (l'écrivain ne renomme pas un dossier existant) |
 | S7 | Cache des versets (O4) | `.pinkha/passages/<uuid v5 de la référence>.json` = `{reference, passage}` ; la clé ne dépend que de la référence (la lecture ne connaît qu'elle), l'empreinte est dans le contenu |
 | S8 | Id provisoire et déplacement | Pinkha écrit l'`id` d'une étagère dans son `.pinkha.yaml` avant de la déplacer ; les notes sans `id` d'un dossier déplacé changent d'id provisoire (rien ne les référençait) |
@@ -1838,13 +1853,14 @@ disque. 150 sur 150 passent. Trois vérifications disent leur écart avec
 | Écart | SQLite | Vault | Pourquoi |
 |---|---|---|---|
 | Composter une étagère (O13) | l'étagère seule ; ses feuilles remontent à la racine | le dossier entier, feuilles et sous-étagères | décision O13 |
-| Purger une étagère | feuilles et sous-étagères relogées | le dossier et son contenu supprimés | ce qui est au compost part avec lui |
+| Purger une étagère | feuilles et sous-étagères relogées | le dossier et son contenu vont à la corbeille du système | ce qui est au compost part avec lui |
 | `delete_book_cascade` | compte les feuilles des lignes | rend 0 : les lignes sont parties avec le dossier | une ligne et sa feuille sont un seul fichier (§ 9.1) |
 | Ligne sans feuille (`add_entry`) | ligne de tableau | un fichier au corps vide ; `leaf_id: None` tant que l'index s'en souvient | § 9.1, § 12 |
 | `Entry.id` ≠ `Leaf.id` | gardé | gardé par l'index ; après reconstruction, `Entry.id` = `Leaf.id` | § 9.1 |
 | Jeter la feuille d'une ligne | la ligne reste | la ligne part au compost avec elle | un seul fichier |
 | Relier une feuille à un livre | elle reste dans son étagère | elle va dans le dossier du livre (et quitte un autre livre) | § 9.8 |
-| Ligne retirée d'un livre | supprimée | devient une feuille volante à la racine ; une ligne compostée puis purgée (`purge_entry`) est supprimée | jamais de suppression hors purge |
+| Ligne retirée d'un livre | supprimée | devient une feuille volante à la racine ; une ligne compostée puis purgée (`purge_entry`) va à la corbeille du système | jamais de suppression |
+| Purger (feuille, livre, étagère, ligne, vider le compost) | suppression dans la base | **déplacement vers la corbeille du système** ; refusé → l'élément reste, erreur `TrashUnavailable` | Pinkha ne supprime aucun fichier (§ 20.6) |
 | `move_to_shelf` vers une étagère inconnue, étagère créée sous un parent inconnu | accepté | `NotFound` | un dossier n'existe pas par son id |
 | Déplacer une étagère dans elle-même | accepté | `InvalidOperation` | un dossier ne s'y met pas |
 | Sous-page rangée dans une étagère | garde son parent | perd son parent | son dossier n'est plus celui du parent |
@@ -1860,3 +1876,66 @@ disque. 150 sur 150 passent. Trois vérifications disent leur écart avec
   et `NSFilePresenter` réindexera fichier par fichier.
 - `book_schema` relit le `.base` une fois par opération ; un cache entre
   opérations viendra avec la mesure.
+
+### 20.6 La purge va à la corbeille du système, et le Compost est `.trash/` (2026-12-16)
+
+Deux décisions de Gloire, issue #436.
+
+**1. Pinkha ne supprime jamais un fichier de l'utilisateur, même à la purge.**
+
+- Le port `VaultFileSystem` n'a plus de méthode de suppression :
+  `remove_permanently` devient `move_to_trash(path) -> TrashOutcome` (où le
+  système a mis l'élément, quand il le dit). Il ne reste que
+  `remove_empty_dir`, qui refuse tout dossier non vide (les dossiers miroirs
+  vides de S5).
+- `StdFileSystem` : la Corbeille de l'utilisateur sur **macOS 15+**, par
+  `/usr/bin/trash` (`NSFileManager.trashItem`, il dit où il a mis l'élément) ;
+  **`Unsupported`** ailleurs, et avant macOS 15. Le crate `trash` a été
+  écarté : il se décrit lui-même comme « Unmaintained », et le dépôt a déjà
+  vu `cargo audit` refuser un crate non maintenu (`chrono-tz`) ; un appel
+  Objective-C écrit à la main exigerait du code `unsafe`, que le dépôt n'a
+  nulle part. `with_trash_folder` remplace la corbeille par un dossier, pour
+  que les tests ne remplissent pas la vraie Corbeille.
+- **iOS** : `FileManager.trashItem(at:resultingItemURL:)` existe depuis
+  iOS 11. Il passera par le FFI avec `NSFileCoordinator` (phase 2). **À
+  vérifier sur l'appareil en phase 2, par un test instrumenté** : un élément
+  d'un dossier iCloud Drive arrive-t-il dans « Supprimés récemment » ?
+  Rien ici ne le suppose.
+- **Règle d'échec** : si le déplacement échoue ou n'est pas possible,
+  l'élément **reste dans `.trash/`**, intact, et la purge rend
+  `PinkhaError::TrashUnavailable { path, detail }` (FFI : `Storage`,
+  réessayable). Jamais de repli sur une suppression. Une feuille avec
+  sous-pages : les sous-pages d'abord, puis le fichier ; un refus au second
+  temps laisse la feuille au compost et ses sous-pages dans la corbeille du
+  système, d'où elles se récupèrent.
+- Un test (`no_code_path_in_the_vault_can_delete_a_file`) lit les sources de
+  `src/infrastructure/vault/` : aucun appel de suppression hors du port, et
+  dans le port, seulement `remove_dir` (dossier vide) et le fichier
+  temporaire d'une écriture atomique ratée. Un autre vide tout le compost et
+  retrouve chaque texte, dans le vault ou dans la corbeille.
+
+**2. Le Compost est `.trash/`, partagé avec Obsidian** (§ 2.5).
+
+- `.compost/` est renommé `.trash/` partout ; la règle « ignorer `.trash/` »
+  s'inverse : `.trash/` est **lu comme le Compost**, hors de la Library
+  vivante et de la recherche.
+- Obsidian range ses fichiers à plat (**non vérifié**). Pinkha lit tout ce
+  qui est dans `.trash/`. L'origine d'une feuille jetée, pour la restaurer :
+  1. celle dont **l'index** se souvient (Pinkha l'enregistre quand il jette ;
+     une réindexation retient où vivait chaque feuille avant de relire, donc
+     une feuille qu'Obsidian a jetée revient dans son dossier) ;
+  2. sinon le **chemin miroir** que Pinkha écrit ;
+  3. un fichier jeté par Obsidian sans origine connue revient **à la racine**
+     (son chemin miroir est la racine), ou au plus proche dossier vivant.
+- Pinkha continue d'écrire le chemin miroir pour ses propres gestes ; la
+  restauration d'Obsidian ne regarde pas le chemin.
+- Une étagère ou un livre jetés par Obsidian (le dossier entier, `.pinkha.yaml`
+  ou `.base` compris) se lisent comme une étagère ou un livre au compost.
+  Un dossier jeté sans ces fichiers se lit feuille par feuille.
+- **Décidé ici** : vider le compost purge les **éléments de Pinkha** (feuilles,
+  livres, étagères), y compris les notes qu'Obsidian y a mises. Les autres
+  fichiers de `.trash/` (une image, un `.canvas` jetés dans Obsidian) ne sont
+  pas des éléments du Compost : Pinkha ne les montre pas et ne les déplace
+  pas.
+- Pas de migration de `.compost/` : rien n'a été livré avec ce nom.
+

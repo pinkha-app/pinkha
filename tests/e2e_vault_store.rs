@@ -30,7 +30,10 @@ impl TempVault {
 
     fn open(&self, index: &Path) -> MarkdownVaultStore {
         MarkdownVaultStore::open(
-            Arc::new(StdFileSystem::new(&self.0)),
+            Arc::new(StdFileSystem::with_trash_folder(
+                &self.0,
+                self.0.with_extension("trash"),
+            )),
             &index.to_string_lossy(),
             Box::new(FixedOffset::east_opt(3600).expect("offset")),
         )
@@ -143,7 +146,7 @@ fn a_library_built_by_the_use_cases_reads_back_from_its_files_alone() {
     assert!(files.contains_key("Recettes/Pain/Levain.md"));
     assert!(files.contains_key("Lectures/Lectures.base"));
     assert!(files.contains_key("Lectures/Dune (1965).md"));
-    assert!(files.contains_key(".compost/Brouillon.md"));
+    assert!(files.contains_key(".trash/Brouillon.md"));
     let row = String::from_utf8(files["Lectures/Dune (1965).md"].clone()).expect("utf8");
     assert!(row.contains("Nombre de pages: 412"), "{row}");
 

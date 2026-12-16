@@ -30,7 +30,7 @@ Markdown**, comme Obsidian, et cesse d'être une base propriétaire.
  │ SwiftUI ─ UniFFI ─ cœur Rust │  fichiers  │ Pinkha/                │
  │   MarkdownVaultStore ◄──────────────────► │   Étagère/Feuille.md   │
  │   SQLite = INDEX (jetable)   │            │   Livre/…  _assets/…   │
- └──────────────────────────────┘            │   .compost/            │
+ └──────────────────────────────┘            │   .trash/ (Compost)    │
         │ publier (optionnel)                └────────────────────────┘
         ▼
   serveur Pinkha : pages publiées, puis MCP pour claude.ai
@@ -84,7 +84,7 @@ compris **hors de l'app** (Fichiers, Obsidian). Donc :
 | Image | fichier dans un dossier de pièces jointes, `![[img.heic]]` | sûr ; largeur et légende → `![[img.heic\|200]]` + ligne de légende, à valider |
 | Bloc verset ONT, embed | bloc de code typé (` ```pinkha-verse `) ou HTML commenté | à trancher ; Obsidian l'affiche en code, Pinkha en rendu |
 | **Livre** (base de données) | les feuilles d'un dossier, leurs colonnes en **propriétés** ; le schéma et les vues dans un fichier **`.base`** (YAML : `filters`, `formulas`, `properties`, `summaries`, `views`) | **à valider** : Bases a table, liste, cartes, kanban ; groupement et ordre des colonnes oui ; **aucune clé de tri n'apparaît dans la syntaxe documentée** — le tri par vue de Pinkha (manuel, création…) devra aller dans une extension `pinkha_*` si Obsidian la tolère. **Coût à connaître** : les valeurs sont aujourd'hui indexées par UUID de colonne, le frontmatter par **nom** — renommer une colonne réécrit toutes les feuilles du livre |
-| Compost | dossier `.compost/` | sûr (§ 3) |
+| Compost | dossier `.trash/`, partagé avec la corbeille d'Obsidian | décidé (§ 3) |
 
 **Où vit le vault — décidé par Gloire (2026-12-16) : un dossier choisi.**
 Au premier lancement, Pinkha propose **son** dossier iCloud ; l'utilisateur
@@ -111,8 +111,8 @@ Ce que ça engage (phase 2) :
   chaque lancement, **redemandé s'il est périmé** (dossier déplacé, accès
   révoqué) ;
 - **coexistence dans le même dossier** : ne jamais toucher `.obsidian/` ;
-  savoir qu'Obsidian a son propre `.trash/` (son contenu n'apparaît pas dans
-  Pinkha) ; ne pas indexer `.obsidian/`, `.trash/`, `.compost/` ;
+  `.trash/` est **le Compost, partagé avec la corbeille d'Obsidian** (§ 3) ;
+  ne pas indexer `.obsidian/`, ni `.trash/` comme feuilles vivantes ;
 - **les `.md` écrits par Obsidian n'ont pas d'`id`** : Pinkha leur en attribue
   un **à la première écriture, jamais à la simple lecture** — ouvrir un vault ne
   doit pas réécrire des milliers de fichiers. D'ici là, l'index les tient par
@@ -147,9 +147,20 @@ Ce que ça engage (phase 2) :
   visibles dans Fichiers. Mais iCloud **propage une vraie suppression** à tous
   les appareils. Donc :
   - **l'app ne supprime jamais un fichier en masse** ;
-  - le Compost devient un **dossier `.compost/`** : jeter, c'est déplacer ;
-    vider le Compost est la seule suppression réelle, confirmée. Le point
-    initial le **cache dans Fichiers** et dans Obsidian — c'est voulu ;
+  - le Compost est le **dossier `.trash/`**, celui où Obsidian jette aussi
+    (« Déplacer vers la corbeille d'Obsidian ») : jeter, c'est déplacer, dans
+    Pinkha comme dans Obsidian, et chacun voit ce que l'autre a jeté. Le
+    point initial le **cache dans Fichiers** et dans Obsidian — c'est voulu.
+    Obsidian y range à plat (**non vérifié**) : Pinkha lit tout ce qui s'y
+    trouve (VAULT-FORMAT § 20.6) ;
+  - **Pinkha ne supprime jamais un fichier, même à la purge** (décision du
+    2026-12-16) : vider le Compost **déplace vers la corbeille du système**
+    (`FileManager.trashItem`, iOS 11+ / macOS 10.8+ : Corbeille du Finder,
+    ou « Supprimés récemment » d'iCloud Drive). Si le système refuse,
+    l'élément reste dans `.trash/` et l'app le dit ; jamais de repli sur une
+    suppression. **À vérifier sur l'appareil en phase 2, par un test
+    instrumenté** : sur iOS, un élément d'un dossier iCloud Drive arrive-t-il
+    dans « Supprimés récemment » ? Rien ne le suppose d'ici là ;
   - les instantanés automatiques continuent (une archive du vault).
 - **Sans iCloud** : le même vault, en local dans le conteneur de l'app.
 
@@ -239,7 +250,7 @@ DNS Cloudflare en **DNS seul** ; **Terraform** avec état distant (S3 + verrou)
 |---|---|---|---|
 | 0 | **Spécification du format** (§ 1, les « à trancher ») | un document + des fichiers d'exemple ouverts dans Obsidian | Pinkha |
 | 1 | **Rust** : écriture/lecture sans perte, `MarkdownVaultStore`, SQLite en index | l'invariant tenu sur toute la bibliothèque de test | Pinkha |
-| 2 | **Vault iCloud** : coordination, fantômes, conflits, `.compost/` | l'app tourne sur des fichiers | Pinkha |
+| 2 | **Vault iCloud** : coordination, fantômes, conflits, `.trash/` et la corbeille du système (`trashItem` derrière le FFI, test instrumenté de « Supprimés récemment ») | l'app tourne sur des fichiers | Pinkha |
 | 3 | **Migration** de la bibliothèque existante | les sept ans d'écrits, en fichiers | Pinkha |
 | 4 | **Claude en local** (Code : rien ; Desktop : MCP stdio) | Claude lit Pinkha | Pinkha |
 | 5 | **Publication** (jeton de capacité, sans compte) | une feuille → une page web | Pinkha Manager (infra), Pinkha (app) |

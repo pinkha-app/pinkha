@@ -1,3 +1,4 @@
-# Opening this folder as an Obsidian vault in place creates these.
+# Opening this folder as an Obsidian vault in place creates this.
+# (`.trash/` is the Compost, shared by Pinkha and Obsidian: it is part of
+# the sample, VAULT-FORMAT § 2.5.)
 .obsidian/
-.trash/

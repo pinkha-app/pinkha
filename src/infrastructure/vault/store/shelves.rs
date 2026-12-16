@@ -151,16 +151,17 @@ impl Vault<'_> {
         self.index_folder(&dir)
     }
 
-    /// The only real deletion of a shelf: its folder in the compost, and
-    /// everything that went there with it (O13).
+    /// Purges a discarded shelf: its folder, and everything that went to the
+    /// compost with it (O13), goes to the system trash.
     fn purge_shelf(&self, id: Uuid) -> Result<(), PinkhaError> {
         let Some(record) = self.index.shelf(id)?.filter(|s| s.place == Place::Compost) else {
             return Err(PinkhaError::InvalidOperation(format!(
                 "shelf {id} must be soft-deleted before it can be purged"
             )));
         };
-        self.fs.remove_permanently(&record.path)?;
-        self.index.remove_shelf(id)
+        self.send_to_trash(&record.path)?;
+        self.index.remove_shelf(id)?;
+        self.prune_empty_compost_dirs(paths::parent(&record.path))
     }
 
     fn move_shelf_to(&self, id: Uuid, parent: Option<Uuid>) -> Result<(), PinkhaError> {

@@ -1,4 +1,4 @@
-//! Leaves: one `.md` file each (§ 2, § 4–8), discarded into `.compost/`.
+//! Leaves: one `.md` file each (§ 2, § 4–8), discarded into `.trash/`.
 
 use uuid::Uuid;
 
@@ -174,7 +174,7 @@ impl Vault<'_> {
         Ok(moved)
     }
 
-    /// Discards a leaf: its file (and its sub-pages) to `.compost/<its
+    /// Discards a leaf: its file (and its sub-pages) to `.trash/<its
     /// path>`, then `pinkha_deleted` written there — the move comes first,
     /// so a failed write leaves the leaf in the compost, never half-deleted.
     pub(crate) fn compost_leaf(
@@ -196,6 +196,10 @@ impl Vault<'_> {
             ctx: Ctx::of(&record),
             row: None,
         })?;
+        if let Some(mut discarded) = self.index.leaf(id)? {
+            discarded.origin_dir = Some(paths::parent(&record.path).to_string());
+            self.index.put_leaf(&discarded)?;
+        }
         Ok(())
     }
 
@@ -211,9 +215,15 @@ impl Vault<'_> {
             .leaf(id)?
             .filter(|r| r.place == Place::Compost)
             .ok_or(PinkhaError::NotFound(id))?;
+        // Where it came from: the index's memory, else the path Pinkha
+        // mirrors in `.trash/` — the root for a file Obsidian put there flat.
         let origin = match into {
             Some(dir) => dir.to_string(),
-            None => self.nearest_live_container(out_of_compost(paths::parent(&record.path)))?,
+            None => {
+                let remembered = record.origin_dir.clone();
+                let mirrored = out_of_compost(paths::parent(&record.path)).to_string();
+                self.nearest_live_container(&remembered.unwrap_or(mirrored))?
+            }
         };
         let previous = self.parse_record(&record)?;
         let stem = file_stem_for_title(&plain(&previous.leaf.title));
@@ -237,19 +247,22 @@ impl Vault<'_> {
         Ok(restored)
     }
 
-    /// The only real deletion of a leaf: a discarded one, and its sub-pages.
+    /// Purges a discarded leaf: its sub-pages, then its file, go to the
+    /// system trash. Nothing is deleted; when the trash refuses, what has
+    /// not moved stays in the compost and the purge fails.
     pub(crate) fn purge_leaf(&self, id: Uuid) -> Result<(), PinkhaError> {
         let Some(record) = self.index.leaf(id)?.filter(|r| r.place == Place::Compost) else {
             return Err(PinkhaError::InvalidOperation(format!(
                 "leaf {id} must be soft-deleted before it can be purged"
             )));
         };
-        self.fs.remove_permanently(&record.path)?;
         let sub = paths::subpage_dir(&record.path);
         if self.fs.kind(sub)?.is_some() {
-            self.fs.remove_permanently(sub)?;
+            self.send_to_trash(sub)?;
         }
-        self.index.remove_leaf(id)
+        self.send_to_trash(&record.path)?;
+        self.index.remove_leaf(id)?;
+        self.prune_empty_compost_dirs(paths::parent(&record.path))
     }
 
     fn move_leaf_to_shelf(&self, id: Uuid, shelf: Option<Uuid>) -> Result<(), PinkhaError> {

@@ -68,6 +68,17 @@ impl Vault<'_> {
     pub(crate) fn rebuild(&self) -> Result<(), PinkhaError> {
         self.schemas.borrow_mut().clear();
         self.index.transaction(|| {
+            // Where each leaf was, before the files are read again: a leaf
+            // Obsidian moved to `.trash/` comes back there (§ 20).
+            let mut origins: HashMap<Uuid, String> = HashMap::new();
+            for leaf in self.index.leaves(Place::Live)? {
+                origins.insert(leaf.id, paths::parent(&leaf.path).to_string());
+            }
+            for leaf in self.index.leaves(Place::Compost)? {
+                if let Some(origin) = leaf.origin_dir {
+                    origins.insert(leaf.id, origin);
+                }
+            }
             self.index.clear_items()?;
             let mut found = Found::default();
             self.collect_contents("", &Ctx::default(), &mut found)?;
@@ -76,7 +87,18 @@ impl Vault<'_> {
             if self.fs.kind(COMPOST_DIR)? == Some(EntryKind::Dir) {
                 self.collect_compost(COMPOST_DIR, &mut found)?;
             }
-            self.commit(found)
+            self.commit(found)?;
+            for mut leaf in self.index.leaves(Place::Compost)? {
+                if let Some(origin) = origins.get(&leaf.id) {
+                    leaf.origin_dir = Some(origin.clone());
+                    let ctx = self.container_of(origin)?;
+                    leaf.shelf_id = ctx.shelf;
+                    leaf.book_id = ctx.book;
+                    leaf.parent_leaf_id = ctx.parent;
+                    self.index.put_leaf(&leaf)?;
+                }
+            }
+            Ok(())
         })
     }
 
@@ -490,6 +512,7 @@ impl Vault<'_> {
                 body_text: String::new(),
                 row_values: HashMap::new(),
                 fingerprint: String::new(),
+                origin_dir: None,
             })?;
         }
         // …then each leaf read with them.
@@ -587,7 +610,7 @@ impl Vault<'_> {
         Ok(())
     }
 
-    /// Where a discarded item goes: the same path under `.compost/`, with a
+    /// Where a discarded item goes: the same path under `.trash/`, with a
     /// suffix when the compost already holds that name.
     pub(crate) fn compost_dir_for(&self, folder: &str) -> Result<String, PinkhaError> {
         self.prune_empty_compost_dirs(&in_compost(folder))?;
@@ -597,7 +620,8 @@ impl Vault<'_> {
 
     /// Removes `dir`, then its parents, while they are folders of the
     /// compost that hold no file at all: the path mirrors an item left
-    /// behind when it came back. No file is ever removed here.
+    /// behind when it came back. Only empty folders go
+    /// ([`super::VaultFileSystem::remove_empty_dir`]); no file is touched.
     pub(crate) fn prune_empty_compost_dirs(&self, dir: &str) -> Result<(), PinkhaError> {
         let mut dir = dir.to_string();
         while paths::is_in_compost(&dir) && dir != COMPOST_DIR {
@@ -605,11 +629,21 @@ impl Vault<'_> {
                 if self.holds_files(&dir)? {
                     break;
                 }
-                self.fs.remove_permanently(&dir)?;
+                self.remove_empty_tree(&dir)?;
             }
             dir = paths::parent(&dir).to_string();
         }
         Ok(())
+    }
+
+    /// Removes a tree of empty folders, deepest first.
+    fn remove_empty_tree(&self, dir: &str) -> Result<(), PinkhaError> {
+        for entry in self.fs.list(dir)? {
+            if entry.kind == EntryKind::Dir {
+                self.remove_empty_tree(&paths::join(dir, &entry.name))?;
+            }
+        }
+        Ok(self.fs.remove_empty_dir(dir)?)
     }
 
     fn holds_files(&self, dir: &str) -> Result<bool, PinkhaError> {
