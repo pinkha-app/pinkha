@@ -540,13 +540,11 @@ impl Vault<'_> {
     /// rows in the same place as the book (a discarded row of a live book
     /// sits in the compost, and publishes nothing).
     fn book_meta(&self, record: &BookRecord) -> Result<BookMeta, PinkhaError> {
-        let rows = self.index.rows_of(record.id)?;
+        let dates = self.index.row_dates(record.id, record.place)?;
         let mut meta = record.meta();
         meta.published_at = latest_publication(
             &record.created_at,
-            rows.iter()
-                .filter(|row| row.place == record.place)
-                .map(|row| (row.published_at.as_str(), row.created_at.as_str())),
+            dates.iter().map(|(p, c)| (p.as_str(), c.as_str())),
         );
         Ok(meta)
     }

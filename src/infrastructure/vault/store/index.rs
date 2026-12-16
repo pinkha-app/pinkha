@@ -670,6 +670,30 @@ impl Index {
         self.leaves_where("book_id = ?1", &[&book.to_string()])
     }
 
+    /// `(published_at, created_at)` of each row of `book` in `place` — what
+    /// a book's publication date needs, without decoding whole records
+    /// (their text included) for every book of every listing.
+    pub fn row_dates(
+        &self,
+        book: Uuid,
+        place: Place,
+    ) -> Result<Vec<(String, String)>, PinkhaError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT coalesce(json_extract(data, '$.published_at'), ''),
+                        coalesce(json_extract(data, '$.created_at'), '')
+                   FROM leaves WHERE book_id = ?1 AND place = ?2",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map(params![book.to_string(), place.as_str()], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(db)?;
+        rows.collect::<Result<_, _>>().map_err(db)
+    }
+
     /// The leaves whose file is in `dir` or below.
     pub fn leaves_under(&self, dir: &str) -> Result<Vec<LeafRecord>, PinkhaError> {
         if dir.is_empty() {
