@@ -25,9 +25,12 @@ tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-t
 # Ordered concurrent page fetches during imports (`stream::buffered`).
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 uniffi = { version = "0.32", features = ["cli"] }
-uuid = { version = "1.23.2", features = ["serde", "v4"] }
+# v5: provisional ids for vault items Pinkha has not written yet (VAULT-FORMAT § 5.2).
+uuid = { version = "1.23.2", features = ["serde", "v4", "v5"] }
 # Search folds accents away (é → e, ḥ → h): Unicode decomposition (NFKD).
 unicode-normalization = "0.1"
+# Vault format: reads `.base` files and frontmatter (YAML 1.2 core schema).
+yaml-rust2 = "0.13"
 
 [[bin]]
 name = "uniffi-bindgen"
@@ -35,3 +38,7 @@ path = "src/bin/uniffi-bindgen.rs"
 
 [build-dependencies]
 uniffi = { version = "0.32", features = ["build"] }
+
+[dev-dependencies]
+# Property tests for the vault codecs (round trips on arbitrary books and values).
+proptest = "1"

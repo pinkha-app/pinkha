@@ -1,0 +1,25 @@
+filters:
+  and:
+    - file.folder == "Auteurs"
+    - file.ext == "md"
+properties:
+  file.name:
+    displayName: Nom
+views:
+  - type: table
+    name: Tous
+    order:
+      - file.name
+      - Pays
+    pinkha_id: 771cc769-0000-4040-9224-b3bc7199bf5b
+pinkha:
+  id: d741d561-0000-45aa-89a5-1953c8f4b997
+  icon: "✍️"
+  created: 2026-01-10T08:00:00Z
+  schema:
+    - id: 8b8dba0f-0000-4c05-984b-9dca6067d326
+      name: Nom
+      type: title
+    - id: 0ae63752-0000-49c5-afab-28962f0c83cf
+      name: Pays
+      type: text

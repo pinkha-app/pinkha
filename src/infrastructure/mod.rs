@@ -7,3 +7,4 @@ pub mod ont_corpus;
 pub mod sqlite_book_store;
 pub mod sqlite_leaf_store;
 pub mod sqlite_shelf_store;
+pub mod vault;
