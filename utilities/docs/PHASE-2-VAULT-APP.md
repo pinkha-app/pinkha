@@ -1102,16 +1102,20 @@ naissent dans l'app ou dans Fichiers.
 
 ---
 
-## 10. Décisions qui restent à Gloire
+## 10. Décisions (2026-12-16)
 
-1. **Le nom du dossier du vault Pinkha** dans le conteneur :
-   `Documents/Library/` (proposé, vocabulaire du projet), ou un autre. Il doit
-   être un sous-dossier (§ 2.1).
-2. **Les imports désactivés en mode vault** pendant la phase 2 (§ 6.2).
-3. **Si la sonde montre que la corbeille ne marche pas pour un vault choisi** :
-   purge refusée pour ce vault (proposé), ou purge refusée partout.
-4. **Le cache des versets** (`.pinkha/passages/`) : le sortir du vault vers
-   `Caches/` (proposé, guide Apple), ou le laisser où VAULT-FORMAT S7 l'a mis.
+1. **Nom du dossier du vault Pinkha** : **`Documents/Library/`** — décidé
+   par Gloire (Fichiers › Pinkha › Library).
+2. **Imports désactivés en mode vault** pendant la phase 2 — tranché par la
+   session principale : le mode vault est une option bêta, les imports y
+   reviennent après la phase 2.
+3. **Corbeille refusée** : déjà décidé par Gloire — l'élément reste dans
+   `.trash/`, intact, et la purge renvoie une erreur ; jamais de suppression.
+   Si la sonde montre que la corbeille ne marche pas pour un vault choisi, la
+   purge y est refusée (proposition retenue), sans toucher aux autres vaults.
+4. **Cache des versets** sorti du vault vers `Caches/` — tranché par la
+   session principale, guide Apple à l'appui (un cache ne voyage pas par
+   iCloud). VAULT-FORMAT S7 est à corriger dans la PR qui le déplace.
 
 ---
 
