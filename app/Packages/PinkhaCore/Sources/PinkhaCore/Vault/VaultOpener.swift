@@ -52,6 +52,13 @@ public enum VaultOpener {
                 files: CoordinatedVaultFiles(root: access.root, presenter: watcher.presenter),
                 indexPath: try registry.indexPath(for: key),
                 cacheDir: try registry.cacheDirectory(for: key))
+            // Where its snapshots go, resolved now — far from the passage to
+            // the background that needs it — but without holding up the
+            // opening: iCloud can block (§ 7.3).
+            let root = access.root
+            Task.detached(priority: .utility) {
+                LibrarySnapshots.prepareVaultDestination(key: key, vaultRoot: root)
+            }
             return .opened(api: api, access: access, watcher: watcher)
         } catch {
             access.close()

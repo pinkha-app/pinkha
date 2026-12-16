@@ -31,17 +31,27 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
 
     public let root: URL
     private let presenter: NSFilePresenter?
+    /// Whether the vault lies in iCloud, asked once. Each iCloud key of a
+    /// file is a call to the iCloud daemon: walking 2,525 entries took
+    /// 3.5 s with them and 26 ms without, and in the background longer than
+    /// iOS's grace period (PHASE-2-VAULT-APP § 7.3). Outside iCloud their
+    /// answer is always « not ubiquitous », for the root and everything
+    /// under it — a walk never follows a symbolic link out.
+    let inICloud: Bool
+    private let askedKeys: Set<URLResourceKey>
 
     public init(root: URL, presenter: NSFilePresenter? = nil) {
         self.root = root.standardizedFileURL
         self.presenter = presenter
+        inICloud = (try? self.root.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+        askedKeys = inICloud ? Self.statKeys : Self.localStatKeys
     }
 
     // MARK: - VaultFiles
 
     public func read(path: String) throws -> Data {
         let coordinator = makeCoordinator()
-        return try readContents(path, coordinator: coordinator)
+        return try readContents(path, at: try resolve(path), coordinator: coordinator)
     }
 
     public func readMany(paths: [String]) throws -> [VaultRead] {
@@ -49,6 +59,7 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
         // coordinator and thread: 185–299 ms for 2,500 files against
         // 2.5–3.7 s with a coordinator per file (§ 7.2).
         let coordinator = makeCoordinator()
+        var resolver = VaultPaths.Resolver(root: root)
         var outcomes: [VaultRead] = []
         outcomes.reserveCapacity(paths.count)
         var coordinationError: NSError?
@@ -59,7 +70,8 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
         ) { completion in
             for path in paths {
                 do {
-                    let bytes = try readContents(path, coordinator: coordinator)
+                    guard let url = resolver.resolve(path) else { throw outsideTheVault(path) }
+                    let bytes = try readContents(path, at: url, coordinator: coordinator)
                     outcomes.append(VaultRead(path: path, contents: bytes, failure: nil))
                 } catch {
                     outcomes.append(VaultRead(
@@ -140,7 +152,7 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
             // Metadata only: a coordinated read without this option would
             // wait for a placeholder to download.
             return try coordinateRead(coordinator, url, options: .immediatelyAvailableMetadataOnly, path: path) { target in
-                let values = try target.resourceValues(forKeys: Self.statKeys)
+                let values = try target.resourceValues(forKeys: self.askedKeys)
                 return Self.stat(of: values)
             }
         }
@@ -224,8 +236,7 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
 
     // MARK: - Reading
 
-    private func readContents(_ path: String, coordinator: NSFileCoordinator) throws -> Data {
-        let url = try resolve(path)
+    private func readContents(_ path: String, at url: URL, coordinator: NSFileCoordinator) throws -> Data {
         switch locate(url) {
         case .missing: throw VaultIoError.NotFound(path: path)
         case .placeholder: throw startDownload(path, url)
@@ -252,7 +263,7 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
             if !recursive { options.insert(.skipsSubdirectoryDescendants) }
             var enumerationError: Error?
             guard let enumerator = FileManager.default.enumerator(
-                at: folder, includingPropertiesForKeys: Array(Self.statKeys), options: options,
+                at: folder, includingPropertiesForKeys: Array(self.askedKeys), options: options,
                 errorHandler: { _, error in
                     // Stop rather than skip: a walk that silently missed a
                     // file would let the index forget it.
@@ -265,7 +276,7 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
             var placeholders: [String: VaultWalkEntry] = [:]
             for case let item as URL in enumerator {
                 let relative = VaultPaths.join(dir, item.relativePath)
-                let values = try item.resourceValues(forKeys: Self.statKeys)
+                let values = try item.resourceValues(forKeys: self.askedKeys)
                 if values.isSymbolicLink == true { continue }  // never followed
                 let name = VaultPaths.name(of: relative)
                 if values.isRegularFile == true,
@@ -320,10 +331,12 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
     /// The modern form of a placeholder: the file under its real name,
     /// whose status says its bytes are elsewhere.
     private func refusePlaceholder(_ path: String, _ url: URL) throws {
-        let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
-        let state = VaultDownloadState.of(
-            isUbiquitous: values?.isUbiquitousItem, status: values?.ubiquitousItemDownloadingStatus)
-        if state == .notDownloaded { throw startDownload(path, url) }
+        if inICloud {
+            let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+            let state = VaultDownloadState.of(
+                isUbiquitous: values?.isUbiquitousItem, status: values?.ubiquitousItemDownloadingStatus)
+            if state == .notDownloaded { throw startDownload(path, url) }
+        }
         if case .placeholder = locate(url) { throw startDownload(path, url) }
     }
 
@@ -341,10 +354,12 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
     }
 
     private func resolve(_ path: String) throws -> URL {
-        guard let url = VaultPaths.resolve(path, under: root) else {
-            throw VaultIoError.Other(detail: "`\(path)` is not a path inside the vault")
-        }
+        guard let url = VaultPaths.resolve(path, under: root) else { throw outsideTheVault(path) }
         return url
+    }
+
+    private func outsideTheVault(_ path: String) -> VaultIoError {
+        .Other(detail: "`\(path)` is not a path inside the vault")
     }
 
     private func coordinateRead<T>(
@@ -388,12 +403,15 @@ public final class CoordinatedVaultFiles: VaultFiles, @unchecked Sendable {
 
     // MARK: - Metadata
 
-    static let statKeys: Set<URLResourceKey> = [
+    static let localStatKeys: Set<URLResourceKey> = [
         .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
         .contentModificationDateKey, .fileSizeKey,
+    ]
+
+    static let statKeys: Set<URLResourceKey> = localStatKeys.union([
         .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
         .ubiquitousItemHasUnresolvedConflictsKey,
-    ]
+    ])
 
     static func stat(of values: URLResourceValues) -> VaultStat {
         let isDirectory = values.isDirectory == true

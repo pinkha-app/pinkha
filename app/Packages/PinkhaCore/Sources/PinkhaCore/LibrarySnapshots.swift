@@ -62,6 +62,29 @@ public enum SnapshotSeries: Equatable, Hashable, Sendable {
     }
 }
 
+/// Snapshot folders resolved ahead of time, by series and for the root they
+/// were chosen outside of: a folder chosen for another root is not one.
+final class PreparedDestinations: @unchecked Sendable {
+    // `@unchecked`: every access goes through `lock`.
+    private let lock = NSLock()
+    private var folders: [SnapshotSeries: (root: URL?, url: URL, dansICloud: Bool)] = [:]
+
+    func remember(_ destination: (url: URL, dansICloud: Bool)?, for series: SnapshotSeries, root: URL?) {
+        lock.withLock {
+            folders[series] = destination.map { (root, $0.url, $0.dansICloud) }
+        }
+    }
+
+    func destination(for series: SnapshotSeries, root: URL?) -> (url: URL, dansICloud: Bool)? {
+        lock.withLock {
+            guard let known = folders[series],
+                  known.root?.standardizedFileURL.path == root?.standardizedFileURL.path
+            else { return nil }
+            return (known.url, known.dansICloud)
+        }
+    }
+}
+
 /// Écrit périodiquement un instantané horodaté de la bibliothèque et n'en
 /// conserve qu'un petit nombre.
 ///
@@ -235,14 +258,38 @@ public enum LibrarySnapshots {
     /// A read cancelled by the suspension makes Rust abandon the snapshot
     /// (no file, no rotation). It then does not count as run, and the next
     /// passage to the background tries again.
+    ///
+    /// The folder comes from `prepareVaultDestination`, resolved when the
+    /// vault opened: `url(forUbiquityContainerIdentifier:)` can block, and
+    /// the background passage has iOS's grace period only (§ 7.3). It is
+    /// resolved again once the snapshot is written, for the next passage —
+    /// which so learns that iCloud came, or went.
     @discardableResult
     public static func runVaultIfDue(api: PinkhaApi, key: String, vaultRoot: URL?, now: Date = Date()) -> Bool {
         guard api.isVault() else { return false }
         let series = SnapshotSeries.vault(key: key)
-        return runIfDue(series: series, now: now,
-                        destination: { destination(for: series, outside: vaultRoot) },
-                        write: { _ = try api.snapshotVault(dir: $0.path, keep: keep) })
+        var destinationAsked = false
+        let ran = runIfDue(series: series, now: now,
+                           destination: {
+                               destinationAsked = true
+                               return preparedDestinations.destination(for: series, root: vaultRoot)
+                                   ?? destination(for: series, outside: vaultRoot)
+                           },
+                           write: { _ = try api.snapshotVault(dir: $0.path, keep: keep) })
+        if destinationAsked {
+            prepareVaultDestination(key: key, vaultRoot: vaultRoot)
+        }
+        return ran
     }
+
+    /// Resolves where the vault's snapshots go, ahead of the passage to the
+    /// background that needs it. Blocking (iCloud): never on the main thread.
+    public static func prepareVaultDestination(key: String, vaultRoot: URL?) {
+        let series = SnapshotSeries.vault(key: key)
+        preparedDestinations.remember(destination(for: series, outside: vaultRoot), for: series, root: vaultRoot)
+    }
+
+    static let preparedDestinations = PreparedDestinations()
 
     /// The cadence, apart from what is written: whether it is due, where
     /// to, and what is remembered afterwards. The tests drive it with their

@@ -145,7 +145,7 @@ impl Vault<'_> {
             }
             self.index.set_version(INDEX_VERSION)
         })?;
-        self.lens.forget();
+        self.lens.drop_prefetch();
         self.finish_pending_renames()?;
         touched.extend(self.all_leaf_ids()?);
         Ok(touched.into_iter().collect())
@@ -256,7 +256,7 @@ impl Vault<'_> {
             .index
             .attempt(|| self.apply(&plan, &scopes, &now, &known, &mut texts));
         self.strict.set(false);
-        self.lens.forget();
+        self.lens.drop_prefetch();
         match applied? {
             Some(touched) => {
                 self.finish_pending_renames()?;

@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pinkha::ffi::LocalVaultFiles;
+use pinkha::ffi::{
+    LocalVaultFiles, VaultFiles, VaultIoError, VaultRead, VaultStat, VaultWalkEntry,
+};
 use pinkha::infrastructure::vault::store::StdFileSystem;
 use pinkha::{PinkhaApi, VaultLaunchVerdictFfi, evaluate_vault_launch};
 use uuid::Uuid;
@@ -277,4 +279,125 @@ fn a_wiped_vault_comes_back_from_its_snapshot_byte_for_byte() {
     let api = sandbox.open_vault();
     assert_eq!(api.vault_census().expect("census").live_books, 1);
     assert!(api.get_leaf_json(pain).expect("pain").contains("Farine"));
+}
+
+/// The host on disk, every port call timed: what § 7.3 measures.
+#[derive(Debug)]
+struct Timed {
+    files: LocalVaultFiles<StdFileSystem>,
+    calls: std::sync::Mutex<Vec<(&'static str, std::time::Duration)>>,
+}
+
+impl Timed {
+    fn time<T>(&self, call: &'static str, run: impl FnOnce() -> T) -> T {
+        let started = std::time::Instant::now();
+        let out = run();
+        self.calls
+            .lock()
+            .expect("calls")
+            .push((call, started.elapsed()));
+        out
+    }
+}
+
+impl VaultFiles for Timed {
+    fn read(&self, path: String) -> Result<Vec<u8>, VaultIoError> {
+        self.time("read", || self.files.read(path))
+    }
+    fn read_many(&self, paths: Vec<String>) -> Result<Vec<VaultRead>, VaultIoError> {
+        self.time("read_many", || self.files.read_many(paths))
+    }
+    fn write_atomic(
+        &self,
+        path: String,
+        contents: Vec<u8>,
+        expected: Option<String>,
+    ) -> Result<(), VaultIoError> {
+        self.time("write_atomic", || {
+            self.files.write_atomic(path, contents, expected)
+        })
+    }
+    fn create_dir_all(&self, path: String) -> Result<(), VaultIoError> {
+        self.time("create_dir_all", || self.files.create_dir_all(path))
+    }
+    fn list(&self, dir: String) -> Result<Vec<VaultWalkEntry>, VaultIoError> {
+        self.time("list", || self.files.list(dir))
+    }
+    fn walk(&self, dir: String) -> Result<Vec<VaultWalkEntry>, VaultIoError> {
+        self.time("walk", || self.files.walk(dir))
+    }
+    fn stat(&self, path: String) -> Result<Option<VaultStat>, VaultIoError> {
+        self.time("stat", || self.files.stat(path))
+    }
+    fn rename(&self, from: String, to: String) -> Result<(), VaultIoError> {
+        self.time("rename", || self.files.rename(from, to))
+    }
+    fn move_to_trash(&self, path: String) -> Result<Option<String>, VaultIoError> {
+        self.time("move_to_trash", || self.files.move_to_trash(path))
+    }
+    fn remove_empty_dir(&self, path: String) -> Result<(), VaultIoError> {
+        self.time("remove_empty_dir", || self.files.remove_empty_dir(path))
+    }
+}
+
+/// § 7.3 on disk, 5 leaves then 2,500 in 25 shelves: the automatic
+/// snapshot's time and its port calls. Run by hand with
+/// `cargo test --release --test e2e_vault_backup -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement: run by hand, in release"]
+fn measure_vault_snapshot() {
+    for (shelves, per_shelf) in [(1usize, 5usize), (25, 100)] {
+        let sandbox = Sandbox::new();
+        for shelf in 0..shelves {
+            for leaf in 0..per_shelf {
+                let mut body = format!(
+                    "---\nid: {}\ncreated: 2026-01-01T10:00:00Z\n---\n\n# Note {leaf}\n\n",
+                    Uuid::new_v4()
+                );
+                for paragraph in 0..12 {
+                    body.push_str(&format!(
+                        "Paragraphe {paragraph}, avec un lien vers [[Note {shelf}-{}]].\n\n- [ ] une tâche\n\n",
+                        (leaf + paragraph) % per_shelf
+                    ));
+                }
+                let path = sandbox
+                    .library()
+                    .join(format!("Étagère {shelf}/Note {shelf}-{leaf}.md"));
+                std::fs::create_dir_all(path.parent().expect("folder")).expect("folder");
+                std::fs::write(path, body).expect("note");
+            }
+        }
+        let host = Arc::new(Timed {
+            files: LocalVaultFiles::new(StdFileSystem::with_trash_folder(
+                sandbox.library(),
+                sandbox.0.join("Trash"),
+            )),
+            calls: std::sync::Mutex::new(Vec::new()),
+        });
+        let api = PinkhaApi::open_vault(
+            host.clone(),
+            sandbox
+                .0
+                .join("Vaults/key/index.db")
+                .to_string_lossy()
+                .into_owned(),
+            sandbox.0.join("Caches/key").to_string_lossy().into_owned(),
+        )
+        .expect("open_vault");
+        for round in 0..9 {
+            // One file name per second, and the rotation (keep 7) runs from
+            // the eighth on.
+            std::thread::sleep(std::time::Duration::from_millis(1050));
+            host.calls.lock().expect("calls").clear();
+            let started = std::time::Instant::now();
+            api.snapshot_vault(sandbox.snapshots(), 7)
+                .expect("snapshot");
+            let total = started.elapsed();
+            eprintln!(
+                "{} leaves, round {round}: {total:?}, port {:?}",
+                shelves * per_shelf,
+                host.calls.lock().expect("calls")
+            );
+        }
+    }
 }

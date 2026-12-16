@@ -169,6 +169,21 @@ struct CoordinatedVaultFilesTests {
         #expect(throws: VaultIoError.NotFound(path: "Missing.md")) { try files.read(path: "Missing.md") }
     }
 
+    /// A vault outside iCloud is never asked for its files' iCloud keys —
+    /// a call to the iCloud daemon each, 3.5 s for 2,525 entries (§ 7.3) —
+    /// and reads as it always did: every entry « not ubiquitous ».
+    @Test func aVaultOutsideICloudIsNotAskedForICloudKeys() throws {
+        let vault = try VaultFixture(); defer { vault.cleanUp() }
+        try vault.write("Shelf/Note.md", "12345")
+        let files = CoordinatedVaultFiles(root: vault.root)
+        #expect(!files.inICloud)
+        let walked = try files.walk(dir: "")
+        #expect(walked.map(\.path) == ["Shelf", "Shelf/Note.md"])
+        #expect(walked.allSatisfy { $0.stat.download == .notUbiquitous && !$0.stat.hasConflicts })
+        #expect(try files.stat(path: "Shelf/Note.md")?.download == .notUbiquitous)
+        #expect(try files.readMany(paths: ["Shelf/Note.md"]).first?.contents == Data("12345".utf8))
+    }
+
     @Test func readManyFailsFileByFile() throws {
         let vault = try VaultFixture(); defer { vault.cleanUp() }
         let files = CoordinatedVaultFiles(root: vault.root)

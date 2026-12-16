@@ -565,3 +565,151 @@ fn a_snapshot_taken_during_writes_is_whole_file_by_file() {
     drop(api);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The host as file coordination makes it: every port call counted. Each
+/// one is a coordinated round trip on iOS, worth 20–300 ms in a backgrounded
+/// app whatever the number of files (PHASE-2-VAULT-APP § 7.3).
+#[derive(Debug)]
+struct Counted {
+    files: LocalVaultFiles<MemoryFileSystem>,
+    calls: std::sync::Mutex<Vec<&'static str>>,
+}
+
+impl Counted {
+    fn new() -> Self {
+        Self {
+            files: LocalVaultFiles::new(MemoryFileSystem::new()),
+            calls: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    fn note(&self, call: &'static str) {
+        self.calls.lock().expect("calls").push(call);
+    }
+
+    /// The calls since the last `take`, sorted.
+    fn take(&self) -> Vec<&'static str> {
+        let mut calls = std::mem::take(&mut *self.calls.lock().expect("calls"));
+        calls.sort_unstable();
+        calls
+    }
+}
+
+impl VaultFiles for Counted {
+    fn read(&self, path: String) -> Result<Vec<u8>, VaultIoError> {
+        self.note("read");
+        self.files.read(path)
+    }
+    fn read_many(&self, paths: Vec<String>) -> Result<Vec<VaultRead>, VaultIoError> {
+        self.note("read_many");
+        self.files.read_many(paths)
+    }
+    fn write_atomic(
+        &self,
+        path: String,
+        contents: Vec<u8>,
+        expected: Option<String>,
+    ) -> Result<(), VaultIoError> {
+        self.note("write_atomic");
+        self.files.write_atomic(path, contents, expected)
+    }
+    fn create_dir_all(&self, path: String) -> Result<(), VaultIoError> {
+        self.note("create_dir_all");
+        self.files.create_dir_all(path)
+    }
+    fn list(&self, dir: String) -> Result<Vec<VaultWalkEntry>, VaultIoError> {
+        self.note("list");
+        self.files.list(dir)
+    }
+    fn walk(&self, dir: String) -> Result<Vec<VaultWalkEntry>, VaultIoError> {
+        self.note("walk");
+        self.files.walk(dir)
+    }
+    fn stat(&self, path: String) -> Result<Option<VaultStat>, VaultIoError> {
+        self.note("stat");
+        self.files.stat(path)
+    }
+    fn rename(&self, from: String, to: String) -> Result<(), VaultIoError> {
+        self.note("rename");
+        self.files.rename(from, to)
+    }
+    fn move_to_trash(&self, path: String) -> Result<Option<String>, VaultIoError> {
+        self.note("move_to_trash");
+        self.files.move_to_trash(path)
+    }
+    fn remove_empty_dir(&self, path: String) -> Result<(), VaultIoError> {
+        self.note("remove_empty_dir");
+        self.files.remove_empty_dir(path)
+    }
+}
+
+/// The performance guard of the automatic snapshot, without a clock (#467):
+/// what it costs is counted in port calls, and the count does not grow with
+/// the vault. One walk and one batch read; what changed elsewhere since the
+/// index last looked adds the refresh's own batches — never a call per file.
+#[test]
+fn a_snapshot_crosses_to_the_host_a_fixed_number_of_times() {
+    let mut after_changes = Vec::new();
+    for leaves in [3usize, 60] {
+        let host = Arc::new(Counted::new());
+        let dir = std::env::temp_dir().join(format!("pinkha-vault-calls-{}", Uuid::new_v4()));
+        let api = PinkhaApi::open_vault(
+            host.clone(),
+            ":memory:".to_string(),
+            dir.join("Caches").to_string_lossy().into_owned(),
+        )
+        .expect("open_vault");
+        let shelf = api.create_shelf("Shelf".into(), None).expect("shelf");
+        for i in 0..leaves {
+            let leaf = api.create_leaf(format!("Leaf {i}")).expect("leaf");
+            api.add_block(leaf.clone(), text_block("Some text."))
+                .expect("block");
+            if i % 2 == 0 {
+                api.move_leaf_to_shelf(leaf, Some(shelf.id.clone()))
+                    .expect("shelve");
+            }
+        }
+        api.refresh_vault(None).expect("caught up");
+        let snapshots = dir.join("Snapshots").to_string_lossy().into_owned();
+
+        host.take();
+        api.snapshot_vault(snapshots.clone(), 7).expect("snapshot");
+        assert_eq!(
+            host.take(),
+            ["read_many", "walk"],
+            "{leaves} leaves, nothing changed"
+        );
+
+        // Another app edits a few files: the refresh reads them in
+        // batches, within the same walk.
+        for i in 0..3 {
+            let path = if i % 2 == 0 {
+                format!("Shelf/Leaf {i}.md")
+            } else {
+                format!("Leaf {i}.md")
+            };
+            host.files
+                .inner()
+                .write_externally(&path, &format!("Changed elsewhere {i}.\n"))
+                .expect("edit");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1050));
+        api.snapshot_vault(snapshots, 7).expect("snapshot");
+        let calls = host.take();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|c| **c != "read_many")
+                .collect::<Vec<_>>(),
+            [&"walk"],
+            "{leaves} leaves, three changed elsewhere: {calls:?}"
+        );
+        after_changes.push(calls);
+        drop(api);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    assert_eq!(
+        after_changes[0], after_changes[1],
+        "as many calls for 60 leaves as for 3"
+    );
+}
