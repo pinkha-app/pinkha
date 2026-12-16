@@ -8,6 +8,8 @@ Les types de ce contrat vivent dans le crate
 dépendent tous les deux, donc un changement du contrat passe dans **une seule
 PR**.
 
+Le serveur est [`server/api`](../../server/api/README.md).
+
 Rédigé le 2026-12-16 par Pinkha Manager (côté serveur) ; côté app : Pinkha.
 
 ## 1. Vue d'ensemble

@@ -188,6 +188,36 @@ jobs:
         # time before merge.
         run: cargo audit --deny warnings
 
+  # The publishing Lambda is its own Cargo workspace (server/api/Cargo.toml):
+  # the AWS SDK stays out of the app's lockfile, audit and coverage gate, so
+  # it gets its own gates here.
+  server:
+    name: Server (pinkha-api)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/api
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server/api
+      - name: cargo fmt
+        run: cargo fmt --check
+      - name: cargo clippy (warnings as errors)
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit
+      - name: cargo audit
+        run: cargo audit --deny warnings
+
   # Tests Swift sur runner self-hosted.
   #
   # Les runners GitHub (`macos-15`) n'ont que Xcode 16.4 / iOS 18.5 SDK, alors
