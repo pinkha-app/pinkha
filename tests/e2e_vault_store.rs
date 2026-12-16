@@ -249,3 +249,50 @@ fn opening_a_copy_of_the_sample_vault_changes_no_byte() {
     }
     assert_eq!(vault.snapshot(), before);
 }
+
+/// The widened port (PHASE-2-VAULT-APP § 1.2) on the files the store wrote:
+/// one `walk` sees every file with its real size, and one `read_many` gives
+/// back the bytes on disk.
+#[test]
+fn the_files_the_store_wrote_walk_and_read_back_in_one_batch() {
+    use pinkha::infrastructure::vault::store::{EntryKind, Fingerprint, VaultFileSystem};
+
+    let vault = TempVault::new();
+    let index = std::env::temp_dir().join(format!("pinkha-e2e-index-{}.db", Uuid::new_v4()));
+    let store = vault.open(&index);
+    let uow = NoOpUnitOfWork::new(&store, &store, &store);
+    let shelf = use_cases_shelf(&uow);
+    for title in ["Pain", "Levain", "Été"] {
+        let leaf = use_cases::create_leaf(&uow, title).expect("leaf");
+        use_cases::add_block(&uow, leaf.id, BlockContent::Text(runs(title))).expect("block");
+        store.move_to_shelf(leaf.id, Some(shelf)).expect("file");
+    }
+    drop(store);
+
+    let fs = StdFileSystem::new(&vault.0);
+    let on_disk = vault.snapshot();
+    let walked = fs.walk("").expect("walk");
+    let files: Vec<_> = walked
+        .iter()
+        .filter(|e| e.stat.kind == EntryKind::File)
+        .collect();
+    assert_eq!(files.len(), on_disk.len());
+    for entry in &files {
+        let bytes = on_disk.get(&entry.path).expect("walked file is on disk");
+        assert_eq!(entry.stat.size, Some(bytes.len() as u64), "{}", entry.path);
+    }
+    let paths: Vec<String> = files.iter().map(|e| e.path.clone()).collect();
+    for outcome in fs.read_many(&paths).expect("read_many") {
+        let bytes = outcome.contents.expect("readable");
+        assert_eq!(Some(&bytes), on_disk.get(&outcome.path));
+        // The conditional write accepts what was just read.
+        fs.write_atomic_if(&outcome.path, &bytes, Some(&Fingerprint::of(&bytes)))
+            .expect("an unchanged file accepts its own fingerprint");
+    }
+    assert_eq!(
+        vault.snapshot(),
+        on_disk,
+        "rewriting the same bytes changes nothing"
+    );
+    let _ = std::fs::remove_file(&index);
+}

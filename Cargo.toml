@@ -31,6 +31,9 @@ uuid = { version = "1.23.2", features = ["serde", "v4", "v5"] }
 unicode-normalization = "0.1"
 # Vault format: reads `.base` files and frontmatter (YAML 1.2 core schema).
 yaml-rust2 = "0.13"
+# SHA-256 fingerprints of vault files, which Swift recomputes with CryptoKit
+# (PHASE-2-VAULT-APP § 4.3). Already in the tree through rustls.
+ring = "0.17"
 
 [[bin]]
 name = "uniffi-bindgen"
