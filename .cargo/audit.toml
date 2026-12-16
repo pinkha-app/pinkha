@@ -1,0 +1,24 @@
+# cargo-audit configuration, read by `cargo audit --deny warnings` in CI
+# (`.github/workflows/ci.yml`, job "Cargo audit (CVE scan)").
+#
+# Rule: ignore advisories ONE BY ONE, by ID, each with a dated reason.
+# Never ignore a whole category ("unmaintained", "unsound", ...): that would
+# hide every future advisory of that kind along with the one we meant.
+
+[advisories]
+ignore = [
+    # 2026-12-16: `basic-toml` is unmaintained, no patched release.
+    # Build-time only, never in the shipped app. Path:
+    #   basic-toml <- askama_derive <- askama_macros (proc-macro) <- askama
+    #     <- uniffi_bindgen <- uniffi
+    # askama_derive runs inside rustc (proc-macro, host side) to read
+    # askama's template config; none of it is linked into libpinkha.
+    # Remove once uniffi depends on an askama without basic-toml.
+    "RUSTSEC-2026-0374",
+
+    # 2026-12-16: `chrono` is unmaintained, no patched release.
+    # TEMPORARY: it IS in the runtime path (timestamps written to SQLite).
+    # Pending the migration to `jiff`, tracked in issue #416
+    # ("Migrate from chrono to jiff"). Remove this line with that migration.
+    "RUSTSEC-2026-0543",
+]
