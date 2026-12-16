@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import PinkhaFFI
 @testable import PinkhaCore
 @testable import LeafFeature
 
@@ -209,6 +210,27 @@ struct VaultLaunchCensusTests {
         let verdict = LaunchVerdict.vaultUnreachable(reason: "accessDenied")
         #expect(verdict.isAlarming)
         #expect(verdict.label == "vaultUnreachable")
+    }
+
+    @Test func theStoredRecordGoesBackToRustUnchanged() {
+        func record(_ leaves: UInt32) -> VaultLaunchRecordFfi {
+            VaultLaunchRecordFfi(
+                vaultKey: "k", reachable: true, containerMarkerFound: true,
+                census: LibraryCensusFfi(liveLeaves: leaves, compostedLeaves: 1, liveBooks: leaves / 6, liveShelves: leaves / 4),
+                placeholders: leaves / 4)
+        }
+        let stored = StoredVaultLaunch(date: Date(), record: record(12))
+        #expect(stored.ffi == record(12))
+        #expect(stored.launchRecord.liveLeaves == 12)
+        // The verdict is Rust's (R7): something there before, nothing now.
+        #expect(evaluateVaultLaunch(previous: stored.ffi, current: record(0)).verdict == .libraryVanished)
+        let unreachable = VaultLaunchRecordFfi(
+            vaultKey: "k", reachable: false, containerMarkerFound: true,
+            census: LibraryCensusFfi(liveLeaves: 0, compostedLeaves: 0, liveBooks: 0, liveShelves: 0),
+            placeholders: 0)
+        let assessment = evaluateVaultLaunch(previous: stored.ffi, current: unreachable)
+        #expect(assessment.verdict == .vaultUnreachable)
+        #expect(!assessment.remember, "an unreachable vault never becomes the reference")
     }
 
     @Test func eachVaultIsComparedWithItselfOnly() {

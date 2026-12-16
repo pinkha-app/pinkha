@@ -27,6 +27,25 @@ public enum VaultPaths {
         return url
     }
 
+    /// The vault path of `url` — the inverse of `resolve` — with a
+    /// placeholder's name turned into its real one (`.Note.md.icloud` →
+    /// `Note.md`); `""` for the vault itself, `nil` outside it.
+    public static func relative(_ url: URL, under root: URL) -> String? {
+        let canonicalRoot = canonical(root)
+        let canonicalURL = canonical(url)
+        let relative: String
+        if canonicalURL == canonicalRoot {
+            relative = ""
+        } else if canonicalURL.hasPrefix(canonicalRoot + "/") {
+            relative = String(canonicalURL.dropFirst(canonicalRoot.count + 1))
+        } else {
+            return nil
+        }
+        let last = name(of: relative)
+        guard let real = VaultPlaceholder.realName(ofPlaceholderNamed: last) else { return relative }
+        return join(parent(of: relative), real)
+    }
+
     /// `parent` + `name`, in vault form.
     public static func join(_ parent: String, _ name: String) -> String {
         parent.isEmpty ? name : "\(parent)/\(name)"

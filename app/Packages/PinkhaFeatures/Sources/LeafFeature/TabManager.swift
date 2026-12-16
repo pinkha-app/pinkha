@@ -164,6 +164,14 @@ public final class TabManager {
     /// Wipes every tab — used by the "Close all" affordance in the
     /// switcher's bottom toolbar. All closed docs go onto the undo
     /// stack so a misplaced tap can still be recovered.
+    /// Files of the vault changed elsewhere (PHASE-2-VAULT-APP § 3.5): the
+    /// open editors of those leaves reload, unless the user is typing.
+    public func vaultFilesChanged(leafIds: Set<String>) {
+        for (id, vm) in vmCache where leafIds.contains(id) {
+            vm.reloadAfterExternalChange()
+        }
+    }
+
     public func closeAll() {
         let closed = openTabs.map(\.leafId)
         openTabs.removeAll()

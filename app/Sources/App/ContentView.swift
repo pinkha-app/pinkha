@@ -158,6 +158,20 @@ struct ContentView: View {
                     composer.pendingOpenLeaf = id
                 }
             }
+            // A vault's presenter leaves in the background and comes back,
+            // with a full refresh, on return (PHASE-2-VAULT-APP § 3.4).
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active: store.vaultScenePhaseChanged(isActive: true)
+                case .background: store.vaultScenePhaseChanged(isActive: false)
+                default: break
+                }
+            }
+            // Files changed elsewhere: their open editors reload (§ 3.5).
+            .onChange(of: store.vaultChange) { _, change in
+                guard let change else { return }
+                tabManager.vaultFilesChanged(leafIds: change.leafIds)
+            }
             .onChange(of: scenePhase) { _, phase in
                 // The classic snapshots stop on a vault: nothing changes in
                 // the classic library then, and its rotation must not run

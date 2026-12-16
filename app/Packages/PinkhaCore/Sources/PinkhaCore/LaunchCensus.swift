@@ -279,44 +279,101 @@ public enum LaunchCensus {
 
 public extension LaunchCensus {
 
-    /// Le relevé d'un vault ouvert : `vault_census()` (les fantômes comptent
-    /// comme présents), comparé au lancement précédent **du même vault**.
-    /// Pas de disque à mesurer ici — l'index est jetable, le vault est
-    /// ailleurs — donc ni `containerReset` ni taille de base.
+    /// Le relevé d'un vault ouvert, comparé au lancement précédent **du même
+    /// vault**. Le relevé et le verdict viennent de Rust (R7 :
+    /// `vault_launch_record`, `evaluate_vault_launch`, fantômes comptés
+    /// présents) ; Swift ne fait que garder le précédent dans le trousseau.
     @discardableResult
     static func recordVault(api: PinkhaApi, key: String, now: Date = Date()) -> LaunchVerdict? {
-        guard let census = try? api.vaultCensus() else { return nil }
-        let info = Bundle.main.infoDictionary
-        let current = LaunchRecord(
-            date: now,
-            containerID: "vault:\(key)",
-            appBuild: "\(info?["CFBundleShortVersionString"] as? String ?? "?")+\(info?["CFBundleVersion"] as? String ?? "?")",
-            osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
-            disk: DiskState(databaseExisted: true, databaseBytes: 0, walBytes: 0, coverCount: 0,
-                            containerMarkerFound: true),
-            liveLeaves: census.liveLeaves,
-            compostedLeaves: census.compostedLeaves,
-            liveBooks: census.liveBooks,
-            liveShelves: census.liveShelves
-        )
-        let verdict = evaluate(previous: loadPrevious(vault: key), current: current)
-        remember(current, vault: key)
-        if verdict.isAlarming {
-            Observability.captureAsEvent(message: verdict.sentryMessage(current: current))
+        // Pas de marqueur de conteneur pour un vault : l'index est jetable,
+        // et le vault vit ailleurs que le conteneur de l'app.
+        guard let current = try? api.vaultLaunchRecord(vaultKey: key, containerMarkerFound: true) else { return nil }
+        return assess(current: current, key: key, now: now, reason: nil)
+    }
+
+    /// Le vault ne s'est pas ouvert. Le relevé précédent n'est **pas**
+    /// remplacé (`remember` vaut faux) : le prochain lancement réussi se
+    /// comparera à la dernière fois où l'on a vu le vault.
+    @discardableResult
+    static func recordVaultUnreachable(key: String, reason: String) -> LaunchVerdict {
+        let current = VaultLaunchRecordFfi(
+            vaultKey: key, reachable: false, containerMarkerFound: true,
+            census: LibraryCensusFfi(liveLeaves: 0, compostedLeaves: 0, liveBooks: 0, liveShelves: 0),
+            placeholders: 0)
+        return assess(current: current, key: key, now: Date(), reason: reason) ?? .vaultUnreachable(reason: reason)
+    }
+
+    private static func assess(current: VaultLaunchRecordFfi, key: String, now: Date, reason: String?) -> LaunchVerdict? {
+        let stored = loadPreviousVault(key: key)
+        let assessment = evaluateVaultLaunch(previous: stored?.ffi, current: current)
+        if assessment.remember {
+            rememberVault(StoredVaultLaunch(date: now, record: current), key: key)
         }
-        Task.detached(priority: .utility) {
-            appendToLedger(current, verdict: verdict)
+        let verdict: LaunchVerdict = switch assessment.verdict {
+        case .firstLaunch: .firstLaunch
+        case .normal: .normal
+        case .libraryVanished: stored.map { .libraryVanished(previous: $0.launchRecord) } ?? .normal
+        case .containerReset: stored.map { .containerReset(previous: $0.launchRecord) } ?? .normal
+        case .vaultUnreachable: .vaultUnreachable(reason: reason ?? "unreachable")
+        }
+        if assessment.alarming {
+            let census = current.census
+            Observability.captureAsEvent(message:
+                "[\(verdict.label)] vault=\(key) reason=\(reason ?? "-") leaves=\(census.liveLeaves) "
+                + "placeholders=\(current.placeholders) books=\(census.liveBooks) "
+                + "previous_leaves=\(stored.map { String($0.liveLeaves) } ?? "none")")
         }
         return verdict
     }
 
-    /// Le vault ne s'est pas ouvert. Le relevé précédent n'est **pas**
-    /// remplacé : le prochain lancement réussi se comparera à la dernière
-    /// fois où l'on a vu le vault, pas à un vide qui n'en est pas un.
-    @discardableResult
-    static func recordVaultUnreachable(key: String, reason: String) -> LaunchVerdict {
-        Observability.captureAsEvent(message: "[vaultUnreachable] vault=\(key) reason=\(reason)")
-        return .vaultUnreachable(reason: reason)
+    private static func loadPreviousVault(key: String) -> StoredVaultLaunch? {
+        guard let json = Keychain.load(keychainKey(vault: key)) else { return nil }
+        return try? decoder.decode(StoredVaultLaunch.self, from: Data(json.utf8))
+    }
+
+    private static func rememberVault(_ record: StoredVaultLaunch, key: String) {
+        guard let data = try? encoder.encode(record),
+              let json = String(data: data, encoding: .utf8) else { return }
+        Keychain.save(json, for: keychainKey(vault: key))
+    }
+}
+
+/// Le relevé d'un vault tel que le trousseau le garde : les compteurs du
+/// `VaultLaunchRecordFfi` de Rust, plus la date pour l'alerte.
+struct StoredVaultLaunch: Codable, Equatable {
+    var date: Date
+    var vaultKey: String
+    var liveLeaves: UInt32
+    var compostedLeaves: UInt32
+    var liveBooks: UInt32
+    var liveShelves: UInt32
+    var placeholders: UInt32
+
+    init(date: Date, record: VaultLaunchRecordFfi) {
+        self.date = date
+        vaultKey = record.vaultKey
+        liveLeaves = record.census.liveLeaves
+        compostedLeaves = record.census.compostedLeaves
+        liveBooks = record.census.liveBooks
+        liveShelves = record.census.liveShelves
+        placeholders = record.placeholders
+    }
+
+    var ffi: VaultLaunchRecordFfi {
+        VaultLaunchRecordFfi(
+            vaultKey: vaultKey, reachable: true, containerMarkerFound: true,
+            census: LibraryCensusFfi(liveLeaves: liveLeaves, compostedLeaves: compostedLeaves,
+                                     liveBooks: liveBooks, liveShelves: liveShelves),
+            placeholders: placeholders)
+    }
+
+    /// Ce que l'alerte « bibliothèque vide » affiche.
+    var launchRecord: LaunchRecord {
+        LaunchRecord(date: date, containerID: "vault:\(vaultKey)", appBuild: "", osVersion: "",
+                     disk: DiskState(databaseExisted: true, databaseBytes: 0, walBytes: 0, coverCount: 0,
+                                     containerMarkerFound: true),
+                     liveLeaves: liveLeaves, compostedLeaves: compostedLeaves,
+                     liveBooks: liveBooks, liveShelves: liveShelves)
     }
 }
 

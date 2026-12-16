@@ -102,6 +102,21 @@ public extension LeafViewModel {
         saveBlock(blocks[idx])
     }
 
+    /// A refresh of the vault says this leaf's file changed elsewhere
+    /// (PHASE-2-VAULT-APP § 3.5). With no typing pending, reload it — the
+    /// undo history went with the old text. With a burst in flight, leave
+    /// the user's text alone: its save meets the fingerprint guard, and the
+    /// conflict choice. Also how a leaf opened as a placeholder appears
+    /// once its download lands.
+    @discardableResult
+    public func reloadAfterExternalChange() -> Bool {
+        guard blockBurstAnchor.isEmpty else { return false }
+        undoMgr.removeAllActions()
+        errorMessage = nil
+        load()
+        return true
+    }
+
     func load() {
         // Flush pending bursts before reloading from SQLite,
         // otherwise load() would overwrite in-memory state not yet persisted.

@@ -109,9 +109,16 @@ public final class PinkhaStore {
     /// classic database is closed, never touched.
     public func disconnect() {
         connectionID &+= 1
+        vaultWatcher?.changes.setHandler(nil)
+        vaultWatcher?.pause()
+        vaultWatcher = nil
         api = nil
         vaultAccess?.close()
         vaultAccess = nil
+        unavailableLeafIds = []
+        vaultChange = nil
+        refreshing = false
+        pendingRefresh = nil
         vaultStatus = .classic
         leaves = []
         allLeaves = []
@@ -141,16 +148,17 @@ public final class PinkhaStore {
                 opener(key)
             }.value
             guard connection == connectionID, api == nil else {
-                if case .opened(_, let access) = opening { access.close() }
+                if case .opened(_, let access, _) = opening { access.close() }
                 return
             }
             switch opening {
-            case .opened(let api, let access):
+            case .opened(let api, let access, let watcher):
                 self.api = api
                 vaultAccess = access
                 vaultStatus = .open(access.record)
                 launchVerdict = LaunchCensus.recordVault(api: api, key: key)
                 load()
+                startWatching(watcher)
             case .unreachable(let record, let failure):
                 vaultStatus = .unreachable(record: record, failure: failure)
                 launchVerdict = LaunchCensus.recordVaultUnreachable(key: key, reason: "\(failure)")
@@ -237,7 +245,101 @@ public final class PinkhaStore {
         allLeaves = snapshot.allLeaves
         books     = snapshot.books
         shelves   = snapshot.shelves
+        if api?.isVault() == true {
+            // Placeholders: listed, greyed out, never lost (§ 3.2).
+            let ghosts = (try? api?.vaultUnavailableLeaves()) ?? []
+            unavailableLeafIds = Set(ghosts)
+        }
         loadGeneration &+= 1
+    }
+
+    // MARK: - Vault changes (PHASE-2-VAULT-APP § 3.4)
+
+    /// Leaves whose file is an iCloud placeholder: shown greyed out.
+    public private(set) var unavailableLeafIds: Set<String> = []
+
+    /// The last refresh that touched something: the ids it gave, and a
+    /// counter so that the same ids twice still read as a change. Open
+    /// editors watch it to reload what changed under them (§ 3.5).
+    public struct VaultChange: Equatable, Sendable {
+        public let generation: Int
+        public let leafIds: Set<String>
+    }
+    public private(set) var vaultChange: VaultChange?
+
+    @ObservationIgnored private var vaultWatcher: VaultWatcher?
+    @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var pendingRefresh: VaultChangeBatch?
+
+    private func startWatching(_ watcher: VaultWatcher) {
+        vaultWatcher = watcher
+        let connection = connectionID
+        // The handler runs on the change queue: it only hops here, never
+        // calls Rust from there (§ 1.5, rule 5).
+        watcher.changes.setHandler { [weak self] batch in
+            Task { @MainActor in
+                guard let self, self.connectionID == connection else { return }
+                self.refreshVault(batch)
+            }
+        }
+        watcher.resume()
+    }
+
+    /// The app comes back, or goes away. Back: the presenter returns, and
+    /// the whole vault is read again — nothing that happened meanwhile was
+    /// notified. Away: the presenter leaves (§ 3.4, cycle of the presenter).
+    public func vaultScenePhaseChanged(isActive: Bool) {
+        guard let watcher = vaultWatcher else { return }
+        if isActive {
+            let wasActive = watcher.isActive
+            watcher.resume()
+            if !wasActive { refreshVault(.everything) }
+        } else {
+            watcher.pause()
+        }
+    }
+
+    /// Catches the index up with the files, off the main thread, one
+    /// refresh at a time: a batch arriving meanwhile waits, merged with the
+    /// others, for the running one to end.
+    public func refreshVault(_ batch: VaultChangeBatch) {
+        guard let api, api.isVault() else { return }
+        if refreshing {
+            pendingRefresh = Self.merge(pendingRefresh, batch)
+            return
+        }
+        refreshing = true
+        let connection = connectionID
+        Task {
+            let outcome = await Task.detached(priority: .utility) { () -> Result<[String], Error> in
+                Result { try api.refreshVault(paths: batch.refreshArgument) }
+            }.value
+            guard connection == connectionID else { return }
+            refreshing = false
+            switch outcome {
+            case .success(let ids):
+                if !ids.isEmpty || batch == .everything { load() }
+                if !ids.isEmpty {
+                    vaultChange = VaultChange(generation: (vaultChange?.generation ?? 0) &+ 1, leafIds: Set(ids))
+                }
+            case .failure(let error):
+                // The next signal, or the next return to the app, retries.
+                VaultRegistry.log.error("vault refresh failed: \(String(describing: error), privacy: .public)")
+            }
+            if let next = pendingRefresh {
+                pendingRefresh = nil
+                refreshVault(next)
+            }
+        }
+    }
+
+    /// Two batches as one: anything with `everything` is everything.
+    nonisolated static func merge(_ a: VaultChangeBatch?, _ b: VaultChangeBatch) -> VaultChangeBatch {
+        switch (a, b) {
+        case (nil, _): return b
+        case (.everything?, _), (_, .everything): return .everything
+        case (.paths(let x)?, .paths(let y)): return .paths(Array(Set(x).union(y)).sorted())
+        }
     }
 
     /// Same shape as `items` but built from `allLeaves` instead of just
