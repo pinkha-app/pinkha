@@ -14,16 +14,26 @@ locals {
   api_domain_on = var.api_zip != "" && var.api_domain != "" ? 1 : 0
 }
 
-# One item per published page: its id, the SHA-256 of its capability token
-# (never the token itself), and timestamps.
+# One table, keys prefixed by kind (utilities/docs/PUBLISH-API.md § 9):
+#   page#<id>       SHA-256 of the capability token (never the token), manifest
+#   key#<key id>    App Attest public key, counter, quota counters
+#   challenge#<c>   a single-use attestation challenge, expired by TTL
+#   quota#global    bytes and objects stored, the hard cap of the bill
 resource "aws_dynamodb_table" "pages" {
   name         = "${local.name}-pages"
   billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "page_id"
+  hash_key     = "pk"
 
   attribute {
-    name = "page_id"
+    name = "pk"
     type = "S"
+  }
+
+  # Epoch seconds. DynamoDB deletes expired challenges within a few days, so
+  # the API also checks the expiry itself.
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
   }
 }
 

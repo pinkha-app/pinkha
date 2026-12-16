@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/chaqaq", "crates/realm-codec", "crates/pinkha-mcp"]
+members = [".", "crates/chaqaq", "crates/realm-codec", "crates/pinkha-mcp", "crates/publish-api"]
 resolver = "2"
 
 [package]

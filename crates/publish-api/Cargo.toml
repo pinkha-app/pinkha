@@ -1,0 +1,18 @@
+[package]
+name = "pinkha-publish-api"
+version = "0.1.0"
+edition = "2024"
+description = "Wire contract between the Pinkha app and its publishing API (utilities/docs/PUBLISH-API.md)."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "publish_api"
+
+[dependencies]
+serde = { version = "1.0.228", features = ["derive"] }
+# SHA-256 for the App Attest client data. Already in the tree through rustls.
+ring = "0.17"
+
+[dev-dependencies]
+serde_json = "1.0.150"
