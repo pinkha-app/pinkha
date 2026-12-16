@@ -75,6 +75,10 @@ pub struct MarkdownVaultStore {
     fs: Arc<dyn VaultFileSystem>,
     zone: Box<dyn StoreZone>,
     index: Mutex<Index>,
+    /// Per leaf, the fingerprint of the text the last `load` served (§ 4.3
+    /// of PHASE-2-VAULT-APP): what the editor's model was built from. A
+    /// `save` whose file no longer holds that text is a conflict.
+    served: Mutex<std::collections::HashMap<Uuid, String>>,
 }
 
 /// What one operation sees: the files, the zone, the locked index.
@@ -96,6 +100,10 @@ pub(crate) struct Vault<'a> {
     /// `escalate`, and the refresh hands over to a full rebuild.
     strict: std::cell::Cell<bool>,
     escalate: std::cell::Cell<bool>,
+    /// The text a `save` expects to find on disk: (leaf, fingerprint served).
+    guard: std::cell::RefCell<Option<(Uuid, String)>>,
+    /// Every leaf file written: (leaf, fingerprint before, fingerprint after).
+    written: std::cell::RefCell<Vec<(Uuid, String, String)>>,
 }
 
 impl MarkdownVaultStore {
@@ -113,6 +121,7 @@ impl MarkdownVaultStore {
             fs,
             zone,
             index: Mutex::new(Index::open(index_path)?),
+            served: Mutex::new(std::collections::HashMap::new()),
         };
         store.with(|vault| vault.refresh(None).map(|_| ()))?;
         Ok(store)
@@ -259,12 +268,65 @@ impl MarkdownVaultStore {
             misses: Default::default(),
             strict: Default::default(),
             escalate: Default::default(),
+            guard: Default::default(),
+            written: Default::default(),
         };
         let outcome = work(&vault);
         // What Pinkha wrote is known by its bytes, not yet by its date. A
         // failure here costs only a reread at the next refresh.
         let _ = vault.note_touches(lens.take_touches());
+        // A leaf Pinkha rewrote from the text it served (a pin, a rename…)
+        // is still served; one that had changed elsewhere stays in conflict.
+        let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
+        for (id, before, after) in vault.written.take() {
+            if served.get(&id) == Some(&before) {
+                served.insert(id, after);
+            }
+        }
         outcome.map_err(vault_error)
+    }
+
+    /// Remembers the text a load served, for the guard of the next save.
+    fn serve(&self, id: Uuid, fingerprint: Option<String>) {
+        let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
+        match fingerprint {
+            Some(fingerprint) => served.insert(id, fingerprint),
+            None => served.remove(&id),
+        };
+    }
+
+    fn served(&self, id: Uuid) -> Option<String> {
+        self.served
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&id)
+            .cloned()
+    }
+
+    /// « Keep both » (PHASE-2-VAULT-APP § 4.4): `leaf` — the version the
+    /// editor holds — saved as a **new** leaf beside the original, with a
+    /// new id and `suffix` added to its title (« conflict, iPhone »,
+    /// written by the app in the user's language). The original file is
+    /// not touched. Gives the new leaf's id.
+    pub fn keep_both(
+        &self,
+        leaf: &crate::domain::leaf::Leaf,
+        suffix: &str,
+    ) -> Result<Uuid, PinkhaError> {
+        self.with(|vault| vault.keep_both(leaf, suffix))
+    }
+
+    /// « Keep both » for another version of a leaf's file (an iCloud
+    /// conflict version, read by the app): `text` written beside the leaf
+    /// as a new leaf, its blocks byte for byte, with a new id and `suffix`
+    /// added to its title. Gives the new leaf's id.
+    pub fn keep_version_copy(
+        &self,
+        id: Uuid,
+        text: &str,
+        suffix: &str,
+    ) -> Result<Uuid, PinkhaError> {
+        self.with(|vault| vault.keep_version_copy(id, text, suffix))
     }
 }
 
@@ -376,6 +438,8 @@ pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
     }
 }
 
+#[cfg(test)]
+mod guard_tests;
 #[cfg(test)]
 mod placeholder_tests;
 #[cfg(test)]

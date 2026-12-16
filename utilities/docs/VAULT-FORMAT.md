@@ -1982,3 +1982,17 @@ le **rattrape**.
 - Dossier copié (même `.pinkha.yaml` ou `.base`) : la copie reçoit un id
   provisoire, comme une feuille (§ 5.1), au lieu d'écraser l'original.
 
+### 20.9 La garde d'empreinte (phase 2, R4)
+
+`PHASE-2-VAULT-APP.md` § 4.3. **Une sauvegarde n'applique jamais le modèle
+de l'éditeur sur un fichier changé ailleurs.**
+
+- Le store retient l'empreinte (SHA-256) du texte que chaque `load` a servi.
+  `save` refuse — `PinkhaError::Conflict { leaf_id }`, rien d'écrit — quand
+  le fichier tient autre chose.
+- Toute écriture de feuille est conditionnelle (`write_atomic_if`) : elle ne
+  remplace que les octets dont elle repart.
+- « Garder les deux » : `keep_both` (la version de l'éditeur) et
+  `keep_version_copy` (le texte d'une autre version), en nouvelle feuille à
+  côté de l'originale, nouvel `id`, titre suffixé.
+

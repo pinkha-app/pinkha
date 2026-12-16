@@ -23,6 +23,10 @@ pub enum PinkhaError {
     /// not on this device yet. Nothing was read or written; the download
     /// has been asked for, and the same call works once it arrives.
     NotDownloaded { path: String },
+    /// The leaf's file changed elsewhere (another app, another device)
+    /// since it was loaded: saving the loaded version would silently undo
+    /// that change, so nothing was written. Reload, or keep both.
+    Conflict { leaf_id: Uuid },
 }
 
 impl fmt::Display for PinkhaError {
@@ -40,6 +44,9 @@ impl fmt::Display for PinkhaError {
             PinkhaError::NotDownloaded { path } => {
                 write!(f, "`{path}` is not downloaded on this device yet")
             }
+            PinkhaError::Conflict { leaf_id } => {
+                write!(f, "leaf {leaf_id} changed elsewhere since it was loaded")
+            }
         }
     }
 }
@@ -54,6 +61,7 @@ impl std::error::Error for PinkhaError {
             PinkhaError::Db(_) => None,
             PinkhaError::TrashUnavailable { .. } => None,
             PinkhaError::NotDownloaded { .. } => None,
+            PinkhaError::Conflict { .. } => None,
         }
     }
 }
@@ -97,6 +105,17 @@ mod tests {
         assert!(err.to_string().contains("not downloaded"));
         assert!(err.source().is_none());
         // Retrying in a loop would only ask for the same download again.
+        assert!(!crate::application::resilience::is_transient(&err));
+    }
+
+    #[test]
+    fn a_conflict_names_its_leaf_and_is_never_retried() {
+        let id = Uuid::new_v4();
+        let err = PinkhaError::Conflict { leaf_id: id };
+        assert!(err.to_string().contains(&id.to_string()));
+        assert!(err.to_string().contains("changed elsewhere"));
+        assert!(err.source().is_none());
+        // Retrying would write the stale version: never automatic.
         assert!(!crate::application::resilience::is_transient(&err));
     }
 

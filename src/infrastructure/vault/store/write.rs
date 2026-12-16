@@ -8,7 +8,9 @@ use uuid::Uuid;
 use super::index::{LeafRecord, Place};
 use super::links::{CachedPassage, IndexLinks, passage_path};
 use super::paths::{self, LEAF_EXTENSION};
-use super::{Vault, body_text, fingerprint, format_error, link_targets, now};
+use super::{
+    Fingerprint, Vault, VaultCondition, body_text, fingerprint, format_error, link_targets, now,
+};
 use crate::application::error::PinkhaError;
 use crate::domain::book::{Book, PropertyType, PropertyValue};
 use crate::domain::leaf::{Block, BlockContent, Leaf};
@@ -365,7 +367,30 @@ impl Vault<'_> {
         let unchanged = previous.as_ref().is_some_and(|p| p.source.text() == text)
             && self.fs.kind(&path)? == Some(super::EntryKind::File);
         if !unchanged {
-            self.fs.write_atomic(&path, &text)?;
+            // Written only over the bytes it was rewritten from: a file
+            // changed in between (another app, another device) is not
+            // overwritten (§ 4.3). The host checks inside its coordinated
+            // write, where no one else can change it.
+            let expected = previous
+                .as_ref()
+                .map(|p| Fingerprint::of(p.source.text().as_bytes()));
+            if let Err(e) = self
+                .fs
+                .write_atomic_if(&path, text.as_bytes(), expected.as_ref())
+            {
+                if matches!(VaultCondition::of(&e), Some(VaultCondition::Changed { .. })) {
+                    return Err(PinkhaError::Conflict { leaf_id: leaf.id });
+                }
+                return Err(e.into());
+            }
+            self.written.borrow_mut().push((
+                leaf.id,
+                previous
+                    .as_ref()
+                    .map(|p| fingerprint(p.source.text()))
+                    .unwrap_or_default(),
+                fingerprint(&text),
+            ));
         }
         let parsed = self.parse_text(&text, &path, &path, &ctx, Some(leaf.id))?;
         let mut map = HashMap::new();
