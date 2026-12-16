@@ -1418,7 +1418,7 @@ Prises sur pièces, après la vérification du § 15.
 | O2 souligné | `<u>` |
 | O3 icône d'encadré | **emoji en titre** : `> [!note] 💡` |
 | O4 verset | **encadré + lien** : `> [!verse] Bereshit 1:1-3 — La Bible ONT` |
-| O13 composter une étagère | **le dossier part entier** dans `.compost/`, ses feuilles avec lui ; restaurer ramène tout. Change le comportement actuel (où les feuilles restaient en place) |
+| O13 composter une étagère | **le dossier part entier** dans `.compost/`, ses feuilles avec lui ; restaurer ramène tout. Change le comportement actuel (où les feuilles restaient en place) — la section « root-ness » de `CLAUDE.md` (`ShelfRepository::delete` non destructif) sera mise à jour **dans la PR qui change ce comportement**, pas avant |
 | Dates | **les deux** : voir ci-dessous |
 
 Les autres points suivent la recommandation du § 15 (O5 `<url>`, O6 `|240`/`|480`,
@@ -1436,21 +1436,40 @@ n'est qu'une **heure murale** : écrite à Paris, relue à Montréal, elle
 désignerait un autre instant. D'où deux propriétés :
 
 ```yaml
-created: 2026-12-16T09:30          # heure murale, pour Obsidian (tri, Bases, calendrier)
-pinkha_created: 2026-12-16T08:30:00.123Z   # l'instant, qui fait foi pour Pinkha
+created: 2026-12-16T09:30                         # heure murale, pour Obsidian (tri, Bases, calendrier)
+pinkha_created: 2026-12-16T09:30:00.123+01:00     # l'instant, AVEC le décalage d'écriture — fait foi
 ```
 
-- **Pinkha écrit les deux**, la première dans le fuseau de l'appareil.
-- **À la lecture**, si `created` ne correspond plus à `pinkha_created` dans le
-  fuseau courant **à la minute près**, c'est que quelqu'un l'a modifiée dans
-  Obsidian : **la modification gagne**, et l'instant est recalculé depuis
-  l'heure murale dans le fuseau courant.
-- Sinon `pinkha_created` fait foi (secondes et fuseau préservés).
+- `pinkha_created` garde **le décalage utilisé à l'écriture**, jamais un `Z` :
+  c'est toujours un instant exact (RFC 3339 avec décalage), et c'est lui qui
+  rend la détection indépendante du fuseau où l'on relit.
+- **Pinkha écrit les deux** ; `created` = l'heure murale de `pinkha_created`
+  dans **son propre décalage**, tronquée à la minute.
+- **Détection, à la lecture** : on recalcule l'heure murale de
+  `pinkha_created` **dans son décalage stocké** (jamais dans le fuseau
+  courant), tronquée à la minute.
+  - égale à `created` → rien n'a bougé, **quel que soit le fuseau actuel** ;
+  - différente → quelqu'un a modifié `created` dans Obsidian : **la
+    modification gagne**. La nouvelle heure murale est lue **dans le décalage
+    stocké**, et les deux clés sont réécrites. (Choix déterministe : c'est le
+    seul qui reste juste quand la modification et la lecture se font dans
+    deux fuseaux différents.)
 - Une note sans `pinkha_created` (écrite par Obsidian) prend l'instant de son
-  heure murale dans le fuseau courant.
+  heure murale dans le fuseau courant, et ce décalage est alors fixé.
 - `≅` (§ 2) compare les instants ; `created` est dérivé.
 - Même schéma pour `published` / `pinkha_published`, et pour une colonne Date
   d'un livre si elle porte une heure.
+
+> ⚠️ **Le défaut écarté** (relevé par Pinkha Manager) : comparer dans le fuseau
+> *courant* fait passer un voyage pour une modification. Écrite à Paris
+> (`09:30`, `08:30Z`), relue à Montréal, l'heure murale recalculée vaut
+> `03:30` ≠ `09:30` → « modifiée », instant décalé de six heures et réécrit à
+> tort. Le passage à l'heure d'été ferait de même, deux fois par an, sur toutes
+> les feuilles.
+
+**Test de propriété (phase 1)** : un aller-retour sous `TZ=Europe/Paris` puis
+`TZ=America/Montreal` (et à travers un changement d'heure d'été) ne réécrit
+**rien**.
 
 ## 17. `.base` : n'écrire que si le sens change, et dans la forme d'Obsidian
 
