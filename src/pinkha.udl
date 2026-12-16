@@ -55,6 +55,8 @@ dictionary BlockSearchHitFfi {
     LeafMetaFfi doc;
     string block_id;
     string snippet;
+    u32 match_start;
+    u32 match_len;
 };
 
 /// Bundle of search results across every library surface, returned by
