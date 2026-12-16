@@ -95,14 +95,10 @@ public extension LeafView {
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets({
-            // Base inset 20 pt + extra horizontal padding driven by
-            // the customize sheet's `MARGINS` slider. The slider's
-            // range is 0.0 … 0.6 of leaf width — we map that to a
-            // 0 … 80 pt extra horizontal margin via a soft cap.
-            let extra = vm.readerSettings.customLayoutEnabled
-                ? CGFloat(vm.readerSettings.marginScale * 120)
-                : 0
-            return EdgeInsets(top: 0, leading: 20 + extra, bottom: 0, trailing: 20 + extra)
+            let margin = ReaderTypographyOverrides.pageMargin(
+                marginScale: vm.readerSettings.marginScale,
+                customLayoutEnabled: vm.readerSettings.customLayoutEnabled)
+            return EdgeInsets(top: 0, leading: margin, bottom: 0, trailing: margin)
         }())
         .swipeActions(edge: .leading) {
             // Right-swipe = indent (block slides right, matches gesture

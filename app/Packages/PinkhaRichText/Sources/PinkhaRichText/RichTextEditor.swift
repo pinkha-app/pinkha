@@ -26,7 +26,9 @@ public struct RichTextEditor: UIViewRepresentable {
     @Binding var spans: [InlineTextFfi]
     @Binding var isFocused: Bool
     @Environment(\.isEnabled) var isEnabled
-    @Environment(AppSettings.self) var settings
+    /// Optional so a read-only host (the customize sheet's preview, a test)
+    /// need not provide it: it only tints a cursor such a host never shows.
+    @Environment(AppSettings.self) var settings: AppSettings?
     @Environment(\.readerTypography) private var typography
     @Environment(\.readerFontScale) private var readerFontScale
     var placeholder: String = ""
@@ -223,7 +225,12 @@ public struct RichTextEditor: UIViewRepresentable {
     /// neighbouring blocks then sit exactly one gap apart. Sized on the body
     /// text, so it grows with the text-size slider.
     var paragraphInsets: UIEdgeInsets {
-        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * CGFloat(readerFontScale)
+        Self.paragraphInsets(typography: typography, fontScale: readerFontScale)
+    }
+
+    public static func paragraphInsets(typography: ReaderTypographyOverrides,
+                                       fontScale: Double) -> UIEdgeInsets {
+        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * CGFloat(fontScale)
         let half = typography.paragraphGap(baseFontSize: body) / 2
         return UIEdgeInsets(top: half, left: 0, bottom: half, right: 0)
     }

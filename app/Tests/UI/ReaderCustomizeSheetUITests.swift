@@ -79,6 +79,50 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         attach(app, named: "customize-sliders-on")
     }
 
+    /// The preview is pinned above the controls: scrolling them to the very
+    /// bottom must leave it where it was, on screen and hittable. Inside the
+    /// scroll view it vanished while the slider that changes it was moving.
+    func testPreviewStaysVisibleWhileTheControlsScroll() {
+        let app = openCustomizeSheet()
+        XCTAssertTrue(app.staticTexts["Customize Theme"].waitForExistence(timeout: 10))
+        // The sliders make the controls long enough to scroll.
+        app.switches["Customize"].tap()
+        XCTAssertTrue(app.staticTexts["PARAGRAPH SPACING"].waitForExistence(timeout: 3))
+
+        let preview = app.descendants(matching: .any)["reader-theme-preview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 3), "no preview")
+        XCTAssertTrue(preview.isHittable, "preview not visible before scrolling")
+        let before = preview.frame
+
+        // PARAGRAPH SPACING is the second slider. Its two ends must move the
+        // preview's second paragraph: the preview has two, and the gap is the
+        // reader's.
+        let paragraphs = preview.textViews
+        XCTAssertGreaterThanOrEqual(paragraphs.count, 2, "the preview needs two paragraphs")
+        let spacing = app.sliders.element(boundBy: 1)
+        spacing.adjust(toNormalizedSliderPosition: 0)
+        let tight = paragraphs.element(boundBy: 1).frame.minY
+        attach(app, named: "customize-paragraph-spacing-min")
+        spacing.adjust(toNormalizedSliderPosition: 1)
+        let loose = paragraphs.element(boundBy: 1).frame.minY
+        attach(app, named: "customize-paragraph-spacing-max")
+        XCTAssertGreaterThan(loose - tight, 15,
+                             "the paragraph spacing slider did not move the second paragraph")
+
+        let controls = app.descendants(matching: .any)["reader-theme-controls"].firstMatch
+        let reset = app.buttons["Reset Theme"]
+        for _ in 0..<6 where !(reset.exists && reset.isHittable) {
+            controls.swipeUp()
+        }
+        XCTAssertTrue(reset.isHittable, "could not scroll the controls to the bottom")
+
+        XCTAssertTrue(preview.isHittable, "the preview scrolled away with the controls")
+        XCTAssertEqual(preview.frame.minY, before.minY, accuracy: 1,
+                       "the preview moved while the controls scrolled")
+        XCTAssertTrue(app.frame.contains(preview.frame), "the preview left the screen")
+        attach(app, named: "customize-controls-scrolled")
+    }
+
     /// Books expands the font list inside the same card instead of
     /// pushing a screen or presenting a sheet. Tapping "Font" must
     /// therefore reveal font names while the sheet's own title stays on
