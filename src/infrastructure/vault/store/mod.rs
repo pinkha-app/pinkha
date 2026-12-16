@@ -45,8 +45,6 @@ mod shelf_file;
 mod shelves;
 mod write;
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -57,7 +55,10 @@ use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
-pub use fs::{DirEntry, EntryKind, MemoryFileSystem, StdFileSystem, VaultFileSystem};
+pub use fs::{
+    DirEntry, Download, EntryKind, FileStat, Fingerprint, MemoryFileSystem, ReadOutcome,
+    StdFileSystem, VaultCondition, VaultFileSystem, WalkEntry,
+};
 pub use index::Place;
 
 use index::Index;
@@ -183,10 +184,9 @@ pub(crate) fn time_text(time: Option<SystemTime>) -> String {
         .unwrap_or_else(now)
 }
 
+/// The SHA-256 of a file's text: the form the host recomputes (§ 4.3).
 pub(crate) fn fingerprint(text: &str) -> String {
-    let mut hasher = DefaultHasher::new();
-    text.hash(&mut hasher);
-    format!("{:016x}", hasher.finish())
+    Fingerprint::of(text.as_bytes()).into_string()
 }
 
 pub(crate) fn plain(runs: &[InlineText]) -> String {

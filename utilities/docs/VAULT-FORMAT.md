@@ -1802,8 +1802,10 @@ use cases ─► ports ─► MarkdownVaultStore ─► leaf_format / book_forma
 | `rebuild_index()` | relit tout le vault ; finit un renommage de colonne interrompu |
 | `search_leaves(query)` | recherche titre + texte par l'index (repli des accents de l'app) |
 | `leaf_path` / `shelf_path` / `book_path` | où vit un élément (outils, tests) |
-| `VaultFileSystem` | `read`, `write_atomic`, `create_dir_all`, `list`, `kind`, `modified`, `rename` (n'écrase jamais), `move_to_trash` (purge seulement), `remove_empty_dir` (un dossier vide seulement) — **aucune méthode de suppression** (§ 20.6) |
-| `StdFileSystem`, `MemoryFileSystem` | disque (fichier temporaire + rename ; corbeille du système, ou `with_trash_folder` pour les tests), mémoire (journal des écritures, liste de la corbeille) |
+| `VaultFileSystem` | `read_bytes` (et `read`, décodé en UTF-8 côté Rust), `read_many` (un lot), `write_atomic_if` (et `write_atomic`), `create_dir_all`, `list`, `stat` (genre, date, taille, téléchargement, conflit ; `kind` et `modified` en dérivent), `walk` (tout l'arbre en un appel), `rename` (n'écrase jamais), `move_to_trash` (purge seulement), `remove_empty_dir` (un dossier vide seulement) — **aucune méthode de suppression** (§ 20.6). `walk` et `read_many` ont une implémentation par défaut (un appel par élément) ; l'adapter FFI de la phase 2 les fait en un lot coordonné |
+| `StdFileSystem`, `MemoryFileSystem` | disque (fichier temporaire + rename ; corbeille du système, ou `with_trash_folder` pour les tests), mémoire (journal des écritures, liste de la corbeille ; simule un fantôme iCloud, un conflit, une écriture d'une autre app ; horloge strictement croissante) |
+| `Fingerprint` | SHA-256 des octets, hexadécimal minuscule : l'empreinte de l'index **et** celle que `write_atomic_if` compare — Swift la recalcule avec CryptoKit (phase 2, § 4.3) |
+| `VaultCondition` | `NotDownloaded` (fantôme : rien lu, rien écrit) et `Changed` (l'empreinte attendue ne correspond plus) : deux erreurs typées portées par un `io::Error`, que le store reconnaît (`VaultCondition::of`) |
 
 ### 20.2 L'index
 

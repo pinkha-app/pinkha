@@ -898,6 +898,7 @@ dependencies = [
  "proptest",
  "realm-codec",
  "reqwest",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",
