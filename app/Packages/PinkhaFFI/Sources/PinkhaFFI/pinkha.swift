@@ -3162,13 +3162,17 @@ public struct BlockSearchHitFfi: Equatable, Hashable {
     public var doc: LeafMetaFfi
     public var blockId: String
     public var snippet: String
+    public var matchStart: UInt32
+    public var matchLen: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(doc: LeafMetaFfi, blockId: String, snippet: String) {
+    public init(doc: LeafMetaFfi, blockId: String, snippet: String, matchStart: UInt32, matchLen: UInt32) {
         self.doc = doc
         self.blockId = blockId
         self.snippet = snippet
+        self.matchStart = matchStart
+        self.matchLen = matchLen
     }
 
     
@@ -3189,7 +3193,9 @@ public struct FfiConverterTypeBlockSearchHitFfi: FfiConverterRustBuffer {
             try BlockSearchHitFfi(
                 doc: FfiConverterTypeLeafMetaFfi.read(from: &buf), 
                 blockId: FfiConverterString.read(from: &buf), 
-                snippet: FfiConverterString.read(from: &buf)
+                snippet: FfiConverterString.read(from: &buf), 
+                matchStart: FfiConverterUInt32.read(from: &buf), 
+                matchLen: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -3197,6 +3203,8 @@ public struct FfiConverterTypeBlockSearchHitFfi: FfiConverterRustBuffer {
         FfiConverterTypeLeafMetaFfi.write(value.doc, into: &buf)
         FfiConverterString.write(value.blockId, into: &buf)
         FfiConverterString.write(value.snippet, into: &buf)
+        FfiConverterUInt32.write(value.matchStart, into: &buf)
+        FfiConverterUInt32.write(value.matchLen, into: &buf)
     }
 }
 

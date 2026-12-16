@@ -33,6 +33,8 @@ impl PinkhaApi {
                     doc: leaf_meta_to_ffi(h.doc),
                     block_id: h.block_id.to_string(),
                     snippet: h.snippet,
+                    match_start: h.match_start,
+                    match_len: h.match_len,
                 })
                 .collect(),
             books: results.books.into_iter().map(book_meta_to_ffi).collect(),

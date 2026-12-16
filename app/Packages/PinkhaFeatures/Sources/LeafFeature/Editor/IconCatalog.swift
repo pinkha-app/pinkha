@@ -1,4 +1,5 @@
 import Foundation
+import PinkhaCore
 
 // ── Icon catalogue ────────────────────────────────────────────────────────────
 
@@ -9,7 +10,8 @@ import Foundation
 ///
 /// An icon is stored as a `String`: the emoji itself, or `sf:<symbol name>`.
 public enum IconCatalog {
-    public static let symbolPrefix = "sf:"
+    /// The one definition lives with the renderer (`IconKind`, PinkhaCore).
+    public static let symbolPrefix = IconKind.symbolPrefix
 
     public struct Item: Identifiable, Hashable, Sendable {
         /// What gets stored: the emoji, or `sf:<name>`.

@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf};
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
@@ -369,10 +369,15 @@ fn blocks_to_markdown(
                 let hashes = "#".repeat((*level as usize + 1).clamp(2, 6));
                 format!("{hashes} {}", runs_to_markdown(text))
             }
-            BlockContent::Quote { icon, text } => match icon {
-                Some(i) => format!("{indent}> {i} {}", runs_to_markdown(text)),
-                None => format!("{indent}> {}", runs_to_markdown(text)),
-            },
+            // An SF Symbol icon is a name only the app can draw: outside it,
+            // the callout keeps its words and drops the icon.
+            BlockContent::Quote {
+                icon: Some(i),
+                text,
+            } if !i.is_empty() && !is_symbol_icon(i) => {
+                format!("{indent}> {i} {}", runs_to_markdown(text))
+            }
+            BlockContent::Quote { text, .. } => format!("{indent}> {}", runs_to_markdown(text)),
             BlockContent::Todo { text, done } => {
                 format!(
                     "{indent}- [{}] {}",
@@ -477,6 +482,29 @@ mod tests {
         assert_eq!(
             md,
             "# Title\n\n## Part\n\n**bold** and [site](https://example.com)\n\n- [x] done\n\n- item\n\n> 💡 tip\n\n```rust\nfn main() {}\n```\n\n---\n"
+        );
+    }
+
+    #[test]
+    fn markdown_drops_a_symbol_icon_but_keeps_an_emoji() {
+        let mut leaf = Leaf::new(vec![]);
+        leaf.blocks = vec![
+            block(BlockContent::Quote {
+                icon: Some("sf:lightbulb.fill".into()),
+                text: vec![run("symbol", vec![])],
+            }),
+            block(BlockContent::Quote {
+                icon: Some("💡".into()),
+                text: vec![run("emoji", vec![])],
+            }),
+            block(BlockContent::Quote {
+                icon: Some(String::new()),
+                text: vec![run("blank", vec![])],
+            }),
+        ];
+        assert_eq!(
+            leaf_to_markdown(&leaf, &|_| None),
+            "> symbol\n\n> 💡 emoji\n\n> blank\n"
         );
     }
 

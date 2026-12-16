@@ -769,7 +769,7 @@ public struct ChildLeafRowView: View {
                     .fill(.secondary.opacity(0.10))
                     .frame(width: 30, height: 30)
                 if let icon = resolved?.icon, !icon.isEmpty {
-                    Text(icon).font(.title3)
+                    IconView(icon: icon, textStyle: .title3)
                 } else {
                     Image(systemName: "doc.text")
                         .font(.callout.weight(.medium))

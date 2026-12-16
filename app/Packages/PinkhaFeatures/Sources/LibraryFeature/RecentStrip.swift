@@ -253,7 +253,7 @@ public struct RecentCard: View {
         switch item {
         case .leaf(let doc):
             if let icon = doc.icon, !icon.isEmpty {
-                Text(icon).font(.title2)
+                IconView(icon: icon, textStyle: .title2, platesSymbol: true)
             } else {
                 Image(systemName: "doc.text")
                     .font(.body.weight(.medium))
@@ -264,7 +264,7 @@ public struct RecentCard: View {
             }
         case .book(let db):
             if let icon = db.icon, !icon.isEmpty {
-                Text(icon).font(.title2)
+                IconView(icon: icon, textStyle: .title2, platesSymbol: true)
             } else {
                 Image(systemName: "tablecells")
                     .font(.body.weight(.medium))
@@ -316,7 +316,7 @@ public struct LeafCardPreview: View {
                 // matching the RecentCard treatment.
                 Group {
                     if let icon = doc.icon, !icon.isEmpty {
-                        Text(icon).font(.system(size: 30))
+                        IconView(icon: icon, size: 30)
                     } else {
                         Image(systemName: "doc.text")
                             .font(.title2.weight(.medium))

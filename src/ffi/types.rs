@@ -127,6 +127,10 @@ pub struct BlockSearchHitFfi {
     /// to it when opening the leaf from a search result.
     pub block_id: String,
     pub snippet: String,
+    /// The match inside `snippet`, in Unicode scalars — the exact span to
+    /// bold, accents and apostrophes included.
+    pub match_start: u32,
+    pub match_len: u32,
 }
 
 /// Lightweight book metadata passed across the FFI boundary.

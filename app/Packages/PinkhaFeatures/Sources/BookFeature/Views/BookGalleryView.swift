@@ -71,7 +71,8 @@ private struct GalleryCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(alignment: .topLeading) {
                 if let icon, !icon.isEmpty {
-                    Text(icon).font(.title2).padding(8)
+                    IconView(icon: icon, textStyle: .title2, platesSymbol: true)
+                        .padding(8)
                 }
             }
 
