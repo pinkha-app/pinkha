@@ -176,7 +176,7 @@ qu'il le veut.
 
 | Client | Comment | À construire |
 |---|---|---|
-| **Claude Code** | lit le vault directement (des fichiers) — sur Mac, `~/Library/Mobile Documents/iCloud~com~gloiiire~pinkha/Documents/` (dossier de Pinkha), ou `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/<vault>/` si le vault est partagé avec Obsidian | rien |
+| **Claude Code** | lit le vault directement (des fichiers) — sur Mac, `~/Library/Mobile Documents/iCloud~com~gloiiire~pinkha/Documents/Library/` (dossier de Pinkha), ou `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/<vault>/` si le vault est partagé avec Obsidian | rien |
 | **Claude Desktop** | `crates/pinkha-mcp` en **stdio**, branché sur le vault | brancher le crate sur `MarkdownVaultStore` |
 | **claude.ai** (web et mobile) | connecteur MCP **distant** | un serveur — **optionnel, en dernier** (§ 6) |
 
