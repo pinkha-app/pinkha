@@ -413,7 +413,7 @@ fn same(read: &Yaml, written: &FrontmatterValue) -> bool {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(1024))]
+    #![proptest_config(vault_support::proptest_ci::config(1024))]
 
     /// Any value reads back as itself, under any key.
     #[test]

@@ -43,7 +43,9 @@ public struct BlockCallbacks {
     public var onSaveSpans: ([InlineTextFfi]) -> Void
     public var onDelete: () -> Void
     public var onNewBlock: ([InlineTextFfi]) -> Void
-    public var onMerge: (([InlineTextFfi]) -> Void)? = nil
+    /// Backspace at the start of a non-empty block, with its spans.
+    /// Returns whether the block was removed (merged away).
+    public var onMerge: (([InlineTextFfi]) -> Bool)? = nil
     public var onNavigatePrevious: (() -> Void)? = nil
     public var onNavigateNext: (() -> Void)? = nil
     public var onStopNavigationRepeat: (() -> Void)? = nil

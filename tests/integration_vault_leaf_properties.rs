@@ -546,11 +546,11 @@ fn parse(g: &Generated, text: &str, zone: &dyn WallClockZone) -> ParsedLeaf {
     }
 }
 
+/// The CI seed and the case count: `vault_support::proptest_ci`.
 fn config() -> ProptestConfig {
     ProptestConfig {
-        cases: 768,
         max_shrink_iters: 4096,
-        ..ProptestConfig::default()
+        ..vault_support::proptest_ci::config(1024)
     }
 }
 

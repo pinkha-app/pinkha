@@ -194,32 +194,22 @@ public extension LeafView {
                 }
                 vm.addBlock(type: nextType, initialSpans: afterSpans, afterId: block.id)
             },
-            // Backspace at the start of an image's caption would merge the
-            // caption up and delete the block — the image with it.
-            onMerge: block.content.isImage ? nil : vm.blocks.first?.id == block.id ? { spansToMerge in
-                // First block: merge its content into the title.
-                let tail = spansToMerge.map(\.content).joined()
-                let mergeOffset = vm.title.count
-                vm.title += tail
-                vm.saveTitle()
-                vm.deleteBlock(id: block.id)
-                titleFocusOffset = mergeOffset
-                focusTitle = true
-            } : { spansToMerge in
-                guard let idx = vm.blocks.firstIndex(where: { $0.id == block.id }), idx > 0 else { return }
-                let prevIdx = idx - 1
-                // Text merged up into an image would become its caption.
-                if vm.blocks[prevIdx].content.isImage { return }
-                // A verbatim block has no spans to receive the text: the
-                // merge would delete this block and drop its words.
-                if vm.blocks[prevIdx].content.isPreservedVerbatim { return }
-                let prevId = vm.blocks[prevIdx].id
-                let mergeOffset = vm.blocks[prevIdx].spans.map(\.content).joined().count
-                vm.blocks[prevIdx].spans += spansToMerge
-                vm.saveBlock(vm.blocks[prevIdx])
-                vm.deleteBlock(id: block.id)
-                vm.autoFocusOffset = mergeOffset
-                vm.autoFocusId = prevId
+            // Backspace at the start of the block. What happens is decided
+            // by `BackspaceAtStart.decide`, whose rule is that no text may
+            // disappear; a refusal is felt, not silent.
+            onMerge: { spansToMerge in
+                let titleLength = vm.title.count
+                let action = vm.backspaceAtStart(of: block.id, spans: spansToMerge)
+                switch action {
+                case .mergeIntoTitle:
+                    titleFocusOffset = titleLength
+                    focusTitle = true
+                case .keep:
+                    Haptic.soft()
+                case .mergeIntoPrevious, .deletePreviousDivider:
+                    break
+                }
+                return action.removesBlock
             },
             onNavigatePrevious: {
                 guard !vm.isNavigating else { return }

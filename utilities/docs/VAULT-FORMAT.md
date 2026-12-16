@@ -1718,6 +1718,9 @@ l'interprétation, jamais des octets.
 - en début de ligne : `-`, `+`, `=` et `1.` / `1)` (liste, titre souligné) ;
 - espace ou tabulation en **bord de ligne** : `&#32;` / `&#9;` ;
 - « blanc » veut dire espace ou tabulation : une espace insécable est du texte.
+- le libellé d'un lien commence après son `[` : un `#` en tête de libellé
+  n'y est **pas** un tag, même derrière un blanc (`[#a1](…)`), et l'écrivain
+  l'échappe d'après le caractère qui le précède dans le texte (#429).
 
 ### 19.6 Identifiants
 
