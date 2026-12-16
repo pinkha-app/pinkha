@@ -47,7 +47,8 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
 - **Images**: from Photos, the camera, Files or the pasteboard, kept at full
   resolution; three widths, a caption, full screen with zoom. HEIC photos are
-  stored as JPEG, which Obsidian can show, without their GPS location.
+  stored as JPEG, which Obsidian can show. No image or cover keeps where it
+  was taken: GPS and place names are removed, without recompressing a JPEG.
 - **Verses of La Bible ONT**: pick a passage from
   [ontbible.com](https://ontbible.com)'s public corpus. The block shows it the
   way the ONT reader does, keeps the text for offline reading, refreshes itself

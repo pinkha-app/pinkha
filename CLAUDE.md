@@ -802,17 +802,31 @@ ou **`sf:<nom du symbole>`**. Un seul sélecteur pour tous
 vivent dans `Application Support/Pinkha/Images/` (`ImageStorage`).
 
 - **Pleine résolution, format lisible par Obsidian** (#489, VAULT-FORMAT
-  O6). À l'insertion, `VaultImageEncoder` (PinkhaCore) garde **octet pour
-  octet** ce qu'Obsidian affiche (JPEG, PNG, GIF, WebP, AVIF, BMP, SVG) et
-  réencode le reste (HEIC, HEIF, TIFF…) en **JPEG 0,9** (`<uuid>.jpg`, le
-  `file` du bloc suit), en PNG si l'image a de la transparence. Mêmes
-  dimensions, orientation et profil colorimétrique ; **GPS retiré** (une
-  feuille part en `.pinkha` ou se publie). Hors du fil principal :
-  `LeafViewModel.addImage` est `async`. L'appareil photo écrit directement
-  du JPEG 0,9. Le nommage et l'écriture du fichier restent en Swift
-  (`ImageStorage`, comme les couvertures) ; Rust n'enregistre que le bloc.
-  Les images d'avant #489 peuvent être en HEIC ; les couvertures acceptent
-  encore le HEIC (suite).
+  O6). À l'insertion, `VaultImageEncoder` (PinkhaCore) garde ce qu'Obsidian
+  affiche (JPEG, PNG, GIF, WebP, AVIF, BMP, SVG) et réencode le reste (HEIC,
+  HEIF, TIFF…) en **JPEG 0,9** (`<uuid>.jpg`, le `file` du bloc suit), en
+  PNG si l'image a de la transparence. Mêmes dimensions, orientation et
+  profil colorimétrique. Hors du fil principal : `LeafViewModel.addImage`
+  est `async`. L'appareil photo écrit directement du JPEG 0,9. Le nommage et
+  l'écriture du fichier restent en Swift (`ImageStorage`) ; Rust n'enregistre
+  que le bloc. Les images d'avant #489 peuvent être en HEIC.
+- **Jamais de lieu** (#498) : une feuille part en `.pinkha` et sera publiée
+  en page web. GPS (EXIF + XMP) et champs ville/pays IPTC/XMP sont retirés de
+  **toute** image et couverture qui en porte (`ImageLocation`). Un JPEG est
+  réécrit **sans recompression** (`CGImageDestinationCopyImageSource`, pixels
+  identiques) ; un PNG, GIF, WebP, AVIF ou BMP avec lieu devient un PNG
+  (sans perte ; APNG pour une animation) — la copie en place d'ImageIO
+  refuse ces formats, ou laisse le GPS du PNG (mesuré). Toute sortie est
+  relue ; un lieu qui resterait fait **refuser** l'image
+  (`VaultImageEncoder.Failure`), jamais la garder. Une image sans lieu garde
+  ses octets.
+- **Couvertures, mêmes règles** (#498) : `CoverImageStorage.save` passe par
+  le même encodeur — feuille (`LeafViewModel.saveCoverImage`, `async`),
+  livre (`BookViewModel.saveCoverFromData`, `async`), feuille créée avec
+  une couverture (`CreateLeafSheet`). Test UI `--ui-test-cover-heic` ; la
+  couverture porte `leaf-cover-<fichier>` en identifiant d'accessibilité.
+  Images de test : `app/Tests/Shared/TestPicture.swift`, partagé par les
+  cibles unitaire et d'intégration.
 - L'affichage passe TOUJOURS par `ImageStorage.thumbnail(maxPixelSize:)`
   (ImageIO), à la largeur de colonne × l'échelle d'écran — une photo de
   12 Mpx décodée entière pèse ~48 Mo. Plein écran plafonné à 4 096 px.

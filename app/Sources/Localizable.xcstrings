@@ -8619,6 +8619,17 @@
         }
       }
     },
+    "This picture says where it was taken, and that could not be removed, so it was not added.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette image indique où elle a été prise et ce lieu n’a pas pu être retiré : elle n’a pas été ajoutée."
+          }
+        }
+      }
+    },
     "Copied as they are. New photos are stored as JPEG.": {
       "extractionState": "manual",
       "localizations": {

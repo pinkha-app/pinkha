@@ -8,9 +8,9 @@ import UniformTypeIdentifiers
 /// the file name; the bytes never enter its JSON (the rule covers follow).
 ///
 /// Pictures are kept at full resolution: the author chose that over lighter
-/// backups. Formats Obsidian shows (JPEG, PNG, GIF, WebP…) keep their bytes;
-/// the others (HEIC…) are re-encoded as JPEG before `save` by
-/// `VaultImageEncoder`. Files written before that rule may still be HEIC.
+/// backups. Before `save`, `VaultImageEncoder` re-encodes what Obsidian cannot
+/// show (HEIC → JPEG) and removes any location; a picture Obsidian shows and
+/// that has none keeps its bytes. Files written before #489 may be HEIC.
 /// Display goes through `thumbnail`, which decodes at screen size — a 12 MP
 /// photo decoded whole is ~48 MB of memory.
 public enum ImageStorage {

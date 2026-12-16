@@ -355,23 +355,26 @@ public final class BookViewModel {
 
     /// Persists raw image data to the shared covers directory then
     /// updates the DB to reference the resulting file. Mirrors the
-    /// leaf flow so docs and DBs share their cover store.
-    func saveCoverFromData(_ data: Data) {
-        guard let directory = try? LeafViewModel.coversDirectory() else { return }
-        let filename = "\(UUID().uuidString.lowercased()).jpg"
-        let url = directory.appendingPathComponent(filename)
-        try? data.write(to: url, options: .atomic)
-        saveCover(filename)
+    /// leaf flow so docs and DBs share their cover store — and its
+    /// rules: re-encoded off the main thread, never with a location.
+    func saveCoverFromData(_ data: Data, fileExtension: String = "jpg") async {
+        do {
+            let name = try await Task.detached(priority: .userInitiated) {
+                try CoverImageStorage.save(data, baseName: UUID().uuidString.lowercased(),
+                                           fileExtension: fileExtension)
+            }.value
+            saveCover(name)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
-    func saveCoverFromFile(_ url: URL) {
-        guard let directory = try? LeafViewModel.coversDirectory(),
-              let data = try? Data(contentsOf: url) else { return }
-        let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
-        let filename = "\(UUID().uuidString.lowercased()).\(ext)"
-        let dest = directory.appendingPathComponent(filename)
-        try? data.write(to: dest, options: .atomic)
-        saveCover(filename)
+    func saveCoverFromFile(_ url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        let data = try? Data(contentsOf: url)
+        if scoped { url.stopAccessingSecurityScopedResource() }
+        guard let data else { return }
+        await saveCoverFromData(data, fileExtension: url.pathExtension)
     }
 
     func saveIcon(_ identifier: String?) {

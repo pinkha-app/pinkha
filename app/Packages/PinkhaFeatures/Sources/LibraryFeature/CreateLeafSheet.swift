@@ -293,12 +293,8 @@ public struct CreateLeafSheet: View {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 if let data = try? Data(contentsOf: url) {
-                    // Built-in gradient choice resets so the custom
-                    // image is the visible selection.
-                    standaloneStyle.cover = nil
-                    standaloneStyle.customCoverData = data
-                    standaloneStyle.customCoverExt =
-                        LeafViewModel.imageExtension(url.pathExtension)
+                    let ext = LeafViewModel.imageExtension(url.pathExtension)
+                    Task { await useCustomCover(data, fileExtension: ext) }
                 }
             }
         }
@@ -306,18 +302,28 @@ public struct CreateLeafSheet: View {
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    await MainActor.run {
-                        standaloneStyle.cover = nil
-                        standaloneStyle.customCoverData = data
-                        // PhotosPicker normalises to JPEG when read
-                        // via Data.self — record that so the file is
-                        // saved with the matching extension.
-                        standaloneStyle.customCoverExt = "jpg"
-                        photoSelection = nil
-                    }
+                    photoSelection = nil
+                    // `Data` from the picker is the original file, often
+                    // HEIC: the encoder reads its real type.
+                    await useCustomCover(data, fileExtension: "jpg")
                 }
             }
         }
+    }
+
+    /// Prepares the picked cover off the main thread — HEIC to JPEG, no
+    /// location — so the leaf gets the same file a cover picked later
+    /// would. A picture whose location cannot be removed is not taken.
+    private func useCustomCover(_ data: Data, fileExtension: String) async {
+        let prepared = try? await Task.detached(priority: .userInitiated) {
+            try VaultImageEncoder.prepare(data, fileExtension: fileExtension)
+        }.value
+        guard let prepared else { return }
+        // Built-in gradient choice resets so the custom image is the
+        // visible selection.
+        standaloneStyle.cover = nil
+        standaloneStyle.customCoverData = prepared.data
+        standaloneStyle.customCoverExt = prepared.fileExtension
     }
 
     @ViewBuilder

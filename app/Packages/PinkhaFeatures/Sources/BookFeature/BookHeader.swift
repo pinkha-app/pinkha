@@ -119,17 +119,15 @@ public struct BookHeaderView: View {
         .photosPicker(isPresented: $photosPickerOpen, selection: $photoSelection, matching: .images)
         .fileImporter(isPresented: $filePickerOpen, allowedContentTypes: [.image]) { result in
             if case .success(let url) = result {
-                vm.saveCoverFromFile(url)
+                Task { await vm.saveCoverFromFile(url) }
             }
         }
         .onChange(of: photoSelection) { _, item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    await MainActor.run {
-                        vm.saveCoverFromData(data)
-                        photoSelection = nil
-                    }
+                    photoSelection = nil
+                    await vm.saveCoverFromData(data)
                 }
             }
         }

@@ -1088,29 +1088,52 @@ Pinkha produisait jusqu'au 2026-12-16.
 
 **Recommandation : 2.** Le vault est fait pour être lu ailleurs.
 
-**En place depuis #489 (2026-12-16), pour les nouvelles images.**
-`VaultImageEncoder` (PinkhaCore, ImageIO) s'applique à l'insertion, pour les
-quatre sources (Photos, appareil photo, Fichiers, Coller), hors du fil
-principal :
+**En place depuis #489 et #498 (2026-12-16), pour les nouvelles images et
+couvertures.** `VaultImageEncoder` (PinkhaCore, ImageIO) s'applique à
+l'insertion d'une image (Photos, appareil photo, Fichiers, Coller) **et** à
+tout enregistrement de couverture, de feuille comme de livre
+(`CoverImageStorage.save`), hors du fil principal.
+
+**Règle 1 — le format.**
 
 | entrée | stockée |
 |---|---|
-| JPEG, PNG, GIF, WebP, AVIF, BMP, SVG (ce qu'Obsidian affiche) | **octets inchangés** ; l'extension suit les octets, pas l'étiquette |
+| JPEG, PNG, GIF, WebP, AVIF, BMP, SVG (ce qu'Obsidian affiche) **sans lieu** | **octets inchangés** ; l'extension suit les octets, pas l'étiquette |
 | HEIC, HEIF, TIFF… (tout autre format qu'ImageIO décode) | **JPEG** qualité 0,9 → `<uuid>.jpg` |
 | idem **avec transparence** | **PNG** (le JPEG n'a pas d'alpha : fond noir sinon) |
-| illisible par ImageIO | inchangée (jamais perdue) |
+| illisible par ImageIO (SVG…) | inchangée (jamais perdue ; ses métadonnées ne sont pas lues) |
 | appareil photo | JPEG 0,9 directement (une seule compression avec perte) |
 
 Le réencodage garde les dimensions en pixels, l'orientation (étiquette, pas
-pixels tournés) et le profil colorimétrique (Display P3) ; il **retire le
-GPS**, en EXIF comme en XMP (`kCGImagePropertyGPSDictionary` à nul dans
-`CGImageDestinationAddImageFromSource`). Une feuille voyage en `.pinkha` et
-peut être publiée : elle ne dit plus où ses photos ont été prises. Une image
-déjà lisible garde ses octets, **métadonnées comprises** : pas de seconde
-compression d'un JPEG.
+pixels tournés) et le profil colorimétrique (Display P3).
 
-Reste en suite : les **couvertures** (`CoverImageStorage`) acceptent encore
-le HEIC ; et la conversion des HEIC **existants** (§ 21).
+**Règle 2 — jamais de lieu.** Une feuille voyage en `.pinkha` et sera
+**publiée en page web** (phase 5) : aucune image ne doit dire où elle a été
+prise. « Lieu » = le GPS EXIF et son miroir XMP (`exif:GPS*`), plus les champs
+textuels IPTC/XMP (`photoshop:City/State/Country`,
+`Iptc4xmpCore:Location/CountryCode`, `Iptc4xmpExt:LocationCreated/Shown`).
+Hors d'atteinte, comme Apple le dit pour `kCGImageMetadataShouldExcludeGPS` :
+une MakerNote de fabricant ou un espace XMP propriétaire.
+
+| format gardé, **avec** lieu | traitement | pixels |
+|---|---|---|
+| **JPEG** | réécrit **sans recompression** : `CGImageDestinationCopyImageSource` + `kCGImageDestinationMetadata` (métadonnées de la source moins le lieu) + `kCGImageMetadataShouldExcludeGPS` | **identiques**, même flux compressé |
+| **PNG** | la copie en place « réussit » mais laisse le GPS du bloc `eXIf` (mesuré) → **réécrit en PNG** | identiques (PNG est sans perte) |
+| **GIF, WebP, AVIF, BMP** | la copie en place est refusée (« not supported for lossless metadata modification ») → **PNG** ; une animation devient un APNG, chaque image et son délai gardés, sans métadonnées | identiques ; le fichier grossit pour un WebP/AVIF avec perte |
+| impossible à nettoyer | **refusée** avec un message, jamais gardée en silence | — |
+
+Le reste des métadonnées (orientation, profil, mots-clés, date) est gardé.
+Une image **sans** lieu garde ses octets, métadonnées comprises.
+
+Formats acceptés par la copie sans recompression : Apple (QA1895) cite
+**JPEG, PNG, PSD, TIFF** ; HEIC aussi (mesuré). Pinkha s'en sert pour le
+JPEG ; PNG ne retire pas son GPS par ce chemin, et TIFF/HEIC/PSD sont de
+toute façon réencodés (règle 1). Chaque sortie est relue : un lieu restant
+fait échouer l'enregistrement.
+
+Reste en suite : la conversion des HEIC **existants** (§ 21) ; les images et
+couvertures **importées** (Notion, paquet `.pinkha` reçu) passent par Rust et
+non par cet encodeur.
 
 ### O7 — D'où vient le titre
 

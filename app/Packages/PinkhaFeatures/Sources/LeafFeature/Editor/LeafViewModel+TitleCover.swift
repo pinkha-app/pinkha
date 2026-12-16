@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 import PinkhaComposer
+import PinkhaCore
 import PinkhaFFI
 
 // ── Title and cover ───────────────────────────────────────────────────────────
@@ -175,32 +176,33 @@ public extension LeafViewModel {
         } catch { report(error) }
     }
 
-    func saveCoverImage(data: Data, fileExtension: String = "jpg") {
+    /// Stores a picked cover — re-encoded and without its location, off
+    /// the main thread (`CoverImageStorage.save`) — then points the leaf at it.
+    func saveCoverImage(data: Data, fileExtension: String = "jpg") async {
+        let leafId = leafId
         do {
-            let nom = try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: fileExtension)
-            saveCover(nom)
+            let name = try await Task.detached(priority: .userInitiated) {
+                try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: fileExtension)
+            }.value
+            saveCover(name)
         } catch { report(error) }
     }
 
-    func saveCoverImageFromFile(_ url: URL) {
+    func saveCoverImageFromFile(_ url: URL) async {
         let acces = url.startAccessingSecurityScopedResource()
         defer {
             if acces { url.stopAccessingSecurityScopedResource() }
         }
         do {
             let data = try Data(contentsOf: url)
-            let ext = Self.imageExtension(url.pathExtension)
-            let nom = try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: ext)
-            saveCover(nom)
+            await saveCoverImage(data: data, fileExtension: Self.imageExtension(url.pathExtension))
         } catch { report(error) }
     }
 
-    static func writeCoverImage(data: Data, leafId: String, fileExtension: String) throws -> String {
-        let directory = try coversDirectory()
-        let nom = leafId.replacingOccurrences(of: "/", with: "-") + "." + fileExtension
-        let url = directory.appendingPathComponent(nom)
-        try data.write(to: url, options: .atomic)
-        return nom
+    /// The file is named after the leaf; its extension follows the bytes
+    /// once prepared (a HEIC lands as `<leafId>.jpg`).
+    nonisolated static func writeCoverImage(data: Data, leafId: String, fileExtension: String) throws -> String {
+        try CoverImageStorage.save(data, baseName: leafId, fileExtension: fileExtension)
     }
 
     /// Storage directory for cover images. Accessible by `LeafDecorView`.

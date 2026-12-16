@@ -196,6 +196,8 @@ public struct LeafDecorView: View {
                         .resizable()
                         .scaledToFill()
                         .clipped()
+                        // Never spoken; lets a UI test see which file is shown.
+                        .accessibilityIdentifier("leaf-cover-\(id)")
                 } else {
                     Color.secondary.opacity(0.1)
                 }

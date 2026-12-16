@@ -29,4 +29,23 @@ final class ImageInsertionUITests: XCTestCase {
         XCTAssertTrue(picture.identifier.hasSuffix(".jpg"),
                       "stored as \(picture.identifier), not as a JPEG")
     }
+
+    /// Covers follow the same rules (`--ui-test-cover-heic`): a HEIC cover
+    /// is shown from `<leafId>.jpg`.
+    func testAHEICCoverIsShownFromAJPEGFile() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-cover-heic"]
+        app.launch()
+
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "seeded leaf never appeared")
+        row.tap()
+
+        let cover = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'leaf-cover-'"))
+            .firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 15), "the cover never showed")
+        XCTAssertTrue(cover.identifier.hasSuffix(".jpg"),
+                      "stored as \(cover.identifier), not as a JPEG")
+    }
 }

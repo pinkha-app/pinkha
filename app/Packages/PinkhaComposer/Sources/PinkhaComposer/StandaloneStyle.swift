@@ -24,10 +24,9 @@ public struct StandaloneStyle: Equatable {
     /// (cover is a short string) without leaking image bytes into the
     /// meta row.
     public var customCoverData: Data? = nil
-    /// File extension to use when persisting `customCoverData`. Defaults
-    /// to `"jpg"` ; PhotosPicker normalises to JPEG when reading via
-    /// `loadTransferable(type: Data.self)`, fileImporter preserves the
-    /// original (`heic`, `png`, …).
+    /// File extension to use when persisting `customCoverData`, as
+    /// `VaultImageEncoder` prepared it (`jpg`, `png`…). Saving prepares
+    /// the bytes again, so an unprepared value is still corrected.
     public var customCoverExt: String = "jpg"
 
     public init(

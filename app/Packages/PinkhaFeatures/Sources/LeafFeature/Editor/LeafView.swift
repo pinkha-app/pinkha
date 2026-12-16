@@ -247,8 +247,8 @@ public struct LeafView: View {
                 cover: vm.cover, icone: vm.icon, recentEmojis: recentEmojis,
                 verrouille: vm.locked,
                 onCouverture: { vm.saveCover($0) },
-                onImageData: { data in vm.saveCoverImage(data: data) },
-                onImageFichier: { url in vm.saveCoverImageFromFile(url) },
+                onImageData: { data in Task { await vm.saveCoverImage(data: data) } },
+                onImageFichier: { url in Task { await vm.saveCoverImageFromFile(url) } },
                 onIcone: { nouvelleIcone in
                     // The icon is now persisted in the Rust leaf via the
                     // FFI — same model as the cover. The legacy UserDefaults
@@ -668,8 +668,12 @@ public struct LeafView: View {
         // actually changed.
         .task(id: vm.leafId) { await vm.refreshVerses() }
         .task {
-            guard UITestImageSeed.isRequested, let photo = UITestImageSeed.heicPhoto() else { return }
-            await vm.addImage(photo, afterId: nil)
+            guard UITestImageSeed.insertsImage || UITestImageSeed.setsCover,
+                  let photo = UITestImageSeed.heicPhoto() else { return }
+            if UITestImageSeed.insertsImage { await vm.addImage(photo, afterId: nil) }
+            if UITestImageSeed.setsCover {
+                await vm.saveCoverImage(data: photo.data, fileExtension: photo.fileExtension)
+            }
         }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
