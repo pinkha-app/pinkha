@@ -177,8 +177,59 @@ qu'il le veut.
 | Client | Comment | À construire |
 |---|---|---|
 | **Claude Code** | lit le vault directement (des fichiers) — sur Mac, `~/Library/Mobile Documents/iCloud~com~gloiiire~pinkha/Documents/Library/` (dossier de Pinkha), ou `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/<vault>/` si le vault est partagé avec Obsidian | rien |
-| **Claude Desktop** | `crates/pinkha-mcp` en **stdio**, branché sur le vault | brancher le crate sur `MarkdownVaultStore` |
+| **Claude Desktop** | `crates/pinkha-mcp` en **stdio**, branché sur le vault | **fait** (phase 4, #486) — ci-dessous |
 | **claude.ai** (web et mobile) | connecteur MCP **distant** | un serveur — **optionnel, en dernier** (§ 6) |
+
+### Claude Desktop — `pinkha-mcp` (phase 4, livrée le 2026-12-16)
+
+Mode d'emploi, configuration de Claude Desktop et liste des outils :
+**`crates/pinkha-mcp/README.md`**.
+
+```
+Claude Desktop ──stdio──► pinkha-mcp ── rmcp (SDK officiel)
+                              │
+                          Library ── use cases (super_search, query_with_rollups…)
+                              │
+                   MarkdownVaultStore ── index SQLite dans ~/Library/Caches/pinkha-mcp/
+                              │
+                   StdFileSystem (lecture seule par défaut) ── le vault
+```
+
+- **Le vault en argument** : `pinkha-mcp <dossier> [--allow-writes]
+  [--cache-dir <dossier>]` — le dossier de Pinkha ou un vault Obsidian.
+  L'index vit **hors du vault** (un sous-dossier par vault), et un cache placé
+  dedans est refusé.
+- **Lecture seule par défaut, tenue au port** : sans `--allow-writes`, les
+  fichiers passent par `ReadOnlyFileSystem`, qui refuse toute écriture,
+  déplacement ou mise à la corbeille — quel que soit le chemin pris par un
+  use case. Les outils d'écriture ne sont alors même pas listés.
+- **Outils** : `search` (`super_search`), `list_shelves`, `list_books`,
+  `list_leaves`, `recent_leaves`, `read_leaf` (le fichier **tel qu'il est
+  sur disque**, avec son empreinte SHA-256), `query_book` (lignes d'une vue,
+  valeurs par nom de colonne, relations résolues en titres). Avec
+  `--allow-writes` : `create_leaf` et `append_to_leaf`.
+- **Écrire, sans jamais supprimer** : `append_to_leaf` redemande l'empreinte
+  donnée par `read_leaf` et n'écrit rien si le fichier a changé depuis ; puis
+  il passe par la garde du store (`load_for_editing` : la sauvegarde refuse
+  si le fichier change pendant l'écriture). Le Markdown ajouté est écrit tel
+  quel (bloc brut) et relu à l'appel suivant comme n'importe quel texte tapé
+  dans Obsidian. Aucun outil ne supprime, ne jette ni ne purge.
+- **Fraîcheur** : chaque appel commence par `refresh(None)` (incrémental) —
+  une modification faite dans Obsidian ou l'app est visible à l'appel suivant
+  (test E2E `e2e_disk_edits.rs`).
+- **Protocole** : `rmcp` 3.15 (SDK Rust officiel, sans les fonctions `chrono`
+  et `skill-digest`), qui sert la révision sans état **2026-07-28**
+  (`server/discover`, métadonnées par requête) **et** la poignée de main
+  `initialize` des révisions antérieures. L'ancien serveur, écrit à la main,
+  ne parlait que `2024-11-05` et ouvrait `pinkha.db` (SQLite), que le Mac ne
+  voit pas sur l'iPhone ; il exposait ~65 outils, dont des suppressions.
+
+Sources lues le 2026-12-16 : transport stdio
+(<https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>),
+outils (<https://modelcontextprotocol.io/specification/2025-11-25/server/tools>),
+`rmcp` (<https://docs.rs/rmcp>, <https://github.com/modelcontextprotocol/rust-sdk>),
+configuration de Claude Desktop
+(<https://modelcontextprotocol.io/docs/develop/connect-local-servers>).
 
 ## 6. Le serveur — réduit à l'optionnel
 
@@ -252,7 +303,7 @@ DNS Cloudflare en **DNS seul** ; **Terraform** avec état distant (S3 + verrou)
 | 1 | **Rust** : écriture/lecture sans perte, `MarkdownVaultStore`, SQLite en index | l'invariant tenu sur toute la bibliothèque de test | Pinkha |
 | 2 | **Vault iCloud** : coordination, fantômes, conflits, `.trash/` et la corbeille du système (`trashItem` derrière le FFI, test instrumenté de « Supprimés récemment ») | l'app tourne sur des fichiers | Pinkha |
 | 3 | **Migration** de la bibliothèque existante | les sept ans d'écrits, en fichiers | Pinkha |
-| 4 | **Claude en local** (Code : rien ; Desktop : MCP stdio) | Claude lit Pinkha | Pinkha |
+| 4 | **Claude en local** (Code : rien ; Desktop : MCP stdio) — **fait** (#486, § 5) | Claude lit Pinkha | Pinkha |
 | 5 | **Publication** (jeton de capacité, sans compte) | une feuille → une page web | Pinkha Manager (infra), Pinkha (app) |
 | 6 | **Comptes + miroir + MCP pour claude.ai** | Claude web et mobile lisent Pinkha | Pinkha Manager |
 

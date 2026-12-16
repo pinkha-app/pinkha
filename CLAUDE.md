@@ -72,7 +72,7 @@ pinkha/
 ├── crates/                  Cargo workspace
 │   ├── chaqaq/              Rich text editor autonome (crates.io: chaqaq v0.1.0, MIT OR Apache-2.0)
 │   ├── realm-codec/         Parser/writer Realm v9 binary (crates.io: realm-codec v0.1.0)
-│   └── pinkha-mcp/          MCP server pour Claude (tooling interne)
+│   └── pinkha-mcp/          Serveur MCP stdio : Claude Desktop lit le vault (cf. section dédiée)
 ├── src/                     Le core Rust pinkha (dépend de chaqaq via path)
 ├── pinkha.xcframework/      XCFramework généré par ./build-xcframework.sh (gitignoré)
 ├── swift-bindings/          Headers C (.h + .modulemap) consommés par le xcframework
@@ -236,6 +236,16 @@ app/Sources/
 ```
 
 Règle : un fichier qui doit lire/écrire `AppDelegate.pendingShortcutType` ou observer le scene lifecycle reste **forcément** dans `app/Sources/App/` — sinon il appartient à un package.
+
+### `crates/pinkha-mcp` — Claude Desktop lit le vault (phase 4)
+
+Serveur MCP en **stdio** sur le SDK officiel **`rmcp`** (sert la révision sans état 2026-07-28 et la poignée de main `initialize` des précédentes). `pinkha-mcp <vault> [--allow-writes] [--cache-dir <dossier>]` ouvre le vault avec `MarkdownVaultStore` sur `StdFileSystem`, index SQLite **hors du vault** (`~/Library/Caches/pinkha-mcp/<vault>-<hash>/`), et appelle `refresh(None)` au début de chaque outil.
+
+- **Lecture seule par défaut, tenue au port** : `ReadOnlyFileSystem` refuse toute écriture ; les outils d'écriture ne sont listés qu'avec `--allow-writes`.
+- Outils : `search`, `list_shelves`, `list_books`, `list_leaves`, `recent_leaves`, `read_leaf` (le fichier tel quel + empreinte), `query_book` ; en écriture `create_leaf`, `append_to_leaf` (empreinte redemandée + garde `load_for_editing`). **Aucun outil ne supprime.**
+- `library.rs` = un appel de use case par outil (Rust-first, rien de dupliqué) ; `server.rs` = déclarations `rmcp` minces.
+- Tests : unitaires par outil sur une copie de `vault-samples/`, intégration du binaire en JSON-RPC réel (`tests/integration_stdio.rs`), E2E fichier modifié sur disque (`tests/e2e_disk_edits.rs`).
+- Mode d'emploi et extrait `claude_desktop_config.json` : `crates/pinkha-mcp/README.md`. Plan : `utilities/docs/PINKHA-CLOUD.md` § 5.
 
 ### `crates/chaqaq` — crate autonome (publié sur crates.io)
 
