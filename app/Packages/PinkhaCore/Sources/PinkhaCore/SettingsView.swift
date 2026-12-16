@@ -225,6 +225,23 @@ public struct SettingsView: View {
                 } footer: {
                     Text("Hides every chrome element (tab bar, accessory bubble, toolbar) so you can just read. Trigger with a multi-finger long-press anywhere, or via the eyeglasses entry in the bubble's ⋯ menu. A floating ⊘ button always brings the chrome back.")
                 }
+
+                #if DEBUG
+                // Compiled out of release builds. Verbatim strings keep it out
+                // of the string catalog.
+                Section {
+                    NavigationLink {
+                        TrashProbeView()
+                    } label: {
+                        Label { Text(verbatim: "Trash probe (debug)") } icon: { Image(systemName: "trash.slash") }
+                    }
+                    .tint(.primary)
+                } header: {
+                    Text(verbatim: "Diagnostics")
+                } footer: {
+                    Text(verbatim: "Debug builds only. Measures what the system trash does with throwaway files (vault phase 2, check D1).")
+                }
+                #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
