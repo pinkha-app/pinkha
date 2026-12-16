@@ -5,7 +5,7 @@ import PinkhaDesignSystem
 /// What the Books tab sorts on. The order itself is computed in Rust
 /// (`list_books_sorted`); this enum is the menu's vocabulary and the value
 /// `@AppStorage` keeps between launches.
-public enum BooksSortKey: String, CaseIterable, Identifiable, SortMenuKey {
+public enum BooksSortKey: String, CaseIterable, Identifiable, Sendable, SortMenuKey {
     case manual, name, createdAt, updatedAt, publishedAt
 
     public static let `default`: BooksSortKey = .updatedAt
