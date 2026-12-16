@@ -148,9 +148,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: pommier
-        uses: gloiiire/pommier@530da887e1ac5b365b6e2286588087ff8138305c # v1.0.5
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
         with:
-          version: 1.0.5
+          version: 1.1.0
       - name: La clé répond
         run: pommier config check
       - name: Le numéro public

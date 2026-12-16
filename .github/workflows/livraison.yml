@@ -220,9 +220,9 @@ jobs:
       # 2026-12-01), gardés dans le dépôt jusqu'à la première vraie livraison
       # réussie avec lui — le retour arrière est un revert.
       - name: pommier
-        uses: gloiiire/pommier@530da887e1ac5b365b6e2286588087ff8138305c # v1.0.5
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
         with:
-          version: 1.0.5
+          version: 1.1.0
 
       # **Avant de dépenser**, pas au téléversement. ONT a perdu trois
       # livraisons en quinze jours sur un numéro public déjà approuvé : le refus
@@ -452,9 +452,9 @@ jobs:
       # 2026-12-01), gardés dans le dépôt jusqu'à la première vraie livraison
       # réussie avec lui — le retour arrière est un revert.
       - name: pommier
-        uses: gloiiire/pommier@530da887e1ac5b365b6e2286588087ff8138305c # v1.0.5
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
         with:
-          version: 1.0.5
+          version: 1.1.0
       # `pommier beta` : vérifie le groupe AVANT d'attendre le build, attend
       # le traitement d'Apple, rattache (seulement à un groupe externe ; un
       # groupe interne reçoit tout build sans revue), relance 20 × 30 s sur le
@@ -494,9 +494,9 @@ jobs:
       # 2026-12-01), gardés dans le dépôt jusqu'à la première vraie livraison
       # réussie avec lui — le retour arrière est un revert.
       - name: pommier
-        uses: gloiiire/pommier@530da887e1ac5b365b6e2286588087ff8138305c # v1.0.5
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
         with:
-          version: 1.0.5
+          version: 1.1.0
       # `pommier submit` : contact de revue résolu AVANT toute requête (Apple
       # répond sinon par un 409 muet), attente du build, version créée ou
       # reprise en AFTER_APPROVAL, refus si la fiche n'a pas de captures,
