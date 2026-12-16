@@ -8,7 +8,7 @@ import PinkhaCore
 
 /// Where a new image comes from. Every path hands back the original bytes
 /// with their type; `LeafViewModel.addImage` then re-encodes what Obsidian
-/// cannot show (HEIC → JPEG) and keeps the rest byte for byte.
+/// cannot show (HEIC → JPEG) and removes any location (`VaultImageEncoder`).
 public enum ImageSource: CaseIterable, Identifiable {
     case photos, camera, files, paste
     public var id: Self { self }

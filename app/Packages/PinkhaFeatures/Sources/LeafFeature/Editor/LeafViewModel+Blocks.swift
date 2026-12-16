@@ -49,14 +49,14 @@ public extension LeafViewModel {
     }
 
     /// Saves a picked image and inserts an image block for it after
-    /// `afterId` (or at the end). A format Obsidian cannot show (HEIC…) is
-    /// re-encoded as JPEG first, off the main thread (`VaultImageEncoder`);
-    /// the others keep their bytes. Undo removes the block; the file stays,
-    /// so redo can bring it back.
+    /// `afterId` (or at the end). Off the main thread, `VaultImageEncoder`
+    /// re-encodes what Obsidian cannot show (HEIC → JPEG) and removes any
+    /// location; a picture without one keeps its bytes. Undo removes the
+    /// block; the file stays, so redo can bring it back.
     func addImage(_ picked: PickedImage, afterId: String?) async {
         do {
             let file = try await Task.detached(priority: .userInitiated) {
-                let prepared = VaultImageEncoder.prepare(picked.data, fileExtension: picked.fileExtension)
+                let prepared = try VaultImageEncoder.prepare(picked.data, fileExtension: picked.fileExtension)
                 return try ImageStorage.save(prepared.data, fileExtension: prepared.fileExtension)
             }.value
             let content = BlockContentFfi.image(file: file, caption: [], width: .full)

@@ -158,6 +158,8 @@ targets:
     deploymentTarget: "26.1"
     sources:
       - path: Tests/Unit
+      # Générateurs d'images de test (TestPicture), communs aux deux cibles.
+      - path: Tests/Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gloiiire.pinkha.tests
@@ -174,6 +176,7 @@ targets:
     deploymentTarget: "26.1"
     sources:
       - path: Tests/Integration
+      - path: Tests/Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gloiiire.pinkha.integration

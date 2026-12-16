@@ -3,14 +3,19 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// `--ui-test-insert-heic`: an opened leaf receives an iPhone-like photo
-/// (HEIC, GPS position) through `LeafViewModel.addImage`, the path every
-/// image source takes. XCUITest cannot drive the photo picker on the
+/// An opened leaf receives an iPhone-like photo (HEIC, GPS position):
+/// `--ui-test-insert-heic` through `LeafViewModel.addImage`, the path every
+/// image source takes; `--ui-test-cover-heic` through `saveCoverImage`, the
+/// path of a picked cover. XCUITest cannot drive the photo picker on the
 /// simulator; this lets it check what a real insertion stores. Same family
 /// as `--ui-test-data` / `--ui-test-reader-customize`.
 enum UITestImageSeed {
-    static var isRequested: Bool {
+    static var insertsImage: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-insert-heic")
+    }
+
+    static var setsCover: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-cover-heic")
     }
 
     static func heicPhoto() -> PickedImage? {
