@@ -225,7 +225,12 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
             isDeleting = true
             let currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
             DispatchQueue.main.async { [weak self] in
-                self?.parent.onMergeAvecPrecedent?(currentSpans)
+                guard let self else { return }
+                let removed = self.parent.onMergeAvecPrecedent?(currentSpans) ?? false
+                // When the block stays (the merge was refused), it is still
+                // being edited: leaving the flag up would skip the save on
+                // the next end of editing.
+                if !removed { self.isDeleting = false }
             }
             return false
         }

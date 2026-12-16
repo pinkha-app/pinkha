@@ -37,7 +37,7 @@ public struct RichTextEditor: UIViewRepresentable {
     var onSaveSpans: (([InlineTextFfi]) -> Void)? = nil
     var onNewBlock: (([InlineTextFfi]) -> Void)?
     var onDeleteBloc: (() -> Void)?
-    var onMergeAvecPrecedent: (([InlineTextFfi]) -> Void)?
+    var onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)?
     var onConvert: ((BlockContentFfi) -> Void)?
     var onLongPressSelection: (() -> Void)? = nil
     var onNavigatePrevious: (() -> Void)? = nil
@@ -122,7 +122,7 @@ public struct RichTextEditor: UIViewRepresentable {
         onSaveSpans: (([InlineTextFfi]) -> Void)? = nil,
         onNewBlock: (([InlineTextFfi]) -> Void)? = nil,
         onDeleteBloc: (() -> Void)? = nil,
-        onMergeAvecPrecedent: (([InlineTextFfi]) -> Void)? = nil,
+        onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
         onConvert: ((BlockContentFfi) -> Void)? = nil,
         onLongPressSelection: (() -> Void)? = nil,
         onNavigatePrevious: (() -> Void)? = nil,
