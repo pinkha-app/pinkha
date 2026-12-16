@@ -24,12 +24,15 @@ import sys
 
 # The brand palette (landing-page/src/styles/global.css): ink, cream, clay.
 # Dark: ink page, cream text, light clay accents. Light: cream page, ink text,
-# deep clay accents. Every text/stroke pair keeps a contrast of 5:1 or more.
+# deep clay accents. Every foreground (text, gold, copper, line, muted) keeps
+# a contrast of 7:1 or more against every background (page, card, group):
+# WCAG AAA, because the author reads with low vision. Copper and the group
+# fills are nudged off the brand tokens to get there.
 THEMES = {
     "dark": dict(page="#18100A", card="#261A13", text="#F4ECDF", gold="#E0AD7E",
-                 copper="#C9874F", line="#E0AD7E", group="#3A2A1F", muted="#D9C39C"),
-    "light": dict(page="#FAF6F0", card="#FFFDF9", text="#18100A", gold="#7E4923",
-                  copper="#5C321A", line="#261A13", group="#F4ECDF", muted="#3A2A1F"),
+                 copper="#DDA26E", line="#E0AD7E", group="#2E2018", muted="#D9C39C"),
+    "light": dict(page="#FAF6F0", card="#FFFDF9", text="#18100A", gold="#6E3F1E",
+                  copper="#5C321A", line="#261A13", group="#F7F0E4", muted="#3A2A1F"),
 }
 
 
