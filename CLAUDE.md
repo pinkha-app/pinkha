@@ -932,7 +932,7 @@ ontbible.com/corpus/manifeste.json   schema 2, contrat 4, ETag, cache 5 min
 ### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
 **Depuis le 2026-12-10, les appels à App Store Connect passent par
-[`pommier`](https://github.com/gloiiire/pommier)** (binaire Rust, épinglé par commit à 1.0.5
+[`pommier`](https://github.com/gloiiire/pommier)** (binaire Rust, épinglé par commit à 1.1.0
 dans les workflows) : `available`, `beta`, `submit --asset`, `listing push`,
 `assets push`. Le contenu de la fiche vit dans **`app/store.json`** (texte en-US,
 catégorie, âge, prix, contact de revue en `$ASC_CONTACT_*`, captures). Le job CI
