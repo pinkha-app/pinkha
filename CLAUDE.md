@@ -871,6 +871,49 @@ fantômes comptés présents, verdict `vaultUnreachable` jamais confondu avec
 un vault vide). Décisions : `PHASE-2-VAULT-APP.md` § 6.3–6.4, « Tranché
 dans R7 ».
 
+**Dans l'app (S5, #473)** — le vault a le même filet que la base classique,
+jamais le sien mélangé à l'autre :
+
+- **Instantanés automatiques** : `LibrarySnapshots.runVaultIfDue(api:key:vaultRoot:)`
+  au passage en arrière-plan, à la place de `runIfDue` (que le mode vault
+  n'appelle jamais : la rotation classique ne tourne pas). Même cadence (6 h,
+  7 copies, 15 min si l'instantané est resté en local). `SnapshotSeries`
+  (`.classic` / `.vault(key:)`) porte le dossier, le préfixe et les clés
+  `UserDefaults` de chaque série : chaque vault a sa cadence, et la série
+  classique garde ses clés d'origine. Destination :
+  `<conteneur>/Documents/Snapshots/Vault/<clé>/`, repli
+  `Application Support/Pinkha/Snapshots/Vault/<clé>/` — et
+  `LibrarySnapshots.choose` écarte tout dossier **à l'intérieur** du vault
+  (un vault choisi sur `Documents/` contiendrait le dossier iCloud). Un
+  instantané qui échoue (lecture annulée par la suspension) n'est pas compté :
+  le passage suivant réessaie. Contrairement au `VACUUM INTO` classique, il
+  lit chaque fichier sous coordination, d'où `BackgroundAssertion`
+  (`beginBackgroundTask`) autour de lui dans `ContentView`.
+- **Sauvegarde** (`VaultBackupView` + `VaultBackupModel`, `PinkhaCore/Vault/`) :
+  l'entrée « Backup » du menu « … » reste visible en mode vault et ouvre
+  cette vue (injection explicite `.environment(store)`, comme `BackupView`).
+  Liste des instantanés, plus récent d'abord, avec leurs chiffres ; « Empty »
+  et les instantanés sans octets ne se restaurent pas. « Restore missing
+  leaves » passe par une confirmation qui dit ce qu'elle fait, puis affiche
+  restaurées / déjà là / place prise / abîmées, les chemins restaurés (pour
+  les renvoyer au Compost si l'on veut annuler : la restauration n'ajoute
+  que des fichiers) et où est la copie `…-before-restore`. Le catalogue est
+  Swift (`SnapshotCatalog.all(of:)`), pas `list_vault_snapshots` : `std::fs`
+  ne voit pas un fantôme iCloud `.vault-….db.icloud` ; chaque lecture passe
+  par `SnapshotCatalog.withLocalFile`.
+- **Export** : `export_vault` dans un dossier temporaire, nommé
+  `vault-YYYYMMDD-HHMMSS.db` (remis dans `Snapshots/Vault/<clé>/`, il
+  redevient un instantané restaurable), puis la feuille de partage par
+  `UIActivityViewController` (`ShareSheet`), pas `fileExporter` ni
+  `ShareLink` : le fichier n'existe qu'après un travail asynchrone, et
+  `fileExporter` exigerait un `FileDocument`, donc tout le vault en mémoire.
+  Le dossier temporaire est supprimé à la fermeture de la feuille. Les images
+  de `_assets/` n'y sont pas (§ 6.3) : elles restent dans le dossier du vault.
+- **Relevé** : le verdict d'un vault n'arrive qu'après son ouverture (tâche
+  détachée), donc après le `.task` qui lit celui de la base classique ;
+  `ContentView` l'observe par `.onChange(of: store.launchVerdict)`, et
+  `libraryVanished` propose « Choose a snapshot » → la sauvegarde du vault.
+
 ### ⚠️ Les tests XCUITest ne passent plus — l'app ne se déclare jamais au repos
 
 Constaté le 2026-09-02 : XCUITest n'obtient plus l'arbre d'accessibilité de
@@ -1257,6 +1300,7 @@ xcodebuild test -project app/Pinkha.xcodeproj -scheme Pinkha -destination 'id=<U
 **Launch arguments pour UI tests** (évitent `typeText`, flaky sur simulateur iOS 26) :
 - `--ui-test-data` : DB éphémère + 2 docs pré-seedés ("Seeded Note 1", "Seeded Note 2")
 - `--ui-test-clean` : DB éphémère vide (pour tester l'état vide)
+- `--ui-test-backup` : ouvre la feuille « Backup » (celle du vault en mode vault) une fois la bibliothèque ouverte ; en DEBUG, `--ui-test-vault-restore` demande la restauration du plus récent instantané restaurable (la confirmation s'affiche) et `--ui-test-vault-restore-confirm` la confirme — vérifier ces écrans au simulateur sans toucher l'écran
 - **Règle** : toute fonctionnalité doit avoir des tests aux 3 niveaux, pas seulement les features critiques.
 
 ## Notes

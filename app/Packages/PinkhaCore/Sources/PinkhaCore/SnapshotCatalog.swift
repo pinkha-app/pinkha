@@ -27,18 +27,18 @@ public enum SnapshotCatalog {
     /// Nom canonique d'un fichier d'instantané, ou `nil` si ce n'en est pas
     /// un. Accepte la forme fantôme d'iCloud (`.pinkha-….db.icloud`), qu'un
     /// fichier non encore téléchargé peut prendre dans le dossier.
-    static func canonicalName(_ raw: String) -> String? {
+    static func canonicalName(_ raw: String, prefix: String = SnapshotSeries.classic.filePrefix) -> String? {
         var name = raw
         if name.hasPrefix("."), name.hasSuffix(".icloud") {
             name = String(name.dropFirst().dropLast(".icloud".count))
         }
-        guard name.hasPrefix("pinkha-"), name.hasSuffix(".db") else { return nil }
+        guard name.hasPrefix(prefix), name.hasSuffix(".db") else { return nil }
         return name
     }
 
     /// Date portée par le nom (`pinkha-20260902-170422….db`, en UTC).
-    static func date(fromName name: String) -> Date? {
-        let stamp = name.dropFirst("pinkha-".count).prefix("yyyyMMdd-HHmmss".count)
+    static func date(fromName name: String, prefix: String = SnapshotSeries.classic.filePrefix) -> Date? {
+        let stamp = name.dropFirst(prefix.count).prefix("yyyyMMdd-HHmmss".count)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "UTC")
@@ -51,15 +51,16 @@ public enum SnapshotCatalog {
     }
 
     /// Les instantanés de `dir`, du plus récent au plus ancien.
-    static func entries(in dir: URL, inCloud: Bool) -> [SnapshotEntry] {
+    static func entries(in dir: URL, inCloud: Bool,
+                        prefix: String = SnapshotSeries.classic.filePrefix) -> [SnapshotEntry] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        let canonical = Set(names.compactMap(canonicalName))
+        let canonical = Set(names.compactMap { canonicalName($0, prefix: prefix) })
         return canonical
             .sorted(by: >)   // l'horodatage en tête du nom : ordre alphabétique = chronologique
             .map { name in
                 SnapshotEntry(
                     url: dir.appendingPathComponent(name),
-                    date: date(fromName: name),
+                    date: date(fromName: name, prefix: prefix),
                     inCloud: inCloud,
                     isSafetyCopy: isSafetyCopy(name)
                 )
@@ -70,12 +71,22 @@ public enum SnapshotCatalog {
 
     /// Tous les instantanés connus : iCloud d'abord, puis l'appareil.
     public static func all() -> [SnapshotEntry] {
+        all(of: .classic)
+    }
+
+    /// The snapshots of one series — a vault's live in `Snapshots/Vault/<key>/`.
+    /// Its folders are named, never created: looking must leave no trace.
+    ///
+    /// Listed here rather than by Rust's `list_vault_snapshots`, which reads
+    /// the folder with `std::fs`: an iCloud snapshot not downloaded yet is a
+    /// hidden `.vault-….db.icloud` there, invisible to it.
+    public static func all(of series: SnapshotSeries) -> [SnapshotEntry] {
         var result: [SnapshotEntry] = []
-        if let cloud = LibrarySnapshots.cloudDirectory() {
-            result += entries(in: cloud, inCloud: true)
+        if let cloud = LibrarySnapshots.cloudDirectory(for: series, create: false) {
+            result += entries(in: cloud, inCloud: true, prefix: series.filePrefix)
         }
-        if let local = try? LibrarySnapshots.localDirectory() {
-            result += entries(in: local, inCloud: false)
+        if let local = try? LibrarySnapshots.localDirectory(for: series, create: false) {
+            result += entries(in: local, inCloud: false, prefix: series.filePrefix)
         }
         return result
     }
