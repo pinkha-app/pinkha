@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::domain::leaf::{Block, BlockContent, InlineText, Leaf};
-use crate::infrastructure::vault::dates::same_instant;
+use crate::infrastructure::vault::dates::same_date as same_instant;
 
 use super::colors;
 use super::inline_write::normalize;

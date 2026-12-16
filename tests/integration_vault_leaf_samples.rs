@@ -7,7 +7,7 @@ use pinkha::domain::leaf::{BlockContent, ImageWidth, InlineStyle};
 use pinkha::infrastructure::vault::leaf_format::provisional_leaf_id;
 use vault_support::{SampleVault, VERSE_REFERENCE};
 
-const PARIS: chrono_tz::Tz = chrono_tz::Europe::Paris;
+use vault_support::zones::PARIS;
 
 /// The files in the syntax the spec recommends — the writer's own output.
 const CANONICAL: [&str; 14] = [

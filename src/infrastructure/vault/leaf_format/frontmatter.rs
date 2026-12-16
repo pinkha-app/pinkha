@@ -1,6 +1,7 @@
 //! A leaf's frontmatter (`VAULT-FORMAT.md` § 4, dates § 16).
 //!
-//! Read with `yaml-rust2`; written with [`yaml_emit`]. The source is kept
+//! Read with `yaml-rust2`; written with the vault's [`yaml`] emitter, in
+//! Obsidian's form. The source is kept
 //! **per entry**: an unchanged property, a property Pinkha does not know
 //! (`tags`, `aliases`, a book column), a comment — each is written back with
 //! its exact text and in its place. Only a property whose value changed is
@@ -10,18 +11,24 @@ use std::collections::HashSet;
 
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
+use yaml_rust2::yaml::Hash;
 use yaml_rust2::{Yaml, YamlLoader};
 
 use crate::domain::leaf::{InlineText, Leaf, ReaderSettings};
 
 use super::inline_parse::parse_inline;
 use super::inline_write::{Style, normalize, write_inline};
-use super::{ASSETS_DIR, ParseContext, VaultFormatError, WriteContext, provisional_leaf_id};
+use super::{
+    ASSETS_DIR, LeafSource, ParseContext, RowFrontmatter, VaultFormatError, WriteContext,
+    provisional_leaf_id,
+};
+use crate::infrastructure::vault::book_format::row::{FrontmatterValue, frontmatter_entry};
 use crate::infrastructure::vault::dates::{
-    ZoneOffsets, parse_instant, parse_wall_clock, read_date_pair, same_instant, write_date_pair,
+    WallClockZone, parse_instant, parse_wall_clock, read_instant_pair, same_date,
+    write_instant_pair,
 };
 use crate::infrastructure::vault::file_name::{file_stem_for_title, without_duplicate_suffix};
-use crate::infrastructure::vault::yaml_emit::{self, YamlValue};
+use crate::infrastructure::vault::yaml::{self, Node};
 
 /// The keys Pinkha owns, in the order it writes them (§ 4.1).
 const KEYS: [&str; 28] = [
@@ -84,6 +91,7 @@ pub(crate) struct ReadFrontmatter {
     pub has_stored_id: bool,
     pub edited_outside: bool,
     pub deleted_at: Option<String>,
+    pub mapping: Hash,
 }
 
 /// Splits `text` into lines that keep their line ending.
@@ -115,16 +123,21 @@ pub(crate) fn read(
         None
     };
     let Some(close_index) = close_index else {
-        return Ok(build(None, Vec::new(), 0, ctx));
+        return Ok(build(None, Hash::new(), 0, ctx));
     };
     let yaml_lines = &lines[1..close_index];
     let yaml_text: String = yaml_lines.concat();
     let docs = YamlLoader::load_from_str(&yaml_text)
-        .map_err(|e| VaultFormatError::InvalidFrontmatter(e.to_string()))?;
+        .map_err(|e| VaultFormatError::InvalidYaml(e.to_string()))?;
     let mapping = match docs.into_iter().next() {
-        None | Some(Yaml::Null) => Vec::new(),
-        Some(Yaml::Hash(hash)) => hash.into_iter().collect::<Vec<_>>(),
-        Some(_) => return Err(VaultFormatError::FrontmatterNotAMapping),
+        None | Some(Yaml::Null) => Hash::new(),
+        Some(Yaml::Hash(hash)) => hash,
+        Some(_) => {
+            return Err(VaultFormatError::invalid(
+                "frontmatter",
+                "not a mapping of properties",
+            ));
+        }
     };
     let (entries, opaque) = split_entries(yaml_lines, &mapping);
     let body_start: usize = lines[..=close_index].iter().map(|l| l.len()).sum();
@@ -139,7 +152,7 @@ pub(crate) fn read(
 
 /// One entry per top-level key, each with its exact lines; comments and
 /// blank lines stay with the entry above them.
-fn split_entries(lines: &[&str], mapping: &[(Yaml, Yaml)]) -> (Vec<Entry>, bool) {
+fn split_entries(lines: &[&str], mapping: &Hash) -> (Vec<Entry>, bool) {
     let mut entries: Vec<Entry> = Vec::new();
     for line in lines {
         let starts_entry = line
@@ -217,16 +230,11 @@ fn yaml_bool(value: &Yaml) -> Option<bool> {
 
 fn build(
     source: Option<FrontmatterSource>,
-    mapping: Vec<(Yaml, Yaml)>,
+    mapping: Hash,
     body_start: usize,
     ctx: &ParseContext<'_>,
 ) -> ReadFrontmatter {
-    let get = |key: &str| {
-        mapping
-            .iter()
-            .find(|(k, _)| yaml_text(k).as_deref() == Some(key))
-            .map(|(_, v)| v)
-    };
+    let get = |key: &str| mapping.get(&Yaml::String(key.to_string()));
     let text = |key: &str| get(key).and_then(yaml_text);
     let stored_id = text("id").and_then(|s| Uuid::parse_str(s.trim()).ok());
     let has_stored_id = stored_id.is_some();
@@ -251,12 +259,12 @@ fn build(
         None => plain_runs(ctx.file_stem),
     };
 
-    let created = read_date_pair(
+    let created = read_instant_pair(
         text("created").as_deref(),
         text("pinkha_created").as_deref(),
         ctx.zone,
     );
-    let published = read_date_pair(
+    let published = read_instant_pair(
         text("published").as_deref(),
         text("pinkha_published").as_deref(),
         ctx.zone,
@@ -271,6 +279,7 @@ fn build(
         .any(|k| get(k).is_some())
         .then(|| read_reader_settings(&get));
 
+    let deleted_at = text("pinkha_deleted");
     let leaf = Leaf {
         id,
         cover: text("cover").map(|v| decode_asset(&v)),
@@ -299,7 +308,8 @@ fn build(
         body_start,
         has_stored_id,
         edited_outside,
-        deleted_at: text("pinkha_deleted"),
+        deleted_at,
+        mapping,
     }
 }
 
@@ -391,63 +401,93 @@ fn decode_asset(value: &str) -> String {
     }
 }
 
-/// The properties Pinkha writes for this leaf, in order.
-fn desired(leaf: &Leaf, ctx: &WriteContext<'_>) -> Vec<(&'static str, YamlValue)> {
-    let mut out: Vec<(&'static str, YamlValue)> = Vec::new();
+/// What Pinkha wants a key to say: a value of its own, or a book column's
+/// value written the book codec's way.
+enum Wanted {
+    Value(Node),
+    Row(FrontmatterValue),
+}
+
+impl Wanted {
+    /// The entry's lines, ending with a newline.
+    fn text(&self, key: &str) -> String {
+        match self {
+            Self::Value(node) => yaml::emit(&Node::Map(vec![(key.to_string(), node.clone())])),
+            Self::Row(value) => format!("{}\n", frontmatter_entry(key, value)),
+        }
+    }
+
+    /// Whether a property as read already says this.
+    fn matches(&self, read: &Yaml, source: &str, key: &str) -> bool {
+        match self {
+            Self::Value(node) => same_value(read, node),
+            Self::Row(value) => value.to_yaml() == *read || self.text(key) == source,
+        }
+    }
+}
+
+/// The properties Pinkha writes for this leaf, in order: its own keys
+/// (§ 4.1), then the row's column values.
+fn desired(leaf: &Leaf, ctx: &WriteContext<'_>) -> Vec<(String, Wanted)> {
+    let mut out: Vec<(String, Wanted)> = Vec::new();
+    let mut put = |key: &str, node: Node| out.push((key.to_string(), Wanted::Value(node)));
     let snapshot = ctx.previous.map(|p| &p.snapshot);
     let some = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
-    out.push(("id", YamlValue::Str(leaf.id.to_string())));
+    put("id", Node::str(leaf.id.to_string()));
     let stem: String = ctx.file_stem.nfc().collect();
-    let title_plain = plain(&leaf.title);
     let styled = normalize(&leaf.title)
         .iter()
         .any(|(_, style)| *style != Style::default());
-    if styled || title_plain != stem {
-        let markdown = write_inline(&leaf.title, ctx.links).replace('\n', "<br>");
-        out.push(("title", YamlValue::Str(markdown)));
+    if styled || plain(&leaf.title) != stem {
+        put(
+            "title",
+            Node::str(write_inline(&leaf.title, ctx.links).replace('\n', "<br>")),
+        );
     }
     if let Some(icon) = some(&leaf.icon) {
-        out.push(("icon", YamlValue::Str(encode_asset(&icon))));
+        put("icon", Node::str(encode_asset(&icon)));
     }
     if let Some(cover) = some(&leaf.cover) {
-        out.push(("cover", YamlValue::Str(encode_asset(&cover))));
+        put("cover", Node::str(encode_asset(&cover)));
     }
     // An instant read from the file keeps its offset; a new one is written
     // in the zone of this write (§ 16).
-    let zone_for = |now: Option<&str>, before: Option<&str>| -> Option<&dyn ZoneOffsets> {
-        (now != before || snapshot.is_none()).then_some(ctx.zone)
+    let zone_for = |now: &str, before: Option<&str>| -> Option<&dyn WallClockZone> {
+        (snapshot.is_none() || before != Some(now)).then_some(ctx.zone)
     };
     if let Some(created) = leaf.created_at.as_deref() {
         let before = snapshot.and_then(|s| s.created_at.as_deref());
-        push_date_pair(
-            &mut out,
+        for (key, node) in date_pair(
             ("created", "pinkha_created"),
             created,
-            zone_for(Some(created), before),
-        );
+            zone_for(created, before),
+        ) {
+            put(key, node);
+        }
     }
     let published = leaf.published_at.as_str();
     let follows_created = leaf
         .created_at
         .as_deref()
-        .is_some_and(|created| same_instant(created, published));
+        .is_some_and(|created| same_date(created, published));
     if !published.is_empty() && !follows_created {
         let before = snapshot.map(|s| s.published_at.as_str());
-        push_date_pair(
-            &mut out,
+        for (key, node) in date_pair(
             ("published", "pinkha_published"),
             published,
-            zone_for(Some(published), before),
-        );
+            zone_for(published, before),
+        ) {
+            put(key, node);
+        }
     }
     if let Some(pinned) = some(&leaf.pinned_at) {
-        out.push(("pinkha_pinned", date_scalar(&pinned)));
+        put("pinkha_pinned", Node::Str(pinned));
     }
     if let Some(order) = leaf.manual_order {
-        out.push(("pinkha_order", YamlValue::Int(i64::from(order))));
+        put("pinkha_order", Node::Int(i64::from(order)));
     }
     if leaf.locked {
-        out.push(("pinkha_locked", YamlValue::Bool(true)));
+        put("pinkha_locked", Node::Bool(true));
     }
     for (key, value) in [
         ("pinkha_theme", &leaf.theme),
@@ -456,90 +496,77 @@ fn desired(leaf: &Leaf, ctx: &WriteContext<'_>) -> Vec<(&'static str, YamlValue)
         ("pinkha_notion_id", &leaf.notion_id),
     ] {
         if let Some(value) = some(value) {
-            out.push((key, YamlValue::Str(value)));
+            put(key, Node::Str(value));
         }
     }
     if let Some(r) = &leaf.reader_settings {
-        out.push((
+        put(
             "pinkha_reader_font_scale",
-            YamlValue::Bare(yaml_emit::float32(r.font_scale)),
-        ));
+            Node::Float(f32_as_shortest_f64(r.font_scale)),
+        );
         if let Some(family) = &r.font_family {
-            out.push(("pinkha_reader_font_family", YamlValue::Str(family.clone())));
+            put("pinkha_reader_font_family", Node::str(family.clone()));
         }
-        out.push(("pinkha_reader_bold", YamlValue::Bool(r.bold)));
-        out.push((
-            "pinkha_reader_line_spacing",
-            YamlValue::Float(r.line_spacing),
-        ));
-        out.push((
+        put("pinkha_reader_bold", Node::Bool(r.bold));
+        put("pinkha_reader_line_spacing", Node::Float(r.line_spacing));
+        put(
             "pinkha_reader_paragraph_spacing",
-            YamlValue::Float(r.paragraph_spacing),
-        ));
-        out.push((
+            Node::Float(r.paragraph_spacing),
+        );
+        put(
             "pinkha_reader_letter_spacing",
-            YamlValue::Float(r.letter_spacing),
-        ));
-        out.push((
-            "pinkha_reader_word_spacing",
-            YamlValue::Float(r.word_spacing),
-        ));
-        out.push((
-            "pinkha_reader_margin_scale",
-            YamlValue::Float(r.margin_scale),
-        ));
-        out.push(("pinkha_reader_justify", YamlValue::Bool(r.justify)));
-        out.push((
+            Node::Float(r.letter_spacing),
+        );
+        put("pinkha_reader_word_spacing", Node::Float(r.word_spacing));
+        put("pinkha_reader_margin_scale", Node::Float(r.margin_scale));
+        put("pinkha_reader_justify", Node::Bool(r.justify));
+        put(
             "pinkha_reader_dark_variant",
-            YamlValue::Bool(r.theme_dark_variant),
-        ));
-        out.push((
+            Node::Bool(r.theme_dark_variant),
+        );
+        put(
             "pinkha_reader_appearance",
-            YamlValue::Str(r.theme_appearance.clone()),
-        ));
-        out.push((
+            Node::str(r.theme_appearance.clone()),
+        );
+        put(
             "pinkha_reader_custom_layout",
-            YamlValue::Bool(r.custom_layout_enabled),
-        ));
+            Node::Bool(r.custom_layout_enabled),
+        );
     }
     if let Some(deleted) = ctx.deleted_at.filter(|d| !d.is_empty()) {
-        out.push(("pinkha_deleted", date_scalar(deleted)));
+        put("pinkha_deleted", Node::str(deleted));
+    }
+    if let Some(row) = ctx.row {
+        for (key, value) in row.entries {
+            out.push((key.clone(), Wanted::Row(value.clone())));
+        }
     }
     out
 }
 
-fn push_date_pair(
-    out: &mut Vec<(&'static str, YamlValue)>,
-    (wall_key, exact_key): (&'static str, &'static str),
-    value: &str,
-    localize_in: Option<&dyn ZoneOffsets>,
-) {
-    match write_date_pair(value, localize_in) {
-        Some((wall, exact)) => {
-            out.push((wall_key, YamlValue::Bare(wall)));
-            out.push((exact_key, YamlValue::Bare(exact)));
-        }
-        None => out.push((wall_key, YamlValue::Str(value.to_string()))),
-    }
+/// The decimal that names an `f32` (`1.1`), as an `f64`: written through an
+/// `f64`, `1.1_f32` would read `1.100000023841858`.
+fn f32_as_shortest_f64(value: f32) -> f64 {
+    format!("{value}")
+        .parse::<f64>()
+        .unwrap_or(f64::from(value))
 }
 
-/// A date-time written bare, as Obsidian writes them; anything else quoted.
-fn date_scalar(value: &str) -> YamlValue {
-    if parse_instant(value).is_some() && !yaml_emit::needs_quotes(&format!("x{value}")) {
-        YamlValue::Bare(value.trim().to_string())
-    } else {
-        YamlValue::Str(value.to_string())
+fn date_pair(
+    (wall_key, exact_key): (&'static str, &'static str),
+    value: &str,
+    localize_in: Option<&dyn WallClockZone>,
+) -> Vec<(&'static str, Node)> {
+    match write_instant_pair(value, localize_in) {
+        Some((wall, exact)) => vec![(wall_key, Node::Str(wall)), (exact_key, Node::Str(exact))],
+        None => vec![(wall_key, Node::str(value))],
     }
 }
 
 /// Whether a property as read already says what Pinkha would write.
-fn same_value(read: &Yaml, wanted: &YamlValue) -> bool {
+fn same_value(read: &Yaml, wanted: &Node) -> bool {
     match wanted {
-        YamlValue::Str(s) => yaml_text(read).as_deref() == Some(s.as_str()),
-        YamlValue::Int(i) => yaml_number(read) == Some(*i as f64),
-        YamlValue::Bool(b) => yaml_bool(read) == Some(*b),
-        YamlValue::Float(f) => yaml_number(read) == Some(*f),
-        YamlValue::Bare(s) => {
+        Node::Str(s) => {
             let Some(text) = yaml_text(read) else {
                 return false;
             };
@@ -549,44 +576,77 @@ fn same_value(read: &Yaml, wanted: &YamlValue) -> bool {
             if let (Some(a), Some(b)) = (parse_wall_clock(&text), parse_wall_clock(s)) {
                 return a == b;
             }
-            if let (Ok(a), Ok(b)) = (text.trim().parse::<f32>(), s.parse::<f32>()) {
-                return a == b;
-            }
             text == *s
         }
-        YamlValue::Null | YamlValue::Seq(_) | YamlValue::Map(_) => false,
+        Node::Int(i) => yaml_number(read) == Some(*i as f64),
+        Node::Float(f) => yaml_number(read) == Some(*f),
+        Node::Bool(b) => yaml_bool(read) == Some(*b),
+        Node::Null | Node::Seq(_) | Node::Map(_) => false,
     }
+}
+
+/// The keys this write owns: Pinkha's, and the book's for a row.
+fn owned(key: &str, ctx: &WriteContext<'_>) -> bool {
+    rank(key).is_some() || ctx.row.is_some_and(|row| row.keys.iter().any(|k| k == key))
+}
+
+/// The order a new key is placed by: Pinkha's keys, then the row's.
+fn order_of(key: &str, ctx: &WriteContext<'_>) -> Option<usize> {
+    rank(key).or_else(|| {
+        ctx.row
+            .and_then(|row| row.entries.iter().position(|(k, _)| k == key))
+            .map(|i| KEYS.len() + i)
+    })
+}
+
+/// True when the row's values are already in the frontmatter as read.
+pub(crate) fn row_unchanged(row: RowFrontmatter<'_>, previous: &LeafSource) -> bool {
+    let Some(source) = &previous.frontmatter else {
+        return row.entries.is_empty();
+    };
+    let present: Vec<&Entry> = source
+        .entries
+        .iter()
+        .filter(|e| e.key.as_ref().is_some_and(|k| row.keys.contains(k)))
+        .collect();
+    present.len() == row.entries.len()
+        && row.entries.iter().all(|(key, value)| {
+            present.iter().any(|e| {
+                e.key.as_deref() == Some(key.as_str())
+                    && e.value
+                        .as_ref()
+                        .is_some_and(|v| Wanted::Row(value.clone()).matches(v, &e.source, key))
+            })
+        })
 }
 
 pub(crate) fn write(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
     let desired = desired(leaf, ctx);
     let Some(previous) = ctx.previous.and_then(|p| p.frontmatter.as_ref()) else {
-        let pairs: Vec<(String, YamlValue)> = desired
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect();
-        return format!("---\n{}---\n", yaml_emit::mapping(&pairs));
+        let body: String = desired.iter().map(|(k, w)| w.text(k)).collect();
+        return format!("---\n{body}---\n");
     };
     if previous.opaque {
-        return rewrite_opaque(previous, desired);
+        return rewrite_opaque(previous, &desired, ctx);
     }
     let mut out: Vec<(Option<String>, String)> = Vec::new();
     let mut written: HashSet<&str> = HashSet::new();
     for entry in &previous.entries {
-        let known = entry.key.as_deref().filter(|k| rank(k).is_some());
-        match known {
+        match entry.key.as_deref().filter(|k| owned(k, ctx)) {
             Some(key) => {
-                let Some((name, wanted)) = desired.iter().find(|(k, _)| *k == key) else {
+                let Some((name, wanted)) = desired.iter().find(|(k, _)| k == key) else {
                     continue;
                 };
                 written.insert(name);
-                let unchanged = entry.value.as_ref().is_some_and(|v| same_value(v, wanted));
+                let unchanged = entry
+                    .value
+                    .as_ref()
+                    .is_some_and(|v| wanted.matches(v, &entry.source, key));
                 let text = if unchanged {
                     entry.source.clone()
                 } else {
                     // Comments and blank lines that followed the old value stay.
-                    let trailing = trailing_comments(&entry.source);
-                    format!("{}{trailing}", yaml_emit::entry(key, wanted))
+                    format!("{}{}", wanted.text(key), trailing_comments(&entry.source))
                 };
                 out.push((Some(key.to_string()), text));
             }
@@ -594,26 +654,23 @@ pub(crate) fn write(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
         }
     }
     for (key, wanted) in &desired {
-        if written.contains(key) {
+        if written.contains(key.as_str()) {
             continue;
         }
-        let Some(my_rank) = rank(key) else {
+        let Some(mine) = order_of(key, ctx) else {
             continue;
         };
-        let ranks: Vec<Option<usize>> = out
+        let orders: Vec<Option<usize>> = out
             .iter()
-            .map(|(k, _)| k.as_deref().and_then(rank))
+            .map(|(k, _)| k.as_deref().and_then(|k| order_of(k, ctx)))
             .collect();
-        let position = ranks
+        let position = orders
             .iter()
-            .rposition(|r| r.is_some_and(|r| r < my_rank))
+            .rposition(|o| o.is_some_and(|o| o < mine))
             .map(|p| p + 1)
-            .or_else(|| ranks.iter().position(|r| r.is_some_and(|r| r > my_rank)))
+            .or_else(|| orders.iter().position(|o| o.is_some_and(|o| o > mine)))
             .unwrap_or(0);
-        out.insert(
-            position,
-            (Some(key.to_string()), yaml_emit::entry(key, wanted)),
-        );
+        out.insert(position, (Some(key.clone()), wanted.text(key)));
     }
     let body: String = out.into_iter().map(|(_, text)| text).collect();
     format!("{}{body}{}", previous.open, previous.close)
@@ -633,43 +690,23 @@ fn trailing_comments(source: &str) -> String {
     lines[lines.len() - keep..].concat()
 }
 
-fn rewrite_opaque(previous: &FrontmatterSource, desired: Vec<(&'static str, YamlValue)>) -> String {
-    let yaml: String = previous.entries.iter().map(|e| e.source.as_str()).collect();
-    let mut pairs: Vec<(String, YamlValue)> = desired
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v))
-        .collect();
-    if let Ok(docs) = YamlLoader::load_from_str(&yaml)
-        && let Some(Yaml::Hash(hash)) = docs.into_iter().next()
-    {
-        for (key, value) in hash {
-            if let Some(key) = yaml_text(&key).filter(|k| rank(k).is_none()) {
-                pairs.push((key, yaml_value(value)));
-            }
-        }
+/// A frontmatter that could not be cut per key is written whole: Pinkha's
+/// keys, then every other key as read.
+fn rewrite_opaque(
+    previous: &FrontmatterSource,
+    desired: &[(String, Wanted)],
+    ctx: &WriteContext<'_>,
+) -> String {
+    let yaml_text: String = previous.entries.iter().map(|e| e.source.as_str()).collect();
+    let mut body: String = desired.iter().map(|(k, w)| w.text(k)).collect();
+    if let Ok(Node::Map(entries)) = yaml::load(&yaml_text) {
+        let others: Vec<(String, Node)> = entries
+            .into_iter()
+            .filter(|(k, _)| !owned(k, ctx))
+            .collect();
+        body.push_str(&yaml::emit(&Node::Map(others)));
     }
-    format!(
-        "{}{}{}",
-        previous.open,
-        yaml_emit::mapping(&pairs),
-        previous.close
-    )
-}
-
-fn yaml_value(value: Yaml) -> YamlValue {
-    match value {
-        Yaml::String(s) => YamlValue::Str(s),
-        Yaml::Integer(i) => YamlValue::Int(i),
-        Yaml::Real(s) => YamlValue::Bare(s),
-        Yaml::Boolean(b) => YamlValue::Bool(b),
-        Yaml::Array(items) => YamlValue::Seq(items.into_iter().map(yaml_value).collect()),
-        Yaml::Hash(hash) => YamlValue::Map(
-            hash.into_iter()
-                .filter_map(|(k, v)| yaml_text(&k).map(|k| (k, yaml_value(v))))
-                .collect(),
-        ),
-        Yaml::Null | Yaml::Alias(_) | Yaml::BadValue => YamlValue::Null,
-    }
+    format!("{}{body}{}", previous.open, previous.close)
 }
 
 #[cfg(test)]
@@ -705,56 +742,33 @@ mod tests {
     fn values_compare_by_meaning() {
         assert!(same_value(
             &Yaml::Real("1.0".into()),
-            &YamlValue::Str("1.0".into())
+            &Node::Str("1.0".into())
         ));
-        assert!(same_value(&Yaml::Integer(3), &YamlValue::Int(3)));
-        assert!(same_value(
-            &Yaml::String("true".into()),
-            &YamlValue::Bool(true)
-        ));
-        assert!(same_value(&Yaml::Integer(1), &YamlValue::Float(1.0)));
+        assert!(same_value(&Yaml::Integer(3), &Node::Int(3)));
+        assert!(same_value(&Yaml::String("true".into()), &Node::Bool(true)));
+        assert!(same_value(&Yaml::Integer(1), &Node::Float(1.0)));
         assert!(same_value(
             &Yaml::String("2026-12-16T09:30:00.000+01:00".into()),
-            &YamlValue::Bare("2026-12-16T09:30:00+01:00".into())
+            &Node::Str("2026-12-16T09:30:00+01:00".into())
         ));
         assert!(!same_value(
             &Yaml::String("2026-12-16T08:30:00Z".into()),
-            &YamlValue::Bare("2026-12-16T09:30:00+01:00".into())
+            &Node::Str("2026-12-16T09:30:00+01:00".into())
         ));
         assert!(same_value(
             &Yaml::String("2026-12-16 09:30".into()),
-            &YamlValue::Bare("2026-12-16T09:30".into())
+            &Node::Str("2026-12-16T09:30".into())
         ));
         assert!(same_value(
             &Yaml::Real("1.1".into()),
-            &YamlValue::Bare("1.1".into())
+            &Node::Str("1.1".into())
         ));
         assert!(same_value(
             &Yaml::String("x".into()),
-            &YamlValue::Bare("x".into())
+            &Node::Str("x".into())
         ));
-        assert!(!same_value(&Yaml::Null, &YamlValue::Bare("x".into())));
-        assert!(!same_value(&Yaml::Null, &YamlValue::Null));
-    }
-
-    #[test]
-    fn yaml_values_convert_for_an_opaque_rewrite() {
-        let docs = YamlLoader::load_from_str("{a: [1, 2.5, true, ~], b: {c: d}}").expect("yaml");
-        let Some(Yaml::Hash(hash)) = docs.into_iter().next() else {
-            panic!("mapping");
-        };
-        let values: Vec<YamlValue> = hash.into_iter().map(|(_, v)| yaml_value(v)).collect();
-        assert_eq!(
-            values,
-            vec![
-                YamlValue::Seq(vec![
-                    YamlValue::Int(1),
-                    YamlValue::Bare("2.5".into()),
-                    YamlValue::Bool(true),
-                    YamlValue::Null,
-                ]),
-                YamlValue::Map(vec![("c".into(), YamlValue::Str("d".into()))]),
-            ]
-        );
+        assert!(!same_value(&Yaml::Null, &Node::Str("x".into())));
+        assert!(!same_value(&Yaml::Null, &Node::Null));
+        assert_eq!(f32_as_shortest_f64(1.1), 1.1);
     }
 }

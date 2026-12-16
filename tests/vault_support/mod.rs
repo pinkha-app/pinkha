@@ -3,10 +3,13 @@
 
 #![allow(dead_code)]
 
+pub mod zones;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
+use pinkha::infrastructure::vault::dates::WallClockZone;
 use pinkha::infrastructure::vault::leaf_format::{
     LinkTable, LinkTarget, ParseContext, ParsedLeaf, WriteContext, parse_leaf, pinkha_namespace,
 };
@@ -91,7 +94,7 @@ impl SampleVault {
             .map(|i| {
                 let file = &vault.files[i];
                 let table = LinkTable::default();
-                let zone = chrono_tz::Europe::Paris;
+                let zone = zones::PARIS;
                 let ctx = ParseContext {
                     file_stem: &file.stem,
                     relative_path: &file.path,
@@ -152,7 +155,7 @@ impl SampleVault {
         table
     }
 
-    pub fn parse(&self, path: &str, zone: &chrono_tz::Tz) -> ParsedLeaf {
+    pub fn parse(&self, path: &str, zone: &dyn WallClockZone) -> ParsedLeaf {
         let file = self.file(path);
         let table = self.table_for(path);
         let ctx = ParseContext {
@@ -170,7 +173,7 @@ impl SampleVault {
     pub fn write(&self, path: &str, parsed: &ParsedLeaf, keep_source: bool) -> String {
         let file = self.file(path);
         let table = self.table_for(path);
-        let zone = chrono_tz::Europe::Paris;
+        let zone = zones::PARIS;
         let ctx = WriteContext {
             file_stem: &file.stem,
             zone: &zone,
@@ -178,6 +181,7 @@ impl SampleVault {
             block_refs: &parsed.block_refs,
             previous: keep_source.then_some(&parsed.source),
             deleted_at: parsed.deleted_at.as_deref(),
+            row: None,
         };
         pinkha::infrastructure::vault::leaf_format::write_leaf(&parsed.leaf, &ctx)
     }

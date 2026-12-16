@@ -5,6 +5,8 @@
 //! - any text at all reads without panicking and is written back byte for byte;
 //! - dates written in Paris and read in Montreal, across DST, are not edits.
 
+mod vault_support;
+
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeZone, Utc};
@@ -12,7 +14,7 @@ use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
 use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
-use pinkha::infrastructure::vault::dates::ZoneOffsets;
+use pinkha::infrastructure::vault::dates::WallClockZone;
 use pinkha::infrastructure::vault::file_name::file_stem_for_title;
 use pinkha::infrastructure::vault::leaf_format::equivalence::leaf_difference;
 use pinkha::infrastructure::vault::leaf_format::{
@@ -21,6 +23,7 @@ use pinkha::infrastructure::vault::leaf_format::{
 };
 use proptest::prelude::*;
 use uuid::Uuid;
+use vault_support::zones::{MONTREAL, PARIS};
 
 const KNOWN: Uuid = Uuid::from_u128(0x1111);
 const SUBPAGE: Uuid = Uuid::from_u128(0x2222);
@@ -512,7 +515,7 @@ fn finish(mut leaf: Leaf, stem: String) -> Generated {
 fn write(
     g: &Generated,
     leaf: &Leaf,
-    zone: &dyn ZoneOffsets,
+    zone: &dyn WallClockZone,
     previous: Option<&ParsedLeaf>,
 ) -> String {
     let refs = previous.map_or(&g.refs, |p| &p.block_refs);
@@ -523,11 +526,12 @@ fn write(
         block_refs: refs,
         previous: previous.map(|p| &p.source),
         deleted_at: None,
+        row: None,
     };
     write_leaf(leaf, &ctx)
 }
 
-fn parse(g: &Generated, text: &str, zone: &dyn ZoneOffsets) -> ParsedLeaf {
+fn parse(g: &Generated, text: &str, zone: &dyn WallClockZone) -> ParsedLeaf {
     let ctx = ParseContext {
         file_stem: &g.stem,
         relative_path: PATH,
@@ -558,7 +562,7 @@ proptest! {
     /// § 1.1: `parse(write(f)) ≅ f`, and the `^id`s come back.
     #[test]
     fn writing_then_reading_gives_an_equivalent_leaf(g in generated()) {
-        let paris = chrono_tz::Europe::Paris;
+        let paris = PARIS;
         let text = write(&g, &g.leaf, &paris, None);
         let parsed = parse(&g, &text, &paris);
         let referenced: HashSet<Uuid> = g.refs.keys().copied().collect();
@@ -574,7 +578,7 @@ proptest! {
     /// with its source returns it unchanged (§ 1.2).
     #[test]
     fn written_files_are_fixed_points(g in generated()) {
-        let paris = chrono_tz::Europe::Paris;
+        let paris = PARIS;
         let text = write(&g, &g.leaf, &paris, None);
         let parsed = parse(&g, &text, &paris);
         let fresh = write(&g, &parsed.leaf, &paris, None);
@@ -587,8 +591,8 @@ proptest! {
     /// DST change — nothing reads as edited and nothing is rewritten.
     #[test]
     fn a_change_of_zone_is_never_an_edit(g in generated()) {
-        let paris = chrono_tz::Europe::Paris;
-        let montreal = chrono_tz::America::Montreal;
+        let paris = PARIS;
+        let montreal = MONTREAL;
         let text = write(&g, &g.leaf, &paris, None);
         let in_montreal = parse(&g, &text, &montreal);
         prop_assert!(!in_montreal.edited_outside);
@@ -623,7 +627,7 @@ proptest! {
     ) {
         let text = format!("{frontmatter}{}", lines.join("\n"));
         let g = finish(Leaf::new(vec![]), "Note".into());
-        let paris = chrono_tz::Europe::Paris;
+        let paris = PARIS;
         let ctx = ParseContext {
             file_stem: "Note",
             relative_path: PATH,
@@ -644,8 +648,8 @@ proptest! {
 
 #[test]
 fn dst_edges_in_both_zones_are_stable() {
-    let paris = chrono_tz::Europe::Paris;
-    let montreal = chrono_tz::America::Montreal;
+    let paris = PARIS;
+    let montreal = MONTREAL;
     // Around the 2026 changes in Europe (29 March, 25 October) and America
     // (8 March, 1 November).
     for utc in [
@@ -682,8 +686,8 @@ fn dst_edges_in_both_zones_are_stable() {
 fn a_note_without_a_stored_instant_takes_the_offset_of_the_zone_that_reads_it() {
     let g = finish(Leaf::new(vec![]), "Note".into());
     let text = "---\ncreated: 2026-07-01T10:30\n---\n\nTexte.\n";
-    let paris = chrono_tz::Europe::Paris;
-    let montreal = chrono_tz::America::Montreal;
+    let paris = PARIS;
+    let montreal = MONTREAL;
     let first = parse(&g, text, &paris);
     assert_eq!(
         first.leaf.created_at.as_deref(),

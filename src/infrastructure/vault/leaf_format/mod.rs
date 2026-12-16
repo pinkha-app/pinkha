@@ -39,7 +39,10 @@ use uuid::Uuid;
 use crate::domain::leaf::{Block, BlockContent, Leaf};
 use crate::domain::verse::VersePassage;
 
-use super::dates::ZoneOffsets;
+use super::book_format::InlineMarkdown;
+use super::book_format::row::FrontmatterValue;
+use super::dates::WallClockZone;
+pub use super::error::VaultFormatError;
 
 pub use ids::{
     block_id_for_path, block_id_for_reference, new_block_reference, pinkha_namespace,
@@ -151,7 +154,7 @@ pub struct ParseContext<'a> {
     /// The path relative to the vault, for a provisional id (§ 5.2).
     pub relative_path: &'a str,
     /// The zone a wall clock without a stored instant is read in (§ 16).
-    pub zone: &'a dyn ZoneOffsets,
+    pub zone: &'a dyn WallClockZone,
     pub links: &'a dyn VaultLinks,
     /// From the folder (§§ 2.1–2.2): the codec does not see folders.
     pub shelf_id: Option<Uuid>,
@@ -163,7 +166,7 @@ pub struct WriteContext<'a> {
     /// The file name the store chose (with its ` 2` suffix, if any).
     pub file_stem: &'a str,
     /// The zone a new date is written in (§ 16).
-    pub zone: &'a dyn ZoneOffsets,
+    pub zone: &'a dyn WallClockZone,
     pub links: &'a dyn VaultLinks,
     /// The blocks that carry a `^id`, and that id (§ 8.1).
     pub block_refs: &'a HashMap<Uuid, String>,
@@ -171,6 +174,18 @@ pub struct WriteContext<'a> {
     pub previous: Option<&'a LeafSource>,
     /// Set for a leaf in the compost (§ 2.5).
     pub deleted_at: Option<&'a str>,
+    /// For a row of a book (a bound leaf, § 9.3): its column values, from
+    /// [`row_frontmatter`](crate::infrastructure::vault::book_format::row_frontmatter).
+    pub row: Option<RowFrontmatter<'a>>,
+}
+
+/// A row's column values for the leaf writer. `keys` are all the keys the
+/// book owns ([`row_keys`](crate::infrastructure::vault::book_format::row_keys)):
+/// one of them missing from `entries` is an emptied cell, and is removed.
+#[derive(Debug, Clone, Copy)]
+pub struct RowFrontmatter<'a> {
+    pub keys: &'a [String],
+    pub entries: &'a [(String, FrontmatterValue)],
 }
 
 /// A file read.
@@ -189,6 +204,9 @@ pub struct ParsedLeaf {
     pub edited_outside: bool,
     /// `pinkha_deleted`, for a leaf in the compost.
     pub deleted_at: Option<String>,
+    /// The whole frontmatter as read: for a row, give it to
+    /// [`read_row`](crate::infrastructure::vault::book_format::read_row).
+    pub frontmatter: yaml_rust2::yaml::Hash,
 }
 
 /// The exact text a leaf was read from, cut into the parts the writer can reuse.
@@ -205,6 +223,9 @@ pub struct LeafSource {
     file_stem: String,
     refs: HashMap<Uuid, String>,
     deleted_at: Option<String>,
+    /// Obsidian changed something both sides must agree on again: the next
+    /// write cannot give the file back as it was.
+    edited_outside: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -256,27 +277,6 @@ impl Separation {
     }
 }
 
-/// Why a file could not be read. Everything else is read: what Pinkha does
-/// not understand becomes a raw block, never an error.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VaultFormatError {
-    /// The frontmatter is not valid YAML.
-    InvalidFrontmatter(String),
-    /// The frontmatter is valid YAML but not a mapping of properties.
-    FrontmatterNotAMapping,
-}
-
-impl std::fmt::Display for VaultFormatError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InvalidFrontmatter(detail) => write!(f, "invalid frontmatter: {detail}"),
-            Self::FrontmatterNotAMapping => write!(f, "the frontmatter is not a set of properties"),
-        }
-    }
-}
-
-impl std::error::Error for VaultFormatError {}
-
 /// Writes a leaf as a Markdown file.
 pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
     if let Some(previous) = ctx.previous
@@ -301,25 +301,28 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
     };
     // The previous block written: its separation, its index in the source
     // when it was written from there, and its number in a numbered run.
+    // The previous block written: its separation, and its index in the
+    // source when it was read from there with the same separation.
     let mut last: Option<(Separation, Option<usize>)> = None;
     let mut ordinal = 0;
     for block in &leaf.blocks {
         let separation = Separation::of(&block.content);
         ordinal = block_write::next_ordinal(last.map(|(s, _)| s), ordinal, separation);
-        let kept = previous.and_then(|p| {
+        // Where the block was in the file, when it keeps its kind of separation:
+        // the blank lines around it can then stay as they were, even when the
+        // block itself is encoded again.
+        let placed = previous.and_then(|p| {
             let index = *source_order.get(&block.id)?;
-            let source = &p.blocks[index];
-            block_unchanged(block, source, p, ctx).then_some((index, source))
+            (p.blocks[index].separation == separation).then_some((index, &p.blocks[index]))
         });
-        let gap = match (last, kept) {
+        let kept = placed
+            .filter(|(_, source)| previous.is_some_and(|p| block_unchanged(block, source, p, ctx)));
+        let gap = match (last, placed) {
             (None, Some((0, _))) if previous.is_some_and(|p| p.frontmatter.is_some()) => {
                 previous.map_or("\n", |p| p.body_lead.as_str()).to_string()
             }
             (None, _) => "\n".to_string(),
-            (Some((prev_sep, Some(prev_index))), Some((index, source)))
-                if index == prev_index + 1
-                    && previous.is_some_and(|p| p.blocks[prev_index].separation == prev_sep) =>
-            {
+            (Some((_, Some(prev_index))), Some((index, source))) if index == prev_index + 1 => {
                 source.gap.clone()
             }
             (Some((prev_sep, _)), _) => Separation::between(prev_sep, separation).to_string(),
@@ -329,7 +332,7 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
             Some((_, source)) => out.push_str(&source.source),
             None => out.push_str(&block_write::encode_top_level(block, ordinal, &env)),
         }
-        last = Some((separation, kept.map(|(i, _)| i)));
+        last = Some((separation, placed.map(|(i, _)| i)));
     }
     match (last, previous) {
         (Some((_, Some(index))), Some(p)) if index + 1 == p.blocks.len() => {
@@ -370,6 +373,7 @@ pub fn parse_leaf(text: &str, ctx: &ParseContext<'_>) -> Result<ParsedLeaf, Vaul
         file_stem: ctx.file_stem.to_string(),
         refs: parsed.refs.clone(),
         deleted_at: read.deleted_at.clone(),
+        edited_outside: read.edited_outside,
     };
     Ok(ParsedLeaf {
         leaf,
@@ -378,16 +382,21 @@ pub fn parse_leaf(text: &str, ctx: &ParseContext<'_>) -> Result<ParsedLeaf, Vaul
         has_stored_id: read.has_stored_id,
         edited_outside: read.edited_outside,
         deleted_at: read.deleted_at,
+        frontmatter: read.mapping,
     })
 }
 
 /// The whole file can be given back as read: nothing in the leaf, and
 /// nothing in what the context says about it, has moved.
 fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -> bool {
-    *leaf == previous.snapshot
+    !previous.edited_outside
+        && *leaf == previous.snapshot
         && ctx.file_stem == previous.file_stem
         && *ctx.block_refs == previous.refs
         && ctx.deleted_at == previous.deleted_at.as_deref()
+        && ctx
+            .row
+            .is_none_or(|row| frontmatter::row_unchanged(row, previous))
         && previous
             .blocks
             .iter()
@@ -428,6 +437,22 @@ fn links_still_resolve(links: &[SeenLink], vault: &dyn VaultLinks) -> bool {
             .is_some_and(|l| l.id == *id && l.is_subpage),
         SeenLink::Book { target, id } => vault.book_by_target(target) == Some(*id),
     })
+}
+
+/// The leaf codec's rich text ⇄ inline Markdown, for the book codec's title
+/// and description (`BaseContext`). A line break is `<br>`, as in a title.
+pub struct LeafInline<'a> {
+    pub links: &'a dyn VaultLinks,
+}
+
+impl InlineMarkdown for LeafInline<'_> {
+    fn markdown_of(&self, runs: &[crate::domain::leaf::InlineText]) -> String {
+        inline_write::write_inline(runs, self.links).replace('\n', "<br>")
+    }
+
+    fn runs_of(&self, markdown: &str) -> Vec<crate::domain::leaf::InlineText> {
+        inline_parse::parse_inline(markdown, self.links, &mut Vec::new())
+    }
 }
 
 /// The leaf id inside a `pinkha://leaf/<uuid>` URL (the older

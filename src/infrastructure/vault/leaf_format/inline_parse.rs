@@ -325,8 +325,10 @@ impl Reader<'_, '_> {
 
     fn html(&mut self, frame: &mut Frame) -> bool {
         let pos = self.pos;
-        if self.starts_with_ignore_case(pos, "<u>") {
-            return self.open(frame, 3, Closer::Underline, InlineStyle::Underline);
+        if self.starts_with_ignore_case(pos, "<u>")
+            && self.open(frame, 3, Closer::Underline, InlineStyle::Underline)
+        {
+            return true;
         }
         for br in ["<br>", "<br/>", "<br />"] {
             if self.starts_with_ignore_case(pos, br) {
@@ -881,7 +883,7 @@ mod tests {
     fn escapes_and_entities() {
         assert_eq!(
             read("\\*a\\* \\q &amp; &#32;&#x41;&nbsp;&#0;"),
-            vec![run("*a* \\q & A\u{A0}\u{FFFD}", vec![])]
+            vec![run("*a* \\q &  A\u{A0}\u{FFFD}", vec![])]
         );
         assert_eq!(read("a\\\nb"), vec![run("a\nb", vec![])]);
         assert_eq!(read("&#bad;"), vec![run("&#bad;", vec![])]);
