@@ -47,6 +47,9 @@ public struct BookView: View {
                 }
             }
         }
+        // Every row that opens a leaf hands it the order shown here, so the
+        // leaf can turn to its neighbours.
+        .environment(\.leafPageOrder, vm.pageOrder)
         // Dim base behind the cards so each row's
         // `.secondarySystemGroupedBackground` reads as elevated,
         // matching the inset-grouped vocabulary of `LibraryView`.

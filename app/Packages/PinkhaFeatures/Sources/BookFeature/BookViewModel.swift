@@ -815,6 +815,61 @@ public final class BookViewModel {
         load()
     }
 
+    // ── Page order ───────────────────────────────────────────────────────────
+
+    /// The leaves the active view shows, in the order it shows them — what a
+    /// leaf opened from this book pages through.
+    ///
+    /// Built from the rows already fetched and already sorted (by Rust's
+    /// `query_book`), so it is presentation over fetched data: no second
+    /// query, and no chance of paging in an order the reader never saw.
+    var pageOrder: LeafPageOrder {
+        let rows = Self.displayOrder(
+            viewType: activeView?.type ?? .list,
+            entries: entries,
+            filtered: filteredEntries,
+            grouped: groupedRows.map(\.entries),
+            dateTree: dateGrouping == nil ? nil : dateGroupedTree
+        )
+        let titleId = namePropertyId
+        return LeafPageOrder(stops: rows.compactMap { entry in
+            guard let leafId = leafId(for: entry) else { return nil }
+            let title = titleId.flatMap { entry.values[$0]?.displayText } ?? ""
+            return LeafPageStop(leafId: leafId, title: title)
+        })
+    }
+
+    /// Which rows each view type renders, and in what order. Mirrors the five
+    /// body components: the table lists every entry, the list and the board
+    /// walk their groups top to bottom (a collapsed group is folded, not
+    /// filtered out — its leaves stay in the sequence), the calendar and the
+    /// gallery show the filtered entries.
+    nonisolated static func displayOrder(
+        viewType: ViewTypeFfi,
+        entries: [EntryFfi],
+        filtered: [EntryFfi],
+        grouped: [[EntryFfi]],
+        dateTree: [DateGroupNodeFfi]?
+    ) -> [EntryFfi] {
+        switch viewType {
+        case .table:
+            return entries
+        case .list:
+            if let dateTree { return flatten(dateTree) }
+            return grouped.flatMap { $0 }
+        case .kanban:
+            return grouped.flatMap { $0 }
+        case .calendar, .gallery:
+            return filtered
+        }
+    }
+
+    /// Depth-first, in the order `BookListView` draws a date-grouped list:
+    /// a node's children (months) first, then its own entries.
+    nonisolated static func flatten(_ nodes: [DateGroupNodeFfi]) -> [EntryFfi] {
+        nodes.flatMap { node in flatten(node.children) + node.entries }
+    }
+
     // ── Lookup helpers ───────────────────────────────────────────────────────
 
     var namePropertyId: String? {

@@ -279,6 +279,7 @@ private struct TitleCell: View {
     let width: CGFloat
     let onDisappear: () -> Void
     @Environment(TabManager.self) private var tabManager
+    @Environment(\.leafPageOrder) private var pageOrder
 
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -301,8 +302,9 @@ private struct TitleCell: View {
                 }
 
             if let leafId {
-                NavigationLink(destination: LeafView(
-                    vm: tabManager.open(leafId: leafId, api: api),
+                NavigationLink(destination: LeafPager(
+                    startVM: tabManager.open(leafId: leafId, api: api),
+                    order: pageOrder,
                     onDisappear: onDisappear
                 )) {
                     Image(systemName: "arrow.up.right.square")

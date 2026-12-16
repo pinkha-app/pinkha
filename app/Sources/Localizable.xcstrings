@@ -1443,6 +1443,23 @@
         }
       }
     },
+    "Curl": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Curl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner"
+          }
+        }
+      }
+    },
     "Cursor follows accent": {
       "extractionState": "manual",
       "localizations": {
@@ -2515,6 +2532,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dans Craft : ··· → Export → Export All → TextBundle. Sélectionnez ici l’étagère exportée."
+          }
+        }
+      }
+    },
+    "In a leaf opened from a book, swipe from the left or right edge of the screen to the previous or next leaf, in the order the book shows. Curl folds the page like Apple Books, following where you grab it. Slide moves the page aside and shows the next leaf's title.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a leaf opened from a book, swipe from the left or right edge of the screen to the previous or next leaf, in the order the book shows. Curl folds the page like Apple Books, following where you grab it. Slide moves the page aside and shows the next leaf's title."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans une feuille ouverte depuis un livre, balayez depuis le bord gauche ou droit de l'écran pour passer à la feuille précédente ou suivante, dans l'ordre affiché par le livre. Corner plie la page comme Apple Books, selon l'endroit où vous la saisissez. Glisser écarte la page et montre le titre de la feuille suivante."
           }
         }
       }
@@ -3704,6 +3738,23 @@
         }
       }
     },
+    "Page turn in books": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page turn in books"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tourner les pages des livres"
+          }
+        }
+      }
+    },
     "Papier": {
       "extractionState": "manual",
       "localizations": {
@@ -4577,6 +4628,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les ignorer"
+          }
+        }
+      }
+    },
+    "Slide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slide"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glisser"
           }
         }
       }
