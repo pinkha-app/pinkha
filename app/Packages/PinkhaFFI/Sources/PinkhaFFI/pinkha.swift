@@ -4808,7 +4808,7 @@ public protocol PublisherProtocol: AnyObject, Sendable {
      * The page as it would be published (images cleaned and named),
      * without the server.
      */
-    func previewPage(api: PinkhaApi, leafId: String, imagesDir: String) throws  -> PagePreviewFfi
+    func previewPage(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String) throws  -> PagePreviewFfi
     
     func publicationForLeaf(leafId: String) throws  -> PublicationFfi?
     
@@ -4816,9 +4816,9 @@ public protocol PublisherProtocol: AnyObject, Sendable {
     
     /**
      * Publishes the leaf, or updates its page. Image files are read from
-     * `images_dir`.
+     * `images_dir`, covers and icons from `covers_dir`; `language` is a tag.
      */
-    func publish(api: PinkhaApi, leafId: String, imagesDir: String) throws  -> PublishOutcomeFfi
+    func publish(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String) throws  -> PublishOutcomeFfi
     
     /**
      * Removes the page with its token only (no App Attest).
@@ -4925,14 +4925,16 @@ open func isConfigured() -> Bool  {
      * The page as it would be published (images cleaned and named),
      * without the server.
      */
-open func previewPage(api: PinkhaApi, leafId: String, imagesDir: String)throws  -> PagePreviewFfi  {
+open func previewPage(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String)throws  -> PagePreviewFfi  {
     return try  FfiConverterTypePagePreviewFfi_lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_publisher_preview_page(
             self.uniffiCloneHandle(),
         FfiConverterTypePinkhaApi_lower(api),
         FfiConverterString.lower(leafId),
-        FfiConverterString.lower(imagesDir),uniffiCallStatus
+        FfiConverterString.lower(imagesDir),
+        FfiConverterString.lower(coversDir),
+        FfiConverterString.lower(language),uniffiCallStatus
     )
 })
 }
@@ -4958,16 +4960,18 @@ open func publications()throws  -> [PublicationFfi]  {
     
     /**
      * Publishes the leaf, or updates its page. Image files are read from
-     * `images_dir`.
+     * `images_dir`, covers and icons from `covers_dir`; `language` is a tag.
      */
-open func publish(api: PinkhaApi, leafId: String, imagesDir: String)throws  -> PublishOutcomeFfi  {
+open func publish(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String)throws  -> PublishOutcomeFfi  {
     return try  FfiConverterTypePublishOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_publisher_publish(
             self.uniffiCloneHandle(),
         FfiConverterTypePinkhaApi_lower(api),
         FfiConverterString.lower(leafId),
-        FfiConverterString.lower(imagesDir),uniffiCallStatus
+        FfiConverterString.lower(imagesDir),
+        FfiConverterString.lower(coversDir),
+        FfiConverterString.lower(language),uniffiCallStatus
     )
 })
 }
@@ -10822,7 +10826,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_publisher_is_configured() != 20847) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_publisher_preview_page() != 31508) {
+    if (uniffi_pinkha_checksum_method_publisher_preview_page() != 43735) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_publisher_publication_for_leaf() != 56821) {
@@ -10831,7 +10835,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_publisher_publications() != 25356) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_publisher_publish() != 34790) {
+    if (uniffi_pinkha_checksum_method_publisher_publish() != 35876) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_publisher_unpublish() != 57596) {

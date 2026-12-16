@@ -215,13 +215,13 @@ impl<T: Transport> PublishClient<T> {
             Some(publication) => (publication, false),
             None => (self.reserve(leaf_id).await?, true),
         };
-        let linked: HashMap<Uuid, String> = self
+        let published: HashMap<Uuid, String> = self
             .publications()?
             .into_iter()
-            .map(|known| (known.leaf_id, known.url))
+            .map(|known| (known.leaf_id, known.page_id))
             .collect();
         let prepared = source
-            .render(&publication.page_id, &linked)
+            .render(&publication.page_id, &published)
             .and_then(|page| {
                 let manifest = page.manifest();
                 manifest

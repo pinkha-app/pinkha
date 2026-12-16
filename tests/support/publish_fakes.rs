@@ -193,27 +193,29 @@ pub struct MarkerCleaner {
 impl PublishImageCleaner for MarkerCleaner {
     fn clean(&self, data: Vec<u8>, file_extension: String) -> Result<CleanImage, ImageCleanError> {
         *self.calls.lock().expect("calls") += 1;
-        let text = String::from_utf8_lossy(&data).into_owned();
-        if text.contains("STUCK-GPS") {
+        if data.windows(9).any(|window| window == b"STUCK-GPS") {
             return Err(ImageCleanError::LocationNotRemovable);
         }
-        let mut cleaned = String::new();
-        let mut rest = text.as_str();
-        while let Some(start) = rest.find("GPS:") {
-            cleaned.push_str(&rest[..start]);
-            rest = rest[start..]
-                .split_once(';')
-                .map(|(_, after)| after)
-                .unwrap_or("");
+        let mut cleaned = Vec::with_capacity(data.len());
+        let mut i = 0;
+        while i < data.len() {
+            if data[i..].starts_with(b"GPS:") {
+                match data[i..].iter().position(|&b| b == b';') {
+                    Some(end) => i += end + 1,
+                    None => break,
+                }
+            } else {
+                cleaned.push(data[i]);
+                i += 1;
+            }
         }
-        cleaned.push_str(rest);
         let file_extension = if file_extension == "heic" {
             "jpg".to_string()
         } else {
             file_extension
         };
         Ok(CleanImage {
-            data: cleaned.into_bytes(),
+            data: cleaned,
             file_extension,
         })
     }

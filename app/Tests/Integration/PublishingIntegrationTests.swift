@@ -208,7 +208,9 @@ struct PublishingIntegrationTests {
             keychain: MemoryPublishKeychain(), cleaner: LocationStrippingCleaner()
         )
 
-        let preview = try publisher.previewPage(api: api, leafId: leafId, imagesDir: images.path)
+        let preview = try publisher.previewPage(
+            api: api, leafId: leafId, imagesDir: images.path, coversDir: images.path, language: "en"
+        )
 
         let asset = try #require(preview.assets.first)
         #expect(!hasGPS(asset.data), "the published bytes carry no location")

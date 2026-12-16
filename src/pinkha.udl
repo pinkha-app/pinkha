@@ -1352,14 +1352,14 @@ interface Publisher {
     boolean is_configured();
 
     /// Publishes the leaf, or updates its page. Image files are read from
-    /// `images_dir`.
+    /// `images_dir`, covers and icons from `covers_dir`; `language` is a tag.
     [Throws=PublishError]
-    PublishOutcomeFfi publish(PinkhaApi api, string leaf_id, string images_dir);
+    PublishOutcomeFfi publish(PinkhaApi api, string leaf_id, string images_dir, string covers_dir, string language);
 
     /// The page as it would be published (images cleaned and named),
     /// without the server.
     [Throws=PublishError]
-    PagePreviewFfi preview_page(PinkhaApi api, string leaf_id, string images_dir);
+    PagePreviewFfi preview_page(PinkhaApi api, string leaf_id, string images_dir, string covers_dir, string language);
 
     /// Removes the page with its token only (no App Attest).
     [Throws=PublishError]

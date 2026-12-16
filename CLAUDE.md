@@ -924,8 +924,11 @@ dans `crates/publish-api`, serveur dans `server/api`.
   sont ceux des octets nettoyés, les seuls qui partent. Un lieu impossible à
   retirer refuse toute la page (`ImageLocation`), rien n'est envoyé.
   `preview_page` rend la page sans serveur (tests, aperçu).
-- **Rendu** : `plain_page.rs` attend `render_page` derrière `PageSource` ; le
-  chargeur d'images (`ImageLoader`) est le point d'accroche du nettoyage.
+- **Rendu** : `render_page` (#499) derrière `PageSource`, dans
+  `ffi/publish.rs`. Le nettoyage se fait dans son `ImageSource`
+  (`CleanedImages`) : `render_page` ne voit que des octets nettoyés. Faute de
+  canal d'erreur dans `ImageSource`, un refus y est gardé et l'emporte sur
+  l'erreur du rendu.
 - Tests UI : `--ui-test-publish-sheet` ouvre la feuille, `--ui-test-published`
   marque la feuille comme publiée dans un trousseau **en mémoire** — un test
   n'écrit jamais dans le vrai trousseau synchronisé.

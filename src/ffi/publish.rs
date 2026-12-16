@@ -10,20 +10,26 @@
 //! Foreign methods are called on that same thread and may block on Apple's
 //! completion handlers; they never call back into Rust.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use publish_api::ErrorCode;
+use publish_api::{ErrorCode, Limits};
 use uuid::Uuid;
 
 use super::PinkhaApi;
 use super::extractors::tokio_runtime;
 use super::validation::{parse_uuid, validate_string};
+use crate::application::page::{
+    ImageSource, Language, LeafPages, PageContext, RenderError, VerseCache, render_page,
+};
 use crate::application::publish::{
     self as flow, AppAttest, AttestFailure, PageSource, Publication, PublicationStore,
-    PublishClient, RenderedPage, plain_page::render_plain_page, raster_asset, shared_signing_lock,
+    PublishClient, RenderedPage, shared_signing_lock,
 };
 use crate::application::use_cases;
+use crate::domain::verse::VersePassage;
 use crate::infrastructure::publish_http::ReqwestTransport;
 
 // ── Foreign: App Attest ───────────────────────────────────────────────────
@@ -378,15 +384,20 @@ pub trait PublishImageCleaner: Send + Sync + std::fmt::Debug {
 
 // ── The page of a leaf ────────────────────────────────────────────────────
 
-/// Until the reading renderer (`render_page`) lands, the plain page.
+/// The id a preview renders under: images point at `/<this>/<name>`.
+const PREVIEW_PAGE_ID: &str = "previewaaaaaaaaaaaaaaaaaaa";
+
+/// Where one render finds what the leaf alone does not know.
 struct LeafPage<'a> {
     api: &'a PinkhaApi,
     leaf_id: Uuid,
     images_dir: PathBuf,
+    covers_dir: PathBuf,
     cleaner: &'a dyn PublishImageCleaner,
+    language: Language,
 }
 
-/// Reads an image block's file. A name that is not a bare file name
+/// Reads a file the leaf names. A name that is not a bare file name
 /// (`../`, a path) is not read.
 fn read_image(dir: &Path, file: &str) -> Option<Vec<u8>> {
     let bare = Path::new(file).file_name().is_some_and(|name| name == file);
@@ -396,28 +407,73 @@ fn read_image(dir: &Path, file: &str) -> Option<Vec<u8>> {
     std::fs::read(dir.join(file)).ok()
 }
 
-/// An image block's asset, **cleaned before it is named**: every image
-/// goes through the host's location check, whatever its origin (an older
-/// image, a Notion import, a received `.pinkha`), and its content-addressed
-/// name and digest are those of the cleaned bytes — the only bytes that
-/// ever leave. A location that cannot be removed refuses the whole page.
-fn clean_asset(
-    cleaner: &dyn PublishImageCleaner,
-    dir: &Path,
-    file: &str,
-) -> Result<Option<flow::PageAsset>, flow::PublishError> {
-    let Some(bytes) = read_image(dir, file) else {
-        return Ok(None);
-    };
-    let extension = file.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
-    match cleaner.clean(bytes, extension.to_string()) {
-        Ok(clean) => Ok(raster_asset(clean.data, &clean.file_extension)),
-        Err(ImageCleanError::LocationNotRemovable) => {
-            Err(flow::PublishError::ImageLocation(file.to_string()))
+/// The images of a render, **cleaned before they are named**: every image
+/// — block, cover, icon, whatever its origin (an older image, a Notion
+/// import, a received `.pinkha`) — goes through the host's location check
+/// before `render_page` sees its bytes, so the content-addressed name and
+/// digest are those of the cleaned bytes, the only bytes that ever leave.
+///
+/// `ImageSource` has no error channel: a refusal is kept here, the render
+/// sees a missing image, and [`LeafPage::render_leaf`] reports the refusal
+/// instead of the render's error.
+struct CleanedImages<'a> {
+    dirs: [&'a Path; 2],
+    cleaner: &'a dyn PublishImageCleaner,
+    refusal: RefCell<Option<flow::PublishError>>,
+}
+
+impl ImageSource for CleanedImages<'_> {
+    fn image(&self, file: &str) -> Option<Vec<u8>> {
+        let bytes = self.dirs.iter().find_map(|dir| read_image(dir, file))?;
+        let extension = file.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+        match self.cleaner.clean(bytes, extension.to_string()) {
+            Ok(clean) => Some(clean.data),
+            Err(error) => {
+                let refusal = match error {
+                    ImageCleanError::LocationNotRemovable => {
+                        flow::PublishError::ImageLocation(file.to_string())
+                    }
+                    ImageCleanError::Failed { detail } => {
+                        flow::PublishError::Render(format!("{file}: {detail}"))
+                    }
+                };
+                self.refusal.borrow_mut().get_or_insert(refusal);
+                None
+            }
         }
-        Err(ImageCleanError::Failed { detail }) => {
-            Err(flow::PublishError::Render(format!("{file}: {detail}")))
-        }
+    }
+}
+
+/// Published leaves (from the Keychain) and titles (from the library).
+struct KnownLeaves<'a> {
+    api: &'a PinkhaApi,
+    published: &'a HashMap<Uuid, String>,
+}
+
+impl LeafPages for KnownLeaves<'_> {
+    fn page_id(&self, leaf: Uuid) -> Option<String> {
+        self.published.get(&leaf).cloned()
+    }
+    fn title(&self, leaf: Uuid) -> Option<String> {
+        let meta = use_cases::get_leaf_meta(&self.api.uow(), leaf).ok()?;
+        Some(meta.title.iter().map(|run| run.content.as_str()).collect())
+    }
+}
+
+/// The text a verse block stored when it was last fetched is what the page
+/// shows: no fresher cache is reachable from here.
+struct StoredVerses;
+
+impl VerseCache for StoredVerses {
+    fn passage(&self, _reference: &str) -> Option<VersePassage> {
+        None
+    }
+}
+
+fn render_error(error: RenderError) -> flow::PublishError {
+    match error {
+        RenderError::TooLarge(error) => flow::PublishError::PageTooLarge(error),
+        other => flow::PublishError::Render(other.to_string()),
     }
 }
 
@@ -425,13 +481,38 @@ impl LeafPage<'_> {
     fn render_leaf(
         &self,
         page_id: &str,
-        linked: &std::collections::HashMap<Uuid, String>,
+        published: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, flow::PublishError> {
         let leaf = use_cases::get_leaf(&self.api.uow(), self.leaf_id)
             .map_err(|error| flow::PublishError::Render(error.to_string()))?;
-        render_plain_page(&leaf, page_id, linked, &|file| {
-            clean_asset(self.cleaner, &self.images_dir, file)
-        })
+        let images = CleanedImages {
+            dirs: [&self.images_dir, &self.covers_dir],
+            cleaner: self.cleaner,
+            refusal: RefCell::new(None),
+        };
+        let leaves = KnownLeaves {
+            api: self.api,
+            published,
+        };
+        let context = PageContext {
+            page_id,
+            images: &images,
+            leaves: &leaves,
+            verses: &StoredVerses,
+            language: self.language,
+            site_title: None,
+            limits: Limits::default(),
+        };
+        let rendered = render_page(&leaf, &context);
+        if let Some(refusal) = images.refusal.into_inner() {
+            return Err(refusal);
+        }
+        let rendered = rendered.map_err(render_error)?;
+        let mut page = RenderedPage::new(rendered.html.into_bytes());
+        for asset in rendered.assets {
+            page.add_asset(flow::PageAsset::new(asset.bytes, asset.kind));
+        }
+        Ok(page)
     }
 }
 
@@ -439,9 +520,9 @@ impl PageSource for LeafPage<'_> {
     fn render(
         &self,
         page_id: &str,
-        linked: &std::collections::HashMap<Uuid, String>,
+        published: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, flow::PublishError> {
-        self.render_leaf(page_id, linked)
+        self.render_leaf(page_id, published)
     }
 }
 
@@ -491,23 +572,40 @@ impl Publisher {
         self.client.is_configured()
     }
 
+    fn leaf_page<'a>(
+        &'a self,
+        api: &'a PinkhaApi,
+        leaf_id: &str,
+        images_dir: String,
+        covers_dir: String,
+        language: &str,
+    ) -> Result<LeafPage<'a>, PublishError> {
+        validate_string(&images_dir, "images_dir")?;
+        validate_string(&covers_dir, "covers_dir")?;
+        validate_string(language, "language")?;
+        Ok(LeafPage {
+            api,
+            leaf_id: parse_uuid(leaf_id)?,
+            images_dir: PathBuf::from(images_dir),
+            covers_dir: PathBuf::from(covers_dir),
+            cleaner: self.cleaner.as_ref(),
+            language: Language::from_tag(language),
+        })
+    }
+
     /// Publishes the leaf, or updates its page. Blocks: call off the main
-    /// thread. Images are read from `images_dir`.
+    /// thread. Images are read from `images_dir`, covers and icons from
+    /// `covers_dir`; `language` is a tag (`fr`, `en-US`).
     pub fn publish(
         &self,
         api: Arc<PinkhaApi>,
         leaf_id: String,
         images_dir: String,
+        covers_dir: String,
+        language: String,
     ) -> Result<PublishOutcomeFfi, PublishError> {
-        validate_string(&images_dir, "images_dir")?;
-        let leaf_id = parse_uuid(&leaf_id)?;
-        let source = LeafPage {
-            api: &api,
-            leaf_id,
-            images_dir: PathBuf::from(images_dir),
-            cleaner: self.cleaner.as_ref(),
-        };
-        let outcome = tokio_runtime().block_on(self.client.publish(leaf_id, &source))?;
+        let source = self.leaf_page(&api, &leaf_id, images_dir, covers_dir, &language)?;
+        let outcome = tokio_runtime().block_on(self.client.publish(source.leaf_id, &source))?;
         Ok(PublishOutcomeFfi {
             page_id: outcome.page_id,
             url: outcome.url,
@@ -519,29 +617,23 @@ impl Publisher {
     }
 
     /// Renders the leaf's page as it would be published — images cleaned
-    /// and named — without asking the server. Image `src`s point under
-    /// `/preview/`.
+    /// and named — without asking the server.
     pub fn preview_page(
         &self,
         api: Arc<PinkhaApi>,
         leaf_id: String,
         images_dir: String,
+        covers_dir: String,
+        language: String,
     ) -> Result<PagePreviewFfi, PublishError> {
-        validate_string(&images_dir, "images_dir")?;
-        let leaf_id = parse_uuid(&leaf_id)?;
-        let source = LeafPage {
-            api: &api,
-            leaf_id,
-            images_dir: PathBuf::from(images_dir),
-            cleaner: self.cleaner.as_ref(),
-        };
-        let linked = self
+        let source = self.leaf_page(&api, &leaf_id, images_dir, covers_dir, &language)?;
+        let published = self
             .client
             .publications()?
             .into_iter()
-            .map(|known| (known.leaf_id, known.url))
+            .map(|known| (known.leaf_id, known.page_id))
             .collect();
-        let page = source.render_leaf("preview", &linked)?;
+        let page = source.render_leaf(PREVIEW_PAGE_ID, &published)?;
         Ok(PagePreviewFfi {
             html: String::from_utf8_lossy(&page.html).into_owned(),
             assets: page
@@ -705,17 +797,35 @@ mod tests {
     }
 
     #[test]
-    fn a_cleaner_failure_names_the_file_and_other_formats_stay_home() {
+    fn a_cleaner_failure_is_kept_and_the_first_refusal_wins() {
         let dir = std::env::temp_dir().join(format!("pinkha-clean-{}", Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).expect("dir");
+        let covers = dir.join("covers");
+        std::fs::create_dir_all(&covers).expect("dir");
         std::fs::write(dir.join("a.jpg"), b"jpeg").expect("write");
-        let failed = clean_asset(&Refusing(true), &dir, "a.jpg");
+        std::fs::write(covers.join("c.png"), b"png").expect("write");
+
+        let failing = CleanedImages {
+            dirs: [&dir, &covers],
+            cleaner: &Refusing(true),
+            refusal: RefCell::new(None),
+        };
+        assert_eq!(failing.image("a.jpg"), None);
+        assert_eq!(failing.image("c.png"), None);
+        assert_eq!(failing.image("missing.jpg"), None);
+        let kept = failing.refusal.into_inner();
         assert!(
-            matches!(failed, Err(flow::PublishError::Render(detail)) if detail.contains("a.jpg"))
+            matches!(kept, Some(flow::PublishError::Render(detail)) if detail.contains("a.jpg"))
         );
-        // Cleaned into a format pages do not carry: left out, not refused.
-        assert_eq!(clean_asset(&Refusing(false), &dir, "a.jpg"), Ok(None));
-        assert_eq!(clean_asset(&Refusing(true), &dir, "missing.jpg"), Ok(None));
+
+        // A cover is found in the second folder.
+        let passing = CleanedImages {
+            dirs: [&dir, &covers],
+            cleaner: &Refusing(false),
+            refusal: RefCell::new(None),
+        };
+        assert_eq!(passing.image("c.png"), Some(b"png".to_vec()));
+        assert!(passing.refusal.into_inner().is_none());
+
         let host: ImageCleanError = uniffi::UnexpectedUniFFICallbackError::new("oops").into();
         assert!(host.to_string().contains("oops"));
         assert!(!ImageCleanError::LocationNotRemovable.to_string().is_empty());
@@ -725,6 +835,17 @@ mod tests {
                 file: "g.jpg".into()
             }
         );
+        assert!(matches!(
+            render_error(RenderError::MissingImage { file: "x".into() }),
+            flow::PublishError::Render(_)
+        ));
+        assert!(matches!(
+            render_error(RenderError::TooLarge(
+                publish_api::ManifestError::TooManyAssets { count: 2, max: 1 }
+            )),
+            flow::PublishError::PageTooLarge(_)
+        ));
+        assert_eq!(StoredVerses.passage("bereshit/bereshit-1"), None);
         let _ = std::fs::remove_dir_all(dir);
     }
 

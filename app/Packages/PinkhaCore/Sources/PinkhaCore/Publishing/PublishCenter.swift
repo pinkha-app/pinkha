@@ -23,6 +23,7 @@ public final class PublishCenter {
 
     @ObservationIgnored private let publisher: Publisher?
     @ObservationIgnored private let imagesDirectory: @Sendable () throws -> URL
+    @ObservationIgnored private let coversDirectory: @Sendable () throws -> URL
     /// Set only for UI-test runs, whose tokens live in memory.
     @ObservationIgnored private let uiTestKeychain: MemoryPublishKeychain?
 
@@ -30,11 +31,13 @@ public final class PublishCenter {
         publisher: Publisher?,
         attestSupported: Bool,
         uiTestKeychain: MemoryPublishKeychain? = nil,
-        imagesDirectory: @escaping @Sendable () throws -> URL = { try ImageStorage.directory() }
+        imagesDirectory: @escaping @Sendable () throws -> URL = { try ImageStorage.directory() },
+        coversDirectory: @escaping @Sendable () throws -> URL = { try CoverImageStorage.directory() }
     ) {
         self.publisher = publisher
         self.uiTestKeychain = uiTestKeychain
         self.imagesDirectory = imagesDirectory
+        self.coversDirectory = coversDirectory
         if let publisher, publisher.isConfigured() {
             availability = attestSupported ? .ready : .attestUnavailable
         } else {
@@ -94,8 +97,13 @@ public final class PublishCenter {
     public func publish(api: PinkhaApi, leafId: String) async throws -> PublishOutcomeFfi {
         let publisher = try requirePublisher()
         let images = try imagesDirectory().path
+        let covers = try coversDirectory().path
+        // The page takes the device's language: its `lang` and its few own words.
+        let language = Locale.preferredLanguages.first ?? "en"
         let outcome = try await Task.detached(priority: .userInitiated) {
-            try publisher.publish(api: api, leafId: leafId, imagesDir: images)
+            try publisher.publish(
+                api: api, leafId: leafId, imagesDir: images, coversDir: covers, language: language
+            )
         }.value
         refresh()
         return outcome

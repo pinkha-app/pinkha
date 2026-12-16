@@ -1373,7 +1373,7 @@ int8_t uniffi_pinkha_fn_method_publisher_is_configured(uint64_t ptr, RustCallSta
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PREVIEW_PAGE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PREVIEW_PAGE
-RustBuffer uniffi_pinkha_fn_method_publisher_preview_page(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_pinkha_fn_method_publisher_preview_page(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustBuffer covers_dir, RustBuffer language, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLICATION_FOR_LEAF
@@ -1388,7 +1388,7 @@ RustBuffer uniffi_pinkha_fn_method_publisher_publications(uint64_t ptr, RustCall
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
-RustBuffer uniffi_pinkha_fn_method_publisher_publish(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_pinkha_fn_method_publisher_publish(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustBuffer covers_dir, RustBuffer language, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_UNPUBLISH
