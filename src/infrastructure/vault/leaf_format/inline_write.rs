@@ -164,7 +164,7 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
 
 /// An alias can hold any text but `]]`, `|`, a line break, a `]` at its end
 /// or blanks at its edges (Obsidian trims them).
-fn alias_is_safe(text: &str) -> bool {
+pub(crate) fn alias_is_safe(text: &str) -> bool {
     !text.is_empty()
         && !text.contains("]]")
         && !text.contains('|')
