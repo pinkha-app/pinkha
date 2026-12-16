@@ -67,15 +67,27 @@ le serveur sait qu'elle est déjà là, et ne redemande pas son envoi.
 
 ### Ce qui reste dans l'app, hors du contrat
 
+- **Le Trousseau** — deux services, deux portées :
+
+  | Service | Synchronisé | Compte | `kSecAttrGeneric` | `kSecAttrLabel` | Donnée |
+  |---|---|---|---|---|---|
+  | `app.pinkha.pages` | oui | `page_id` | `leaf_id` | URL de la page | le jeton |
+  | `app.pinkha.attest` | **non** | — | — | — | le `key_id` |
+
+  Le `key_id` ne se synchronise pas : sa clé privée est dans la Secure
+  Enclave d'un seul appareil. Un autre appareil enregistre sa propre clé
+  (① ②) et signe avec elle ; le jeton, lui, suffit à dépublier de partout.
 - **La carte `leaf_id → page_id`** : le serveur ne connaît aucune feuille.
-  Proposé : l'élément du Trousseau synchronisé porte les deux (compte =
-  `page_id`, `kSecAttrGeneric` = `leaf_id`), donc chaque appareil sait ce qui
-  est publié sans toucher au format du vault. Le rendu s'en sert pour les
-  liens entre feuilles : une feuille publiée devient un lien vers sa page, une
-  feuille non publiée du texte simple.
-- **Les sous-pages** : une page = une feuille. Publier un sous-arbre, c'est N
-  pages, N jetons, côté app ; le serveur n'y voit rien. Par défaut, la feuille
-  seule ; publier le sous-arbre est une décision produit de Gloire.
+  L'élément du jeton porte les deux, donc chaque appareil sait ce qui est
+  publié sans toucher au format du vault.
+- **Les liens entre feuilles** : une feuille publiée devient un lien vers sa
+  page (l'URL lue dans `kSecAttrLabel`) ; le titre d'une feuille **non
+  publiée** est **masqué** (décision de Gloire). Publier ou dépublier une
+  feuille republie les pages qui la citent.
+- **Les sous-pages** : une page = une feuille. Publier les sous-pages est une
+  **case optionnelle, décochée par défaut** (décision de Gloire) : N pages,
+  N jetons, enfants d'abord, pour que les liens du parent existent quand il
+  part. Le serveur n'y voit rien.
 
 ## 4. App Attest
 
@@ -90,6 +102,8 @@ de **l'app Pinkha authentique, sur un vrai appareil Apple**.
 2. `POST /attest/challenge` → `challenge` (32 octets, valable 5 min, usage
    unique).
 3. `attestKey(key_id, clientDataHash: SHA256(challenge))` → `attestation`.
+   `challenge` désigne ici les **32 octets décodés** du base64, pas la
+   chaîne : le serveur hache les octets.
 4. `POST /attest/keys` avec `{key_id, attestation, challenge}`.
 
 Le serveur vérifie, selon « Validating apps that connect to your server »
@@ -174,6 +188,17 @@ Corps vide. → `201`
   "url":     "https://pages.pinkha.app/k3v7q2mzx4a6ndt5ry2hwe7bpu" }
 ```
 
+**`url` fait autorité** : le serveur la forme avec son `PAGES_HOST`, propre à
+chaque environnement. L'app la garde telle quelle (`kSecAttrLabel`) et s'en
+sert pour les liens, plutôt que de la recomposer.
+
+**Une réservation compte comme une page vivante** de la clé, même sans
+`PUT`. Si la publication échoue après ce `POST`, l'app fait un
+`DELETE` avec le jeton. Pour que ce soit toujours possible, le jeton entre
+dans le Trousseau **avant** toute autre étape. Au lancement, l'app reprend
+les réservations restées sans contenu et les supprime. Le serveur, lui, ne
+nettoie rien : voir § 10.
+
 ### `PUT /pages/{id}` — `Authorization: Bearer <jeton>` + assertion
 
 Le **manifeste** complet de la page ; il remplace le précédent.
@@ -244,9 +269,9 @@ font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 - HTML brut passé tel quel (`<span style>`, blocs de plugins) : **assaini**
   par liste blanche de balises et d'attributs.
 - Liens externes : `rel="noopener noreferrer"`.
-- `<meta name="robots" content="noindex">` par défaut — une page « non
-  listée » ne doit pas finir dans un moteur de recherche. (À rouvrir si Gloire
-  veut des pages indexables.)
+- `<meta name="robots" content="noindex">`, toujours — une page « non
+  listée » ne doit pas finir dans un moteur de recherche (décision de Gloire,
+  2026-12-16).
 
 ## 7. Limites
 
@@ -296,7 +321,11 @@ Toutes au format :
 | 415 | `unsupported_type` | bug du rendu (extension non admise) |
 | 429 | `quota_exceeded` | afficher, ne pas réessayer seul |
 | 507 | `storage_full` | afficher « publication indisponible » |
-| 500 | `internal` | réessayer plus tard |
+| 500 | `internal` | l'utilisateur réessaie ; pas de reprise automatique |
+
+Réessayer est sans danger : un `PUT` rejoué avec le même manifeste ne
+redemande que les envois manquants. Un `POST /pages` rejoué crée une autre
+réservation, que l'app supprime si elle ne s'en sert pas (§ 5).
 
 > ⚠️ **Le 429 du throttling vient d'API Gateway, pas de nous** : son corps est
 > `{"message":"Too Many Requests"}`, sans champ `error`. L'app doit traiter un
@@ -322,4 +351,9 @@ il sert aux quotas et à bannir une clé abusive.
   (`pinkha.app/report?page=<id>`), à construire dans `landing-page`.
 - **Bannir une clé ou retirer une page signalée** : à la main (DynamoDB +
   S3) au début ; un outil viendra si les signalements arrivent.
-- **Pages indexables** (§ 6, `noindex`) : décision de Gloire.
+- **Réservations abandonnées, côté serveur** : aujourd'hui, c'est l'app qui
+  les supprime (§ 5). Un TTL DynamoDB sur les pages sans `PUT` ne suffirait
+  pas : une suppression par TTL ne passe par aucune condition, et le compteur
+  `live_pages` de la clé resterait faux. Il faudrait un consommateur de
+  DynamoDB Streams qui le décrémente. À construire seulement si des clés
+  atteignent leur plafond de 200 pages vivantes.
