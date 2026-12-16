@@ -48,7 +48,10 @@ pub fn is_transient(err: &PinkhaError) -> bool {
                 | std::io::ErrorKind::Interrupted
                 | std::io::ErrorKind::TimedOut
         ),
-        PinkhaError::NotFound(_) | PinkhaError::InvalidOperation(_) | PinkhaError::Json(_) => false,
+        PinkhaError::NotFound(_)
+        | PinkhaError::InvalidOperation(_)
+        | PinkhaError::Json(_)
+        | PinkhaError::TrashUnavailable { .. } => false,
     }
 }
 

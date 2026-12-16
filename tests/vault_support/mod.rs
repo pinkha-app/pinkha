@@ -126,7 +126,7 @@ impl SampleVault {
         let subpage_folder = format!("{}/", path.trim_end_matches(".md"));
         let mut table = LinkTable::default();
         for file in &self.files {
-            if file.path.starts_with(".compost/") {
+            if file.path.starts_with(".trash/") {
                 continue;
             }
             let same_name = self

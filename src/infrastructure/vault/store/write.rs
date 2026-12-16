@@ -259,6 +259,19 @@ impl Vault<'_> {
         )))
     }
 
+    /// Hands an item of the compost to the system trash (decision of
+    /// 2026-12-16: Pinkha never deletes a user file). On failure the item
+    /// has not moved, and the error says so.
+    pub(crate) fn send_to_trash(&self, path: &str) -> Result<(), PinkhaError> {
+        self.fs
+            .move_to_trash(path)
+            .map(|_| ())
+            .map_err(|e| PinkhaError::TrashUnavailable {
+                path: path.to_string(),
+                detail: e.to_string(),
+            })
+    }
+
     /// Moves a file or a folder. A change of case only goes through a
     /// temporary name, or a case-insensitive volume would see no change (§ 3.4).
     pub(crate) fn move_path(&self, from: &str, to: &str) -> Result<(), PinkhaError> {
@@ -428,6 +441,7 @@ impl Vault<'_> {
             body_text: body_text(&leaf.blocks),
             row_values,
             fingerprint: fingerprint(text),
+            origin_dir: None,
         };
         Ok((record, targets))
     }

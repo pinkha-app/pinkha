@@ -15,6 +15,10 @@ pub enum PinkhaError {
     /// A storage error — message is converted to a string so that the application layer
     /// does not depend on a specific storage implementation (e.g. rusqlite).
     Db(String),
+    /// A purge could not move an item to the system trash. Pinkha never
+    /// deletes a user file itself, so the item stays where it was (in the
+    /// vault's compost) and the user is told why.
+    TrashUnavailable { path: String, detail: String },
 }
 
 impl fmt::Display for PinkhaError {
@@ -25,6 +29,10 @@ impl fmt::Display for PinkhaError {
             PinkhaError::Io(e) => write!(f, "I/O error: {e}"),
             PinkhaError::Json(e) => write!(f, "JSON error: {e}"),
             PinkhaError::Db(msg) => write!(f, "book error: {msg}"),
+            PinkhaError::TrashUnavailable { path, detail } => write!(
+                f,
+                "`{path}` could not be moved to the trash and stays in the compost: {detail}"
+            ),
         }
     }
 }
@@ -37,6 +45,7 @@ impl std::error::Error for PinkhaError {
             PinkhaError::NotFound(_) => None,
             PinkhaError::InvalidOperation(_) => None,
             PinkhaError::Db(_) => None,
+            PinkhaError::TrashUnavailable { .. } => None,
         }
     }
 }
@@ -58,6 +67,18 @@ mod tests {
     use super::*;
     use std::error::Error;
     use std::io;
+
+    #[test]
+    fn a_trash_failure_names_the_item_and_says_it_stayed() {
+        let err = PinkhaError::TrashUnavailable {
+            path: ".trash/Note.md".into(),
+            detail: "unsupported".into(),
+        };
+        let msg = err.to_string();
+        assert!(msg.contains(".trash/Note.md") && msg.contains("stays in the compost"));
+        assert!(err.source().is_none());
+        assert!(!crate::application::resilience::is_transient(&err));
+    }
 
     #[test]
     fn test_display_non_trouve() {

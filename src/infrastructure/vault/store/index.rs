@@ -76,6 +76,11 @@ pub struct LeafRecord {
     /// The file's text as last read or written, hashed: a different text on
     /// disk means the file changed outside the app.
     pub fingerprint: String,
+    /// For a discarded leaf: the folder it lived in, when known. Pinkha
+    /// mirrors that path in `.trash/`; Obsidian, as far as we know, does not
+    /// (unverified), so the index remembers it (§ 20).
+    #[serde(default)]
+    pub origin_dir: Option<String>,
 }
 
 impl LeafRecord {

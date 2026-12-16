@@ -2,8 +2,10 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-/// The compost (§ 2.5): discarded items, at their original path.
-pub const COMPOST_DIR: &str = ".compost";
+/// The Compost (§ 2.5): discarded items. It is Obsidian's own trash folder
+/// (« Move to Obsidian trash »), shared: Pinkha mirrors the original path
+/// there, and reads whatever layout Obsidian leaves.
+pub const COMPOST_DIR: &str = ".trash";
 /// Pinkha's rebuildable caches (§ 2.6).
 pub const CACHE_DIR: &str = ".pinkha";
 /// A shelf's own data, inside its folder (§ 2.1).
@@ -61,7 +63,7 @@ pub fn rebase(path: &str, from: &str, to: &str) -> String {
     }
 }
 
-/// The compost path of a live path: the same path under `.compost/`.
+/// The compost path of a live path: the same path under `.trash/`.
 pub fn in_compost(path: &str) -> String {
     join(COMPOST_DIR, path)
 }
@@ -78,7 +80,7 @@ pub fn is_in_compost(path: &str) -> bool {
 }
 
 /// Items of a live folder the store never reads (§ 2.7): anything hidden
-/// (`.obsidian/`, `.trash/`, `.compost/`, `.pinkha/`, `.pinkha.yaml`…), and
+/// (`.obsidian/`, `.pinkha/`, `.pinkha.yaml`…, and `.trash/`, the Compost, read apart), and
 /// the attachments at the root.
 pub fn is_ignored(dir: &str, name: &str) -> bool {
     name.starts_with('.')
@@ -93,7 +95,7 @@ mod tests {
     fn paths_compose() {
         assert_eq!(join("", "a.md"), "a.md");
         assert_eq!(join("A", "b.md"), "A/b.md");
-        assert_eq!(join(".compost", ""), ".compost");
+        assert_eq!(join(".trash", ""), ".trash");
         assert_eq!(parent("A/B/c.md"), "A/B");
         assert_eq!(parent("c.md"), "");
         assert_eq!(file_name("A/c.md"), "c.md");
@@ -105,10 +107,10 @@ mod tests {
         assert_eq!(rebase("A/B/c.md", "A/B", "Z"), "Z/c.md");
         assert_eq!(rebase("A", "A", "Z"), "Z");
         assert_eq!(rebase("c.md", "", "Z"), "Z/c.md");
-        assert_eq!(in_compost("R/P.md"), ".compost/R/P.md");
-        assert_eq!(out_of_compost(".compost/R/P.md"), "R/P.md");
+        assert_eq!(in_compost("R/P.md"), ".trash/R/P.md");
+        assert_eq!(out_of_compost(".trash/R/P.md"), "R/P.md");
         assert_eq!(out_of_compost("R/P.md"), "R/P.md");
-        assert!(is_in_compost(".compost/x") && !is_in_compost(".compostx"));
+        assert!(is_in_compost(".trash/x") && !is_in_compost(".trashx"));
     }
 
     #[test]
@@ -119,7 +121,7 @@ mod tests {
 
     #[test]
     fn hidden_items_and_attachments_are_ignored() {
-        for hidden in [".obsidian", ".trash", ".compost", ".pinkha", ".pinkha.yaml"] {
+        for hidden in [".obsidian", ".trash", ".trash", ".pinkha", ".pinkha.yaml"] {
             assert!(is_ignored("", hidden));
             assert!(is_ignored("Shelf", hidden));
         }

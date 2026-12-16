@@ -139,16 +139,65 @@ fn hidden_folders_are_never_read_nor_written() {
     ]);
     let leaves = LeafRepository::list(&store).expect("list");
     assert_eq!(leaves.len(), 1);
+    // `.trash/` is the Compost: read, but never live, never searched.
+    let composted = LeafRepository::list_deleted(&store).expect("compost");
+    assert_eq!(composted.len(), 1);
+    assert_eq!(plain(&composted[0].title), "Jetée");
+    assert!(store.search_leaves("texte").expect("search").is_empty());
     let mut leaf = LeafRepository::load(&store, leaves[0].id).expect("load");
     leaf.title = runs("Renommée");
     LeafRepository::save(&store, &leaf).expect("save");
     LeafRepository::delete(&store, leaf.id).expect("delete");
-    assert!(
-        fs.writes()
-            .iter()
-            .all(|p| !p.starts_with(".obsidian") && !p.starts_with(".trash"))
-    );
+    assert!(fs.writes().iter().all(|p| !p.starts_with(".obsidian")));
     assert_eq!(read(&fs, ".obsidian/app.json"), "{}");
+}
+
+/// Obsidian's « Move to Obsidian trash » puts files in `.trash/`, flat as
+/// far as we know (unverified): Pinkha reads them whatever the layout, and
+/// a file with no known origin comes back to the root (§ 20).
+#[test]
+fn files_obsidian_trashed_are_in_the_compost_and_come_back_to_the_root() {
+    let (store, fs) = vault_with(&[
+        (".trash/Flat note.md", "Jetée par Obsidian.\n"),
+        (".trash/A folder/Inside.md", "Dans un dossier jeté.\n"),
+    ]);
+    let composted = LeafRepository::list_deleted(&store).expect("compost");
+    assert_eq!(composted.len(), 2);
+    let flat = composted
+        .iter()
+        .find(|m| plain(&m.title) == "Flat note")
+        .expect("flat")
+        .id;
+    LeafRepository::restore(&store, flat).expect("restore");
+    assert!(fs.files().contains_key("Flat note.md"), "{:?}", fs.files());
+    assert!(LeafRepository::load(&store, flat).is_ok());
+}
+
+/// A live leaf Obsidian moves to `.trash/` flat comes back to its own
+/// folder: the index remembered where it lived.
+#[test]
+fn a_leaf_obsidian_trashed_returns_to_the_folder_the_index_remembers() {
+    let (store, fs) = vault_with(&[]);
+    let shelf = ShelfRepository::create(&store, "Rayon", None).expect("shelf");
+    let mut doc = Leaf::new(runs("Rangée"));
+    doc.shelf_id = Some(shelf.id);
+    LeafRepository::save(&store, &doc).expect("save");
+    fs.rename("Rayon/Rangée.md", ".trash/Rangée.md")
+        .expect("Obsidian trashes it");
+    store.rebuild_index().expect("reindex");
+    assert_eq!(
+        LeafRepository::list_deleted(&store).expect("compost")[0].id,
+        doc.id
+    );
+    LeafRepository::restore(&store, doc.id).expect("restore");
+    assert_eq!(
+        store.leaf_path(doc.id).expect("path").as_deref(),
+        Some("Rayon/Rangée.md")
+    );
+    assert_eq!(
+        LeafRepository::load(&store, doc.id).expect("load").shelf_id,
+        Some(shelf.id)
+    );
 }
 
 // ------------------------------------------------------------ § 5.2, § 1.2
@@ -236,10 +285,10 @@ fn discarding_moves_to_the_compost_and_restoring_moves_back() {
     assert!(fs.files().contains_key("Recettes/Pain/Levain.md"));
 
     LeafRepository::delete(&store, pain.id).expect("discard");
-    let text = read(&fs, ".compost/Recettes/Pain.md");
+    let text = read(&fs, ".trash/Recettes/Pain.md");
     assert!(text.contains("pinkha_deleted: "));
     assert!(
-        fs.files().contains_key(".compost/Recettes/Pain/Levain.md"),
+        fs.files().contains_key(".trash/Recettes/Pain/Levain.md"),
         "sub-pages follow"
     );
     assert!(LeafRepository::load(&store, levain.id).is_err());
@@ -255,9 +304,9 @@ fn discarding_moves_to_the_compost_and_restoring_moves_back() {
 
     // O13: the shelf goes whole, with a `deleted` date in its file.
     ShelfRepository::delete(&store, shelf.id).expect("discard shelf");
-    assert!(read(&fs, ".compost/Recettes/.pinkha.yaml").contains("deleted: "));
-    assert!(fs.files().contains_key(".compost/Recettes/Pain.md"));
-    assert!(fs.files().keys().all(|p| p.starts_with(".compost/")));
+    assert!(read(&fs, ".trash/Recettes/.pinkha.yaml").contains("deleted: "));
+    assert!(fs.files().contains_key(".trash/Recettes/Pain.md"));
+    assert!(fs.files().keys().all(|p| p.starts_with(".trash/")));
     ShelfRepository::restore(&store, shelf.id).expect("restore shelf");
     assert!(!read(&fs, "Recettes/.pinkha.yaml").contains("deleted"));
     assert_eq!(
@@ -268,29 +317,162 @@ fn discarding_moves_to_the_compost_and_restoring_moves_back() {
     );
 }
 
+/// Every text the vault ever held is still somewhere: in the vault, or in
+/// the system trash. A purge moves, it never deletes (decision of
+/// 2026-12-16).
 #[test]
-fn nothing_but_a_purge_deletes_a_file() {
-    let (store, fs) = vault_with(&[("Garder.md", "Un texte écrit ailleurs.\n")]);
+fn a_purge_hands_files_to_the_system_trash_and_deletes_nothing() {
+    use crate::infrastructure::no_op_unit_of_work::NoOpUnitOfWork;
+    let (store, fs) = vault_with(&[
+        ("Garder.md", "Un texte écrit ailleurs.\n"),
+        (".trash/Obsidian.md", "Jetée par Obsidian.\n"),
+    ]);
     let kept = LeafRepository::list(&store).expect("list")[0].id;
     let shelf = ShelfRepository::create(&store, "Rayon", None).expect("shelf");
     let doc = Leaf::new(runs("Éphémère"));
     LeafRepository::save(&store, &doc).expect("save");
-    LeafRepository::move_to_shelf(&store, doc.id, Some(shelf.id)).expect("file");
+    let mut sub = Leaf::new(runs("Sous-page"));
+    sub.parent_leaf_id = Some(doc.id);
+    LeafRepository::save(&store, &sub).expect("save");
     LeafRepository::move_to_shelf(&store, kept, Some(shelf.id)).expect("file");
     ShelfRepository::rename(&store, shelf.id, "Rayon renommé").expect("rename");
     ShelfRepository::delete(&store, shelf.id).expect("discard");
     ShelfRepository::restore(&store, shelf.id).expect("restore");
     LeafRepository::delete(&store, doc.id).expect("discard leaf");
-    let texts: Vec<String> = fs.files().into_values().collect();
-    assert!(texts.iter().any(|t| t.contains("Un texte écrit ailleurs.")));
-    assert!(texts.iter().any(|t| t.contains(&doc.id.to_string())));
-    LeafRepository::purge(&store, doc.id).expect("purge");
-    assert!(!fs.files().values().any(|t| t.contains(&doc.id.to_string())));
-    assert!(
-        fs.files()
-            .values()
-            .any(|t| t.contains("Un texte écrit ailleurs."))
+    let (book, _) = sample_book();
+    BookRepository::save(&store, &book).expect("book");
+    BookRepository::delete(&store, book.id).expect("discard book");
+
+    let uow = NoOpUnitOfWork::new(&store, &store, &store);
+    let emptied = crate::application::use_cases::empty_trash(&uow).expect("empty the compost");
+    assert_eq!(
+        emptied, 3,
+        "Éphémère, the book, and the note Obsidian trashed"
     );
+    assert!(
+        LeafRepository::list_deleted(&store)
+            .expect("compost")
+            .is_empty()
+    );
+    assert!(
+        fs.files().keys().all(|p| !p.starts_with(".trash/")),
+        "{:?}",
+        fs.files().keys()
+    );
+
+    let trashed: Vec<String> = fs
+        .trash()
+        .into_iter()
+        .flat_map(|(_, files)| files.into_values())
+        .collect();
+    let everywhere: Vec<String> = fs.files().into_values().chain(trashed.clone()).collect();
+    for needle in [
+        "Un texte écrit ailleurs.",
+        "Jetée par Obsidian.",
+        &doc.id.to_string(),
+        &sub.id.to_string(),
+        &book.id.to_string(),
+        &book.entries[0].id.to_string(),
+    ] {
+        assert!(
+            everywhere.iter().any(|t| t.contains(needle)),
+            "{needle} lost"
+        );
+    }
+    for needle in [doc.id, sub.id, book.id] {
+        assert!(trashed.iter().any(|t| t.contains(&needle.to_string())));
+    }
+}
+
+/// When the trash cannot take an item, the item stays in the compost,
+/// untouched, and the purge says why. Never a fallback to deleting.
+#[test]
+fn a_purge_the_trash_refuses_leaves_the_item_in_the_compost() {
+    let (store, fs) = vault_with(&[]);
+    let doc = Leaf::new(runs("Tenace"));
+    LeafRepository::save(&store, &doc).expect("save");
+    LeafRepository::delete(&store, doc.id).expect("discard");
+    let shelf = ShelfRepository::create(&store, "Rayon", None).expect("shelf");
+    ShelfRepository::delete(&store, shelf.id).expect("discard");
+    let before = fs.files();
+    fs.set_trash_available(false);
+    for result in [
+        LeafRepository::purge(&store, doc.id),
+        ShelfRepository::purge(&store, shelf.id),
+    ] {
+        assert!(
+            matches!(result, Err(PinkhaError::TrashUnavailable { .. })),
+            "{result:?}"
+        );
+    }
+    assert_eq!(fs.files(), before, "nothing moved, nothing deleted");
+    assert!(fs.trash().is_empty());
+    assert_eq!(
+        LeafRepository::list_deleted(&store).expect("compost").len(),
+        1
+    );
+    assert_eq!(
+        ShelfRepository::list_deleted(&store)
+            .expect("compost")
+            .len(),
+        1
+    );
+    fs.set_trash_available(true);
+    LeafRepository::purge(&store, doc.id).expect("purge once the trash is back");
+    assert_eq!(fs.trash().len(), 1);
+}
+
+/// No code path of the vault can delete a file. Only the filesystem port
+/// touches the disk, and the only removals it makes are of an **empty**
+/// folder (`remove_dir`, which refuses anything else) and of its own
+/// temporary file after a failed atomic write.
+#[test]
+fn no_code_path_in_the_vault_can_delete_a_file() {
+    fn sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).expect("sources").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&path).expect("source");
+                out.push((path.to_string_lossy().into_owned(), text));
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/infrastructure/vault");
+    let mut files = Vec::new();
+    sources(&root, &mut files);
+    assert!(files.len() > 20, "the vault sources were found");
+    let deleting = [
+        ["remove", "_file("].concat(),
+        ["remove", "_dir_all("].concat(),
+        ["remove", "_permanently"].concat(),
+        ["fs::remove", "_dir("].concat(),
+    ];
+    for (path, text) in &files {
+        // Only the code, not this test's own words.
+        let code = text.split("#[cfg(test)]").next().unwrap_or(text);
+        let allowed: &[(&str, usize)] = if path.ends_with("store/fs.rs") {
+            // The temp file of a failed atomic write, and `remove_empty_dir`.
+            &[
+                ("remove_file(&temp)", 1),
+                ("std::fs::remove_dir(self.resolve(path)?)", 1),
+            ]
+        } else {
+            &[]
+        };
+        let mut rest = code.to_string();
+        for (call, count) in allowed {
+            assert_eq!(rest.matches(call).count(), *count, "{path}: {call}");
+            rest = rest.replace(call, "");
+        }
+        for needle in &deleting {
+            assert!(
+                !rest.contains(needle.as_str()),
+                "{path} can delete: {needle}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -303,11 +485,8 @@ fn a_discarded_name_already_in_the_compost_gets_a_suffix() {
     LeafRepository::save(&store, &second).expect("save");
     LeafRepository::delete(&store, second.id).expect("discard");
     let files: Vec<String> = fs.files().into_keys().collect();
-    assert!(files.contains(&".compost/Note.md".to_string()), "{files:?}");
-    assert!(
-        files.contains(&".compost/Note 2.md".to_string()),
-        "{files:?}"
-    );
+    assert!(files.contains(&".trash/Note.md".to_string()), "{files:?}");
+    assert!(files.contains(&".trash/Note 2.md".to_string()), "{files:?}");
     LeafRepository::restore(&store, second.id).expect("restore");
     assert!(
         fs.files().contains_key("Note.md"),

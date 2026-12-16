@@ -37,6 +37,12 @@ trait Library {
     fn shelves(&self) -> &dyn ShelfRepository;
     fn is_vault(&self) -> bool;
 
+    /// After a purge: true when the item's files went to the system trash.
+    /// SQLite holds no user file, so its answer is always true. The vault
+    /// never deletes a file (decision of 2026-12-16): a purge hands it to
+    /// the trash, where the user can still take it back.
+    fn in_trash(&self, id: Uuid) -> bool;
+
     fn uow(&self) -> NoOpUnitOfWork<'_> {
         NoOpUnitOfWork::new(self.leaves(), self.books(), self.shelves())
     }
@@ -85,11 +91,17 @@ impl Library for Sqlite {
     fn is_vault(&self) -> bool {
         false
     }
+    fn in_trash(&self, _id: Uuid) -> bool {
+        true
+    }
 }
 
 struct Vault {
     store: MarkdownVaultStore,
-    root: Option<std::path::PathBuf>,
+    memory: Option<Arc<MemoryFileSystem>>,
+    /// On disk: the vault, and the folder standing in for the system trash
+    /// (a test never fills the user's real Trash).
+    disk: Option<(std::path::PathBuf, std::path::PathBuf)>,
 }
 
 fn paris() -> Box<FixedOffset> {
@@ -100,26 +112,30 @@ impl Vault {
     fn memory() -> Self {
         let fs = Arc::new(MemoryFileSystem::new());
         Self {
-            store: MarkdownVaultStore::open(fs, ":memory:", paris()).expect("vault"),
-            root: None,
+            store: MarkdownVaultStore::open(fs.clone(), ":memory:", paris()).expect("vault"),
+            memory: Some(fs),
+            disk: None,
         }
     }
 
     fn disk() -> Self {
         let root = std::env::temp_dir().join(format!("pinkha-contract-vault-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&root).expect("vault folder");
-        let fs = Arc::new(StdFileSystem::new(&root));
+        let trash = std::env::temp_dir().join(format!("pinkha-contract-trash-{}", Uuid::new_v4()));
+        let fs = Arc::new(StdFileSystem::with_trash_folder(&root, &trash));
         Self {
             store: MarkdownVaultStore::open(fs, ":memory:", paris()).expect("vault"),
-            root: Some(root),
+            memory: None,
+            disk: Some((root, trash)),
         }
     }
 }
 
 impl Drop for Vault {
     fn drop(&mut self) {
-        if let Some(root) = &self.root {
+        if let Some((root, trash)) = &self.disk {
             let _ = std::fs::remove_dir_all(root);
+            let _ = std::fs::remove_dir_all(trash);
         }
     }
 }
@@ -136,6 +152,32 @@ impl Library for Vault {
     }
     fn is_vault(&self) -> bool {
         true
+    }
+    fn in_trash(&self, id: Uuid) -> bool {
+        let id = id.to_string();
+        if let Some(fs) = &self.memory {
+            return fs
+                .trash()
+                .iter()
+                .any(|(_, files)| files.values().any(|text| text.contains(&id)));
+        }
+        fn holds(dir: &std::path::Path, id: &str) -> bool {
+            std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|e| {
+                    let path = e.path();
+                    if path.is_dir() {
+                        holds(&path, id)
+                    } else {
+                        std::fs::read_to_string(&path).is_ok_and(|t| t.contains(id))
+                    }
+                })
+        }
+        self.disk
+            .as_ref()
+            .is_some_and(|(_, trash)| holds(trash, &id))
     }
 }
 
@@ -359,6 +401,10 @@ fn leaf_restore_and_purge(lib: &dyn Library) {
     lib.leaves().purge(doc.id).expect("purge");
     assert!(lib.leaves().list().expect("list").is_empty());
     assert!(lib.leaves().list_deleted().expect("deleted").is_empty());
+    assert!(
+        lib.in_trash(doc.id),
+        "purged into the system trash, not deleted"
+    );
 }
 
 fn leaf_purge_refuses_a_live_leaf(lib: &dyn Library) {
@@ -706,6 +752,7 @@ fn shelf_restore_and_purge(lib: &dyn Library) {
     lib.shelves().delete(shelf.id).expect("delete");
     lib.shelves().purge(shelf.id).expect("purge");
     assert!(lib.shelves().list_deleted().expect("deleted").is_empty());
+    assert!(lib.in_trash(shelf.id));
     assert!(not_found(lib.shelves().get(shelf.id)));
 }
 
@@ -926,6 +973,7 @@ fn book_restore_and_purge(lib: &dyn Library) {
     lib.books().delete(db.id).expect("delete");
     lib.books().purge(db.id).expect("purge");
     assert!(lib.books().list_deleted().expect("deleted").is_empty());
+    assert!(lib.in_trash(db.id));
     assert!(not_found(lib.books().load(db.id)));
 }
 
@@ -1061,6 +1109,8 @@ fn book_entry_lifecycle(lib: &dyn Library) {
     book_use_cases::purge_entry(&uow, db.id, gone.id).expect("purge");
     let loaded = lib.books().load(db.id).expect("load");
     assert_eq!(ids(loaded.entries.iter().map(|e| e.id)), vec![keep.id]);
+    // The row's file was a table row of its own (§ 9.1): it went to the trash.
+    assert!(lib.in_trash(gone.id));
 }
 
 /// Renaming a row renames its leaf: through `update_entry_propagating_title`
