@@ -388,6 +388,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - Mutations en mémoire directe (pas de rechargement SQLite après insert/delete — évite l'effacement du contenu en cours d'édition).
 - Blocs supportés : Text, Heading (1/2/3), Quote, Callout (Quote + icône emoji), Todo, Divider, BulletedListItem, NumberedListItem, Code, Page, Book, Embed, Breadcrumb.
 - `ForEach($vm.blocks) { $block in }` — two-way binding pour l'édition en place.
+- **Retour arrière en début de bloc** : décidé par `BackspaceAtStart.decide` (fonction pure, testée), appliqué par `vm.backspaceAtStart(of:spans:)`. Règle : aucun texte ne disparaît. Fusion seulement dans un bloc dont le contenu *est* ses spans (texte, titre, citation, todo, listes) et si le bloc n'a pas d'enfants ; derrière un Divider, c'est le séparateur qui part ; derrière tout autre bloc (verset, embed, image, book, lien, code, raw…), rien ne bouge (retour haptique). Chaque issue est une seule étape d'annulation. Avant, les spans étaient ajoutés à un bloc qui les ignore, puis le bloc de texte supprimé : le texte était perdu.
 - Drag & drop natif via `.onMove` + `EditMode`, swipe-to-delete + menu contextuel, `.scrollDismissesKeyboard(.interactively)`, `autoFocusId` (focus auto sur bloc créé OU réinséré via undo).
 
 **Undo / redo unifié** :
