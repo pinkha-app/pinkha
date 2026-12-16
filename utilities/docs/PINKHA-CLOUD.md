@@ -173,8 +173,18 @@ c'est la première fonction serveur.
 - L'app **rend le HTML en Rust** (le même rendu que la lecture) et l'envoie,
   sans aucune synchro ; images par **URL présignée S3**, jamais à travers la
   Lambda (~6 Mo de réponse max).
-- **Domaine séparé** de `pinkha.app` pour les pages (le modèle `notion.site`) :
-  du contenu d'utilisateurs ne partage pas le domaine des jetons.
+- **Les pages vivent sur `pages.pinkha.app`** (décision de Gloire,
+  2026-12-16 — pas de domaine à acheter). Ce qui compense le risque d'un
+  sous-domaine du domaine principal :
+  - le HTML rendu par Rust ne contient **aucun JavaScript**, et la CSP le dit :
+    `script-src 'none'` ;
+  - tout HTML passé tel quel (`<span style>`, blocs bruts de plugins) est
+    **assaini** par liste blanche de balises et d'attributs, rien d'autre ;
+  - **aucun cookie** sur `.pinkha.app` ; en phase 6, les cookies d'OAuth
+    prendront le préfixe `__Host-` (liés à leur seul hôte) ;
+  - **risque résiduel, assumé** : une page d'hameçonnage hébergée pourrait
+    faire signaler tout `pinkha.app` par Safe Browsing — d'où App Attest,
+    limite de débit et lien « signaler » ci-dessous.
 - **Sans compte** (tranché par Pinkha Manager, Gloire peut redresser) : un
   **jeton de capacité par page**. Le serveur le rend à la publication, l'app le
   garde dans le Trousseau **synchronisé** (iCloud Keychain,
@@ -206,7 +216,14 @@ c'est la première fonction serveur.
   empreinte) **et son index SQLite** ; la Lambda MCP lit l'index en lecture
   seule ; tout s'efface d'un geste. **Décision de vie privée** de Gloire (§ 8).
 
-**Infra** (Pinkha Manager) : région **eu-west-3** (RGPD) ; certificats ACM
+**Infra** (Pinkha Manager ; décisions de Gloire du 2026-12-16) : **compte AWS
+partagé avec ONT**, ressources étiquetées `project=pinkha` ; **alerte budget à
+5 €/mois** filtrée sur cette étiquette ; pages servies par CloudFront au plan
+**flat-rate Free** (0 $/mois, 1 M requêtes, 100 Go, sans dépassement facturé —
+un plafond dur) ; API de publication bornée par le throttling d'API Gateway ;
+code serveur **dans ce dépôt** (`server/`, crate du workspace), pour que le
+contrat app ↔ serveur évolue dans la même PR — sans la double synchro qu'on
+subit avec `notion-proxy`. Région **eu-west-3** (RGPD) ; certificats ACM
 d'`api.`/`mcp.` dans cette région, ceux des pages (CloudFront) en us-east-1 ;
 DNS Cloudflare en **DNS seul** ; **Terraform** avec état distant (S3 + verrou)
 — le gabarit d'`ONTBibleWebapp/infra/`, sans recopier son état sur disque ;
@@ -232,8 +249,9 @@ DNS Cloudflare en **DNS seul** ; **Terraform** avec état distant (S3 + verrou)
 3. Les points « à trancher » du § 1, présentés avec des exemples à la fin de
    la phase 0 — surtout : **couleurs** (6 d'Obsidian ou 9 de Pinkha en HTML),
    **icône des encadrés**, **wikiliens ou liens Markdown**.
-4. Pour les phases 5–6 : compte AWS dédié ou partagé avec ONT, droits IAM,
-   domaine des pages publiées, plafond de budget.
+4. ~~Phases 5–6 : compte AWS, domaine des pages, budget~~ — **décidé** : compte
+   partagé avec ONT (`project=pinkha`), `pages.pinkha.app`, alerte à 5 €/mois,
+   CloudFront flat-rate Free. Reste : les droits IAM, avant tout `apply`.
 5. **Phase 6, vie privée** : accepter (ou non) le **miroir** de la bibliothèque
    sur un serveur pour que claude.ai puisse la lire — optionnel, explicite,
    effaçable d'un geste.
