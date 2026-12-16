@@ -116,7 +116,8 @@ src/
     sqlite_book_store.rs           SqliteBookStore
     sqlite_shelf_store.rs          SqliteShelfStore
     leaf_store.rs / book_store.rs  JsonStore : tests legacy
-    vault/                         le vault Markdown (`utilities/docs/VAULT-FORMAT.md`) — conversions pures, sans I/O
+    vault/                         le vault Markdown (`utilities/docs/VAULT-FORMAT.md`) — codecs purs (leaf_format, book_format), sans I/O
+      store/                       MarkdownVaultStore : les trois ports sur un dossier de fichiers (port VaultFileSystem std/mémoire, index SQLite reconstructible hors du vault). Pas encore branché au FFI (phase 2) ; contrat commun avec SQLite dans `tests/contract_repositories.rs`
       leaf_format/                 une feuille ⇄ un `.md` (write_leaf / parse_leaf, source gardée bloc par bloc, ≅ dans equivalence.rs)
       book_format/                 un livre ⇄ son `.base` + les valeurs de ligne
       yaml.rs / dates.rs / error.rs / file_name.rs   partagés : YAML d'Obsidian, § 16 (heure murale + instant), erreurs, noms de fichiers
@@ -257,7 +258,10 @@ Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkh
 - `Leaf { id, cover, icon, title: Vec<InlineText>, blocks: Vec<Block>, shelf_id, parent_leaf_id, locked, created_at, accent_color, text_direction, theme, published_at, pinned_at, manual_order }` — **15 champs**
 - `LeafMeta { id, cover, icon, title, updated_at, created_at, published_at, shelf_id, parent_leaf_id, pinned_at, manual_order }` — vue légère sans blocks pour `list()`, construite **depuis les colonnes SQLite** (pas depuis le blob JSON)
 
-> ⚠️ **Root-ness a deux orthographes, et elles doivent rester d'accord.** Une leaf est « à la racine » quand elle n'a pas de parent *et* pas d'étagère **active**. `ShelfRepository::delete` est volontairement non destructif (il laisse `leaf.shelf_id` intact pour que `restore` ramène le sous-arbre), donc tester `shelf_id.is_none()` classe les leaves d'une étagère compostée sous un conteneur invisible — elles disparaissent de la Library sans avoir été supprimées. Le prédicat SQL de `list_by_shelf(None)` fait autorité ; `list_root_leaves` s'appuie dessus. Un test (`the_two_root_listings_agree`) verrouille l'équivalence. Ce bug a shippé une fois.
+> ⚠️ **Root-ness a deux orthographes, et elles doivent rester d'accord.** `list_root_leaves` (use case) et `list_by_shelf(None)` (port) répondent à la même question ; `list_root_leaves` s'appuie sur le port et n'en écrit **jamais** une 2ᵉ définition. Le test de contrat `the_two_root_listings_agree` (`tests/contract_repositories.rs`) verrouille l'équivalence **sur chaque store** — SQLite et vault. Ce bug a shippé une fois. La règle dépend du store, parce que composter une étagère n'y fait pas la même chose :
+>
+> - **SQLite (l'app aujourd'hui)** : `ShelfRepository::delete` est non destructif — il laisse `leaf.shelf_id` intact pour que `restore` ramène le sous-arbre. Une leaf est donc à la racine quand elle n'a pas d'étagère **active** ; tester `shelf_id.is_none()` ferait disparaître de la Library les leaves d'une étagère compostée. Le prédicat SQL de `list_by_shelf(None)` fait autorité.
+> - **Vault (`MarkdownVaultStore`, décision O13 de Gloire)** : composter une étagère déplace **le dossier entier**, feuilles et sous-étagères comprises, dans `.compost/` ; restaurer ramène tout. L'étagère d'une feuille est son dossier, donc une feuille vivante ne pointe jamais vers une étagère compostée : la racine, c'est `shelf_id.is_none()`, et les feuilles d'une étagère compostée ne sont ni à la racine ni dans `list_deleted()` (elles partent et reviennent avec elle). Vider le compost supprime donc aussi ces feuilles — c'est le sens d'O13. Détail et autres écarts : `VAULT-FORMAT.md` § 20.
 
 > ⚠️ Les champs dénormalisés (`shelf_id`, `parent_leaf_id`, `icon`, `pinned_at`, `manual_order`, `published_at`, `cover`, `title`) existent **à la fois** dans la colonne SQLite indexée et dans le blob JSON `data`. Tout mutateur qui n'écrit que la colonne sera écrasé au prochain `save()` (qui sérialise depuis le blob). Utiliser `json_set(data, '$.champ', …)` dans le même `UPDATE` — cf. `move_to_shelf`, `set_pinned`, `set_manual_order`. Cette classe de bug a déjà shippé deux fois.
 

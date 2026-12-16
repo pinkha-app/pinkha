@@ -226,6 +226,23 @@ pub struct LeafSource {
     /// Obsidian changed something both sides must agree on again: the next
     /// write cannot give the file back as it was.
     edited_outside: bool,
+    /// Set by a store about to write a file that has no `id` yet: the
+    /// write must add it (§ 5.2), even when nothing else changed.
+    claim_id: bool,
+}
+
+impl LeafSource {
+    /// The file's text, exactly as read.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The next write must not give the file back unchanged: it has no
+    /// stored `id`, and Pinkha is about to reference it (§ 5.2, « référencer,
+    /// c'est écrire l'id »). Reading never calls this (§ 1.3).
+    pub fn claim_id(&mut self) {
+        self.claim_id = true;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -374,6 +391,7 @@ pub fn parse_leaf(text: &str, ctx: &ParseContext<'_>) -> Result<ParsedLeaf, Vaul
         refs: parsed.refs.clone(),
         deleted_at: read.deleted_at.clone(),
         edited_outside: read.edited_outside,
+        claim_id: false,
     };
     Ok(ParsedLeaf {
         leaf,
@@ -386,10 +404,45 @@ pub fn parse_leaf(text: &str, ctx: &ParseContext<'_>) -> Result<ParsedLeaf, Vaul
     })
 }
 
+impl ParsedLeaf {
+    /// Gives blocks the ids a store remembers for them, `derived → kept`.
+    ///
+    /// A block without `^id` gets an id derived from its position (§ 8.2),
+    /// which a structural edit moves. The store maps the ids the next read
+    /// will derive back to the ids the app holds, so that a block keeps its
+    /// id across a save and a reload. Blocks that carry a `^id` keep theirs.
+    pub fn remap_block_ids(&mut self, map: &HashMap<Uuid, Uuid>) {
+        if map.is_empty() {
+            return;
+        }
+        let referenced: Vec<Uuid> = self.block_refs.keys().copied().collect();
+        let lookup = |id: Uuid| {
+            if referenced.contains(&id) {
+                id
+            } else {
+                map.get(&id).copied().unwrap_or(id)
+            }
+        };
+        remap_tree(&mut self.leaf.blocks, &lookup);
+        remap_tree(&mut self.source.snapshot.blocks, &lookup);
+        for block in &mut self.source.blocks {
+            block.id = lookup(block.id);
+        }
+    }
+}
+
+fn remap_tree(blocks: &mut [Block], lookup: &dyn Fn(Uuid) -> Uuid) {
+    for block in blocks {
+        block.id = lookup(block.id);
+        remap_tree(&mut block.children, lookup);
+    }
+}
+
 /// The whole file can be given back as read: nothing in the leaf, and
 /// nothing in what the context says about it, has moved.
 fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -> bool {
     !previous.edited_outside
+        && !previous.claim_id
         && *leaf == previous.snapshot
         && ctx.file_stem == previous.file_stem
         && *ctx.block_refs == previous.refs

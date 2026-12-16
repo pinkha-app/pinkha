@@ -1,0 +1,511 @@
+//! Books: a folder, its `.base`, and one leaf per row (§ 9).
+
+use uuid::Uuid;
+
+use super::index::{BookRecord, EntryAlias, LeafRecord, Place};
+use super::paths::{self, BASE_EXTENSION, out_of_compost};
+use super::write::RowWrite;
+use super::{MarkdownVaultStore, Vault, format_error, now, plain};
+use crate::application::book_repository::BookRepository;
+use crate::application::error::PinkhaError;
+use crate::domain::book::{Book, BookMeta, Entry, PropertyType, PropertyValue};
+use crate::domain::leaf::{InlineText, Leaf};
+use crate::infrastructure::vault::book_format::{
+    BaseContext, BaseExtras, FrontmatterLookup, parse_base, plan_column_rename, should_write,
+    validate_column_name, values_equivalent, write_base,
+};
+use crate::infrastructure::vault::dates::same_date;
+use crate::infrastructure::vault::file_name::file_stem_for_title;
+use crate::infrastructure::vault::leaf_format::LeafInline;
+use crate::infrastructure::vault::yaml::{self, Node, map_remove, map_set};
+
+fn keyed(type_: &PropertyType) -> bool {
+    !matches!(type_, PropertyType::Title | PropertyType::Rollup { .. })
+}
+
+/// A publish date that only follows the creation date says nothing (N6).
+fn own_publish_date<'a>(published: &'a str, created: &str) -> &'a str {
+    if published.is_empty() || same_date(published, created) {
+        ""
+    } else {
+        published
+    }
+}
+
+/// Sets or clears `pinkha.deleted` in a `.base` (§ 20).
+fn mark_deleted(text: &str, deleted: Option<&str>) -> Result<String, PinkhaError> {
+    let mut tree = yaml::load(text).map_err(|e| format_error(".base", e))?;
+    if let Node::Map(root) = &mut tree
+        && let Some((_, Node::Map(pinkha))) = root.iter_mut().find(|(k, _)| k == "pinkha")
+    {
+        match deleted {
+            Some(at) => map_set(pinkha, "deleted", Node::str(at)),
+            None => map_remove(pinkha, "deleted"),
+        }
+    }
+    Ok(yaml::emit(
+        &crate::infrastructure::vault::book_format::obsidian::normalise(&tree),
+    ))
+}
+
+impl Vault<'_> {
+    fn live_book(&self, id: Uuid) -> Result<BookRecord, PinkhaError> {
+        self.index
+            .book(id)?
+            .filter(|b| b.place == Place::Live)
+            .ok_or(PinkhaError::NotFound(id))
+    }
+
+    /// The other live books, for rollup targets (§ 9.4 bis).
+    fn foreign_books(&self, except: Uuid) -> Result<Vec<Book>, PinkhaError> {
+        let mut out = Vec::new();
+        for record in self.index.books(Place::Live)? {
+            if record.id != except
+                && let Some(book) = self.book_schema(record.id)?
+            {
+                out.push(book);
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn load_book(&self, id: Uuid) -> Result<Book, PinkhaError> {
+        let record = self.live_book(id)?;
+        self.forget_schema(id);
+        let mut book = self.book_schema(id)?.ok_or(PinkhaError::NotFound(id))?;
+        if book.created_at.is_none() {
+            book.created_at = Some(record.created_at.clone());
+        }
+        book.entries = self.entries_of(&book)?;
+        Ok(book)
+    }
+
+    /// The rows of a book, as entries: in the app's order while the index
+    /// remembers it, then by creation.
+    fn entries_of(&self, book: &Book) -> Result<Vec<Entry>, PinkhaError> {
+        let mut rows = self.index.rows_of(book.id)?;
+        let aliases = self.index.entry_aliases(book.id)?;
+        let position = |row: &LeafRecord| aliases.iter().position(|a| a.leaf_id == row.id);
+        rows.sort_by(|a, b| match (position(a), position(b)) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => a
+                .created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.path.cmp(&b.path)),
+        });
+        let title_column = book
+            .properties
+            .iter()
+            .find(|p| p.type_ == PropertyType::Title)
+            .map(|p| p.id);
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let alias = aliases.iter().find(|a| a.leaf_id == row.id);
+                let mut values = row.row_values.clone();
+                if let Some(column) = title_column
+                    && !row.title.is_empty()
+                {
+                    values.insert(column, PropertyValue::Title(row.title.clone()));
+                }
+                Entry {
+                    id: alias.map_or(row.id, |a| a.entry_id),
+                    created_at: row.created_at.clone(),
+                    published_at: if row.published_at.is_empty() {
+                        row.created_at.clone()
+                    } else {
+                        row.published_at.clone()
+                    },
+                    values,
+                    leaf_id: if alias.is_some_and(|a| a.tabular) {
+                        None
+                    } else {
+                        Some(row.id)
+                    },
+                    deleted_at: row.deleted_at.clone(),
+                }
+            })
+            .collect())
+    }
+
+    pub(crate) fn save_book(&self, book: &Book) -> Result<(), PinkhaError> {
+        for property in book.properties.iter().filter(|p| keyed(&p.type_)) {
+            validate_column_name(book, &property.name, Some(property.id))
+                .map_err(|e| PinkhaError::InvalidOperation(e.to_string()))?;
+        }
+        let mut record = self.index.book(book.id)?;
+        if record.as_ref().is_some_and(|r| r.place == Place::Compost) {
+            self.restore_book(book.id)?;
+            record = self.index.book(book.id)?;
+        }
+        let mut book = book.clone();
+        if book.created_at.as_deref().is_none_or(str::is_empty) {
+            book.created_at = Some(record.as_ref().map_or_else(now, |r| r.created_at.clone()));
+        }
+        let wanted = file_stem_for_title(&plain(&book.title));
+        let (folder, base_path) = match &record {
+            None => {
+                let folder = self.unique_dir_path("", &wanted, None)?;
+                self.fs.create_dir_all(&folder)?;
+                let base = paths::join(
+                    &folder,
+                    &format!("{}{BASE_EXTENSION}", paths::file_name(&folder)),
+                );
+                (folder, base)
+            }
+            Some(r) if Self::stem_suits(paths::file_name(&r.path), &wanted) => {
+                (r.path.clone(), r.base_path.clone())
+            }
+            Some(r) => self.rename_book_folder(r, &wanted)?,
+        };
+
+        let links = self.links(None);
+        let inline = LeafInline { links: &links };
+        let foreign = if book
+            .properties
+            .iter()
+            .any(|p| matches!(p.type_, PropertyType::Rollup { .. }))
+        {
+            self.foreign_books(book.id)?
+        } else {
+            vec![]
+        };
+        let ctx = BaseContext::new(&folder)
+            .with_inline(&inline)
+            .with_foreign(&foreign);
+        let existing = self.fs.read(&base_path).ok();
+        if let Some(text) = &existing {
+            self.rename_columns(&book, text, &ctx)?;
+        }
+        let existing = self.fs.read(&base_path).ok();
+        if let Some(text) = should_write(existing.as_deref(), &book, &ctx)
+            .map_err(|e| format_error(&base_path, e))?
+        {
+            self.fs.write_atomic(&base_path, &text)?;
+        }
+        self.forget_schema(book.id);
+        self.index.put_book(&BookRecord {
+            id: book.id,
+            path: folder.clone(),
+            base_path,
+            place: Place::Live,
+            title: book.title.clone(),
+            cover: book.cover.clone(),
+            icon: book.icon.clone(),
+            created_at: book.created_at.clone().unwrap_or_else(now),
+            updated_at: now(),
+            deleted_at: None,
+            notion_id: book.notion_id.clone(),
+        })?;
+        self.save_rows(&book, &folder)
+    }
+
+    /// Renames a book's folder and its `.base` after a title change, and
+    /// the links to the book and to its rows (§ 9.7, last paragraph).
+    fn rename_book_folder(
+        &self,
+        record: &BookRecord,
+        wanted: &str,
+    ) -> Result<(String, String), PinkhaError> {
+        let folder =
+            self.unique_dir_path(paths::parent(&record.path), wanted, Some(&record.path))?;
+        let mut affected = vec![record.id];
+        affected.extend(self.index.leaves_under(&record.path)?.iter().map(|r| r.id));
+        let base = paths::join(
+            &folder,
+            &format!("{}{BASE_EXTENSION}", paths::file_name(&folder)),
+        );
+        self.with_backlinks(&affected, &[], || {
+            self.move_path(&record.path, &folder)?;
+            let moved_base = paths::rebase(&record.base_path, &record.path, &folder);
+            self.move_path(&moved_base, &base)?;
+            self.forget_under(&record.path)?;
+            let mut moved = record.clone();
+            moved.path = folder.clone();
+            moved.base_path = base.clone();
+            self.index.put_book(&moved)?;
+            self.forget_schema(record.id);
+            self.index_folder(&folder)
+        })?;
+        Ok((folder, base))
+    }
+
+    /// The rename protocol of § 9.7: the `.base` first, marked with
+    /// `renamed_from`; then every row; then the mark cleared.
+    fn rename_columns(
+        &self,
+        book: &Book,
+        base_text: &str,
+        ctx: &BaseContext<'_>,
+    ) -> Result<(), PinkhaError> {
+        let old = parse_base(base_text, ctx)
+            .map_err(|e| format_error(".base", e))?
+            .book;
+        let renamed: Vec<(Uuid, String)> = book
+            .properties
+            .iter()
+            .filter(|p| {
+                old.properties
+                    .iter()
+                    .any(|o| o.id == p.id && o.name != p.name && keyed(&o.type_))
+            })
+            .map(|p| (p.id, p.name.clone()))
+            .collect();
+        if renamed.is_empty() {
+            return Ok(());
+        }
+        let mut frontmatters = Vec::new();
+        for row in self.index.rows_of(book.id)? {
+            if row.place == Place::Live {
+                frontmatters.push((row.id, self.parse_record(&row)?.frontmatter));
+            }
+        }
+        let rows: Vec<(Uuid, &dyn FrontmatterLookup)> = frontmatters
+            .iter()
+            .map(|(id, fm)| (*id, fm as &dyn FrontmatterLookup))
+            .collect();
+        let mut current = old;
+        let mut extras = BaseExtras::from_text(base_text).map_err(|e| format_error(".base", e))?;
+        let mut rows_to_edit = false;
+        for (column, name) in renamed {
+            let plan = plan_column_rename(&current, Some(&extras), column, &name, &rows)
+                .map_err(|e| PinkhaError::InvalidOperation(e.to_string()))?;
+            rows_to_edit |= !plan.rows.is_empty();
+            current = plan.book;
+            extras = plan.extras;
+        }
+        if !rows_to_edit {
+            return Ok(());
+        }
+        let record = self.live_book(book.id)?;
+        let text = write_base(book, ctx, Some(&extras));
+        self.fs.write_atomic(&record.base_path, &text)?;
+        self.forget_schema(book.id);
+        let extras = BaseExtras::from_text(&text).map_err(|e| format_error(".base", e))?;
+        self.finish_renames(book.id, extras)
+    }
+
+    /// Writes the rows of a saved book: one leaf per entry, in the book's
+    /// folder (§ 9.1). Only rows whose values, title or date changed are
+    /// written.
+    fn save_rows(&self, book: &Book, folder: &str) -> Result<(), PinkhaError> {
+        let title_column = book
+            .properties
+            .iter()
+            .find(|p| p.type_ == PropertyType::Title)
+            .map(|p| p.id);
+        let existing = self.index.rows_of(book.id)?;
+        let mut aliases = Vec::new();
+        for entry in &book.entries {
+            let leaf_id = entry.leaf_id.unwrap_or(entry.id);
+            aliases.push(EntryAlias {
+                entry_id: entry.id,
+                leaf_id,
+                tabular: entry.leaf_id.is_none(),
+            });
+            let title: Option<Vec<InlineText>> = title_column
+                .and_then(|c| entry.values.get(&c))
+                .and_then(|v| match v {
+                    PropertyValue::Title(runs) if !runs.is_empty() => Some(runs.clone()),
+                    _ => None,
+                });
+            let row = RowWrite {
+                book,
+                values: &entry.values,
+                stale_keys: vec![],
+            };
+            let deleted = entry.deleted_at.is_some();
+            match self.index.leaf(leaf_id)? {
+                None => {
+                    let mut leaf = Leaf::new(title.unwrap_or_default());
+                    leaf.id = leaf_id;
+                    leaf.created_at = Some(entry.created_at.clone()).filter(|c| !c.is_empty());
+                    leaf.published_at =
+                        own_publish_date(&entry.published_at, &entry.created_at).to_string();
+                    self.save_leaf(&leaf, Some(row), Some(folder))?;
+                    if deleted {
+                        self.compost_leaf(leaf_id, entry.deleted_at.clone())?;
+                    }
+                }
+                Some(record) if record.place == Place::Compost => {
+                    if !deleted {
+                        self.restore_leaf(leaf_id, Some(folder))?;
+                        self.write_row(leaf_id, title, entry, row, folder)?;
+                    }
+                }
+                Some(record) => {
+                    let in_book = record.book_id == Some(book.id);
+                    if !in_book && deleted {
+                        continue;
+                    }
+                    if !in_book || self.row_changed(&record, entry, title.as_deref(), book) {
+                        self.write_row(leaf_id, title, entry, row, folder)?;
+                    }
+                    if deleted {
+                        self.compost_leaf(leaf_id, entry.deleted_at.clone())?;
+                    }
+                }
+            }
+        }
+        for row in existing {
+            if aliases.iter().any(|a| a.leaf_id == row.id) {
+                continue;
+            }
+            match row.place {
+                // A purged entry: its leaf was in the compost, and goes.
+                Place::Compost => self.purge_leaf(row.id)?,
+                // A row the book no longer lists is never deleted: it
+                // becomes a loose leaf at the root.
+                Place::Live => {
+                    let leaf = self.load_leaf(row.id)?;
+                    self.save_leaf(&leaf, None, Some(""))?;
+                }
+            }
+        }
+        self.index.set_entry_aliases(book.id, &aliases)
+    }
+
+    fn write_row(
+        &self,
+        leaf_id: Uuid,
+        title: Option<Vec<InlineText>>,
+        entry: &Entry,
+        row: RowWrite<'_>,
+        folder: &str,
+    ) -> Result<(), PinkhaError> {
+        let mut leaf = self.load_leaf(leaf_id)?;
+        if let Some(title) = title {
+            leaf.title = title;
+        }
+        let created = leaf.created_at.clone().unwrap_or_default();
+        leaf.published_at = own_publish_date(&entry.published_at, &created).to_string();
+        self.save_leaf(&leaf, Some(row), Some(folder))?;
+        Ok(())
+    }
+
+    fn row_changed(
+        &self,
+        record: &LeafRecord,
+        entry: &Entry,
+        title: Option<&[InlineText]>,
+        book: &Book,
+    ) -> bool {
+        let empty = PropertyValue::Empty;
+        let values = book.properties.iter().filter(|p| keyed(&p.type_)).any(|p| {
+            !values_equivalent(
+                record.row_values.get(&p.id).unwrap_or(&empty),
+                entry.values.get(&p.id).unwrap_or(&empty),
+            )
+        });
+        let retitled = title.is_some_and(|t| t != record.title.as_slice());
+        let published = own_publish_date(&entry.published_at, &record.created_at)
+            != own_publish_date(&record.published_at, &record.created_at);
+        values || retitled || published
+    }
+
+    /// Discards a book: its folder, rows included, to the compost.
+    fn compost_book(&self, id: Uuid) -> Result<(), PinkhaError> {
+        let record = self.live_book(id)?;
+        let target = self.compost_dir_for(&record.path)?;
+        self.move_path(&record.path, &target)?;
+        self.forget_under(&record.path)?;
+        self.forget_schema(id);
+        let base_path = paths::rebase(&record.base_path, &record.path, &target);
+        let deleted_at = now();
+        let text = self.fs.read(&base_path)?;
+        self.fs
+            .write_atomic(&base_path, &mark_deleted(&text, Some(&deleted_at))?)?;
+        self.index.put_book(&BookRecord {
+            path: target,
+            base_path,
+            place: Place::Compost,
+            deleted_at: Some(deleted_at),
+            ..record
+        })
+    }
+
+    pub(crate) fn restore_book(&self, id: Uuid) -> Result<(), PinkhaError> {
+        let record = self
+            .index
+            .book(id)?
+            .filter(|b| b.place == Place::Compost)
+            .ok_or(PinkhaError::NotFound(id))?;
+        let origin = self.nearest_live_container(out_of_compost(paths::parent(&record.path)))?;
+        let wanted = file_stem_for_title(&plain(&record.title));
+        let folder = self.unique_dir_path(&origin, &wanted, None)?;
+        self.move_path(&record.path, &folder)?;
+        self.prune_empty_compost_dirs(paths::parent(&record.path))?;
+        let moved_base = paths::rebase(&record.base_path, &record.path, &folder);
+        let base = paths::join(
+            &folder,
+            &format!("{}{BASE_EXTENSION}", paths::file_name(&folder)),
+        );
+        self.move_path(&moved_base, &base)?;
+        let text = self.fs.read(&base)?;
+        self.fs.write_atomic(&base, &mark_deleted(&text, None)?)?;
+        self.index.put_book(&BookRecord {
+            path: folder.clone(),
+            base_path: base,
+            place: Place::Live,
+            deleted_at: None,
+            updated_at: now(),
+            ..record
+        })?;
+        self.forget_schema(id);
+        self.index_folder(&folder)
+    }
+
+    fn purge_book(&self, id: Uuid) -> Result<(), PinkhaError> {
+        let Some(record) = self.index.book(id)?.filter(|b| b.place == Place::Compost) else {
+            return Err(PinkhaError::InvalidOperation(format!(
+                "book {id} must be soft-deleted before it can be purged"
+            )));
+        };
+        self.fs.remove_permanently(&record.path)?;
+        self.index.remove_book(id)?;
+        self.index.set_entry_aliases(id, &[])
+    }
+
+    fn book_metas(mut records: Vec<BookRecord>, by_deletion: bool) -> Vec<BookMeta> {
+        if by_deletion {
+            records.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+        }
+        records.iter().map(BookRecord::meta).collect()
+    }
+}
+
+impl BookRepository for MarkdownVaultStore {
+    fn find_by_notion_id(&self, notion_id: &str) -> Result<Option<Uuid>, PinkhaError> {
+        self.with(|v| v.index.live_book_by_notion_id(notion_id))
+    }
+
+    fn save(&self, db: &Book) -> Result<(), PinkhaError> {
+        self.with(|v| v.save_book(db))
+    }
+
+    fn load(&self, id: Uuid) -> Result<Book, PinkhaError> {
+        self.with(|v| v.load_book(id))
+    }
+
+    fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError> {
+        self.with(|v| Ok(Vault::book_metas(v.index.books(Place::Live)?, false)))
+    }
+
+    fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
+        self.with(|v| v.compost_book(id))
+    }
+
+    fn list_deleted(&self) -> Result<Vec<BookMeta>, PinkhaError> {
+        self.with(|v| Ok(Vault::book_metas(v.index.books(Place::Compost)?, true)))
+    }
+
+    fn restore(&self, id: Uuid) -> Result<(), PinkhaError> {
+        self.with(|v| v.restore_book(id))
+    }
+
+    fn purge(&self, id: Uuid) -> Result<(), PinkhaError> {
+        self.with(|v| v.purge_book(id))
+    }
+}

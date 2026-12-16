@@ -1631,8 +1631,9 @@ touchent aucune ligne.
   le fuseau du système.
 - Une vue sans `views` du tout : Obsidian y ajoute une vue par défaut ;
   le codec ne l'imite pas (un livre Pinkha a toujours au moins une vue).
-- L'émetteur YAML vit dans `book_format/yaml.rs` en attendant d'être fusionné
-  avec l'émetteur partagé du vault.
+- L'émetteur YAML est l'émetteur partagé du vault,
+  `src/infrastructure/vault/yaml.rs` (`book_format::yaml` n'en est qu'un
+  réexport).
 
 ## 19. Phase 1A — ce que le codec des feuilles a établi (2026-12-16)
 
@@ -1755,3 +1756,107 @@ et aux guillemets d'Obsidian ; `![[Recettes/Pain]]` y devient `![[Pain]]`
 (le chemin le plus court, § 5.3). Ce sont maintenant **exactement** les
 octets qu'écrit le codec. Les options écartées gardent leur forme : elles
 servent de test de lecture.
+
+Les lignes des livres d'exemple (`Lectures/*.md`, `Auteurs/*.md`), la
+sous-page `Lectures/Dune/Notes de lecture.md` et la feuille du compost sont
+passées au schéma du § 16 par le codec lui-même (une écriture forcée, rien
+d'autre de changé) : un instant relu dans la clé murale garde son décalage
+(`+00:00`), il n'est jamais re-localisé (§ 19.3).
+
+## 20. Phase 1C — le store du vault (2026-12-16)
+
+Code : `src/infrastructure/vault/store/` (issue #425). `MarkdownVaultStore`
+implémente les trois ports — `LeafRepository`, `BookRepository`,
+`ShelfRepository` — sur un dossier : les use cases tournent sans
+changement. Le FFI reste sur SQLite (phase 2).
+
+```
+use cases ─► ports ─► MarkdownVaultStore ─► leaf_format / book_format
+                          │          │
+                VaultFileSystem    Index (SQLite, hors du vault)
+             (std::fs, mémoire ;
+              phase 2 : NSFileCoordinator)
+```
+
+### 20.1 L'API
+
+| Élément | Rôle |
+|---|---|
+| `MarkdownVaultStore::open(fs, index_path, zone)` | ouvre le vault, indexe tout, n'écrit rien |
+| `MarkdownVaultStore::in_memory()` | vault et index en mémoire (tests) |
+| `rebuild_index()` | relit tout le vault ; finit un renommage de colonne interrompu |
+| `search_leaves(query)` | recherche titre + texte par l'index (repli des accents de l'app) |
+| `leaf_path` / `shelf_path` / `book_path` | où vit un élément (outils, tests) |
+| `VaultFileSystem` | `read`, `write_atomic`, `create_dir_all`, `list`, `kind`, `modified`, `rename` (n'écrase jamais), `remove_permanently` (purge seulement) |
+| `StdFileSystem`, `MemoryFileSystem` | disque (fichier temporaire + rename), mémoire (journal des écritures) |
+
+### 20.2 L'index
+
+- **Hors du vault** (`index_path`) : un SQLite synchronisé par iCloud se
+  corrompt, et `.pinkha/` ne porte que des caches de contenu (§ 2.6).
+- Par feuille, étagère, livre : le chemin, l'endroit (vivant / compost) et
+  ce que `list()`, l'instantané de la Library, les tris et la recherche
+  lisent sans ouvrir le fichier (titre, icône, dates, épingle, ordre,
+  `notion_id`, texte plié, valeurs d'une ligne). Une table `links`
+  (source → cible) donne les rétroliens du § 5.4.
+- **Reconstructible** : `rebuild_index()` le refait depuis les fichiers.
+  Deux tables seulement ne se reconstruisent pas, et leur perte est ce que
+  le format permet déjà : `block_ids` (l'id d'un bloc non référencé à
+  travers une sauvegarde, N1) et `entries` (l'id d'une ligne quand il
+  diffère de celui de sa feuille, § 9.1).
+- **Lecture du dossier** (§ 2) : `X/` à côté de `X.md` = sous-pages ; un
+  dossier avec un `.base` Pinkha = un livre (`<dossier>.base` d'abord) ;
+  tout autre dossier = une étagère. `.`-quelque chose et `_assets/` (à la
+  racine) ne sont jamais lus. Un `.md` illisible (frontmatter invalide)
+  reste hors de l'index, et intact.
+- Un fichier renommé ou déplacé hors de l'app est retrouvé par son `id` :
+  un `load` qui ne trouve plus le fichier relance la lecture du vault.
+
+### 20.3 Décisions prises là où la spec se taisait
+
+| # | Point | Retenu |
+|---|---|---|
+| S1 | Date du compost d'une étagère | `deleted:` dans son `.pinkha.yaml` |
+| S2 | Date du compost d'un livre | `pinkha.deleted` dans son `.base` |
+| S3 | Nom déjà pris dans le compost | suffixe (`.compost/Note 2.md`) ; la restauration retrouve le nom tiré du titre |
+| S4 | Dossier d'origine disparu à la restauration | le plus proche dossier vivant au-dessus, sinon la racine |
+| S5 | Dossiers miroirs vides laissés dans le compost | retirés quand un élément en revient (aucun fichier touché) |
+| S6 | Feuille dont le nom est celui d'un dossier existant | la feuille prend le suffixe (l'écrivain ne renomme pas un dossier existant) |
+| S7 | Cache des versets (O4) | `.pinkha/passages/<uuid v5 de la référence>.json` = `{reference, passage}` ; la clé ne dépend que de la référence (la lecture ne connaît qu'elle), l'empreinte est dans le contenu |
+| S8 | Id provisoire et déplacement | Pinkha écrit l'`id` d'une étagère dans son `.pinkha.yaml` avant de la déplacer ; les notes sans `id` d'un dossier déplacé changent d'id provisoire (rien ne les référençait) |
+| S9 | Lien sans alias vers une feuille renommée | suit le nouveau nom (`[[Nouveau]]`), comme Obsidian ; un lien avec alias garde son texte (`[[Nouveau\|texte]]`) |
+| S10 | Renommage de colonne, réécriture des lignes | par l'écrivain des feuilles : l'ancienne clé est retirée, la nouvelle placée dans l'ordre des colonnes — **pas sur place** comme le dit le § 18.5 (il faudrait un renommage de clé dans la source du frontmatter : à faire) |
+
+### 20.4 Le contrat (Liskov)
+
+`tests/contract_repositories.rs` : **50 vérifications** des trois ports,
+écrites une fois et jouées contre **trois** backends — les stores SQLite
+(un fichier partagé, comme `PinkhaApi`), le vault en mémoire, le vault sur
+disque. 150 sur 150 passent. Trois vérifications disent leur écart avec
+`is_vault()` ; les voici, avec les autres différences voulues :
+
+| Écart | SQLite | Vault | Pourquoi |
+|---|---|---|---|
+| Composter une étagère (O13) | l'étagère seule ; ses feuilles remontent à la racine | le dossier entier, feuilles et sous-étagères | décision O13 |
+| Purger une étagère | feuilles et sous-étagères relogées | le dossier et son contenu supprimés | ce qui est au compost part avec lui |
+| `delete_book_cascade` | compte les feuilles des lignes | rend 0 : les lignes sont parties avec le dossier | une ligne et sa feuille sont un seul fichier (§ 9.1) |
+| Ligne sans feuille (`add_entry`) | ligne de tableau | un fichier au corps vide ; `leaf_id: None` tant que l'index s'en souvient | § 9.1, § 12 |
+| `Entry.id` ≠ `Leaf.id` | gardé | gardé par l'index ; après reconstruction, `Entry.id` = `Leaf.id` | § 9.1 |
+| Jeter la feuille d'une ligne | la ligne reste | la ligne part au compost avec elle | un seul fichier |
+| Relier une feuille à un livre | elle reste dans son étagère | elle va dans le dossier du livre (et quitte un autre livre) | § 9.8 |
+| Ligne retirée d'un livre | supprimée | devient une feuille volante à la racine ; une ligne compostée puis purgée (`purge_entry`) est supprimée | jamais de suppression hors purge |
+| `move_to_shelf` vers une étagère inconnue, étagère créée sous un parent inconnu | accepté | `NotFound` | un dossier n'existe pas par son id |
+| Déplacer une étagère dans elle-même | accepté | `InvalidOperation` | un dossier ne s'y met pas |
+| Sous-page rangée dans une étagère | garde son parent | perd son parent | son dossier n'est plus celui du parent |
+| `Leaf.created_at`, `Book.created_at` au `load` | `None` si jamais fixé | toujours rempli (la date du fichier) | le fichier la porte |
+| Ordre des lignes | ordre d'insertion | celui de l'app tant que l'index s'en souvient, puis par création | un dossier n'a pas d'ordre (N8) |
+| Nom de colonne réservé (§ 9.6) | accepté | `InvalidOperation` | il écraserait une clé de la feuille |
+
+### 20.5 Restes connus
+
+- Le renommage de clé sur place (S10).
+- La reconstruction complète à l'ouverture : correcte, mais elle relit
+  tout ; la phase 2 la rendra incrémentale (date et taille des fichiers),
+  et `NSFilePresenter` réindexera fichier par fichier.
+- `book_schema` relit le `.base` une fois par opération ; un cache entre
+  opérations viendra avec la mesure.
