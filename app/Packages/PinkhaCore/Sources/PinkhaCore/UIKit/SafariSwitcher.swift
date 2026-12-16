@@ -566,8 +566,8 @@ final class TabCardView: UIView {
 
     // ── Below-card label (favicon + title, à la Safari) ──────────────────
 
-    /// Emoji icon for docs that set one. `nil` text when the doc has
-    /// no emoji (then `belowIconImageView` takes over with an SF Symbol).
+    /// Emoji icon for docs that set one. `nil` text otherwise (then
+    /// `belowIconImageView` takes over with an SF Symbol).
     private let belowIcon: UILabel = {
         let l = UILabel()
         l.font = .systemFont(ofSize: 15)
@@ -575,7 +575,8 @@ final class TabCardView: UIView {
         return l
     }()
 
-    /// SF Symbol fallback shown when the doc has no emoji. Using a
+    /// SF Symbol: the doc's own symbol icon, or the placeholder when it
+    /// has no icon. Using a
     /// dedicated `UIImageView` (instead of attaching the symbol via
     /// `NSTextAttachment` to `belowIcon`) is reliable — the attached
     /// variant was rendering nothing on iOS 26 in some cells.
@@ -694,33 +695,41 @@ final class TabCardView: UIView {
                        width: f.width, height: f.height)
     }
 
+    private func showBelowSymbol(_ image: UIImage?, tint: UIColor) {
+        belowIcon.text = nil
+        belowIcon.isHidden = true
+        belowIconImageView.image = image
+        belowIconImageView.tintColor = tint
+        belowIconImageView.isHidden = false
+    }
+
     func configure(item: WorkspaceItem, api: PinkhaApi?) {
         itemId = item.id
         let title = item.titlePlain.isEmpty ? String(localized: "Untitled") : item.titlePlain
         belowTitle.text = title
 
         // Below-card favicon : doc emoji (UILabel) or SF Symbol
-        // (UIImageView fallback). Only one is visible at a time.
+        // (UIImageView). Only one is visible at a time.
         let symbolCfg = UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         switch item {
         case .leaf(let doc):
-            if let icon = doc.icon, !icon.isEmpty {
-                belowIcon.text = icon
+            switch IconKind.parse(doc.icon) {
+            case .emoji(let emoji):
+                belowIcon.text = emoji
                 belowIcon.isHidden = false
                 belowIconImageView.isHidden = true
-            } else {
-                belowIcon.text = nil
-                belowIcon.isHidden = true
-                belowIconImageView.image = UIImage(
-                    systemName: "doc.text", withConfiguration: symbolCfg)
-                belowIconImageView.isHidden = false
+            case .symbol(let name):
+                // The user's own icon reads as primary, like the emoji it
+                // stands in for; only the placeholder stays secondary.
+                showBelowSymbol(IconKind.symbolImage(named: name, configuration: symbolCfg),
+                                tint: .label)
+            case .none:
+                showBelowSymbol(UIImage(systemName: "doc.text", withConfiguration: symbolCfg),
+                                tint: .secondaryLabel)
             }
         case .book:
-            belowIcon.text = nil
-            belowIcon.isHidden = true
-            belowIconImageView.image = UIImage(
-                systemName: "tablecells", withConfiguration: symbolCfg)
-            belowIconImageView.isHidden = false
+            showBelowSymbol(UIImage(systemName: "tablecells", withConfiguration: symbolCfg),
+                            tint: .secondaryLabel)
         }
 
         // Live thumbnail wins if the user has visited this doc — the

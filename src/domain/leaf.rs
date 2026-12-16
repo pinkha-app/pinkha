@@ -15,6 +15,17 @@ where
     Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
+/// Prefix that marks an icon as an Apple SF Symbol rather than an emoji:
+/// `"sf:book.closed.fill"`. The contract is shared with the Swift
+/// `IconKind` parser; the symbol name is only meaningful inside the app.
+pub const SYMBOL_ICON_PREFIX: &str = "sf:";
+
+/// True when `icon` names an SF Symbol (`sf:<name>`) instead of carrying
+/// an emoji glyph.
+pub fn is_symbol_icon(icon: &str) -> bool {
+    icon.starts_with(SYMBOL_ICON_PREFIX)
+}
+
 /// Content variant of a block — determines how it is rendered and edited.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum BlockContent {
@@ -27,9 +38,10 @@ pub enum BlockContent {
         /// Heading level: 1, 2, or 3.
         level: u8,
     },
-    /// Block quote, optionally prefixed by an emoji icon (used for callouts).
+    /// Block quote, optionally prefixed by an icon (used for callouts).
     Quote {
-        /// Optional emoji icon displayed before the text.
+        /// Optional icon displayed before the text: an emoji, or an SF
+        /// Symbol written `sf:<name>` (see [`SYMBOL_ICON_PREFIX`]).
         icon: Option<String>,
         /// Rich-text content.
         text: Vec<InlineText>,
@@ -237,8 +249,9 @@ pub struct Leaf {
     /// Optional cover image URL or emoji.
     pub cover: Option<String>,
     /// Page icon. Small visual identifier shown next to the title — an emoji
-    /// (`"📕"`), a local filename inside the covers directory, or a remote
-    /// URL. Distinct from `cover` which is the big banner image at the top.
+    /// (`"📕"`), an SF Symbol written `sf:<name>` (see
+    /// [`SYMBOL_ICON_PREFIX`]), a local filename inside the covers
+    /// directory, or a remote URL. Distinct from `cover` which is the big banner image at the top.
     /// `#[serde(default)]` keeps backward compatibility with leaves
     /// serialised before this field existed.
     #[serde(default)]
@@ -467,6 +480,14 @@ impl Leaf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_sf_prefix_marks_a_symbol_icon() {
+        assert!(super::is_symbol_icon("sf:book.closed.fill"));
+        assert!(!super::is_symbol_icon("📕"));
+        assert!(!super::is_symbol_icon(""));
+        assert!(!super::is_symbol_icon("SF:book"));
+    }
+
     #[test]
     fn an_image_block_round_trips_and_defaults_to_full_width() {
         let json = r#"{"Image":{"file":"4f2a.heic"}}"#;

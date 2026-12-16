@@ -249,7 +249,7 @@ private struct LeafHitSectionHeader: View {
     public var body: some View {
         HStack(spacing: 10) {
             if let icon = doc.icon, !icon.isEmpty {
-                Text(icon).font(.body)
+                IconView(icon: icon, textStyle: .body)
             } else {
                 Image(systemName: "doc.text")
                     .font(.footnote.weight(.medium))
