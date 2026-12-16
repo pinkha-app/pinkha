@@ -1,4 +1,5 @@
 use crate::application::error::PinkhaError;
+use crate::application::text_fold::Folded;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::book::{
     Book, DateGranularity, DateGrouping, DateGroupingSource, Entry, Filter, FilterCondition, Group,
@@ -497,12 +498,48 @@ pub(super) fn apply_filter(entry: &Entry, filter: &Filter) -> bool {
     }
 }
 
+/// The words a reader sorts on, for the textual kinds of value; `None` for
+/// the others (and for a blank title, which sorts like an empty cell).
+fn sortable_text(value: &PropertyValue) -> Option<String> {
+    let text = match value {
+        PropertyValue::Title(runs) => runs.iter().map(|r| r.content.as_str()).collect(),
+        PropertyValue::Text(s) | PropertyValue::Url(s) => s.clone(),
+        PropertyValue::Selection(Some(s)) => s.clone(),
+        _ => return None,
+    };
+    (!text.trim().is_empty()).then_some(text)
+}
+
+/// Text as a reader orders it: case and accents ignored (`Été` with the
+/// E's, not after `Zèbre`), the exact spelling only breaking ties so the
+/// order stays stable.
+fn compare_text(x: &str, y: &str) -> Ordering {
+    let fx = Folded::new(x);
+    let fy = Folded::new(y);
+    fx.as_str().cmp(fy.as_str()).then_with(|| x.cmp(y))
+}
+
 pub(super) fn compare_values(a: &PropertyValue, b: &PropertyValue) -> Ordering {
+    // Titles used to fall into `_ => Equal`: sorting a book by its Name
+    // column did nothing.
+    if let (Some(x), Some(y)) = (sortable_text(a), sortable_text(b)) {
+        return compare_text(&x, &y);
+    }
+    let a = if matches!(a, PropertyValue::Title(_)) && sortable_text(a).is_none() {
+        &PropertyValue::Empty
+    } else {
+        a
+    };
+    let b = if matches!(b, PropertyValue::Title(_)) && sortable_text(b).is_none() {
+        &PropertyValue::Empty
+    } else {
+        b
+    };
     match (a, b) {
         (PropertyValue::Number(x), PropertyValue::Number(y)) => {
             x.partial_cmp(y).unwrap_or(Ordering::Equal)
         }
-        (PropertyValue::Text(x), PropertyValue::Text(y)) => x.cmp(y),
+        (PropertyValue::Text(x), PropertyValue::Text(y)) => compare_text(x, y),
         (PropertyValue::Date(x), PropertyValue::Date(y)) => x.cmp(y),
         (PropertyValue::Checkbox(x), PropertyValue::Checkbox(y)) => x.cmp(y),
         (PropertyValue::Empty, PropertyValue::Empty) => Ordering::Equal,
@@ -528,6 +565,50 @@ mod tests {
         let mut map = HashMap::new();
         map.insert(prop_id, PropertyValue::Text(s.to_string()));
         Entry::new(map)
+    }
+
+    fn title(s: &str) -> PropertyValue {
+        PropertyValue::Title(vec![crate::domain::leaf::InlineText {
+            content: s.to_string(),
+            styles: vec![],
+        }])
+    }
+
+    #[test]
+    fn titles_sort_like_a_reader_would() {
+        let mut names = [
+            title("zèbre"),
+            title("Été"),
+            title("abricot"),
+            title("Avion"),
+        ];
+        names.sort_by(compare_values);
+        let order: Vec<String> = names
+            .iter()
+            .filter_map(|v| match v {
+                PropertyValue::Title(r) => Some(r[0].content.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(order, ["abricot", "Avion", "Été", "zèbre"]);
+    }
+
+    #[test]
+    fn a_blank_title_sorts_with_the_empty_cells() {
+        assert_eq!(compare_values(&title(""), &title("a")), Ordering::Greater);
+        assert_eq!(
+            compare_values(&title("a"), &PropertyValue::Empty),
+            Ordering::Less
+        );
+    }
+
+    #[test]
+    fn plain_text_ignores_case_and_accents_too() {
+        let ordering = compare_values(
+            &PropertyValue::Text("école".into()),
+            &PropertyValue::Text("Ecran".into()),
+        );
+        assert_eq!(ordering, Ordering::Less, "ecole < ecran");
     }
 
     #[test]
