@@ -188,6 +188,7 @@ PinkhaFeatures              5 cibles avec DAG : LeafFeature ← BookFeature ← 
   │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, ExpandingBlockFAB
   │   ├─ Blocks/BlockRows, BlockRowsExtra, EmbedRowView, EmbedMetadata
   │   ├─ Sheets/BindLeafToBookSheet, LeafPublishDateSheet
+  │   ├─ Paging/LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
   │   └─ TabManager.swift   cache MRU des LeafViewModel ouverts (Safari-style tab switcher)
   │
   ├─ BookFeature            ← LeafFeature (NavigationLink → LeafView)
@@ -537,6 +538,39 @@ Deux pièges rencontrés en instrumentant : `NSLog` tronque les messages longs
 (imprimer une trame de pile par ligne), et un journal qui n'identifie pas
 l'objet observé mélange les instances — toutes les vues de texte partagent le
 même délégué.
+
+### Tourner les pages d'un Book (`LeafFeature/Paging/`)
+
+Une leaf ouverte depuis un Book (les cinq vues l'ouvrent par `LeafPager`, pas
+`LeafView`) passe à la précédente / suivante d'un balayage **depuis les bords**
+de l'écran (24 pt). Ailleurs (Library, Search, Shelf), `LeafView` nu : rien ne
+change. L'ordre est celui que le Book affiche (`BookViewModel.pageOrder`, tiré
+des rangées déjà triées par Rust), publié par `BookView` dans
+l'environnement `leafPageOrder` et lu **dans la rangée** (une destination
+poussée n'hérite pas de l'environnement du lien).
+
+Deux animations, réglage `AppSettings.bookPageTurn` :
+
+- **Slide** (défaut) — le balayage de chapitres d'ONT (`ChapterSwipe.swift`)
+  porté valeur pour valeur (`PageSlideGeometry`), le numéro de chapitre
+  remplacé par le titre de la leaf suivante.
+- **Curl** — `UIPageViewController(.pageCurl)` sur des **photographies** de la
+  leaf, dans un calque posé au-dessus de la vue hôte le temps du geste.
+
+Invariants :
+
+- **Une seule `LeafView` vivante.** Elle thème la fenêtre, prend le contexte
+  de création, s'inscrit comme onglet et possède la barre d'outils : deux à la
+  fois se battraient. L'échange se fait en deux temps (démonter A, puis monter
+  B au tour de boucle suivant), sinon `B.onAppear` peut passer avant
+  `A.onDisappear` et A rend la fenêtre à l'apparence globale juste après que B
+  l'a thémée.
+- Le geste vit en UIKit sur la vue hôte et fait **attendre** les actions de
+  balayage des rangées (Indent / Outdent / Delete) — jamais le défilement de
+  la liste. Le geste de retour système est coupé sur ces leaves (comme dans
+  ONT) ; le bouton retour reste.
+- La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
+  où son thème résolu est connu.
 
 ### Sauvegarde : l'instantané se fait en Rust, jamais par copie de fichier
 
