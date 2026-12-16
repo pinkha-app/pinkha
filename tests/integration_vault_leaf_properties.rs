@@ -546,25 +546,12 @@ fn parse(g: &Generated, text: &str, zone: &dyn WallClockZone) -> ParsedLeaf {
     }
 }
 
-/// The seed of the CI run. Fixed there, so that a red check can only come
-/// from the change under test, and replays the same on a rerun; random on a
-/// developer's machine, so that new cases keep being explored. Each failure
-/// found is kept in `integration_vault_leaf_properties.proptest-regressions`
-/// and replayed first, on every run, forever.
-const CI_SEED: u64 = 0x5049_4E4B_4841;
-
+/// The CI seed and the case count: `vault_support::proptest_ci`.
 fn config() -> ProptestConfig {
-    let mut config = ProptestConfig {
+    ProptestConfig {
         max_shrink_iters: 4096,
-        ..ProptestConfig::default()
-    };
-    if std::env::var_os("PROPTEST_CASES").is_none() {
-        config.cases = 1024;
+        ..vault_support::proptest_ci::config(1024)
     }
-    if std::env::var_os("CI").is_some() && std::env::var_os("PROPTEST_RNG_SEED").is_none() {
-        config.rng_seed = proptest::test_runner::RngSeed::Fixed(CI_SEED);
-    }
-    config
 }
 
 // ---------------------------------------------------------------- properties

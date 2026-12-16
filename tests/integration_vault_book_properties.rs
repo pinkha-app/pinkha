@@ -2,6 +2,8 @@
 //! `.base`, arbitrary cell values through a frontmatter, and nothing is
 //! rewritten that did not change (VAULT-FORMAT § 1.1, § 16, § 17).
 
+mod vault_support;
+
 use std::collections::HashMap;
 
 use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone};
@@ -338,7 +340,7 @@ fn books() -> impl Strategy<Value = Book> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(vault_support::proptest_ci::config(256))]
 
     /// § 1.1 for books: `parse(write(b)) = b`.
     #[test]
@@ -509,7 +511,7 @@ fn frontmatter(book: &Book, values: &HashMap<Uuid, PropertyValue>, links: &Links
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(vault_support::proptest_ci::config(512))]
 
     /// Every type's values survive the frontmatter (N7, N11), and an
     /// untouched row needs no rewrite in any time zone (§ 16).
