@@ -25,7 +25,9 @@ pub use ffi::{
     DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
     LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, PinkhaApi, PinkhaError,
     RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi, VaultDownload, VaultEntryKind,
-    VaultFiles, VaultIoError, VaultRead, VaultStat, VaultWalkEntry,
+    VaultFiles, VaultIoError, VaultLaunchAssessmentFfi, VaultLaunchRecordFfi,
+    VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat,
+    VaultWalkEntry, evaluate_vault_launch,
 };
 
 uniffi::include_scaffolding!("pinkha");

@@ -10,6 +10,7 @@
 //! - [`extractors`] — Notion / Bear / Craft import endpoints
 //! - [`vault`], [`vault_files`] — the vault of Markdown files (phase 2,
 //!   opt-in): the host's files behind a foreign trait
+//! - [`vault_backup`] — a vault's snapshots, restore and launch census
 
 mod books;
 mod demo;
@@ -22,6 +23,7 @@ mod shelves;
 mod types;
 mod validation;
 mod vault;
+mod vault_backup;
 pub mod vault_files;
 mod verses;
 
@@ -31,6 +33,10 @@ pub use types::{
     DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafMetaFfi, LibraryCensusFfi,
     LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
     ShelfMetaFfi, SuperSearchResultsFfi,
+};
+pub use vault_backup::{
+    VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,
+    VaultSnapshotCensusFfi, evaluate_vault_launch,
 };
 pub use vault_files::{
     ForeignFileSystem, LocalVaultFiles, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,

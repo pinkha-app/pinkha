@@ -857,6 +857,20 @@ alarmant part chez Sentry en événement, et `libraryVanished` propose la
 restauration à l'écran. Compteurs, tailles et dates seulement — jamais de
 contenu.
 
+### En mode vault : instantanés, restauration et relevé à part (R7)
+
+Sur un vault, `snapshot_library` / `restore_library` / `library_census`
+refusent ; leurs équivalents sont dans `ffi/vault_backup.rs` :
+`snapshot_vault` (un SQLite `vault-*.db` dans `Snapshots/Vault/<clé>/`,
+**hors du vault**, même rotation — le dernier non vide n'est jamais
+supprimé), `inspect_vault_snapshot`, `restore_vault_missing` (« restaurer
+les feuilles manquantes » : n'écrit que ce qui manque, **ne remplace
+jamais** un fichier, `…-before-restore` d'abord), `export_vault_snapshot`,
+`vault_launch_record` + `evaluate_vault_launch` (relevé **par vault**,
+fantômes comptés présents, verdict `vaultUnreachable` jamais confondu avec
+un vault vide). Décisions : `PHASE-2-VAULT-APP.md` § 6.3–6.4, « Tranché
+dans R7 ».
+
 ### ⚠️ Les tests XCUITest ne passent plus — l'app ne se déclare jamais au repos
 
 Constaté le 2026-09-02 : XCUITest n'obtient plus l'arbre d'accessibilité de

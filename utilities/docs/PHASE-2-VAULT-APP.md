@@ -1006,6 +1006,54 @@ suppression partout et qu'un fichier écrasé par erreur est écrasé partout :
   remplace jamais un fichier présent.** Plus « Exporter cet instantané en
   dossier » vers un dossier choisi, pour tout le reste.
 
+**Tranché dans R7** (issue #455) — là où ce paragraphe se taisait :
+
+- **Le fichier** (`infrastructure/vault_snapshot.rs`) porte plus que
+  `files(path, bytes, modified)` : `kind` (`file`, ou `dir` pour une étagère
+  sans `.pinkha.yaml` — le dossier *est* l'étagère), `state` (`stored`,
+  `placeholder`, `unreadable`), `fingerprint` (SHA-256 des octets) et
+  `item_kind` / `item_id` (la feuille, le livre ou l'étagère que l'index
+  voyait à ce chemin). Plus une table `meta` (`format =
+  pinkha-vault-snapshot`, `created_at`) et `PRAGMA user_version = 1`.
+- **Un fantôme est listé sans octets** (`placeholder`) : il compte dans les
+  chiffres de l'instantané, et l'instantané précédent garde ses octets. Un
+  fichier disparu entre le `walk` et le `read_many` n'est pas listé ; tout
+  autre échec de lecture est listé `unreadable`. **Seule une lecture annulée
+  (`Cancelled` → `Interrupted`) abandonne l'instantané** : aucun fichier,
+  aucun dossier créé, aucune rotation.
+- **Les chiffres viennent des lignes**, pas d'une valeur stockée : une ligne
+  par feuille, livre et étagère de l'index, fantômes compris — les mêmes
+  que `vault_census`. La rotation partage la fonction de la base classique
+  (`prune_snapshots`, préfixe `vault-`) ; « contenu » = quelque chose de
+  visible, le compost seul n'en est pas, comme pour la base classique.
+- **L'instantané se lit sous le verrou du store** (aucune écriture de Pinkha
+  au milieu) ; une autre app peut écrire pendant ce temps, et chaque fichier
+  reste entier — l'écriture du port est atomique (test
+  `a_snapshot_taken_during_writes_is_whole_file_by_file`).
+- **« Manquant »** : l'`id` n'est ni vivant ni au compost (après un
+  `refresh`), **et** ces octets exacts ne sont nulle part dans le vault — ce
+  qui couvre une note Obsidian sans `id` que l'utilisateur a déplacée (son id
+  provisoire a changé avec son chemin) —, **et** le chemin est libre. Chaque
+  fichier revient à **son** chemin de l'instantané, `.trash/` compris : une
+  feuille compostée revient au compost.
+- **Ne jamais remplacer, par construction** : le port n'a pas d'écriture
+  « seulement si absent », et `write_atomic_if(…, None)` remplace. Les
+  octets vont donc d'abord dans `.pinkha/restore/<empreinte>` (dans le vault,
+  caché, jamais indexé), puis `rename` les met en place — le seul appel du
+  port qui refuse de remplacer, et que l'hôte fait sous **une** coordination
+  des deux chemins (§ 1.6). Un fichier apparu au dernier moment garde sa
+  place (`path_taken`) ; la copie reste alors dans `.pinkha/restore/`, sous
+  son empreinte, et la prochaine restauration la réutilise.
+- **Empreinte** : les octets de chaque ligne sont vérifiés contre l'empreinte
+  prise avec eux ; une copie abîmée n'est pas écrite (`damaged`).
+- **Exporter** : `export_vault_snapshot(path, dest_dir)` écrit l'instantané
+  en dossier ordinaire, sans jamais remplacer un fichier déjà là ;
+  `export_vault(dest_path)` écrit un instantané unique (feuille de partage),
+  l'équivalent vault d'`export_library`.
+- Deux instantanés dans la même seconde : le second remplace le premier,
+  comme pour la base classique ; une copie `…-before-restore` ne prend
+  jamais un nom déjà pris.
+
 ### 6.4 Le relevé du lancement
 
 `LaunchCensus` garde sa logique ; en mode vault, il compare au lancement
@@ -1019,6 +1067,25 @@ précédent **par vault** (clé du § 2.5) :
 
 Les fantômes **comptent** comme présents : un iPhone fraîchement restauré dont
 le vault est entièrement en fantômes n'est pas un vault vide.
+
+**Tranché dans R7** (issue #455) :
+
+- **La décision vit en Rust** (règle Rust-first) :
+  `evaluate_vault_launch(previous?, current)`, fonction libre du `namespace`
+  UDL — un vault injoignable n'a pas de `PinkhaApi` à qui demander. Elle rend
+  `{verdict, alarming, remember}`. Le relevé courant vient de
+  `vault_launch_record(vault_key, container_marker_found)` (chiffres de
+  `vault_census` + nombre de fantômes) ; pour un vault injoignable, l'hôte
+  construit lui-même le relevé avec `reachable = false`.
+- **Ordre** : `vaultUnreachable` d'abord (ses chiffres ne mesurent rien),
+  puis `libraryVanished`, puis `containerReset` (le marqueur du conteneur de
+  l'app, mesuré par l'hôte comme aujourd'hui). Un relevé d'une **autre clé**
+  n'est pas une référence : `firstLaunch`.
+- **`remember = false` pour un vault injoignable** : ses zéros ne doivent
+  pas devenir la référence, sinon le lancement suivant ne verrait pas un
+  vault réellement vidé entre-temps.
+- **Où vit le relevé précédent** : chez l'hôte, dans le trousseau, sous une
+  clé par vault (S2) — hors du conteneur, comme pour la base classique.
 
 ---
 

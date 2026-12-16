@@ -780,6 +780,19 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func exportLibrary(destPath: String) throws  -> UInt64
     
     /**
+     * One snapshot of the vault written to `dest_path` (share sheet), no
+     * rotation. Gives its size in bytes.
+     */
+    func exportVault(destPath: String) throws  -> UInt64
+    
+    /**
+     * Writes the files of the vault snapshot at `path` into `dest_dir` as
+     * a plain folder; a file already there is kept. Gives how many were
+     * written. Works on either backend.
+     */
+    func exportVaultSnapshot(path: String, destDir: String) throws  -> UInt32
+    
+    /**
      * Copies left by old Notion re-imports, by title and content (PRO-236).
      */
     func findDuplicates() throws  -> DuplicateReportFfi
@@ -871,6 +884,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * alone mislead: after a wipe, the newest snapshots are empty.
      */
     func inspectSnapshot(path: String) throws  -> LibraryCensusFfi
+    
+    /**
+     * What the vault snapshot at `path` holds, opened read-only. Works on
+     * either backend.
+     */
+    func inspectVaultSnapshot(path: String) throws  -> VaultSnapshotCensusFfi
     
     /**
      * True when this API was opened on a vault.
@@ -979,6 +998,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Instantanés présents dans `dir`, du plus récent au plus ancien.
      */
     func listSnapshots(dir: String) throws  -> [String]
+    
+    /**
+     * The vault snapshots in `dir`, newest first. Works on either backend.
+     */
+    func listVaultSnapshots(dir: String) throws  -> [String]
     
     /**
      * Moves a block under a parent, or to the root when `new_parent_id` is null.
@@ -1142,6 +1166,14 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func restoreShelf(id: String) throws 
     
     /**
+     * « Restore missing leaves »: writes back from the snapshot at
+     * `source_path` only the files missing from the vault, never replacing
+     * one, after saving the vault as it is to `safety_dir`
+     * (`…-before-restore`), so the restore can be undone.
+     */
+    func restoreVaultMissing(sourcePath: String, safetyDir: String) throws  -> VaultRestoreOutcomeFfi
+    
+    /**
      * Returns the entries matching the search query as JSON.
      */
     func searchBookEntriesJson(bookId: String, query: String) throws  -> String
@@ -1250,6 +1282,14 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * changé.
      */
     func snapshotLibrary(dir: String, keep: UInt32) throws  -> String
+    
+    /**
+     * Writes a snapshot of the vault's content (`vault-YYYYMMDD-HHMMSS.db`)
+     * in `dir` — outside the vault — and keeps the `keep` most recent,
+     * never dropping the last one with content. Gives the path written. A
+     * cancelled read abandons it: no file, no rotation.
+     */
+    func snapshotVault(dir: String, keep: UInt32) throws  -> String
     
     /**
      * Runs every search axis in one call (titles, block content with
@@ -1365,6 +1405,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Leaves whose file has unresolved iCloud conflict versions, by id.
      */
     func vaultConflictedLeaves() throws  -> [String]
+    
+    /**
+     * This launch of the vault under `vault_key`, for its launch census
+     * (compare with `evaluate_vault_launch`). Placeholders count as present.
+     */
+    func vaultLaunchRecord(vaultKey: String, containerMarkerFound: Bool) throws  -> VaultLaunchRecordFfi
     
     /**
      * Leaves whose file is a placeholder (to grey out), by id.
@@ -1868,6 +1914,36 @@ open func exportLibrary(destPath: String)throws  -> UInt64  {
 }
     
     /**
+     * One snapshot of the vault written to `dest_path` (share sheet), no
+     * rotation. Gives its size in bytes.
+     */
+open func exportVault(destPath: String)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_export_vault(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(destPath),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Writes the files of the vault snapshot at `path` into `dest_dir` as
+     * a plain folder; a file already there is kept. Gives how many were
+     * written. Works on either backend.
+     */
+open func exportVaultSnapshot(path: String, destDir: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_export_vault_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(destDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Copies left by old Notion re-imports, by title and content (PRO-236).
      */
 open func findDuplicates()throws  -> DuplicateReportFfi  {
@@ -2117,6 +2193,20 @@ open func inspectSnapshot(path: String)throws  -> LibraryCensusFfi  {
     return try  FfiConverterTypeLibraryCensusFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_inspect_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What the vault snapshot at `path` holds, opened read-only. Works on
+     * either backend.
+     */
+open func inspectVaultSnapshot(path: String)throws  -> VaultSnapshotCensusFfi  {
+    return try  FfiConverterTypeVaultSnapshotCensusFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_inspect_vault_snapshot(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(path),uniffiCallStatus
     )
@@ -2378,6 +2468,19 @@ open func listSnapshots(dir: String)throws  -> [String]  {
     return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_list_snapshots(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The vault snapshots in `dir`, newest first. Works on either backend.
+     */
+open func listVaultSnapshots(dir: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_list_vault_snapshots(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(dir),uniffiCallStatus
     )
@@ -2816,6 +2919,23 @@ open func restoreShelf(id: String)throws   {try rustCallWithError(FfiConverterTy
 }
     
     /**
+     * « Restore missing leaves »: writes back from the snapshot at
+     * `source_path` only the files missing from the vault, never replacing
+     * one, after saving the vault as it is to `safety_dir`
+     * (`…-before-restore`), so the restore can be undone.
+     */
+open func restoreVaultMissing(sourcePath: String, safetyDir: String)throws  -> VaultRestoreOutcomeFfi  {
+    return try  FfiConverterTypeVaultRestoreOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_restore_vault_missing(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterString.lower(safetyDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the entries matching the search query as JSON.
      */
 open func searchBookEntriesJson(bookId: String, query: String)throws  -> String  {
@@ -3070,6 +3190,23 @@ open func snapshotLibrary(dir: String, keep: UInt32)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_snapshot_library(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(dir),
+        FfiConverterUInt32.lower(keep),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Writes a snapshot of the vault's content (`vault-YYYYMMDD-HHMMSS.db`)
+     * in `dir` — outside the vault — and keeps the `keep` most recent,
+     * never dropping the last one with content. Gives the path written. A
+     * cancelled read abandons it: no file, no rotation.
+     */
+open func snapshotVault(dir: String, keep: UInt32)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_snapshot_vault(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(dir),
         FfiConverterUInt32.lower(keep),uniffiCallStatus
@@ -3375,6 +3512,21 @@ open func vaultConflictedLeaves()throws  -> [String]  {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_vault_conflicted_leaves(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * This launch of the vault under `vault_key`, for its launch census
+     * (compare with `evaluate_vault_launch`). Placeholders count as present.
+     */
+open func vaultLaunchRecord(vaultKey: String, containerMarkerFound: Bool)throws  -> VaultLaunchRecordFfi  {
+    return try  FfiConverterTypeVaultLaunchRecordFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_vault_launch_record(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(vaultKey),
+        FfiConverterBool.lower(containerMarkerFound),uniffiCallStatus
     )
 })
 }
@@ -5172,6 +5324,137 @@ public func FfiConverterTypeSuperSearchResultsFfi_lower(_ value: SuperSearchResu
 
 
 /**
+ * The verdict of a vault's launch; `remember`: whether this launch's
+ * record replaces the previous one (never for an unreachable vault).
+ */
+public struct VaultLaunchAssessmentFfi: Equatable, Hashable {
+    public var verdict: VaultLaunchVerdictFfi
+    public var alarming: Bool
+    public var remember: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(verdict: VaultLaunchVerdictFfi, alarming: Bool, remember: Bool) {
+        self.verdict = verdict
+        self.alarming = alarming
+        self.remember = remember
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultLaunchAssessmentFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultLaunchAssessmentFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultLaunchAssessmentFfi {
+        return
+            try VaultLaunchAssessmentFfi(
+                verdict: FfiConverterTypeVaultLaunchVerdictFfi.read(from: &buf), 
+                alarming: FfiConverterBool.read(from: &buf), 
+                remember: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultLaunchAssessmentFfi, into buf: inout [UInt8]) {
+        FfiConverterTypeVaultLaunchVerdictFfi.write(value.verdict, into: &buf)
+        FfiConverterBool.write(value.alarming, into: &buf)
+        FfiConverterBool.write(value.remember, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultLaunchAssessmentFfi_lift(_ buf: RustBuffer) throws -> VaultLaunchAssessmentFfi {
+    return try FfiConverterTypeVaultLaunchAssessmentFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultLaunchAssessmentFfi_lower(_ value: VaultLaunchAssessmentFfi) -> RustBuffer {
+    return FfiConverterTypeVaultLaunchAssessmentFfi.lower(value)
+}
+
+
+/**
+ * One launch of one vault, keyed by its bookmark key. Counts only.
+ */
+public struct VaultLaunchRecordFfi: Equatable, Hashable {
+    public var vaultKey: String
+    public var reachable: Bool
+    public var containerMarkerFound: Bool
+    public var census: LibraryCensusFfi
+    public var placeholders: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(vaultKey: String, reachable: Bool, containerMarkerFound: Bool, census: LibraryCensusFfi, placeholders: UInt32) {
+        self.vaultKey = vaultKey
+        self.reachable = reachable
+        self.containerMarkerFound = containerMarkerFound
+        self.census = census
+        self.placeholders = placeholders
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultLaunchRecordFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultLaunchRecordFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultLaunchRecordFfi {
+        return
+            try VaultLaunchRecordFfi(
+                vaultKey: FfiConverterString.read(from: &buf), 
+                reachable: FfiConverterBool.read(from: &buf), 
+                containerMarkerFound: FfiConverterBool.read(from: &buf), 
+                census: FfiConverterTypeLibraryCensusFfi.read(from: &buf), 
+                placeholders: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultLaunchRecordFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.vaultKey, into: &buf)
+        FfiConverterBool.write(value.reachable, into: &buf)
+        FfiConverterBool.write(value.containerMarkerFound, into: &buf)
+        FfiConverterTypeLibraryCensusFfi.write(value.census, into: &buf)
+        FfiConverterUInt32.write(value.placeholders, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultLaunchRecordFfi_lift(_ buf: RustBuffer) throws -> VaultLaunchRecordFfi {
+    return try FfiConverterTypeVaultLaunchRecordFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultLaunchRecordFfi_lower(_ value: VaultLaunchRecordFfi) -> RustBuffer {
+    return FfiConverterTypeVaultLaunchRecordFfi.lower(value)
+}
+
+
+/**
  * One file of `read_many`: its bytes, or why not.
  */
 public struct VaultRead: Equatable, Hashable {
@@ -5229,6 +5512,157 @@ public func FfiConverterTypeVaultRead_lift(_ buf: RustBuffer) throws -> VaultRea
 #endif
 public func FfiConverterTypeVaultRead_lower(_ value: VaultRead) -> RustBuffer {
     return FfiConverterTypeVaultRead.lower(value)
+}
+
+
+/**
+ * What « restore missing leaves » did. `restored`: vault paths written;
+ * `path_taken`: missing items whose place another file holds, left alone;
+ * `already_present`: items still in the vault (by id, or same bytes);
+ * `without_bytes`: entries the snapshot holds no bytes for; `damaged`:
+ * entries whose bytes no longer match their fingerprint.
+ */
+public struct VaultRestoreOutcomeFfi: Equatable, Hashable {
+    public var restored: [String]
+    public var pathTaken: [String]
+    public var alreadyPresent: UInt32
+    public var withoutBytes: UInt32
+    public var damaged: UInt32
+    public var census: LibraryCensusFfi
+    public var safetyCopyPath: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(restored: [String], pathTaken: [String], alreadyPresent: UInt32, withoutBytes: UInt32, damaged: UInt32, census: LibraryCensusFfi, safetyCopyPath: String) {
+        self.restored = restored
+        self.pathTaken = pathTaken
+        self.alreadyPresent = alreadyPresent
+        self.withoutBytes = withoutBytes
+        self.damaged = damaged
+        self.census = census
+        self.safetyCopyPath = safetyCopyPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultRestoreOutcomeFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultRestoreOutcomeFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultRestoreOutcomeFfi {
+        return
+            try VaultRestoreOutcomeFfi(
+                restored: FfiConverterSequenceString.read(from: &buf), 
+                pathTaken: FfiConverterSequenceString.read(from: &buf), 
+                alreadyPresent: FfiConverterUInt32.read(from: &buf), 
+                withoutBytes: FfiConverterUInt32.read(from: &buf), 
+                damaged: FfiConverterUInt32.read(from: &buf), 
+                census: FfiConverterTypeLibraryCensusFfi.read(from: &buf), 
+                safetyCopyPath: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultRestoreOutcomeFfi, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.restored, into: &buf)
+        FfiConverterSequenceString.write(value.pathTaken, into: &buf)
+        FfiConverterUInt32.write(value.alreadyPresent, into: &buf)
+        FfiConverterUInt32.write(value.withoutBytes, into: &buf)
+        FfiConverterUInt32.write(value.damaged, into: &buf)
+        FfiConverterTypeLibraryCensusFfi.write(value.census, into: &buf)
+        FfiConverterString.write(value.safetyCopyPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultRestoreOutcomeFfi_lift(_ buf: RustBuffer) throws -> VaultRestoreOutcomeFfi {
+    return try FfiConverterTypeVaultRestoreOutcomeFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultRestoreOutcomeFfi_lower(_ value: VaultRestoreOutcomeFfi) -> RustBuffer {
+    return FfiConverterTypeVaultRestoreOutcomeFfi.lower(value)
+}
+
+
+/**
+ * What a vault snapshot holds: its items (placeholders included), the
+ * files whose bytes it keeps, those listed without bytes, their size.
+ */
+public struct VaultSnapshotCensusFfi: Equatable, Hashable {
+    public var census: LibraryCensusFfi
+    public var files: UInt32
+    public var withoutBytes: UInt32
+    public var bytes: UInt64
+    public var createdAt: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(census: LibraryCensusFfi, files: UInt32, withoutBytes: UInt32, bytes: UInt64, createdAt: String) {
+        self.census = census
+        self.files = files
+        self.withoutBytes = withoutBytes
+        self.bytes = bytes
+        self.createdAt = createdAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultSnapshotCensusFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultSnapshotCensusFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultSnapshotCensusFfi {
+        return
+            try VaultSnapshotCensusFfi(
+                census: FfiConverterTypeLibraryCensusFfi.read(from: &buf), 
+                files: FfiConverterUInt32.read(from: &buf), 
+                withoutBytes: FfiConverterUInt32.read(from: &buf), 
+                bytes: FfiConverterUInt64.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultSnapshotCensusFfi, into buf: inout [UInt8]) {
+        FfiConverterTypeLibraryCensusFfi.write(value.census, into: &buf)
+        FfiConverterUInt32.write(value.files, into: &buf)
+        FfiConverterUInt32.write(value.withoutBytes, into: &buf)
+        FfiConverterUInt64.write(value.bytes, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultSnapshotCensusFfi_lift(_ buf: RustBuffer) throws -> VaultSnapshotCensusFfi {
+    return try FfiConverterTypeVaultSnapshotCensusFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultSnapshotCensusFfi_lower(_ value: VaultSnapshotCensusFfi) -> RustBuffer {
+    return FfiConverterTypeVaultSnapshotCensusFfi.lower(value)
 }
 
 
@@ -5820,6 +6254,93 @@ public func FfiConverterTypeVaultIoError_lower(_ value: VaultIoError) -> RustBuf
     return FfiConverterTypeVaultIoError.lower(value)
 }
 
+
+
+public enum VaultLaunchVerdictFfi: Equatable, Hashable {
+    
+    case firstLaunch
+    case normal
+    case libraryVanished
+    case containerReset
+    case vaultUnreachable
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VaultLaunchVerdictFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultLaunchVerdictFfi: FfiConverterRustBuffer {
+    typealias SwiftType = VaultLaunchVerdictFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultLaunchVerdictFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .firstLaunch
+        
+        case 2: return .normal
+        
+        case 3: return .libraryVanished
+        
+        case 4: return .containerReset
+        
+        case 5: return .vaultUnreachable
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VaultLaunchVerdictFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .firstLaunch:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .normal:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .libraryVanished:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .containerReset:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .vaultUnreachable:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultLaunchVerdictFfi_lift(_ buf: RustBuffer) throws -> VaultLaunchVerdictFfi {
+    return try FfiConverterTypeVaultLaunchVerdictFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultLaunchVerdictFfi_lower(_ value: VaultLaunchVerdictFfi) -> RustBuffer {
+    return FfiConverterTypeVaultLaunchVerdictFfi.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -5935,6 +6456,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeVaultLaunchRecordFfi: FfiConverterRustBuffer {
+    typealias SwiftType = VaultLaunchRecordFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeVaultLaunchRecordFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeVaultLaunchRecordFfi.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -6334,6 +6879,19 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
         print("uniffiFutureContinuationCallback invalid handle")
     }
 }
+/**
+ * Compares this launch of a vault with its previous one (none: the
+ * first). Free: an unreachable vault has no `PinkhaApi` to ask.
+ */
+public func evaluateVaultLaunch(previous: VaultLaunchRecordFfi?, current: VaultLaunchRecordFfi) -> VaultLaunchAssessmentFfi  {
+    return try!  FfiConverterTypeVaultLaunchAssessmentFfi_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_evaluate_vault_launch(
+        FfiConverterOptionTypeVaultLaunchRecordFfi.lower(previous),
+        FfiConverterTypeVaultLaunchRecordFfi_lower(current),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -6349,6 +6907,9 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_pinkha_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_pinkha_checksum_func_evaluate_vault_launch() != 3274) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_add_block() != 17705) {
         return InitializationResult.apiChecksumMismatch
@@ -6443,6 +7004,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_export_library() != 4934) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_export_vault() != 8258) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_export_vault_snapshot() != 43314) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates() != 54987) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6489,6 +7056,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_inspect_snapshot() != 29778) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_inspect_vault_snapshot() != 24178) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_is_vault() != 26533) {
@@ -6549,6 +7119,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_snapshots() != 45455) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_list_vault_snapshots() != 53279) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_move_block() != 4264) {
@@ -6650,6 +7223,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_restore_shelf() != 11802) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_restore_vault_missing() != 11991) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_search_book_entries_json() != 37409) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6702,6 +7278,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_snapshot_library() != 58844) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_snapshot_vault() != 13115) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_super_search() != 47711) {
@@ -6771,6 +7350,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_vault_conflicted_leaves() != 47330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_vault_launch_record() != 36525) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_vault_unavailable_leaves() != 36476) {

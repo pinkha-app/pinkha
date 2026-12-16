@@ -506,6 +506,16 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_export_leaf_markdown(uint64_t ptr, 
 uint64_t uniffi_pinkha_fn_method_pinkhaapi_export_library(uint64_t ptr, RustBuffer dest_path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_VAULT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_VAULT
+uint64_t uniffi_pinkha_fn_method_pinkhaapi_export_vault(uint64_t ptr, RustBuffer dest_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
+uint32_t uniffi_pinkha_fn_method_pinkhaapi_export_vault_snapshot(uint64_t ptr, RustBuffer path, RustBuffer dest_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FIND_DUPLICATES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FIND_DUPLICATES
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_find_duplicates(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -584,6 +594,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_insert_block_tree(uint64_t ptr, RustBuffe
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_INSPECT_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_INSPECT_SNAPSHOT
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_inspect_snapshot(uint64_t ptr, RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_INSPECT_VAULT_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_INSPECT_VAULT_SNAPSHOT
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_inspect_vault_snapshot(uint64_t ptr, RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IS_VAULT
@@ -684,6 +699,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_shelves(uint64_t ptr, RustCall
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_snapshots(uint64_t ptr, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_vault_snapshots(uint64_t ptr, RustBuffer dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCK
@@ -851,6 +871,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_restore_library(uint64_t ptr, RustB
 void uniffi_pinkha_fn_method_pinkhaapi_restore_shelf(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_VAULT_MISSING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_VAULT_MISSING
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_restore_vault_missing(uint64_t ptr, RustBuffer source_path, RustBuffer safety_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SEARCH_BOOK_ENTRIES_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SEARCH_BOOK_ENTRIES_JSON
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_search_book_entries_json(uint64_t ptr, RustBuffer book_id, RustBuffer query, RustCallStatus *_Nonnull out_status
@@ -939,6 +964,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_set_view_sort(uint64_t ptr, RustBuffer bo
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_snapshot_library(uint64_t ptr, RustBuffer dir, uint32_t keep, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SNAPSHOT_VAULT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SNAPSHOT_VAULT
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_snapshot_vault(uint64_t ptr, RustBuffer dir, uint32_t keep, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SUPER_SEARCH
@@ -1056,6 +1086,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_census(uint64_t ptr, RustCall
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_conflicted_leaves(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_LAUNCH_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_LAUNCH_RECORD
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_launch_record(uint64_t ptr, RustBuffer vault_key, int8_t container_marker_found, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_UNAVAILABLE_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_UNAVAILABLE_LEAVES
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_unavailable_leaves(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1124,6 +1159,11 @@ RustBuffer uniffi_pinkha_fn_method_vaultfiles_walk(uint64_t ptr, RustBuffer dir,
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_WRITE_ATOMIC
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_WRITE_ATOMIC
 void uniffi_pinkha_fn_method_vaultfiles_write_atomic(uint64_t ptr, RustBuffer path, RustBuffer contents, RustBuffer expected_fingerprint, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_EVALUATE_VAULT_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_EVALUATE_VAULT_LAUNCH
+RustBuffer uniffi_pinkha_fn_func_evaluate_vault_launch(RustBuffer previous, RustBuffer current, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_PINKHA_RUSTBUFFER_ALLOC
@@ -1386,6 +1426,12 @@ void ffi_pinkha_rust_future_free_void(uint64_t handle
 void ffi_pinkha_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_EVALUATE_VAULT_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_EVALUATE_VAULT_LAUNCH
+uint16_t uniffi_pinkha_checksum_func_evaluate_vault_launch(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_BLOCK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_add_block(void
@@ -1572,6 +1618,18 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_library(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_VAULT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_VAULT
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_vault(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_vault_snapshot(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FIND_DUPLICATES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FIND_DUPLICATES
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates(void
@@ -1665,6 +1723,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_insert_block_tree(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_INSPECT_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_INSPECT_SNAPSHOT
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_inspect_snapshot(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_INSPECT_VAULT_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_INSPECT_VAULT_SNAPSHOT
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_inspect_vault_snapshot(void
     
 );
 #endif
@@ -1785,6 +1849,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_shelves(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_snapshots(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_vault_snapshots(void
     
 );
 #endif
@@ -1986,6 +2056,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_restore_shelf(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESTORE_VAULT_MISSING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESTORE_VAULT_MISSING
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_restore_vault_missing(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SEARCH_BOOK_ENTRIES_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SEARCH_BOOK_ENTRIES_JSON
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_search_book_entries_json(void
@@ -2091,6 +2167,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_view_sort(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_snapshot_library(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SNAPSHOT_VAULT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SNAPSHOT_VAULT
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_snapshot_vault(void
     
 );
 #endif
@@ -2229,6 +2311,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_census(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_CONFLICTED_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_CONFLICTED_LEAVES
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_conflicted_leaves(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_LAUNCH_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_LAUNCH_RECORD
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_launch_record(void
     
 );
 #endif

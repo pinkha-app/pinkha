@@ -2021,3 +2021,31 @@ bibliothèque classique (par défaut, inchangée) et, sur option, un vault.
 - Erreurs FFI dédiées : `Conflict(id)` (non récupérable) et
   `NotDownloaded(path)` (récupérable).
 
+
+### 20.11 Les instantanés du vault (phase 2, R7)
+
+`PHASE-2-VAULT-APP.md` § 6.3, § 6.4. **Un vault effacé se retrouve depuis un
+instantané rangé hors de lui.**
+
+- `snapshot_vault(dir, keep)` : un fichier SQLite `vault-YYYYMMDD-HHMMSS.db`
+  dans `Snapshots/Vault/<clé>/` (iCloud, ou le repli local), jamais dans le
+  vault. Il tient chaque `.md`, `.base` et `.pinkha.yaml` suivi par l'index,
+  vivant ou dans `.trash/` : chemin, octets, empreinte, l'élément (feuille,
+  livre, étagère) que l'index y voyait. Lu en un `walk` et un `read_many`,
+  sous le verrou du store. Une lecture annulée abandonne tout.
+- Rotation : les `keep` plus récents, **jamais le dernier qui contient
+  quelque chose** — la règle de la base classique, même fonction.
+- `inspect_vault_snapshot` ouvre en lecture seule (aucun `-journal` qui
+  partirait dans iCloud) et compte les lignes : fantômes compris.
+- « Restaurer les feuilles manquantes » (`restore_vault_missing`) : écrit
+  seulement ce qui manque — `id` ni vivant ni au compost, octets absents du
+  vault, chemin libre —, par le port, **sans jamais remplacer un fichier**
+  (copie dans `.pinkha/restore/`, puis `rename`, qui refuse de remplacer).
+  Le vault tel qu'il était part d'abord en instantané `…-before-restore`.
+- Le relevé du lancement par vault : `vault_launch_record` et
+  `evaluate_vault_launch` (`libraryVanished`, `containerReset`,
+  `vaultUnreachable`, jamais confondu avec un vault vide).
+- Aucune suppression dans le vault : `backup.rs` est sous le test
+  `no_code_path_in_the_vault_can_delete_a_file`, comme `ffi/vault_backup.rs`.
+  Seule la rotation supprime, et seulement des instantanés (`vault-*.db`),
+  dans leur dossier hors du vault.
