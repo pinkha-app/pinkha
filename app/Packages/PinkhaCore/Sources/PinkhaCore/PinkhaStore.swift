@@ -43,6 +43,24 @@ public final class PinkhaStore {
     public var demoLibrary: DemoLibraryFfi?
 
     @ObservationIgnored public private(set) var api: PinkhaApi?
+
+    /// Where the vault mode stands; `.classic` for the classic library
+    /// (PHASE-2-VAULT-APP § 6).
+    public private(set) var vaultStatus: VaultStatus = .classic
+    /// Bumped by every `disconnect()`. The root view keys its tabs on it,
+    /// so that nothing of one library (a pushed leaf, a cached view model)
+    /// survives into the other: their ids mean nothing there.
+    public private(set) var connectionID = 0
+    /// The open vault's security scope, given back at `disconnect()`.
+    @ObservationIgnored private var vaultAccess: VaultAccess?
+    /// How a vault is opened from its key. Tests bring their own registry
+    /// (temporary folders) instead of the app's.
+    @ObservationIgnored public var vaultOpener: @Sendable (String) -> VaultOpening = { VaultOpener.open(key: $0) }
+
+    /// True while the app is on a vault, or trying to open one. The
+    /// classic library's own tools (imports, snapshots, backup) hide then:
+    /// Rust refuses them on a vault (`InvalidOperation`).
+    public var isVaultMode: Bool { vaultStatus != .classic }
     /// Bumped by every `load()`. Views that cache results derived from the
     /// library (Search) key their refresh on it: a rename, pin or compost
     /// made from their own context menu must not leave them showing the
@@ -73,9 +91,76 @@ public final class PinkhaStore {
         Array(items.prefix(limit))
     }
 
-    /// Opens the SQLite book and seeds it when running under UI-test launch arguments.
-    public func connect() {
-        guard api == nil else { return }
+    /// Opens the library `backend` names: the classic SQLite library
+    /// (seeded under UI-test launch arguments), or a vault. UI tests and
+    /// screenshots always run on the classic library.
+    public func connect(backend: LibraryBackend = .classic) {
+        guard api == nil, vaultStatus != .opening else { return }
+        if case .vault(let key) = backend, !Self.isEphemeralRun {
+            openVault(key: key)
+            return
+        }
+        vaultStatus = .classic
+        connectClassic()
+    }
+
+    /// Closes the open library — classic or vault — and forgets everything
+    /// read from it, so that `connect(backend:)` can open the other. The
+    /// classic database is closed, never touched.
+    public func disconnect() {
+        connectionID &+= 1
+        api = nil
+        vaultAccess?.close()
+        vaultAccess = nil
+        vaultStatus = .classic
+        leaves = []
+        allLeaves = []
+        books = []
+        shelves = []
+        demoLibrary = nil
+        launchVerdict = nil
+        errorMessage = nil
+        loadGeneration &+= 1
+    }
+
+    private static var isEphemeralRun: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("--ui-test-data") || args.contains("--ui-test-clean")
+            || args.contains("--store-screenshots")
+    }
+
+    /// Resolves and reads the vault off the main thread (bookmarks,
+    /// iCloud and the first pass are blocking), then takes the result
+    /// back here — unless the user switched libraries meanwhile.
+    private func openVault(key: String) {
+        vaultStatus = .opening
+        let connection = connectionID
+        let opener = vaultOpener
+        Task {
+            let opening = await Task.detached(priority: .userInitiated) {
+                opener(key)
+            }.value
+            guard connection == connectionID, api == nil else {
+                if case .opened(_, let access) = opening { access.close() }
+                return
+            }
+            switch opening {
+            case .opened(let api, let access):
+                self.api = api
+                vaultAccess = access
+                vaultStatus = .open(access.record)
+                launchVerdict = LaunchCensus.recordVault(api: api, key: key)
+                load()
+            case .unreachable(let record, let failure):
+                vaultStatus = .unreachable(record: record, failure: failure)
+                launchVerdict = LaunchCensus.recordVaultUnreachable(key: key, reason: "\(failure)")
+            }
+        }
+    }
+
+    /// The classic library: opens the SQLite book and seeds it when running
+    /// under UI-test launch arguments.
+    private func connectClassic() {
         tryCatch(into: &errorMessage) {
             // UI-test modes: ephemeral DB for reproducibility.
             let args = ProcessInfo.processInfo.arguments

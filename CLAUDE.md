@@ -162,7 +162,7 @@ PinkhaCore                  utilitaires cross-cutting (dépend PinkhaFFI)
   ├─ Haptic.swift                   Haptic.tap/toggle/soft/success/warning + HapticTapStyle PrimitiveButtonStyle
   ├─ CoversDirectory.swift          CoverImageStorage (FS helpers pour images de cover)
   ├─ ISO8601DateFormatter+FullRfc.swift   formatter RFC 3339 partagé (round-trip Rust ↔ Swift)
-  ├─ Vault/                         mode vault (phase 2) : CoordinatedVaultFiles (trait étranger VaultFiles sous NSFileCoordinator), VaultPaths, VaultIoErrorMapping — cf. utilities/docs/PHASE-2-VAULT-APP.md
+  ├─ Vault/                         mode vault (phase 2, opt-in, Réglages › Avancé) : CoordinatedVaultFiles (trait étranger VaultFiles sous NSFileCoordinator), VaultRegistry (vaults.json, bookmarks, index/caches hors du vault), VaultOpener, LibraryBackend, écrans « accès perdu » — cf. utilities/docs/PHASE-2-VAULT-APP.md
   └─ UIKit/                         bridges UIKit : SafariSwitcher, UIKitContextMenu, TabSnapshotCache, GlobalKeyboardDismissPan
 
 PinkhaDesignSystem          composants UI réutilisables (dépend PinkhaCore + PinkhaFFI)
