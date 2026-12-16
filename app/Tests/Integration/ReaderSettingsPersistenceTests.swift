@@ -174,12 +174,13 @@ struct ReaderCustomizationLayoutTests {
                        paragraphSpacing: Double = 0.6, customLayout: Bool = true,
                        prose: String = "") -> Hosted {
         let sheet = ReaderThemeCustomizationSheet(
+            scope: .leaf(excerpt: prose),
             fontFamily: .constant("System"), bold: .constant(customLayout),
             lineSpacing: .constant(2.4), paragraphSpacing: .constant(paragraphSpacing),
             letterSpacing: .constant(0.20),
             wordSpacing: .constant(0.30), marginScale: .constant(0.6),
             justify: .constant(true), customLayoutEnabled: .constant(customLayout),
-            leafPreviewText: prose, canReset: true,
+            canReset: true,
             previewBackground: .black, previewForeground: .white,
             onCommit: {}, onDiscard: {}, onReset: {}
         )

@@ -404,7 +404,7 @@ public struct LibraryView: View {
         // présente, et la section de sauvegarde a besoin de l'API pour
         // écrire l'archive. Sans cette ligne le bouton reste grisé.
         .sheet(isPresented: $showingSettings) {
-            SettingsView(rendering: AnyView(DefaultRenderingSettingsView().environment(store)))
+            SettingsView(renderingSheet: AnyView(DefaultRenderingSheet().environment(store)))
                 .environment(store)
         }
         // Ouverture déterministe pour les tests UI : atteindre les réglages

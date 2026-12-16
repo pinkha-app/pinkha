@@ -7,6 +7,8 @@ import PinkhaCore
 /// « Apply to all leaves » from the Customize Theme sheet, through the real
 /// FFI: the shown theme and settings become the app-wide default, every
 /// leaf drops its own, and a reload — or a new leaf — renders with it.
+/// Also the sheet opened from Settings (`RenderingScope.appDefault`), whose
+/// every change is that default.
 @MainActor
 @Suite("Apply to all leaves — the default, then reload", .serialized)
 struct ApplyRenderingToAllTests {
@@ -106,6 +108,110 @@ struct ApplyRenderingToAllTests {
             let reloaded = open(id, api, following: settings.defaultReaderSettings)
             #expect(reloaded.theme == nil)
             #expect(!reloaded.hasOwnReaderSettings)
+        }
+    }
+
+    // ── Opened from Settings: the app-wide default ───────────────────────
+
+    @Test func editingFromSettingsSetsTheDefaultAndANewLeafFollowsIt() throws {
+        try withSettings { settings in
+            let (_, api, db) = try makeStore()
+            defer { try? FileManager.default.removeItem(at: db) }
+            settings.theme = .original
+            settings.defaultReaderSettings = LeafReaderSettings()
+            // A leaf customized before: editing the default leaves it alone.
+            let ownId = try api.createLeaf(title: "Sienne")
+            let own = open(ownId, api, following: settings.defaultReaderSettings)
+            var o = own.readerSettings; o.fontScale = 0.8
+            own.saveReaderSettings(o)
+
+            // What the sheet's controls write, from Settings.
+            let editor = DefaultRenderingEditor(settings: settings)
+            editor.selectTheme(.calme)
+            editor.binding(\.fontScale).wrappedValue = 1.3
+            editor.fontFamily.wrappedValue = "Georgia"
+            editor.binding(\.paragraphSpacing).wrappedValue = 1.0
+
+            #expect(settings.theme == .calme, "the theme is set app-wide")
+            let defaults = settings.defaultReaderSettings
+            #expect(defaults.fontScale == 1.3 && defaults.fontFamily == "Georgia")
+            #expect(defaults.paragraphSpacing == 1.0)
+            #expect(defaults.lineSpacing == AppSettings.Theme.calme.defaultLineSpacing,
+                    "the theme brought its typography")
+
+            let fresh = open(try api.createLeaf(title: "Nouvelle"), api, following: defaults)
+            #expect(fresh.theme == nil, "a new leaf follows the app-wide theme")
+            #expect(!fresh.hasOwnReaderSettings)
+            #expect(fresh.readerSettings == defaults)
+
+            let reopened = open(ownId, api, following: defaults)
+            #expect(reopened.hasOwnReaderSettings && reopened.readerSettings.fontScale == 0.8,
+                    "editing the default touched a leaf's own rendering")
+
+            editor.fontFamily.wrappedValue = "System"
+            #expect(settings.defaultReaderSettings.fontFamily == nil, "« System » is the theme's font")
+        }
+    }
+
+    @Test func applyToAllFromSettingsKeepsTheDefaultAndResetsTheLeaves() throws {
+        try withSettings { settings in
+            let (store, api, db) = try makeStore()
+            defer { try? FileManager.default.removeItem(at: db) }
+            settings.theme = .original
+            settings.defaultReaderSettings = LeafReaderSettings()
+            let id = try api.createLeaf(title: "Tranquille")
+            let leaf = open(id, api, following: settings.defaultReaderSettings)
+            leaf.saveTheme("tranquille")
+
+            let editor = DefaultRenderingEditor(settings: settings)
+            editor.selectTheme(.papier)
+            editor.binding(\.fontScale).wrappedValue = 1.1
+            let shown = settings.defaultReaderSettings
+            let count = editor.applyToAllLeaves(store: store)
+
+            #expect(count == 1)
+            #expect(settings.theme == .papier && settings.defaultReaderSettings == shown)
+            let reloaded = open(id, api, following: settings.defaultReaderSettings)
+            #expect(reloaded.theme == nil && reloaded.readerSettings == shown)
+        }
+    }
+
+    @Test func resetFromSettingsRestoresTheThemesTypography() throws {
+        try withSettings { settings in
+            settings.theme = .gras
+            settings.defaultReaderSettings = LeafReaderSettings().withFactoryTypography(of: .gras)
+            let editor = DefaultRenderingEditor(settings: settings)
+            #expect(!editor.canReset, "nothing to reset at the theme's factory settings")
+
+            editor.binding(\.fontScale).wrappedValue = 1.5
+            editor.binding(\.letterSpacing).wrappedValue = 0.1
+            #expect(editor.canReset)
+            editor.reset()
+            #expect(!editor.canReset)
+            #expect(settings.defaultReaderSettings.fontScale == 1.0)
+            #expect(settings.defaultReaderSettings.bold == AppSettings.Theme.gras.defaultBold)
+        }
+    }
+
+    /// In dark mode the sheet opened from Settings showed the light Calme
+    /// while every leaf following the default rendered the dark one: it
+    /// read the old `themeDarkVariant` toggle instead of the appearance.
+    @Test func settingsPreviewsThePaletteTheLeavesRenderWith() throws {
+        try withSettings { settings in
+            let appearance = settings.appearance
+            defer { settings.appearance = appearance }
+            let editor = DefaultRenderingEditor(settings: settings)
+            settings.defaultReaderSettings = LeafReaderSettings()
+
+            settings.appearance = .system
+            #expect(editor.rendersDark(deviceIsDark: true), "a dark device, followed")
+            #expect(!editor.rendersDark(deviceIsDark: false))
+            settings.appearance = .dark
+            #expect(editor.rendersDark(deviceIsDark: false), "the app forced dark")
+
+            var light = LeafReaderSettings(); light.themeAppearance = "light"
+            settings.defaultReaderSettings = light
+            #expect(!editor.rendersDark(deviceIsDark: true), "a default chosen light stays light")
         }
     }
 }

@@ -84,12 +84,13 @@ struct ReaderThemePreviewTests {
 
     @Test func theSheetPreviewsTheValuesBeingEdited() {
         let sheet = ReaderThemeCustomizationSheet(
+            scope: .leaf(excerpt: ""),
             fontFamily: .constant("Georgia"), bold: .constant(true),
             lineSpacing: .constant(1.9), paragraphSpacing: .constant(1.2),
             letterSpacing: .constant(0.1), wordSpacing: .constant(0.2),
             marginScale: .constant(0.3), justify: .constant(true),
             customLayoutEnabled: .constant(true),
-            leafPreviewText: "", canReset: false,
+            canReset: false,
             previewBackground: .black, previewForeground: .white,
             onCommit: {}, onDiscard: {}, onReset: {})
         #expect(sheet.editedTypography == ReaderTypographyOverrides(
