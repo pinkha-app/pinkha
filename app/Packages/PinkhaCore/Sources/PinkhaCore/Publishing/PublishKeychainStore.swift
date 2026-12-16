@@ -9,6 +9,7 @@ import Security
 ///   Secure Enclave and survives neither a restore nor a migration.
 /// - Page tokens are **synchronized** (iCloud Keychain): service
 ///   `app.pinkha.pages`, account = page id, `kSecAttrGeneric` = leaf id,
+///   comment = the page state Rust writes (has content, published with),
 ///   label = page URL. Any device of the account can then update or
 ///   unpublish what another published. A synchronized item cannot be
 ///   `…ThisDeviceOnly`, hence `AfterFirstUnlock`.
@@ -59,7 +60,9 @@ public final class SystemPublishKeychain: PublishKeychain, @unchecked Sendable {
                   let leafId = String(data: leaf, encoding: .utf8),
                   let token = try token(pageId: pageId) else { return nil }
             let url = attributes[kSecAttrLabel as String] as? String ?? ""
-            return StoredPublication(pageId: pageId, leafId: leafId, token: token, url: url)
+            // Rust's state of the page (content up, published with…), stored verbatim.
+            let meta = attributes[kSecAttrComment as String] as? String ?? ""
+            return StoredPublication(pageId: pageId, leafId: leafId, token: token, url: url, meta: meta)
         }
     }
 
@@ -69,6 +72,7 @@ public final class SystemPublishKeychain: PublishKeychain, @unchecked Sendable {
         item[kSecAttrAccount as String] = publication.pageId
         item[kSecAttrGeneric as String] = Data(publication.leafId.utf8)
         item[kSecAttrLabel as String] = publication.url
+        item[kSecAttrComment as String] = publication.meta
         item[kSecValueData as String] = Data(publication.token.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         try Self.check(SecItemAdd(item as CFDictionary, nil), "keep the page token")

@@ -71,6 +71,8 @@ pub struct PublishOutcome {
     pub skipped_images: usize,
     /// Whether the HTML was sent (the server skips an unchanged one).
     pub uploaded_html: bool,
+    /// Sub-pages published or updated with it.
+    pub subpages: usize,
 }
 
 /// What a response means for the flow.
@@ -139,6 +141,15 @@ pub struct PublishClient<T: Transport> {
     signing: Arc<Mutex<()>>,
     retry: RetryPolicy,
     limits: Limits,
+    /// Seconds since the Unix epoch.
+    clock: fn() -> u64,
+}
+
+fn system_clock() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
 }
 
 impl<T: Transport> PublishClient<T> {
@@ -158,7 +169,13 @@ impl<T: Transport> PublishClient<T> {
             signing: Arc::new(Mutex::new(())),
             retry: RetryPolicy::default(),
             limits: Limits::default(),
+            clock: system_clock,
         }
+    }
+
+    pub fn with_clock(mut self, clock: fn() -> u64) -> Self {
+        self.clock = clock;
+        self
     }
 
     pub fn with_signing_lock(mut self, lock: Arc<Mutex<()>>) -> Self {
@@ -207,42 +224,92 @@ impl<T: Transport> PublishClient<T> {
         leaf_id: Uuid,
         source: &dyn PageSource,
     ) -> Result<PublishOutcome, PublishError> {
+        self.publish_tree(leaf_id, &[], source).await
+    }
+
+    /// Publishes `root` and the sub-pages given, **children first** — each
+    /// its own page with its own token — so that by the time a parent is
+    /// rendered, the pages it links to exist. A sub-page published here is
+    /// marked as published with `root`; one already published on its own
+    /// keeps its independence. The first failure stops the walk: what is
+    /// already published stays, and is updated by the next try.
+    pub async fn publish_tree(
+        &self,
+        root: Uuid,
+        subpages_children_first: &[Uuid],
+        source: &dyn PageSource,
+    ) -> Result<PublishOutcome, PublishError> {
         self.require_configured()?;
         if !self.attest.is_supported() {
             return Err(PublishError::AttestUnavailable);
         }
+        let mut subpages = 0;
+        for &leaf in subpages_children_first.iter().filter(|&&leaf| leaf != root) {
+            self.publish_one(leaf, Some(root), source).await?;
+            subpages += 1;
+        }
+        let mut outcome = self.publish_one(root, None, source).await?;
+        outcome.subpages = subpages;
+        Ok(outcome)
+    }
+
+    /// One leaf: reserve its page if it has none, then fill it. A page that
+    /// never received content is deleted on any failure — the server keeps
+    /// it otherwise, and it holds one of the key's live-page slots.
+    async fn publish_one(
+        &self,
+        leaf_id: Uuid,
+        published_with: Option<Uuid>,
+        source: &dyn PageSource,
+    ) -> Result<PublishOutcome, PublishError> {
         let (publication, first_publish) = match self.publication_for_leaf(leaf_id)? {
             Some(publication) => (publication, false),
-            None => (self.reserve(leaf_id).await?, true),
+            None => (self.reserve(leaf_id, published_with).await?, true),
         };
+        match self.fill(&publication, source).await {
+            Ok(mut outcome) => {
+                outcome.first_publish = first_publish;
+                if !publication.has_content || outcome.url != publication.url {
+                    self.store
+                        .save_publication(&Publication {
+                            url: outcome.url.clone(),
+                            has_content: true,
+                            ..publication.clone()
+                        })
+                        .map_err(PublishError::Keychain)?;
+                }
+                Ok(outcome)
+            }
+            Err(error) => {
+                if !publication.has_content {
+                    // Best effort: a reservation the DELETE cannot reach
+                    // stays in the Keychain, hollow, for the launch sweep.
+                    let _ = self.delete_page(&publication).await;
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Renders, sends the manifest, uploads what the server asks for.
+    async fn fill(
+        &self,
+        publication: &Publication,
+        source: &dyn PageSource,
+    ) -> Result<PublishOutcome, PublishError> {
         let published: HashMap<Uuid, String> = self
             .publications()?
             .into_iter()
-            .map(|known| (known.leaf_id, known.page_id))
+            .filter(|known| known.has_content || known.leaf_id == publication.leaf_id)
+            .map(|known| (known.leaf_id, known.url))
             .collect();
-        let prepared = source
-            .render(&publication.page_id, &published)
-            .and_then(|page| {
-                let manifest = page.manifest();
-                manifest
-                    .validate(&self.limits)
-                    .map_err(PublishError::PageTooLarge)?;
-                let body = serde_json::to_vec(&manifest)
-                    .map_err(|error| PublishError::Render(error.to_string()))?;
-                Ok((page, body))
-            });
-        let (page, body) = match prepared {
-            Ok(prepared) => prepared,
-            Err(refusal) => {
-                // A page reserved by this call and never filled is not a
-                // publication: forget it, so the leaf does not show a link
-                // that answers 404. The server keeps nothing worth undoing.
-                if first_publish {
-                    let _ = self.store.remove_publication(&publication.page_id);
-                }
-                return Err(refusal);
-            }
-        };
+        let page = source.render(publication.leaf_id, &publication.page_id, &published)?;
+        let manifest = page.manifest();
+        manifest
+            .validate(&self.limits)
+            .map_err(PublishError::PageTooLarge)?;
+        let body = serde_json::to_vec(&manifest)
+            .map_err(|error| PublishError::Render(error.to_string()))?;
 
         let path = format!("/pages/{}", publication.page_id);
         let response = match self
@@ -268,32 +335,76 @@ impl<T: Transport> PublishClient<T> {
         let (uploaded_images, uploaded_html) = self
             .upload_all(&publication.page_id, &put.uploads, &page)
             .await?;
-
-        if put.url != publication.url {
-            self.store
-                .save_publication(&Publication {
-                    url: put.url.clone(),
-                    ..publication.clone()
-                })
-                .map_err(PublishError::Keychain)?;
-        }
         Ok(PublishOutcome {
-            page_id: publication.page_id,
+            page_id: publication.page_id.clone(),
             url: put.url,
-            first_publish,
+            first_publish: false,
             uploaded_images,
             skipped_images: page.assets().len().saturating_sub(uploaded_images),
             uploaded_html,
+            subpages: 0,
         })
     }
 
-    /// Removes the page. Needs the token only — no App Attest — so it works
-    /// from any device the synchronized Keychain reaches, the Mac included.
-    pub async fn unpublish(&self, leaf_id: Uuid) -> Result<(), PublishError> {
+    /// The sub-pages published together with `leaf_id`.
+    pub fn published_with(&self, leaf_id: Uuid) -> Result<Vec<Publication>, PublishError> {
+        Ok(self
+            .publications()?
+            .into_iter()
+            .filter(|known| known.published_with == Some(leaf_id))
+            .collect())
+    }
+
+    /// Removes the page, and with `with_subpages` the sub-pages published
+    /// together with it. Needs the tokens only — no App Attest — so it
+    /// works from any device the synchronized Keychain reaches, the Mac
+    /// included. Returns how many pages were removed.
+    pub async fn unpublish(
+        &self,
+        leaf_id: Uuid,
+        with_subpages: bool,
+    ) -> Result<usize, PublishError> {
         self.require_configured()?;
         let publication = self
             .publication_for_leaf(leaf_id)?
             .ok_or(PublishError::NotPublished)?;
+        self.delete_page(&publication).await?;
+        let mut removed = 1;
+        if with_subpages {
+            for subpage in self.published_with(leaf_id)? {
+                self.delete_page(&subpage).await?;
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
+
+    /// Deletes reservations that never received content and are older than
+    /// `min_age` — a publish interrupted before its first upload (the app
+    /// was killed, the network dropped, a DELETE failed). The server has no
+    /// expiry: such a page holds a live-page slot of the key until deleted.
+    ///
+    /// `min_age` keeps a sweep from deleting a reservation another device is
+    /// filling right now: the flag travels with the token in iCloud.
+    /// Returns how many were deleted; one that fails waits for the next.
+    pub async fn sweep_abandoned(&self, min_age: Duration) -> Result<usize, PublishError> {
+        self.require_configured()?;
+        let now = (self.clock)();
+        let mut deleted = 0;
+        for publication in self.publications()? {
+            let age = now.saturating_sub(publication.reserved_at);
+            if !publication.has_content
+                && age >= min_age.as_secs()
+                && self.delete_page(&publication).await.is_ok()
+            {
+                deleted += 1;
+            }
+        }
+        Ok(deleted)
+    }
+
+    /// `DELETE /pages/{id}`, then the token. Already gone counts as done.
+    async fn delete_page(&self, publication: &Publication) -> Result<(), PublishError> {
         let path = format!("/pages/{}", publication.page_id);
         match self
             .call(Method::Delete, &path, Vec::new(), Some(&publication.token))
@@ -325,9 +436,14 @@ impl<T: Transport> PublishClient<T> {
         format!("{}{path}", self.base_url)
     }
 
-    /// `POST /pages`: reserves an id and keeps its token before anything else
-    /// can fail — the token is never shown again.
-    async fn reserve(&self, leaf_id: Uuid) -> Result<Publication, PublishError> {
+    /// `POST /pages`: reserves an id and keeps its token **before any other
+    /// step** — the token is never shown again, and without it the page
+    /// could not even be deleted. Marked hollow until its content is up.
+    async fn reserve(
+        &self,
+        leaf_id: Uuid,
+        published_with: Option<Uuid>,
+    ) -> Result<Publication, PublishError> {
         let response = self
             .signed(Method::Post, "/pages", Vec::new(), None)
             .await?;
@@ -342,6 +458,9 @@ impl<T: Transport> PublishClient<T> {
             leaf_id,
             token: created.token,
             url: created.url,
+            published_with,
+            has_content: false,
+            reserved_at: (self.clock)(),
         };
         self.store
             .save_publication(&publication)

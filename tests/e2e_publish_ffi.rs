@@ -85,6 +85,7 @@ fn a_leaf_is_published_updated_and_unpublished() {
             rig.images_dir(),
             rig.images_dir(),
             "en".into(),
+            false,
         )
         .expect("publishes");
     assert!(first.first_publish);
@@ -119,6 +120,7 @@ fn a_leaf_is_published_updated_and_unpublished() {
             rig.images_dir(),
             rig.images_dir(),
             "en".into(),
+            false,
         )
         .expect("updates");
     assert_eq!(update.page_id, first.page_id);
@@ -126,11 +128,13 @@ fn a_leaf_is_published_updated_and_unpublished() {
     assert!(update.uploaded_html);
     assert!(rig.html(&first.page_id).contains("Basil"));
 
-    rig.publisher.unpublish(leaf.clone()).expect("unpublishes");
+    rig.publisher
+        .unpublish(leaf.clone(), false)
+        .expect("unpublishes");
     assert_eq!(rig.publisher.publication_for_leaf(leaf.clone()), Ok(None));
     assert!(rig.mock.with(|state| state.pages.is_empty()));
     assert_eq!(
-        rig.publisher.unpublish(leaf),
+        rig.publisher.unpublish(leaf, false),
         Err(PublishError::NotPublished)
     );
 }
@@ -147,6 +151,7 @@ fn a_lost_token_is_reported_then_forgotten_for_a_new_link() {
             rig.images_dir(),
             rig.images_dir(),
             "en".into(),
+            false,
         )
         .expect("publishes");
     rig.mock.with(|state| {
@@ -160,6 +165,7 @@ fn a_lost_token_is_reported_then_forgotten_for_a_new_link() {
         rig.images_dir(),
         rig.images_dir(),
         "en".into(),
+        false,
     );
     assert!(matches!(
         error,
@@ -179,6 +185,7 @@ fn a_lost_token_is_reported_then_forgotten_for_a_new_link() {
             rig.images_dir(),
             rig.images_dir(),
             "en".into(),
+            false,
         )
         .expect("republishes");
     assert!(fresh.first_publish);
@@ -204,7 +211,8 @@ fn the_simulator_and_an_unconfigured_build_say_so() {
                 leaf.clone(),
                 rig.images_dir(),
                 rig.images_dir(),
-                "en".into()
+                "en".into(),
+                false
             )
             .map(|_| ()),
         Err(PublishError::AttestUnavailable)
@@ -226,7 +234,8 @@ fn the_simulator_and_an_unconfigured_build_say_so() {
                 leaf.clone(),
                 rig.images_dir(),
                 rig.images_dir(),
-                "en".into()
+                "en".into(),
+                false
             )
             .map(|_| ()),
         Err(PublishError::NotConfigured)
@@ -245,11 +254,12 @@ fn bad_input_is_refused_at_the_boundary() {
                 "not-a-uuid".into(),
                 rig.images_dir(),
                 rig.images_dir(),
-                "en".into()
+                "en".into(),
+                false
             )
             .is_err()
     );
-    assert!(rig.publisher.unpublish("x".into()).is_err());
+    assert!(rig.publisher.unpublish("x".into(), false).is_err());
     assert!(rig.publisher.publication_for_leaf("x".into()).is_err());
     assert!(rig.publisher.forget_publication("x".into()).is_err());
     let missing = uuid::Uuid::new_v4().to_string();
@@ -259,6 +269,7 @@ fn bad_input_is_refused_at_the_boundary() {
         rig.images_dir(),
         rig.images_dir(),
         "en".into(),
+        false,
     );
     assert!(matches!(error, Err(PublishError::Render { .. })));
 }
@@ -303,6 +314,7 @@ fn an_image_leaves_without_its_location_named_after_the_clean_bytes() {
             rig.images_dir(),
             rig.images_dir(),
             "en".into(),
+            false,
         )
         .expect("publishes");
 
@@ -334,6 +346,7 @@ fn a_location_that_cannot_be_removed_refuses_the_page() {
         rig.images_dir(),
         rig.images_dir(),
         "en".into(),
+        false,
     );
     assert_eq!(
         error.map(|_| ()),
@@ -408,6 +421,7 @@ fn a_link_to_a_published_leaf_points_at_its_page() {
             rig.images_dir(),
             rig.images_dir(),
             "fr".into(),
+            false,
         )
         .expect("publishes");
     let parent = rig.api.create_leaf("Parent".into()).expect("leaf");
@@ -422,12 +436,274 @@ fn a_link_to_a_published_leaf_points_at_its_page() {
             rig.images_dir(),
             rig.images_dir(),
             "fr".into(),
+            false,
         )
         .expect("publishes");
     let html = rig.html(&page.page_id);
     assert!(
-        html.contains(&format!("pinkha.app/{}", linked_page.page_id)),
+        html.contains(&format!("href=\"{}\"", linked_page.url)),
         "{html}"
     );
     assert!(html.contains("lang=\"fr\""));
+}
+
+impl Rig {
+    fn publish(&self, leaf: &str, with_subpages: bool) -> pinkha::PublishOutcomeFfi {
+        self.publisher
+            .publish(
+                self.api.clone(),
+                leaf.to_string(),
+                self.images_dir(),
+                self.images_dir(),
+                "en".into(),
+                with_subpages,
+            )
+            .expect("publishes")
+    }
+
+    fn with_subpage(&self, parent: &str, title: &str) -> String {
+        let child = self.api.create_leaf(title.into()).expect("leaf");
+        self.api
+            .add_block(
+                parent.to_string(),
+                json!({"Leaf": {"id": child}}).to_string(),
+            )
+            .expect("sub-page block");
+        child
+    }
+
+    fn page_html_of(&self, leaf: &str) -> String {
+        let publication = self
+            .publisher
+            .publication_for_leaf(leaf.to_string())
+            .expect("reads")
+            .expect("published");
+        self.html(&publication.page_id)
+    }
+}
+
+#[test]
+fn sub_pages_are_published_with_their_parent_and_taken_down_with_it() {
+    let rig = rig();
+    let root = rig.api.create_leaf("Trip".into()).expect("leaf");
+    let day = rig.with_subpage(&root, "Day one");
+    let morning = rig.with_subpage(&day, "Morning");
+    assert_eq!(
+        rig.publisher.subpage_count(rig.api.clone(), root.clone()),
+        Ok(2)
+    );
+
+    let alone = rig.publish(&root, false);
+    assert_eq!(alone.subpages, 0);
+    assert!(
+        !rig.page_html_of(&root).contains("Day one"),
+        "an unpublished sub-page shows nothing, not even its title"
+    );
+
+    let tree = rig.publish(&root, true);
+    assert_eq!(tree.subpages, 2);
+    let day_url = rig
+        .publisher
+        .publication_for_leaf(day.clone())
+        .expect("reads")
+        .expect("published")
+        .url;
+    let root_html = rig.page_html_of(&root);
+    assert!(
+        root_html.contains(&format!("href=\"{day_url}\"")),
+        "{root_html}"
+    );
+    assert!(root_html.contains("Day one"));
+    assert!(rig.page_html_of(&day).contains("Morning"));
+    assert_eq!(rig.publisher.published_with_count(root.clone()), Ok(2));
+
+    assert_eq!(rig.publisher.unpublish(root.clone(), true), Ok(3));
+    for leaf in [&root, &day, &morning] {
+        assert_eq!(rig.publisher.publication_for_leaf(leaf.clone()), Ok(None));
+    }
+    assert!(rig.mock.with(|state| state.pages.is_empty()));
+}
+
+#[test]
+fn pages_that_cite_a_leaf_follow_its_publication() {
+    let rig = rig();
+    let cited = rig.api.create_leaf("Private plans".into()).expect("leaf");
+    let citing = rig.api.create_leaf("Notes".into()).expect("leaf");
+    rig.api
+        .add_block(
+            citing.clone(),
+            json!({"Text": [
+                {"content": "See ", "styles": []},
+                {"content": "Private plans", "styles": [{"Link": format!("pinkha://leaf/{cited}")}]}
+            ]})
+            .to_string(),
+        )
+        .expect("mention");
+    let other = rig.api.create_leaf("Unrelated".into()).expect("leaf");
+    rig.publish(&citing, false);
+    rig.publish(&other, false);
+    assert!(
+        !rig.page_html_of(&citing).contains("Private plans"),
+        "a mention of an unpublished leaf is not shown"
+    );
+
+    let republish = |changed: &str| {
+        rig.publisher
+            .republish_citing(
+                rig.api.clone(),
+                vec![changed.to_string()],
+                rig.images_dir(),
+                rig.images_dir(),
+                "en".into(),
+            )
+            .expect("republishes")
+    };
+    rig.publish(&cited, false);
+    let report = republish(&cited);
+    assert_eq!(
+        (report.updated, report.failed),
+        (1, 0),
+        "only the citing page"
+    );
+    let cited_url = rig
+        .publisher
+        .publication_for_leaf(cited.clone())
+        .expect("reads")
+        .expect("published")
+        .url;
+    assert!(
+        rig.page_html_of(&citing)
+            .contains(&format!("href=\"{cited_url}\""))
+    );
+
+    rig.publisher
+        .unpublish(cited.clone(), false)
+        .expect("unpublishes");
+    assert_eq!(republish(&cited).updated, 1);
+    assert!(!rig.page_html_of(&citing).contains("Private plans"));
+    assert!(
+        rig.publisher
+            .republish_citing(
+                rig.api.clone(),
+                vec!["x".into()],
+                rig.images_dir(),
+                rig.images_dir(),
+                "en".into()
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn an_abandoned_reservation_is_swept_and_hidden_meanwhile() {
+    let rig = rig();
+    let leaf = rig.api.create_leaf("Note".into()).expect("leaf");
+    // A reservation another launch left hollow, long ago.
+    let page_id = "abcdefghijklmnopqrstuvwxyz";
+    let token = format!("pkp_{}", "Q".repeat(43));
+    rig.mock.with(|state| {
+        state.pages.insert(
+            page_id.into(),
+            mock::MockPage {
+                token: token.clone(),
+                ..mock::MockPage::default()
+            },
+        )
+    });
+    pinkha::PublishKeychain::save_publication(
+        rig.keychain.as_ref(),
+        pinkha::StoredPublication {
+            page_id: page_id.into(),
+            leaf_id: leaf.clone(),
+            token,
+            url: format!("{}/view/{page_id}", rig.mock.base),
+            meta: r#"{"content":false,"reserved":1}"#.into(),
+        },
+    )
+    .expect("saves");
+    assert_eq!(
+        rig.publisher.publications(),
+        Ok(Vec::new()),
+        "hollow: not shown"
+    );
+    assert_eq!(rig.publisher.publication_for_leaf(leaf.clone()), Ok(None));
+
+    assert_eq!(rig.publisher.sweep_abandoned(), Ok(1));
+    assert!(rig.mock.with(|state| state.pages.is_empty()));
+    assert!(rig.keychain.items.lock().expect("items").is_empty());
+    assert_eq!(rig.publisher.sweep_abandoned(), Ok(0));
+}
+
+#[test]
+fn a_page_published_before_page_state_existed_counts_as_live() {
+    let rig = rig();
+    let leaf = rig.api.create_leaf("Old".into()).expect("leaf");
+    pinkha::PublishKeychain::save_publication(
+        rig.keychain.as_ref(),
+        pinkha::StoredPublication {
+            page_id: "bbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+            leaf_id: leaf.clone(),
+            token: format!("pkp_{}", "R".repeat(43)),
+            url: "https://pages.pinkha.app/bbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+            meta: String::new(),
+        },
+    )
+    .expect("saves");
+    assert!(
+        rig.publisher
+            .publication_for_leaf(leaf)
+            .expect("reads")
+            .is_some()
+    );
+    assert_eq!(rig.publisher.sweep_abandoned(), Ok(0));
+}
+
+#[test]
+fn a_leaf_from_a_vault_is_published_with_its_pictures() {
+    use pinkha::ffi::LocalVaultFiles;
+    use pinkha::infrastructure::vault::store::StdFileSystem;
+
+    let root = std::env::temp_dir().join(format!("pinkha-publish-vault-{}", uuid::Uuid::new_v4()));
+    for dir in ["Library/_assets", "Index", "Caches", "Trash"] {
+        std::fs::create_dir_all(root.join(dir)).expect("folder");
+    }
+    let files = Arc::new(LocalVaultFiles::new(StdFileSystem::with_trash_folder(
+        root.join("Library"),
+        root.join("Trash"),
+    )));
+    let api = Arc::new(
+        PinkhaApi::open_vault(
+            files,
+            root.join("Index/index.db").to_string_lossy().into_owned(),
+            root.join("Caches").to_string_lossy().into_owned(),
+        )
+        .expect("open_vault"),
+    );
+    let photo = b"\xFF\xD8\xFFvault photo GPS:1,2; pixels".to_vec();
+    std::fs::write(root.join("Library/_assets/photo.jpg"), &photo).expect("asset");
+    let leaf = api.create_leaf("From the vault".into()).expect("leaf");
+    api.add_block(
+        leaf.clone(),
+        json!({"Image": {"file": "photo.jpg", "caption": [], "width": "Full"}}).to_string(),
+    )
+    .expect("image block");
+
+    let rig = rig();
+    // The images folder given is the classic one, and empty: the vault's
+    // own `_assets/` is what must be read.
+    let page = rig
+        .publisher
+        .publish(
+            api.clone(),
+            leaf,
+            rig.images_dir(),
+            rig.images_dir(),
+            "en".into(),
+            false,
+        )
+        .expect("publishes");
+    assert_eq!(page.uploaded_images, 1);
+    let images = rig.uploaded_images(&page.page_id);
+    assert_eq!(images[0].1.as_slice(), b"\xFF\xD8\xFFvault photo  pixels");
+    let _ = std::fs::remove_dir_all(root);
 }

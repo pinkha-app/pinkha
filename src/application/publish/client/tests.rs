@@ -381,6 +381,7 @@ struct Source {
 impl PageSource for Source {
     fn render(
         &self,
+        _leaf_id: Uuid,
         page_id: &str,
         linked: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, PublishError> {
@@ -577,7 +578,7 @@ async fn unpublishing_sends_the_token_only_and_forgets_the_page() {
         .await
         .expect("publishes");
 
-    rig.client.unpublish(id).await.expect("unpublishes");
+    rig.client.unpublish(id, false).await.expect("unpublishes");
     assert_eq!(
         rig.server.log().last(),
         Some(&format!("DELETE /pages/{}", page.page_id))
@@ -585,7 +586,7 @@ async fn unpublishing_sends_the_token_only_and_forgets_the_page() {
     assert_eq!(rig.client.publication_for_leaf(id), Ok(None));
     assert!(rig.server.with(|state| state.pages.is_empty()));
     assert_eq!(
-        rig.client.unpublish(id).await,
+        rig.client.unpublish(id, false).await,
         Err(PublishError::NotPublished)
     );
 }
@@ -608,14 +609,14 @@ async fn unpublishing_works_without_app_attest() {
         )
     });
     rig.keychain
-        .save_publication(&Publication {
-            page_id: "abcdefghijklmnopqrstuvwxyz".into(),
-            leaf_id: id,
-            token: format!("pkp_{}", "M".repeat(43)),
-            url: "https://pages.test/abcdefghijklmnopqrstuvwxyz".into(),
-        })
+        .save_publication(&Publication::live(
+            "abcdefghijklmnopqrstuvwxyz",
+            id,
+            &format!("pkp_{}", "M".repeat(43)),
+            "https://pages.test/abcdefghijklmnopqrstuvwxyz",
+        ))
         .expect("saves");
-    rig.client.unpublish(id).await.expect("unpublishes");
+    rig.client.unpublish(id, false).await.expect("unpublishes");
     assert_eq!(
         rig.server.log(),
         ["DELETE /pages/abcdefghijklmnopqrstuvwxyz"]
@@ -633,7 +634,7 @@ async fn a_page_the_server_no_longer_has_is_unpublished_here_too() {
         .expect("publishes");
     rig.server.with(|state| state.pages.clear());
     rig.client
-        .unpublish(id)
+        .unpublish(id, false)
         .await
         .expect("already gone counts as done");
     assert_eq!(rig.client.publication_for_leaf(id), Ok(None));
@@ -676,7 +677,7 @@ async fn a_wrong_token_is_reported_and_kept_until_forgotten() {
             ..
         })
     ));
-    let error = rig.client.unpublish(id).await;
+    let error = rig.client.unpublish(id, false).await;
     assert!(matches!(
         error,
         Err(PublishError::Rejected {
@@ -952,7 +953,7 @@ async fn a_missing_answer_is_retried_then_reported() {
         .expect("signed call retried");
     rig.server.with(|state| state.offline = 2);
     rig.client
-        .unpublish(id)
+        .unpublish(id, false)
         .await
         .expect("unsigned call retried");
 
@@ -1055,7 +1056,241 @@ async fn a_page_over_the_limits_is_refused_before_the_manifest() {
         Ok(None),
         "a reserved, never filled page is not shown as published"
     );
-    assert!(!rig.server.log().iter().any(|line| line.starts_with("PUT")));
+    let log = rig.server.log();
+    assert!(!log.iter().any(|line| line.starts_with("PUT")));
+    assert!(
+        log.last()
+            .is_some_and(|line| line.starts_with("DELETE /pages/")),
+        "the hollow reservation is deleted, not just forgotten: {log:?}"
+    );
+    assert!(rig.server.with(|state| state.pages.is_empty()));
+}
+
+/// Renders like `Source`, but can cut the network or fail one leaf, and
+/// records what each leaf saw of the published pages.
+struct TreeSource {
+    server: FakeServer,
+    fail: Option<Uuid>,
+    cut_network_on_failure: bool,
+    seen: StdMutex<Vec<(Uuid, Vec<Uuid>)>>,
+}
+
+impl TreeSource {
+    fn new(server: &FakeServer) -> Self {
+        Self {
+            server: server.clone(),
+            fail: None,
+            cut_network_on_failure: false,
+            seen: StdMutex::new(Vec::new()),
+        }
+    }
+}
+
+impl PageSource for TreeSource {
+    fn render(
+        &self,
+        leaf_id: Uuid,
+        page_id: &str,
+        published: &HashMap<Uuid, String>,
+    ) -> Result<RenderedPage, PublishError> {
+        let mut linked: Vec<Uuid> = published.keys().copied().collect();
+        linked.sort();
+        self.seen.lock().expect("seen").push((leaf_id, linked));
+        if self.fail == Some(leaf_id) {
+            if self.cut_network_on_failure {
+                self.server.with(|state| state.offline = 100);
+            }
+            return Err(PublishError::Render("broken leaf".into()));
+        }
+        Ok(RenderedPage::new(
+            format!("<p>{leaf_id} on {page_id}</p>").into_bytes(),
+        ))
+    }
+}
+
+fn stored(rig: &Rig, leaf_id: Uuid) -> Publication {
+    rig.keychain
+        .publications()
+        .expect("reads")
+        .into_iter()
+        .find(|known| known.leaf_id == leaf_id)
+        .expect("kept")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sub_page_tree_is_published_children_first_and_taken_down_together() {
+    let rig = rig();
+    let (root, child, grandchild, independent) = (leaf(), leaf(), leaf(), leaf());
+    let source = TreeSource::new(&rig.server);
+    rig.client
+        .publish(independent, &source)
+        .await
+        .expect("published on its own");
+
+    let outcome = rig
+        .client
+        .publish_tree(root, &[grandchild, child, independent], &source)
+        .await
+        .expect("publishes the tree");
+    assert_eq!(outcome.subpages, 3);
+    let order: Vec<Uuid> = source
+        .seen
+        .lock()
+        .expect("seen")
+        .iter()
+        .map(|(id, _)| *id)
+        .collect();
+    assert_eq!(order, [independent, grandchild, child, independent, root]);
+    let root_saw = source.seen.lock().expect("seen")[4].1.clone();
+    for sub in [child, grandchild, independent] {
+        assert!(root_saw.contains(&sub), "the parent links to its sub-pages");
+    }
+    assert_eq!(stored(&rig, child).published_with, Some(root));
+    assert_eq!(stored(&rig, grandchild).published_with, Some(root));
+    assert_eq!(stored(&rig, independent).published_with, None);
+    assert!(stored(&rig, root).has_content);
+    assert_eq!(
+        rig.client.published_with(root).map(|list| list.len()),
+        Ok(2)
+    );
+
+    let removed = rig.client.unpublish(root, true).await.expect("unpublishes");
+    assert_eq!(removed, 3);
+    let left: Vec<Uuid> = rig
+        .keychain
+        .publications()
+        .expect("reads")
+        .iter()
+        .map(|known| known.leaf_id)
+        .collect();
+    assert_eq!(left, [independent], "a page published on its own stays");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_in_the_tree_stops_it_and_unpublishing_the_root_alone_keeps_the_rest() {
+    let rig = rig();
+    let (root, child, broken) = (leaf(), leaf(), leaf());
+    let mut source = TreeSource::new(&rig.server);
+    source.fail = Some(broken);
+    let error = rig
+        .client
+        .publish_tree(root, &[child, broken], &source)
+        .await;
+    assert_eq!(
+        error.map(|_| ()),
+        Err(PublishError::Render("broken leaf".into()))
+    );
+    assert!(
+        rig.client
+            .publication_for_leaf(root)
+            .expect("reads")
+            .is_none()
+    );
+    assert!(
+        rig.client
+            .publication_for_leaf(broken)
+            .expect("reads")
+            .is_none()
+    );
+    assert!(stored(&rig, child).has_content);
+
+    source.fail = None;
+    rig.client
+        .publish_tree(root, &[child, broken], &source)
+        .await
+        .expect("the next try completes it");
+    assert_eq!(rig.client.unpublish(root, false).await, Ok(1));
+    assert_eq!(
+        rig.client.published_with(root).map(|list| list.len()),
+        Ok(2)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reservation_the_delete_cannot_reach_is_swept_later() {
+    let rig = rig();
+    let id = leaf();
+    let mut source = TreeSource::new(&rig.server);
+    source.fail = Some(id);
+    source.cut_network_on_failure = true;
+    let error = rig.client.publish(id, &source).await;
+    assert!(matches!(error, Err(PublishError::Render(_))));
+    let hollow = stored(&rig, id);
+    assert!(!hollow.has_content, "kept, hollow, for the sweep");
+    assert!(hollow.reserved_at > 0);
+
+    // A content page is never swept, and a fresh reservation is not either.
+    rig.server.with(|state| state.offline = 0);
+    let live = leaf();
+    rig.client
+        .publish(live, &TreeSource::new(&rig.server))
+        .await
+        .expect("publishes");
+    assert_eq!(
+        rig.client.sweep_abandoned(Duration::from_secs(3600)).await,
+        Ok(0)
+    );
+    assert_eq!(rig.client.sweep_abandoned(Duration::ZERO).await, Ok(1));
+    assert!(
+        rig.client
+            .publication_for_leaf(id)
+            .expect("reads")
+            .is_none()
+    );
+    assert!(
+        rig.client
+            .publication_for_leaf(live)
+            .expect("reads")
+            .is_some()
+    );
+    assert!(
+        rig.server
+            .log()
+            .contains(&format!("DELETE /pages/{}", hollow.page_id))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sweep_that_cannot_reach_the_server_keeps_the_reservation() {
+    let rig = rig();
+    let id = leaf();
+    let mut source = TreeSource::new(&rig.server);
+    source.fail = Some(id);
+    source.cut_network_on_failure = true;
+    let _ = rig.client.publish(id, &source).await;
+    assert_eq!(rig.client.sweep_abandoned(Duration::ZERO).await, Ok(0));
+    assert!(
+        rig.client
+            .publication_for_leaf(id)
+            .expect("reads")
+            .is_some()
+    );
+    let unconfigured = PublishClient::new(
+        "",
+        FakeServer::default(),
+        Arc::new(FakeAttest::default()),
+        Arc::new(FakeKeychain::default()),
+    );
+    assert_eq!(
+        unconfigured.sweep_abandoned(Duration::ZERO).await,
+        Err(PublishError::NotConfigured)
+    );
+}
+
+#[test]
+fn the_clock_can_be_set() {
+    fn fixed() -> u64 {
+        42
+    }
+    let client = PublishClient::new(
+        API,
+        FakeServer::default(),
+        Arc::new(FakeAttest::default()),
+        Arc::new(FakeKeychain::default()),
+    )
+    .with_clock(fixed);
+    assert_eq!((client.clock)(), 42);
+    assert!(system_clock() > 1_700_000_000);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1074,7 +1309,7 @@ async fn an_unconfigured_build_lists_but_does_not_call() {
         Err(PublishError::NotConfigured)
     );
     assert_eq!(
-        client.unpublish(leaf()).await,
+        client.unpublish(leaf(), false).await,
         Err(PublishError::NotConfigured)
     );
     assert!(server.log().is_empty());

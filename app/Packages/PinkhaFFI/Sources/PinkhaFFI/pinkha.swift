@@ -4815,15 +4815,41 @@ public protocol PublisherProtocol: AnyObject, Sendable {
     func publications() throws  -> [PublicationFfi]
     
     /**
-     * Publishes the leaf, or updates its page. Image files are read from
-     * `images_dir`, covers and icons from `covers_dir`; `language` is a tag.
+     * Publishes the leaf, or updates its page; with `with_subpages`, its
+     * sub-page tree too, children first, each its own page. In the classic
+     * library images are read from `images_dir`, covers and icons from
+     * `covers_dir`; a vault reads its own `_assets/`. `language` is a tag.
      */
-    func publish(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String) throws  -> PublishOutcomeFfi
+    func publish(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String, withSubpages: Bool) throws  -> PublishOutcomeFfi
     
     /**
-     * Removes the page with its token only (no App Attest).
+     * How many sub-pages were published together with the leaf.
      */
-    func unpublish(leafId: String) throws 
+    func publishedWithCount(leafId: String) throws  -> UInt32
+    
+    /**
+     * Republishes, one after the other, the published pages that link to
+     * one of `changed`. Blocks: call off the main thread.
+     */
+    func republishCiting(api: PinkhaApi, changed: [String], imagesDir: String, coversDir: String, language: String) throws  -> RepublishReportFfi
+    
+    /**
+     * Sub-pages under the leaf, at any depth.
+     */
+    func subpageCount(api: PinkhaApi, leafId: String) throws  -> UInt32
+    
+    /**
+     * Deletes reservations that never received content, older than an
+     * hour. At launch, off the main thread.
+     */
+    func sweepAbandoned() throws  -> UInt32
+    
+    /**
+     * Removes the page with its token only (no App Attest); with
+     * `with_subpages`, the sub-pages published with it too. Returns how
+     * many pages were removed.
+     */
+    func unpublish(leafId: String, withSubpages: Bool) throws  -> UInt32
     
 }
 /**
@@ -4959,10 +4985,12 @@ open func publications()throws  -> [PublicationFfi]  {
 }
     
     /**
-     * Publishes the leaf, or updates its page. Image files are read from
-     * `images_dir`, covers and icons from `covers_dir`; `language` is a tag.
+     * Publishes the leaf, or updates its page; with `with_subpages`, its
+     * sub-page tree too, children first, each its own page. In the classic
+     * library images are read from `images_dir`, covers and icons from
+     * `covers_dir`; a vault reads its own `_assets/`. `language` is a tag.
      */
-open func publish(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String)throws  -> PublishOutcomeFfi  {
+open func publish(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: String, language: String, withSubpages: Bool)throws  -> PublishOutcomeFfi  {
     return try  FfiConverterTypePublishOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_publisher_publish(
@@ -4971,21 +4999,84 @@ open func publish(api: PinkhaApi, leafId: String, imagesDir: String, coversDir: 
         FfiConverterString.lower(leafId),
         FfiConverterString.lower(imagesDir),
         FfiConverterString.lower(coversDir),
+        FfiConverterString.lower(language),
+        FfiConverterBool.lower(withSubpages),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * How many sub-pages were published together with the leaf.
+     */
+open func publishedWithCount(leafId: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_published_with_count(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Republishes, one after the other, the published pages that link to
+     * one of `changed`. Blocks: call off the main thread.
+     */
+open func republishCiting(api: PinkhaApi, changed: [String], imagesDir: String, coversDir: String, language: String)throws  -> RepublishReportFfi  {
+    return try  FfiConverterTypeRepublishReportFfi_lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_republish_citing(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePinkhaApi_lower(api),
+        FfiConverterSequenceString.lower(changed),
+        FfiConverterString.lower(imagesDir),
+        FfiConverterString.lower(coversDir),
         FfiConverterString.lower(language),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Removes the page with its token only (no App Attest).
+     * Sub-pages under the leaf, at any depth.
      */
-open func unpublish(leafId: String)throws   {try rustCallWithError(FfiConverterTypePublishError_lift) {
+open func subpageCount(api: PinkhaApi, leafId: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_subpage_count(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePinkhaApi_lower(api),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deletes reservations that never received content, older than an
+     * hour. At launch, off the main thread.
+     */
+open func sweepAbandoned()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_sweep_abandoned(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes the page with its token only (no App Attest); with
+     * `with_subpages`, the sub-pages published with it too. Returns how
+     * many pages were removed.
+     */
+open func unpublish(leafId: String, withSubpages: Bool)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_publisher_unpublish(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(leafId),uniffiCallStatus
+        FfiConverterString.lower(leafId),
+        FfiConverterBool.lower(withSubpages),uniffiCallStatus
     )
-}
+})
 }
     
 
@@ -7367,6 +7458,10 @@ public struct PublishOutcomeFfi: Equatable, Hashable {
      * False when the page's HTML had not changed.
      */
     public var uploadedHtml: Bool
+    /**
+     * Sub-pages published or updated with it.
+     */
+    public var subpages: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -7379,13 +7474,17 @@ public struct PublishOutcomeFfi: Equatable, Hashable {
          */skippedImages: UInt32, 
         /**
          * False when the page's HTML had not changed.
-         */uploadedHtml: Bool) {
+         */uploadedHtml: Bool, 
+        /**
+         * Sub-pages published or updated with it.
+         */subpages: UInt32) {
         self.pageId = pageId
         self.url = url
         self.firstPublish = firstPublish
         self.uploadedImages = uploadedImages
         self.skippedImages = skippedImages
         self.uploadedHtml = uploadedHtml
+        self.subpages = subpages
     }
 
     
@@ -7409,7 +7508,8 @@ public struct FfiConverterTypePublishOutcomeFfi: FfiConverterRustBuffer {
                 firstPublish: FfiConverterBool.read(from: &buf), 
                 uploadedImages: FfiConverterUInt32.read(from: &buf), 
                 skippedImages: FfiConverterUInt32.read(from: &buf), 
-                uploadedHtml: FfiConverterBool.read(from: &buf)
+                uploadedHtml: FfiConverterBool.read(from: &buf), 
+                subpages: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -7420,6 +7520,7 @@ public struct FfiConverterTypePublishOutcomeFfi: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.uploadedImages, into: &buf)
         FfiConverterUInt32.write(value.skippedImages, into: &buf)
         FfiConverterBool.write(value.uploadedHtml, into: &buf)
+        FfiConverterUInt32.write(value.subpages, into: &buf)
     }
 }
 
@@ -7436,6 +7537,63 @@ public func FfiConverterTypePublishOutcomeFfi_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypePublishOutcomeFfi_lower(_ value: PublishOutcomeFfi) -> RustBuffer {
     return FfiConverterTypePublishOutcomeFfi.lower(value)
+}
+
+
+/**
+ * The pages that cite a changed leaf, republished.
+ */
+public struct RepublishReportFfi: Equatable, Hashable {
+    public var updated: UInt32
+    public var failed: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(updated: UInt32, failed: UInt32) {
+        self.updated = updated
+        self.failed = failed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RepublishReportFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRepublishReportFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RepublishReportFfi {
+        return
+            try RepublishReportFfi(
+                updated: FfiConverterUInt32.read(from: &buf), 
+                failed: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RepublishReportFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.updated, into: &buf)
+        FfiConverterUInt32.write(value.failed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRepublishReportFfi_lift(_ buf: RustBuffer) throws -> RepublishReportFfi {
+    return try FfiConverterTypeRepublishReportFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRepublishReportFfi_lower(_ value: RepublishReportFfi) -> RustBuffer {
+    return FfiConverterTypeRepublishReportFfi.lower(value)
 }
 
 
@@ -7576,21 +7734,32 @@ public func FfiConverterTypeShelfMetaFfi_lower(_ value: ShelfMetaFfi) -> RustBuf
 
 /**
  * One page token. In the synchronized Keychain: service
- * `app.pinkha.pages`, account = `page_id`, `kSecAttrGeneric` = `leaf_id`.
+ * `app.pinkha.pages`, account = `page_id`, `kSecAttrGeneric` = `leaf_id`,
+ * label = `url`, comment = `meta`.
  */
 public struct StoredPublication: Equatable, Hashable {
     public var pageId: String
     public var leafId: String
     public var token: String
     public var url: String
+    /**
+     * The page's state (has content, published with which leaf, reserved
+     * when), written and read by Rust only: the host stores it verbatim.
+     */
+    public var meta: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(pageId: String, leafId: String, token: String, url: String) {
+    public init(pageId: String, leafId: String, token: String, url: String, 
+        /**
+         * The page's state (has content, published with which leaf, reserved
+         * when), written and read by Rust only: the host stores it verbatim.
+         */meta: String) {
         self.pageId = pageId
         self.leafId = leafId
         self.token = token
         self.url = url
+        self.meta = meta
     }
 
     
@@ -7612,7 +7781,8 @@ public struct FfiConverterTypeStoredPublication: FfiConverterRustBuffer {
                 pageId: FfiConverterString.read(from: &buf), 
                 leafId: FfiConverterString.read(from: &buf), 
                 token: FfiConverterString.read(from: &buf), 
-                url: FfiConverterString.read(from: &buf)
+                url: FfiConverterString.read(from: &buf), 
+                meta: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -7621,6 +7791,7 @@ public struct FfiConverterTypeStoredPublication: FfiConverterRustBuffer {
         FfiConverterString.write(value.leafId, into: &buf)
         FfiConverterString.write(value.token, into: &buf)
         FfiConverterString.write(value.url, into: &buf)
+        FfiConverterString.write(value.meta, into: &buf)
     }
 }
 
@@ -10835,10 +11006,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_publisher_publications() != 25356) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_publisher_publish() != 35876) {
+    if (uniffi_pinkha_checksum_method_publisher_publish() != 8413) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_publisher_unpublish() != 57596) {
+    if (uniffi_pinkha_checksum_method_publisher_published_with_count() != 24566) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_republish_citing() != 61594) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_subpage_count() != 58963) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_sweep_abandoned() != 8987) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_unpublish() != 26013) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_vaultfiles_create_dir_all() != 1874) {

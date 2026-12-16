@@ -9072,6 +9072,46 @@
           }
         }
       }
+    },
+    "Publish sub-pages too (%lld)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier aussi les sous-pages (%lld)"
+          }
+        }
+      }
+    },
+    "Unpublish with its sub-pages (%lld)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier avec ses sous-pages (%lld)"
+          }
+        }
+      }
+    },
+    "Unpublish this page only": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier cette page seulement"
+          }
+        }
+      }
+    },
+    "Published at %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiée à l’adresse %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

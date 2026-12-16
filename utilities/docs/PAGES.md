@@ -19,7 +19,7 @@ ne sait pas d'elle-même arrive dans le contexte, par trois ports :
 | Port | Question | Qui répond |
 |---|---|---|
 | `ImageSource` | les octets de `photo.png` ? | le vault (`_assets/`) |
-| `LeafPages` | cette feuille est-elle publiée, sous quel id ? son titre ? | la carte `leaf_id → page_id` du Trousseau synchronisé |
+| `LeafPages` | cette feuille est-elle publiée, à quelle URL ? son titre ? | les pages du Trousseau synchronisé (URL = `kSecAttrLabel`, telle que `POST /pages` l'a rendue) |
 | `VerseCache` | le dernier texte de `bereshit/bereshit-1?v=1-3` ? | le cache des versets |
 
 `PageResources` les implémente tous les trois sur des `HashMap`, pour les tests
@@ -42,7 +42,8 @@ feuille change, et elle serait renvoyée à chaque publication.
 
 - `<!doctype html>`, UTF-8, `lang` = la langue du contexte (`fr` / `en`).
 - `<meta name="color-scheme" content="dark light">`, `<meta name="robots"
-  content="noindex">` (page non listée, PUBLISH-API § 6).
+  content="noindex">` (page non listée, PUBLISH-API § 6). **Les pages ne sont
+  pas indexables** : décision de Gloire du 2026-12-16, `noindex` reste.
 - **Un seul `<style>`**, dans `<head>` ; ailleurs, seulement des classes et
   des `style=` passés par l'assainisseur.
 - Aucun `<script>`, aucun attribut `on*`, aucune URL `javascript:`, aucun
@@ -106,14 +107,25 @@ décide, parce qu'un lecteur qui a besoin du sombre doit toujours l'avoir.
 
 | Cible | Rendu |
 |---|---|
-| feuille publiée (id valide selon `publish_api::is_page_id`) | lien vers `https://pages.pinkha.app/<page_id>` |
-| feuille non publiée | **texte simple** (le libellé du lien ; pour un bloc sous-page, son titre) |
-| id de page invalide dans la carte | traité comme non publiée : rien de non vérifié n'entre dans un `href` |
-| feuille inconnue, bloc sous-page | rien |
+| feuille publiée | lien vers **l'URL que le serveur a rendue** (`POST /pages`), jamais une origine construite par l'app : dev, recette et production gardent chacun leurs liens |
+| feuille non publiée | **rien** : ni le titre, ni la mention, ni un substitut |
+| URL invalide dans la carte (pas `http(s)://<hôte>/<page_id>` valide) | traitée comme non publiée : rien de non vérifié n'entre dans un `href` |
+| feuille inconnue | rien |
 
-Seul l'**id de page** (public, il est dans l'URL) apparaît dans un `href` —
-jamais l'UUID d'une feuille, jamais un titre. Une feuille est rendue **seule** :
-publier ses sous-pages est N publications (PUBLISH-API § 3).
+**Une feuille non publiée ne laisse aucune trace** (décision de Gloire du
+2026-12-16) : un titre peut être privé. Un bloc sous-page disparaît, un embed
+de feuille aussi, et une mention dans le texte disparaît **avec son libellé**
+— une mention importée de Notion porte justement le titre de la cible.
+
+Seule l'**URL de la page** (publique) apparaît dans un `href` — jamais
+l'UUID d'une feuille, jamais un titre. Une feuille est rendue **seule** ;
+publier ses sous-pages est N publications, enfants d'abord, une option de la
+feuille « Publier » décochée par défaut (PUBLISH-API § 3).
+
+**Quand une cible change, les pages qui la citent sont republiées** : publier
+ou dépublier une feuille republie, en arrière-plan et l'une après l'autre,
+les pages publiées qui la lient (`linked_leaves`) — le lien apparaît, ou la
+mention disparaît.
 
 ## 5. Versets
 
@@ -236,12 +248,8 @@ place entre parenthèses, la glose repliée en `[…]`, aucune violation de CSP.
 
 - **Le lien « signaler »** (PUBLISH-API § 10) : le rendu peut l'écrire dans le
   pied de page dès qu'une URL est fixée — l'ajouter au contexte.
-- **Sous-pages et jeton** : publier une feuille ne publie pas ses sous-pages ;
-  un lien vers une sous-page non publiée reste du texte. Publier le sous-arbre
-  (N pages, N jetons) et l'ordre de publication — enfants d'abord, pour que
-  le parent ait leurs ids — reste une décision produit.
-- **Republier quand une cible change** : quand une feuille liée est publiée
-  ou dépubliée, la page qui la cite change (lien ↔ texte). Qui la republie ?
-- **Titre d'une sous-page non publiée** : il s'affiche en texte dans la page
-  parente, comme dans l'app. Si Gloire préfère le masquer, c'est une ligne.
-- **Pages indexables** (`noindex`) : décision de Gloire.
+
+Tranchés le 2026-12-16 (Gloire, Pinkha Manager), voir § 2 et § 4 :
+sous-pages publiables avec leur parent (enfants d'abord), feuille non
+publiée invisible, pages citantes republiées, liens par l'URL du serveur,
+`noindex` maintenu.

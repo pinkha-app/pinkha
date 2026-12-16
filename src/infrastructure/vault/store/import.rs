@@ -411,6 +411,29 @@ impl MarkdownVaultStore {
         self.with(|v| v.import_asset(name, bytes))
     }
 
+    /// The bytes of a picture a leaf names, as the vault stores it: a bare
+    /// name (`<uuid>.png`) lives in `_assets/`, a path is relative to the
+    /// vault. `None` when there is nothing there — or the name tries to
+    /// leave the vault (`..`, an absolute path).
+    pub fn picture_bytes(&self, file: &str) -> Result<Option<Vec<u8>>, PinkhaError> {
+        let escapes = file.starts_with('/')
+            || file.contains('\\')
+            || file.split('/').any(|part| part.is_empty() || part == "..");
+        if file.is_empty() || escapes {
+            return Ok(None);
+        }
+        let path = if file.contains('/') {
+            file.to_string()
+        } else {
+            paths::join(ASSETS_DIR, file)
+        };
+        self.with(|v| match v.fs.read_bytes(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        })
+    }
+
     /// True when `_assets/<name>` exists.
     pub fn has_asset(&self, name: &str) -> Result<bool, PinkhaError> {
         self.with(|v| Ok(v.fs.kind(&paths::join(ASSETS_DIR, name))?.is_some()))

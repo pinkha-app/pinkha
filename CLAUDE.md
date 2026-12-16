@@ -929,9 +929,31 @@ dans `crates/publish-api`, serveur dans `server/api`.
   (`CleanedImages`) : `render_page` ne voit que des octets nettoyés. Faute de
   canal d'erreur dans `ImageSource`, un refus y est gardé et l'emporte sur
   l'erreur du rendu.
+- **Sous-pages** (Gloire, 2026-12-16) : case « Publier aussi les sous-pages »,
+  décochée par défaut. Cochée, tout le sous-arbre (`Leaf { id }`, récursif,
+  `publish/tree.rs`) est publié **enfants d'abord**, une page et un jeton
+  chacun, marqués « publiés avec » la racine ; dépublier la racine propose de
+  les dépublier avec elle. Une sous-page déjà publiée seule reste à part.
+- **Une feuille non publiée ne laisse aucune trace** dans une page : ni titre,
+  ni mention, ni substitut (`page/render.rs`, PAGES.md § 4). `noindex` reste.
+- **Liens = l'URL rendue par le serveur** (`POST /pages`, gardée dans
+  `kSecAttrLabel`) : plus aucune origine en dur, `LeafPages::page_url`.
+- **Pages citantes republiées** : après une publication ou une dépublication,
+  `PublishCenter.republishCiting` republie en arrière-plan, en file, les pages
+  publiées qui lient la feuille (`page::linked_leaves`).
+- **Réservations creuses** (PUBLISH-API, Q3) : le jeton est gardé dès
+  `POST /pages` ; tout échec avant le premier envoi fait un `DELETE` ; l'état
+  « contenu envoyé » vit **sur l'élément du Trousseau** (`kSecAttrComment`,
+  JSON écrit par Rust seul) — il voyage avec le jeton, donc n'importe quel
+  appareil peut balayer. Au lancement, `sweep_abandoned` supprime les
+  réservations creuses de plus d'une heure (le délai protège un autre
+  appareil en train de remplir la sienne).
+- **Vault** : les images se lisent dans `_assets/` du vault actif
+  (`MarkdownVaultStore::picture_bytes`), pas dans `ImageStorage`.
 - Tests UI : `--ui-test-publish-sheet` ouvre la feuille, `--ui-test-published`
   marque la feuille comme publiée dans un trousseau **en mémoire** — un test
-  n'écrit jamais dans le vrai trousseau synchronisé.
+  n'écrit jamais dans le vrai trousseau synchronisé. « Dépublier » doit rester
+  visible sans défiler au cran `.medium` (vérifié par le test UI).
 
 ### Relevé au lancement (`LaunchCensus`)
 

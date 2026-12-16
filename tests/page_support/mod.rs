@@ -10,6 +10,8 @@
 
 pub const PAGE_ID: &str = "k3v7q2mzx4a6ndt5ry2hwe7bpu";
 pub const OTHER_PAGE_ID: &str = "abcdefghijklmnopqrstuvwxyz";
+/// The URL `POST /pages` gave the other page: links use it as is.
+pub const OTHER_PAGE_URL: &str = "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz";
 
 /// Tags a page may contain, document structure included.
 const ALLOWED_TAGS: [&str; 64] = [

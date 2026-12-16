@@ -18,15 +18,15 @@ use std::sync::Arc;
 use publish_api::{ErrorCode, Limits};
 use uuid::Uuid;
 
-use super::PinkhaApi;
 use super::extractors::tokio_runtime;
 use super::validation::{parse_uuid, validate_string};
+use super::{Backend, PinkhaApi};
 use crate::application::page::{
-    ImageSource, Language, LeafPages, PageContext, RenderError, VerseCache, render_page,
+    self, ImageSource, Language, PageContext, RenderError, VerseCache, linked_leaves, render_page,
 };
 use crate::application::publish::{
     self as flow, AppAttest, AttestFailure, PageSource, Publication, PublicationStore,
-    PublishClient, RenderedPage, shared_signing_lock,
+    PublishClient, RenderedPage, shared_signing_lock, subpages_children_first,
 };
 use crate::application::use_cases;
 use crate::domain::verse::VersePassage;
@@ -135,6 +135,40 @@ pub struct StoredPublication {
     pub leaf_id: String,
     pub token: String,
     pub url: String,
+    /// The page's state, opaque to the host (`PublicationMeta`): kept on the
+    /// same Keychain item as the token, so it travels with it.
+    pub meta: String,
+}
+
+/// What a Keychain item says about its page besides the token, written by
+/// Rust only. On the **item itself** rather than in a local record: it is
+/// saved in the same write as the token, it reaches every device the token
+/// reaches (so any of them can sweep a hollow reservation), and it cannot
+/// disagree with a token that a local file would outlive or miss.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct PublicationMeta {
+    /// Leaf whose sub-page tree published this page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    with: Option<Uuid>,
+    /// The page's content is up.
+    #[serde(default = "content_by_default")]
+    content: bool,
+    /// Seconds since the Unix epoch.
+    #[serde(default)]
+    reserved: u64,
+}
+
+/// An item without state predates it: a page published by 1.x, with content.
+fn content_by_default() -> bool {
+    true
+}
+
+fn read_meta(meta: &str) -> PublicationMeta {
+    serde_json::from_str(meta).unwrap_or(PublicationMeta {
+        with: None,
+        content: true,
+        reserved: 0,
+    })
 }
 
 /// The Keychain, implemented by the host. See `pinkha.udl`.
@@ -167,22 +201,33 @@ impl PublicationStore for ForeignKeychain {
             .map_err(|error| error.to_string())?
             .into_iter()
             .filter_map(|stored| {
+                let meta = read_meta(&stored.meta);
                 Some(Publication {
                     leaf_id: Uuid::parse_str(&stored.leaf_id).ok()?,
                     page_id: stored.page_id,
                     token: stored.token,
                     url: stored.url,
+                    published_with: meta.with,
+                    has_content: meta.content,
+                    reserved_at: meta.reserved,
                 })
             })
             .collect())
     }
     fn save_publication(&self, publication: &Publication) -> Result<(), String> {
+        let meta = serde_json::to_string(&PublicationMeta {
+            with: publication.published_with,
+            content: publication.has_content,
+            reserved: publication.reserved_at,
+        })
+        .map_err(|error| error.to_string())?;
         self.0
             .save_publication(StoredPublication {
                 page_id: publication.page_id.clone(),
                 leaf_id: publication.leaf_id.to_string(),
                 token: publication.token.clone(),
                 url: publication.url.clone(),
+                meta,
             })
             .map_err(|error| error.to_string())
     }
@@ -335,6 +380,8 @@ pub struct PublishOutcomeFfi {
     pub uploaded_images: u32,
     pub skipped_images: u32,
     pub uploaded_html: bool,
+    /// Sub-pages published or updated with it.
+    pub subpages: u32,
 }
 
 fn count(value: usize) -> u32 {
@@ -387,24 +434,41 @@ pub trait PublishImageCleaner: Send + Sync + std::fmt::Debug {
 /// The id a preview renders under: images point at `/<this>/<name>`.
 const PREVIEW_PAGE_ID: &str = "previewaaaaaaaaaaaaaaaaaaa";
 
-/// Where one render finds what the leaf alone does not know.
-struct LeafPage<'a> {
+/// A reservation younger than this is left alone by the launch sweep:
+/// another device may be filling it right now.
+const SWEEP_MIN_AGE_SECS: u64 = 60 * 60;
+
+/// Where the renders of one call find what a leaf alone does not know.
+struct LeafPages<'a> {
     api: &'a PinkhaApi,
-    leaf_id: Uuid,
     images_dir: PathBuf,
     covers_dir: PathBuf,
     cleaner: &'a dyn PublishImageCleaner,
     language: Language,
 }
 
-/// Reads a file the leaf names. A name that is not a bare file name
-/// (`../`, a path) is not read.
+/// Reads a file the leaf names from a folder. A name that is not a bare
+/// file name (`../`, a path) is not read.
 fn read_image(dir: &Path, file: &str) -> Option<Vec<u8>> {
     let bare = Path::new(file).file_name().is_some_and(|name| name == file);
     if !bare {
         return None;
     }
     std::fs::read(dir.join(file)).ok()
+}
+
+impl PinkhaApi {
+    /// The bytes of a picture a leaf names, where the **active backend**
+    /// keeps it: in a vault, `_assets/` (or the vault path the leaf gives);
+    /// in the classic library, the images folder, then the covers folder.
+    fn picture(&self, file: &str, images_dir: &Path, covers_dir: &Path) -> Option<Vec<u8>> {
+        match &self.backend {
+            Backend::Vault { store } => store.picture_bytes(file).ok().flatten(),
+            Backend::Classic { .. } => {
+                read_image(images_dir, file).or_else(|| read_image(covers_dir, file))
+            }
+        }
+    }
 }
 
 /// The images of a render, **cleaned before they are named**: every image
@@ -414,19 +478,21 @@ fn read_image(dir: &Path, file: &str) -> Option<Vec<u8>> {
 /// digest are those of the cleaned bytes, the only bytes that ever leave.
 ///
 /// `ImageSource` has no error channel: a refusal is kept here, the render
-/// sees a missing image, and [`LeafPage::render_leaf`] reports the refusal
+/// sees a missing image, and [`LeafPages::render_leaf`] reports the refusal
 /// instead of the render's error.
 struct CleanedImages<'a> {
-    dirs: [&'a Path; 2],
-    cleaner: &'a dyn PublishImageCleaner,
+    pages: &'a LeafPages<'a>,
     refusal: RefCell<Option<flow::PublishError>>,
 }
 
 impl ImageSource for CleanedImages<'_> {
     fn image(&self, file: &str) -> Option<Vec<u8>> {
-        let bytes = self.dirs.iter().find_map(|dir| read_image(dir, file))?;
+        let pages = self.pages;
+        let bytes = pages
+            .api
+            .picture(file, &pages.images_dir, &pages.covers_dir)?;
         let extension = file.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
-        match self.cleaner.clean(bytes, extension.to_string()) {
+        match pages.cleaner.clean(bytes, extension.to_string()) {
             Ok(clean) => Some(clean.data),
             Err(error) => {
                 let refusal = match error {
@@ -444,14 +510,15 @@ impl ImageSource for CleanedImages<'_> {
     }
 }
 
-/// Published leaves (from the Keychain) and titles (from the library).
+/// Published pages (their URLs, from the Keychain) and titles (from the
+/// library).
 struct KnownLeaves<'a> {
     api: &'a PinkhaApi,
     published: &'a HashMap<Uuid, String>,
 }
 
-impl LeafPages for KnownLeaves<'_> {
-    fn page_id(&self, leaf: Uuid) -> Option<String> {
+impl page::LeafPages for KnownLeaves<'_> {
+    fn page_url(&self, leaf: Uuid) -> Option<String> {
         self.published.get(&leaf).cloned()
     }
     fn title(&self, leaf: Uuid) -> Option<String> {
@@ -477,17 +544,17 @@ fn render_error(error: RenderError) -> flow::PublishError {
     }
 }
 
-impl LeafPage<'_> {
+impl LeafPages<'_> {
     fn render_leaf(
         &self,
+        leaf_id: Uuid,
         page_id: &str,
         published: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, flow::PublishError> {
-        let leaf = use_cases::get_leaf(&self.api.uow(), self.leaf_id)
+        let leaf = use_cases::get_leaf(&self.api.uow(), leaf_id)
             .map_err(|error| flow::PublishError::Render(error.to_string()))?;
         let images = CleanedImages {
-            dirs: [&self.images_dir, &self.covers_dir],
-            cleaner: self.cleaner,
+            pages: self,
             refusal: RefCell::new(None),
         };
         let leaves = KnownLeaves {
@@ -516,13 +583,14 @@ impl LeafPage<'_> {
     }
 }
 
-impl PageSource for LeafPage<'_> {
+impl PageSource for LeafPages<'_> {
     fn render(
         &self,
+        leaf_id: Uuid,
         page_id: &str,
         published: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, flow::PublishError> {
-        self.render_leaf(page_id, published)
+        self.render_leaf(leaf_id, page_id, published)
     }
 }
 
@@ -537,6 +605,13 @@ pub struct PagePreviewFfi {
 pub struct PreviewAssetFfi {
     pub name: String,
     pub data: Vec<u8>,
+}
+
+/// The pages that cite a leaf, republished after it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepublishReportFfi {
+    pub updated: u32,
+    pub failed: u32,
 }
 
 // ── The facade ────────────────────────────────────────────────────────────
@@ -572,20 +647,18 @@ impl Publisher {
         self.client.is_configured()
     }
 
-    fn leaf_page<'a>(
+    fn pages<'a>(
         &'a self,
         api: &'a PinkhaApi,
-        leaf_id: &str,
         images_dir: String,
         covers_dir: String,
         language: &str,
-    ) -> Result<LeafPage<'a>, PublishError> {
+    ) -> Result<LeafPages<'a>, PublishError> {
         validate_string(&images_dir, "images_dir")?;
         validate_string(&covers_dir, "covers_dir")?;
         validate_string(language, "language")?;
-        Ok(LeafPage {
+        Ok(LeafPages {
             api,
-            leaf_id: parse_uuid(leaf_id)?,
             images_dir: PathBuf::from(images_dir),
             covers_dir: PathBuf::from(covers_dir),
             cleaner: self.cleaner.as_ref(),
@@ -593,9 +666,10 @@ impl Publisher {
         })
     }
 
-    /// Publishes the leaf, or updates its page. Blocks: call off the main
-    /// thread. Images are read from `images_dir`, covers and icons from
-    /// `covers_dir`; `language` is a tag (`fr`, `en-US`).
+    /// Publishes the leaf, or updates its page; with `with_subpages`, its
+    /// whole sub-page tree too, children first. Blocks: call off the main
+    /// thread. In the classic library, images are read from `images_dir`
+    /// and covers from `covers_dir`; a vault reads its own `_assets/`.
     pub fn publish(
         &self,
         api: Arc<PinkhaApi>,
@@ -603,9 +677,19 @@ impl Publisher {
         images_dir: String,
         covers_dir: String,
         language: String,
+        with_subpages: bool,
     ) -> Result<PublishOutcomeFfi, PublishError> {
-        let source = self.leaf_page(&api, &leaf_id, images_dir, covers_dir, &language)?;
-        let outcome = tokio_runtime().block_on(self.client.publish(source.leaf_id, &source))?;
+        let pages = self.pages(&api, images_dir, covers_dir, &language)?;
+        let root = parse_uuid(&leaf_id)?;
+        let subpages = if with_subpages {
+            subpages_children_first(&api.uow(), root).map_err(|error| PublishError::Render {
+                detail: error.to_string(),
+            })?
+        } else {
+            Vec::new()
+        };
+        let outcome =
+            tokio_runtime().block_on(self.client.publish_tree(root, &subpages, &pages))?;
         Ok(PublishOutcomeFfi {
             page_id: outcome.page_id,
             url: outcome.url,
@@ -613,7 +697,19 @@ impl Publisher {
             uploaded_images: count(outcome.uploaded_images),
             skipped_images: count(outcome.skipped_images),
             uploaded_html: outcome.uploaded_html,
+            subpages: count(outcome.subpages),
         })
+    }
+
+    /// How many sub-pages the leaf has, at any depth: whether the sheet
+    /// offers to publish them.
+    pub fn subpage_count(&self, api: Arc<PinkhaApi>, leaf_id: String) -> Result<u32, PublishError> {
+        let root = parse_uuid(&leaf_id)?;
+        let subpages =
+            subpages_children_first(&api.uow(), root).map_err(|error| PublishError::Render {
+                detail: error.to_string(),
+            })?;
+        Ok(count(subpages.len()))
     }
 
     /// Renders the leaf's page as it would be published — images cleaned
@@ -626,14 +722,16 @@ impl Publisher {
         covers_dir: String,
         language: String,
     ) -> Result<PagePreviewFfi, PublishError> {
-        let source = self.leaf_page(&api, &leaf_id, images_dir, covers_dir, &language)?;
+        let pages = self.pages(&api, images_dir, covers_dir, &language)?;
+        let leaf = parse_uuid(&leaf_id)?;
         let published = self
             .client
             .publications()?
             .into_iter()
-            .map(|known| (known.leaf_id, known.page_id))
+            .filter(|known| known.has_content)
+            .map(|known| (known.leaf_id, known.url))
             .collect();
-        let page = source.render_leaf(PREVIEW_PAGE_ID, &published)?;
+        let page = pages.render_leaf(leaf, PREVIEW_PAGE_ID, &published)?;
         Ok(PagePreviewFfi {
             html: String::from_utf8_lossy(&page.html).into_owned(),
             assets: page
@@ -647,17 +745,91 @@ impl Publisher {
         })
     }
 
-    /// Removes the leaf's page with its token only. Blocks.
-    pub fn unpublish(&self, leaf_id: String) -> Result<(), PublishError> {
-        let leaf_id = parse_uuid(&leaf_id)?;
-        Ok(tokio_runtime().block_on(self.client.unpublish(leaf_id))?)
+    /// Republishes, one after the other, the published pages that link to
+    /// one of `changed` — so a link appears when its target is published,
+    /// and the mention disappears when it is unpublished. A page that fails
+    /// is counted and skipped. Blocks: call off the main thread.
+    pub fn republish_citing(
+        &self,
+        api: Arc<PinkhaApi>,
+        changed: Vec<String>,
+        images_dir: String,
+        covers_dir: String,
+        language: String,
+    ) -> Result<RepublishReportFfi, PublishError> {
+        let pages = self.pages(&api, images_dir, covers_dir, &language)?;
+        let changed: Vec<Uuid> = changed
+            .iter()
+            .map(|id| parse_uuid(id))
+            .collect::<Result<_, _>>()?;
+        let uow = api.uow();
+        let citing: Vec<Uuid> = self
+            .client
+            .publications()?
+            .into_iter()
+            .filter(|known| known.has_content && !changed.contains(&known.leaf_id))
+            .filter(|known| {
+                use_cases::get_leaf(&uow, known.leaf_id).is_ok_and(|leaf| {
+                    let linked = linked_leaves(&leaf);
+                    changed.iter().any(|id| linked.contains(id))
+                })
+            })
+            .map(|known| known.leaf_id)
+            .collect();
+        let mut report = RepublishReportFfi {
+            updated: 0,
+            failed: 0,
+        };
+        for leaf in citing {
+            match tokio_runtime().block_on(self.client.publish(leaf, &pages)) {
+                Ok(_) => report.updated += 1,
+                Err(_) => report.failed += 1,
+            }
+        }
+        Ok(report)
     }
 
+    /// Removes the leaf's page with its token only; with `with_subpages`,
+    /// the sub-pages published together with it too. Returns how many
+    /// pages were removed. Blocks.
+    pub fn unpublish(&self, leaf_id: String, with_subpages: bool) -> Result<u32, PublishError> {
+        let leaf_id = parse_uuid(&leaf_id)?;
+        let removed = tokio_runtime().block_on(self.client.unpublish(leaf_id, with_subpages))?;
+        Ok(count(removed))
+    }
+
+    /// How many sub-pages were published together with the leaf: whether
+    /// unpublishing it asks about them.
+    pub fn published_with_count(&self, leaf_id: String) -> Result<u32, PublishError> {
+        let leaf_id = parse_uuid(&leaf_id)?;
+        Ok(count(self.client.published_with(leaf_id)?.len()))
+    }
+
+    /// Deletes reservations that never received content (an interrupted
+    /// first publish), older than an hour. Call it at launch, off the main
+    /// thread. Returns how many were deleted.
+    pub fn sweep_abandoned(&self) -> Result<u32, PublishError> {
+        self.sweep_abandoned_older_than(SWEEP_MIN_AGE_SECS)
+    }
+
+    fn sweep_abandoned_older_than(&self, seconds: u64) -> Result<u32, PublishError> {
+        if !self.client.is_configured() {
+            return Ok(0);
+        }
+        let deleted = tokio_runtime().block_on(
+            self.client
+                .sweep_abandoned(std::time::Duration::from_secs(seconds)),
+        )?;
+        Ok(count(deleted))
+    }
+
+    /// Published leaves: those whose page has content.
     pub fn publications(&self) -> Result<Vec<PublicationFfi>, PublishError> {
         Ok(self
             .client
             .publications()?
             .into_iter()
+            .filter(|known| known.has_content)
             .map(PublicationFfi::from)
             .collect())
     }
@@ -670,6 +842,7 @@ impl Publisher {
         Ok(self
             .client
             .publication_for_leaf(leaf_id)?
+            .filter(|known| known.has_content)
             .map(PublicationFfi::from))
     }
 
@@ -804,9 +977,20 @@ mod tests {
         std::fs::write(dir.join("a.jpg"), b"jpeg").expect("write");
         std::fs::write(covers.join("c.png"), b"png").expect("write");
 
+        let api = PinkhaApi::new(":memory:".into()).expect("api");
+        let pages = |cleaner: &'static Refusing| LeafPages {
+            api: &api,
+            images_dir: dir.clone(),
+            covers_dir: covers.clone(),
+            cleaner,
+            language: Language::English,
+        };
+        static FAILS: Refusing = Refusing(true);
+        static PASSES: Refusing = Refusing(false);
+
+        let failing_pages = pages(&FAILS);
         let failing = CleanedImages {
-            dirs: [&dir, &covers],
-            cleaner: &Refusing(true),
+            pages: &failing_pages,
             refusal: RefCell::new(None),
         };
         assert_eq!(failing.image("a.jpg"), None);
@@ -817,10 +1001,10 @@ mod tests {
             matches!(kept, Some(flow::PublishError::Render(detail)) if detail.contains("a.jpg"))
         );
 
-        // A cover is found in the second folder.
+        // In the classic library a cover is found in the covers folder.
+        let passing_pages = pages(&PASSES);
         let passing = CleanedImages {
-            dirs: [&dir, &covers],
-            cleaner: &Refusing(false),
+            pages: &passing_pages,
             refusal: RefCell::new(None),
         };
         assert_eq!(passing.image("c.png"), Some(b"png".to_vec()));

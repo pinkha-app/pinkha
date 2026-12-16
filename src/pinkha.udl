@@ -1213,12 +1213,16 @@ interface KeychainError {
 };
 
 /// One page token. In the synchronized Keychain: service
-/// `app.pinkha.pages`, account = `page_id`, `kSecAttrGeneric` = `leaf_id`.
+/// `app.pinkha.pages`, account = `page_id`, `kSecAttrGeneric` = `leaf_id`,
+/// label = `url`, comment = `meta`.
 dictionary StoredPublication {
     string page_id;
     string leaf_id;
     string token;
     string url;
+    /// The page's state (has content, published with which leaf, reserved
+    /// when), written and read by Rust only: the host stores it verbatim.
+    string meta;
 };
 
 /// The Keychain, implemented by the host. The App Attest key id lives on
@@ -1339,6 +1343,14 @@ dictionary PublishOutcomeFfi {
     u32 skipped_images;
     /// False when the page's HTML had not changed.
     boolean uploaded_html;
+    /// Sub-pages published or updated with it.
+    u32 subpages;
+};
+
+/// The pages that cite a changed leaf, republished.
+dictionary RepublishReportFfi {
+    u32 updated;
+    u32 failed;
 };
 
 /// Publishes leaves as public pages. The methods that reach the server
@@ -1351,19 +1363,41 @@ interface Publisher {
 
     boolean is_configured();
 
-    /// Publishes the leaf, or updates its page. Image files are read from
-    /// `images_dir`, covers and icons from `covers_dir`; `language` is a tag.
+    /// Publishes the leaf, or updates its page; with `with_subpages`, its
+    /// sub-page tree too, children first, each its own page. In the classic
+    /// library images are read from `images_dir`, covers and icons from
+    /// `covers_dir`; a vault reads its own `_assets/`. `language` is a tag.
     [Throws=PublishError]
-    PublishOutcomeFfi publish(PinkhaApi api, string leaf_id, string images_dir, string covers_dir, string language);
+    PublishOutcomeFfi publish(PinkhaApi api, string leaf_id, string images_dir, string covers_dir, string language, boolean with_subpages);
+
+    /// Sub-pages under the leaf, at any depth.
+    [Throws=PublishError]
+    u32 subpage_count(PinkhaApi api, string leaf_id);
+
+    /// Republishes, one after the other, the published pages that link to
+    /// one of `changed`. Blocks: call off the main thread.
+    [Throws=PublishError]
+    RepublishReportFfi republish_citing(PinkhaApi api, sequence<string> changed, string images_dir, string covers_dir, string language);
+
+    /// How many sub-pages were published together with the leaf.
+    [Throws=PublishError]
+    u32 published_with_count(string leaf_id);
+
+    /// Deletes reservations that never received content, older than an
+    /// hour. At launch, off the main thread.
+    [Throws=PublishError]
+    u32 sweep_abandoned();
 
     /// The page as it would be published (images cleaned and named),
     /// without the server.
     [Throws=PublishError]
     PagePreviewFfi preview_page(PinkhaApi api, string leaf_id, string images_dir, string covers_dir, string language);
 
-    /// Removes the page with its token only (no App Attest).
+    /// Removes the page with its token only (no App Attest); with
+    /// `with_subpages`, the sub-pages published with it too. Returns how
+    /// many pages were removed.
     [Throws=PublishError]
-    void unpublish(string leaf_id);
+    u32 unpublish(string leaf_id, boolean with_subpages);
 
     [Throws=PublishError]
     sequence<PublicationFfi> publications();

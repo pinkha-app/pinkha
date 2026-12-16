@@ -40,7 +40,7 @@ pub use migration::{
 pub use publish::{
     AppAttestProvider, AttestError, CleanImage, ImageCleanError, KeychainError, PagePreviewFfi,
     PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode, PublishImageCleaner,
-    PublishKeychain, PublishOutcomeFfi, Publisher, StoredPublication,
+    PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi, StoredPublication,
 };
 pub use types::{
     BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,

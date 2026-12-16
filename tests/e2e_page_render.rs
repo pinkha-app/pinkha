@@ -15,7 +15,7 @@ use pinkha::application::page::{Language, PageResources, render_page, sniff_imag
 use pinkha::domain::leaf::{Block, BlockContent};
 use uuid::Uuid;
 
-use page_support::{OTHER_PAGE_ID, PAGE_ID, audit, gradient_png};
+use page_support::{OTHER_PAGE_URL, PAGE_ID, audit, gradient_png};
 use vault_support::SampleVault;
 use vault_support::zones::PARIS;
 
@@ -55,7 +55,7 @@ fn a_sample_leaf_is_published_to_disk_and_reads_back_intact() {
     }
     resources.pages.insert(
         vault.file("Tous les blocs/Une sous-page.md").id,
-        OTHER_PAGE_ID.into(),
+        OTHER_PAGE_URL.into(),
     );
     resources
         .passages

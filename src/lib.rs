@@ -29,10 +29,11 @@ pub use ffi::{
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi, NotionDatabaseSummaryFfi,
     NotionPageSummaryFfi, PagePreviewFfi, PinkhaApi, PinkhaError, PreviewAssetFfi, PublicationFfi,
     PublishError, PublishErrorCode, PublishImageCleaner, PublishKeychain, PublishOutcomeFfi,
-    Publisher, RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi,
-    VaultDownload, VaultEntryKind, VaultFiles, VaultIoError, VaultLaunchAssessmentFfi,
-    VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi,
-    VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, evaluate_vault_launch,
+    Publisher, RepublishReportFfi, RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication,
+    SuperSearchResultsFfi, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
+    VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
+    VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry,
+    evaluate_vault_launch,
 };
 
 uniffi::include_scaffolding!("pinkha");

@@ -69,6 +69,7 @@ struct Page {
 impl PageSource for Page {
     fn render(
         &self,
+        _leaf_id: Uuid,
         page_id: &str,
         _linked: &HashMap<Uuid, String>,
     ) -> Result<RenderedPage, PublishError> {
@@ -146,7 +147,7 @@ async fn publish_update_unpublish_against_the_real_server() {
     assert_eq!((update.uploaded_images, update.skipped_images), (1, 1));
     assert!(update.uploaded_html);
 
-    client.unpublish(leaf).await.expect("unpublishes");
+    client.unpublish(leaf, false).await.expect("unpublishes");
     assert!(keychain.items.lock().expect("items").is_empty());
     assert!(keychain.key().is_some());
 }

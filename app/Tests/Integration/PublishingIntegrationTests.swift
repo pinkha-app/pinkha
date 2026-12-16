@@ -111,18 +111,20 @@ struct PublishingIntegrationTests {
         let keychain = MemoryPublishKeychain(items: [
             StoredPublication(pageId: "abcdefghijklmnopqrstuvwxyz", leafId: leafId,
                               token: "pkp_" + String(repeating: "x", count: 43),
-                              url: "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz"),
+                              url: "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz", meta: ""),
             StoredPublication(pageId: "zzzzzzzzzzzzzzzzzzzzzzzzzz", leafId: "not-a-leaf",
-                              token: "pkp_y", url: "https://x"),
+                              token: "pkp_y", url: "https://x", meta: ""),
         ])
         let center = try center(url: unreachable, attest: FakeAttest(supported: false), keychain: keychain)
+        let (api, db) = try makeApi()
+        defer { try? FileManager.default.removeItem(at: db) }
 
         let publication = try #require(center.publication(for: leafId.uppercased()))
         #expect(publication.url == "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz")
         #expect(center.publications.count == 1, "an item Pinkha did not write is skipped")
 
         // Unpublishing needs no App Attest: it reaches for the server.
-        await #expect(throws: PublishError.self) { try await center.unpublish(leafId: leafId) }
+        await #expect(throws: PublishError.self) { try await center.unpublish(api: api, leafId: leafId) }
         #expect(center.publication(for: leafId) != nil, "a failed unpublish keeps the token")
 
         try center.forget(leafId: leafId)
@@ -132,8 +134,10 @@ struct PublishingIntegrationTests {
 
     @Test func unpublishingANeverPublishedLeafIsTyped() async throws {
         let center = try center(url: unreachable, attest: FakeAttest(supported: true), keychain: MemoryPublishKeychain())
+        let (api, db) = try makeApi()
+        defer { try? FileManager.default.removeItem(at: db) }
         await #expect(throws: PublishError.NotPublished) {
-            try await center.unpublish(leafId: UUID().uuidString)
+            try await center.unpublish(api: api, leafId: UUID().uuidString)
         }
     }
 
@@ -227,5 +231,39 @@ struct PublishingIntegrationTests {
         let again = try LocationStrippingCleaner().clean(data: stripped.data, fileExtension: "JPG")
         #expect(again.data == stripped.data)
         #expect(again.fileExtension == "jpg")
+    }
+
+    // ── Sub-pages, hollow reservations ────────────────────────────────────
+
+    @Test func theSheetKnowsHowManySubPagesALeafHas() throws {
+        let (api, db) = try makeApi()
+        defer { try? FileManager.default.removeItem(at: db) }
+        let parent = try api.createLeaf(title: "Trip")
+        let child = try api.createLeaf(title: "Day one")
+        let grandchild = try api.createLeaf(title: "Morning")
+        _ = try api.addBlock(leafId: parent, blockContentJson: #"{"Leaf":{"id":"\#(child)"}}"#)
+        _ = try api.addBlock(leafId: child, blockContentJson: #"{"Leaf":{"id":"\#(grandchild)"}}"#)
+        let center = try center(url: unreachable, attest: FakeAttest(supported: true), keychain: MemoryPublishKeychain())
+
+        #expect(center.subpageCount(api: api, leafId: parent) == 2)
+        #expect(center.subpageCount(api: api, leafId: grandchild) == 0)
+        #expect(center.publishedWithCount(leafId: parent) == 0)
+    }
+
+    @Test func aHollowReservationIsHiddenAndSweptInTheBackground() async throws {
+        let leafId = UUID().uuidString.lowercased()
+        let keychain = MemoryPublishKeychain(items: [
+            StoredPublication(pageId: "abcdefghijklmnopqrstuvwxyz", leafId: leafId,
+                              token: "pkp_" + String(repeating: "x", count: 43),
+                              url: "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz",
+                              meta: #"{"content":false,"reserved":1}"#),
+        ])
+        let center = try center(url: unreachable, attest: FakeAttest(supported: true), keychain: keychain)
+        #expect(center.publication(for: leafId) == nil, "no content: not shown as published")
+
+        center.sweepAbandonedReservations()
+        await center.backgroundWorkFinished()
+        // Nothing answers here: the reservation waits for the next launch.
+        #expect(try keychain.publications().count == 1)
     }
 }

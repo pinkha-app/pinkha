@@ -81,9 +81,9 @@ struct PublishingTests {
         try keychain.setAttestKeyId(keyId: "a2V5")
         #expect(try keychain.attestKeyId() == "a2V5")
 
-        let first = StoredPublication(pageId: "p", leafId: "l", token: "t1", url: "u1")
+        let first = StoredPublication(pageId: "p", leafId: "l", token: "t1", url: "u1", meta: "")
         try keychain.savePublication(publication: first)
-        try keychain.savePublication(publication: StoredPublication(pageId: "p", leafId: "l", token: "t2", url: "u2"))
+        try keychain.savePublication(publication: StoredPublication(pageId: "p", leafId: "l", token: "t2", url: "u2", meta: ""))
         #expect(try keychain.publications().map(\.token) == ["t2"])
         try keychain.removePublication(pageId: "p")
         try keychain.removePublication(pageId: "p")

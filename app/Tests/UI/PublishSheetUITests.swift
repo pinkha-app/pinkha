@@ -50,9 +50,16 @@ final class PublishSheetUITests: XCTestCase {
         let app = openSheet(published: true)
         let url = app.descendants(matching: .any)["publish-url"]
         XCTAssertTrue(url.waitForExistence(timeout: 10), "published state did not show")
-        XCTAssertTrue(app.buttons["Copy link"].exists)
-        XCTAssertTrue(app.buttons["Open"].exists)
-        XCTAssertTrue(app.buttons["Unpublish"].exists)
+        XCTAssertTrue(app.buttons["publish-copy"].exists)
+        XCTAssertTrue(app.buttons["publish-open"].exists)
+        // At the `.medium` detent, without any scrolling, Unpublish is on
+        // screen and inside the window (coordinator's point 6).
+        let unpublish = app.buttons["publish-unpublish"]
+        XCTAssertTrue(unpublish.exists)
+        XCTAssertTrue(unpublish.isHittable, "Unpublish must be visible without scrolling")
+        XCTAssertLessThanOrEqual(unpublish.frame.maxY, app.windows.firstMatch.frame.maxY)
+        XCTAssertFalse(app.switches["publish-subpages"].exists,
+                       "a leaf without sub-pages is not offered to publish them")
         attach("publish-sheet-published")
 
         app.buttons["Done"].tap()
