@@ -96,17 +96,6 @@
         }
       }
     },
-    "%lld leaves follow the default again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld feuilles suivent de nouveau le rendu par défaut."
-          }
-        }
-      }
-    },
     "1.": {
       "extractionState": "stale",
       "localizations": {
@@ -529,28 +518,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "S'applique à la barre d'onglets, aux icônes sélectionnées, au curseur et aux autres contrôles système."
-          }
-        }
-      }
-    },
-    "Apply the default rendering to every leaf?": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appliquer le rendu par défaut à toutes les feuilles ?"
-          }
-        }
-      }
-    },
-    "Apply to all leaves": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appliquer à toutes les feuilles"
           }
         }
       }
@@ -2065,17 +2032,6 @@
         }
       }
     },
-    "Font & spacing": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Police et espacements"
-          }
-        }
-      }
-    },
     "Font Size": {
       "extractionState": "manual",
       "localizations": {
@@ -2741,17 +2697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gardée"
-          }
-        }
-      }
-    },
-    "Leaves you customized one by one lose their own rendering.": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les feuilles personnalisées une à une perdent leur propre rendu."
           }
         }
       }
@@ -4977,17 +4922,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Texte"
-          }
-        }
-      }
-    },
-    "Text size": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Taille du texte"
           }
         }
       }
@@ -9241,17 +9175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ces réglages deviennent ceux de toute nouvelle feuille, et remplacent ce que vous avez personnalisé feuille par feuille."
-          }
-        }
-      }
-    },
-    "Leaves you customized one by one — their theme and their rendering — follow this default again. Each one can still be customized afterwards.": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les feuilles personnalisées une à une — leur thème et leur rendu — suivent de nouveau ce réglage. Chacune reste personnalisable ensuite."
           }
         }
       }

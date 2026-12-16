@@ -858,6 +858,7 @@ public struct LeafView: View {
             // `vm.readerSettings` so changes persist on the leaf.
             .sheet(isPresented: $showingCustomizeThemeSheet) {
                 ReaderThemeCustomizationSheet(
+                    scope: .leaf(excerpt: leafPreviewSnippet()),
                     fontFamily: Binding(
                         get: { vm.readerSettings.fontFamily ?? "System" },
                         set: { newValue in
@@ -874,7 +875,6 @@ public struct LeafView: View {
                     marginScale:        readerSettingsBinding(\.marginScale),
                     justify:            readerSettingsBinding(\.justify),
                     customLayoutEnabled: readerSettingsBinding(\.customLayoutEnabled),
-                    leafPreviewText: leafPreviewSnippet(),
                     // Apple Books pattern : the Reset action is
                     // disabled when the user hasn't deviated from the
                     // theme's factory defaults. We compare every
@@ -911,23 +911,10 @@ public struct LeafView: View {
                     onReset: {
                         // Apple Books pattern : Reset reverts the
                         // leaf to the ACTIVE THEME's factory defaults,
-                        // not to generic LeafReaderSettings defaults.
-                        // The Personnaliser toggle stays ON for every
-                        // theme except Original (theme baseline
-                        // already includes typography overrides).
-                        let t = effectiveTheme
-                        var s = LeafReaderSettings()
-                        s.lineSpacing = t.defaultLineSpacing
-                        s.bold = t.defaultBold
-                        s.justify = t.defaultJustify
-                        s.customLayoutEnabled = t.defaultCustomLayoutEnabled
-                        // Preserve both the legacy bool AND the new
-                        // 5-way appearance choice so a Reset doesn't
-                        // silently flip the user's per-leaf light/dark
-                        // override back to factory.
-                        s.themeDarkVariant = vm.readerSettings.themeDarkVariant
-                        s.themeAppearance = vm.readerSettings.themeAppearance
-                        vm.saveReaderSettings(s)
+                        // not to generic LeafReaderSettings defaults,
+                        // and keeps the leaf's light / dark choice.
+                        vm.saveReaderSettings(RenderingDefaults.factorySettings(
+                            of: effectiveTheme, keepingAppearanceOf: vm.readerSettings))
                     }
                 )
                 .presentationDetents([.large])

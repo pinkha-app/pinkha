@@ -85,6 +85,18 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         element("reader-text-size-value", in: app).label.filter(\.isNumber)
     }
 
+    enum SliderEnd: CGFloat { case smallest = 0, largest = 1 }
+
+    /// Drags the text size slider to one end: 70 % or 160 %. Only the ends
+    /// are exact — `adjust(toNormalizedSliderPosition:)` lands a step off
+    /// anywhere between on a SwiftUI slider, whose thumb inset is not in
+    /// its maths.
+    private func setTextSize(_ end: SliderEnd, in app: XCUIApplication) {
+        let slider = app.sliders["reader-text-size"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 3), "no text size slider")
+        slider.adjust(toNormalizedSliderPosition: end.rawValue)
+    }
+
     /// Mean colour of a small square at the preview's top-left corner, where
     /// only the paper shows: the theme's background, measured on screen.
     private func paperColour(of preview: XCUIElement) -> [Double] {
@@ -225,26 +237,25 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         app.launchArguments = Self.launchArguments
         app.launch()
 
-        // Leaf 2 gets its own rendering first: smaller, Tranquille.
+        // Leaf 2 gets its own rendering first: smallest, Tranquille.
         openLeaf("Seeded Leaf 2", in: app)
-        element("reader-text-smaller", in: app).tap()
+        setTextSize(.smallest, in: app)
         element("reader-theme-swatch-tranquille", in: app).tap()
-        XCTAssertEqual(textSize(in: app), "90")
+        XCTAssertEqual(textSize(in: app), "70")
         leaveLeaf(in: app)
 
-        // Leaf 1: larger and Calme, both visible in the pinned preview.
+        // Leaf 1: largest and Calme, both visible in the pinned preview.
         openLeaf("Seeded Leaf 1", in: app)
         let preview = element("reader-theme-preview", in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
         let firstParagraph = preview.textViews.element(boundBy: 0)
         let heightBefore = firstParagraph.frame.height
         XCTAssertEqual(textSize(in: app), "100")
-        element("reader-text-larger", in: app).tap()
-        element("reader-text-larger", in: app).tap()
-        XCTAssertEqual(textSize(in: app), "120")
+        setTextSize(.largest, in: app)
+        XCTAssertEqual(textSize(in: app), "160")
         XCTAssertGreaterThan(firstParagraph.frame.height, heightBefore + 2,
                              "the text size did not reach the preview")
-        attach(app, named: "customize-size-120")
+        attach(app, named: "customize-size-160")
 
         let paperBefore = paperColour(of: preview)
         let calme = element("reader-theme-swatch-calme", in: app)
@@ -267,16 +278,71 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "no confirmation")
         attach(app, named: "customize-apply-confirmation")
         confirm.tap()
+        // Waited for, not read at once: the footer changes once the dialog
+        // has gone, and a read right after the tap still saw the old text.
         let footer = element("reader-apply-to-all-footer", in: app)
-        XCTAssertTrue(footer.label.contains("2"),
-                      "both customized leaves should have been reset: \(footer.label)")
+        let counted = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH '2 '"), object: footer)
+        XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: 5), .completed,
+                       "both customized leaves should have been reset: \(footer.label)")
         leaveLeaf(in: app)
 
         // Leaf 2 lost its own rendering: it shows the applied one.
         openLeaf("Seeded Leaf 2", in: app)
-        XCTAssertEqual(textSize(in: app), "120", "leaf 2 kept its own size")
+        XCTAssertEqual(textSize(in: app), "160", "leaf 2 kept its own size")
         XCTAssertTrue(element("reader-theme-swatch-calme", in: app).isSelected,
                       "leaf 2 kept its own theme")
         attach(app, named: "customize-other-leaf-follows")
+    }
+
+    /// #512: Settings → Rendering lands directly on the Customize Theme
+    /// sheet — no intermediate screen. With no leaf, its preview shows the
+    /// sample passage and moves with the size; the size set there is the
+    /// default a leaf without its own rendering then opens with.
+    func testSettingsRenderingOpensTheSheetOnTheDefault() {
+        let app = XCUIApplication()
+        // `--ui-test-settings` opens Settings at launch; the leaf opened at
+        // the end still presents its customize sheet on appear.
+        app.launchArguments = Self.launchArguments + ["--ui-test-settings"]
+        app.launch()
+
+        let row = app.buttons["settings-rendering"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Rendering row in Settings")
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+
+        let preview = element("reader-theme-preview", in: app)
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "Rendering did not open the sheet")
+        XCTAssertTrue(preview.isHittable, "the preview is not visible")
+        XCTAssertTrue(element("reader-scope-reach", in: app).exists,
+                      "the sheet does not say it sets the default for every leaf")
+        XCTAssertFalse(app.staticTexts["Customize Theme"].exists,
+                       "the sheet opened from Settings carries a leaf's title")
+        let firstParagraph = preview.textViews.element(boundBy: 0)
+        XCTAssertTrue((firstParagraph.value as? String)?.hasPrefix("On the day") ?? false,
+                      "with no leaf, the preview shows the sample passage")
+        attach(app, named: "settings-rendering-sheet")
+
+        let slider = app.sliders["reader-text-size"]
+        let controls = element("reader-theme-controls", in: app)
+        for _ in 0..<6 where !slider.isHittable { nudgeUp(controls) }
+        XCTAssertEqual(textSize(in: app), "100")
+        let heightBefore = firstParagraph.frame.height
+        setTextSize(.largest, in: app)
+        XCTAssertEqual(textSize(in: app), "160")
+        XCTAssertGreaterThan(firstParagraph.frame.height, heightBefore + 2,
+                             "the text size did not reach the preview")
+        XCTAssertTrue(preview.isHittable, "the preview left the screen")
+        attach(app, named: "settings-rendering-size-160")
+
+        // Confirm goes back to Settings itself, not to an intermediate screen.
+        app.buttons["Confirm"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Confirm did not go back to Settings")
+        app.buttons["Done"].tap()
+
+        // A leaf without its own rendering opens on the new default.
+        openLeaf("Seeded Leaf 1", in: app)
+        XCTAssertEqual(textSize(in: app), "160", "the leaf did not follow the default")
+        attach(app, named: "settings-rendering-leaf-follows")
     }
 }

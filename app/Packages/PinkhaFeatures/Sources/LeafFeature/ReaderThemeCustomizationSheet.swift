@@ -12,8 +12,9 @@ import PinkhaCore
 //     at most ~30 % of the sheet, set by the leaf's renderer
 //     (`ReaderThemePreview`) with every setting being edited
 //   • "Thèmes" section : one swatch per theme, in its paper and ink
-//   • "Texte" section : text size (A− / A+, the same value as the
-//     « Themes & Settings » sheet's), Police picker row + Gras toggle
+//   • "Texte" section : text size (a slider on the same value and grid as
+//     the « Themes & Settings » sheet's A− / A+), Police picker row + Gras
+//     toggle
 //   • "Accessibilité et options de présentation" section : master
 //     toggle gates 4 sliders (line / character / word spacing + margins)
 //   • Justifier le texte toggle
@@ -24,7 +25,10 @@ import PinkhaCore
 // The size and the theme sit here, under the pinned preview, because
 // changing them anywhere else meant changing them blind.
 //
-// Bindings are owned by LeafView and persist through the Rust reader settings API.
+// Two callers, named by `RenderingScope`: a leaf's « Aa » sheet (LeafView,
+// bindings persisted on the leaf through the Rust reader settings API) and
+// Settings → Rendering (`DefaultRenderingSheet`, bindings on the app-wide
+// default in AppSettings).
 
 public struct ReaderThemeCustomizationSheet: View {
 
@@ -41,10 +45,10 @@ public struct ReaderThemeCustomizationSheet: View {
     @Binding var customLayoutEnabled: Bool
     @Binding var fontScale: Double        // 0.7 … 1.6 (default 1.0)
 
-    /// The leaf's first paragraphs, separated by blank lines, shown in the
-    /// live preview as Apple Books shows the book's own prose. Under two
-    /// paragraphs the preview falls back to its sample, which has two.
-    let leafPreviewText: String
+    /// A leaf or the app-wide default: the title, the line saying what a
+    /// change reaches, and the preview's paragraphs (the leaf's own prose as
+    /// Apple Books shows the book's, or the sample when there is no leaf).
+    let scope: RenderingScope
     /// True when the current settings differ from the theme's
     /// factory defaults — drives the Reset button's enabled state
     /// (Apple Books pattern : Reset is greyed out when there's
@@ -90,6 +94,7 @@ public struct ReaderThemeCustomizationSheet: View {
     let onReset: () -> Void
 
     public init(
+        scope: RenderingScope,
         fontFamily: Binding<String>,
         bold: Binding<Bool>,
         lineSpacing: Binding<Double>,
@@ -99,7 +104,6 @@ public struct ReaderThemeCustomizationSheet: View {
         marginScale: Binding<Double>,
         justify: Binding<Bool>,
         customLayoutEnabled: Binding<Bool>,
-        leafPreviewText: String,
         canReset: Bool,
         previewBackground: Color,
         previewForeground: Color,
@@ -126,7 +130,7 @@ public struct ReaderThemeCustomizationSheet: View {
         self._marginScale = marginScale
         self._justify = justify
         self._customLayoutEnabled = customLayoutEnabled
-        self.leafPreviewText = leafPreviewText
+        self.scope = scope
         self.canReset = canReset
         self.previewBackground = previewBackground
         self.previewForeground = previewForeground
@@ -176,6 +180,15 @@ public struct ReaderThemeCustomizationSheet: View {
     private var controls: some View {
         ScrollView {
             VStack(spacing: 24) {
+                if let reach = scope.reach {
+                    Text(reach)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, -8)
+                        .accessibilityIdentifier("reader-scope-reach")
+                }
                 if onSelectTheme != nil { themesSection }
                 textSection
                 accessibilitySection
@@ -213,7 +226,7 @@ public struct ReaderThemeCustomizationSheet: View {
         //                  couleur d'avant-plan du thème ; c'est faux —
         //                  celle de Calme vaut #32281E, un brun.
         ZStack {
-            Text("Customize Theme")
+            Text(scope.title)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(previewForeground)
             HStack {
@@ -280,7 +293,7 @@ public struct ReaderThemeCustomizationSheet: View {
             fontScale: fontScale,
             theme: readerTheme,
             foreground: previewForeground,
-            paragraphs: ReaderThemePreview.paragraphs(fromLeafText: leafPreviewText))
+            paragraphs: scope.previewParagraphs)
     }
 
     // ── "Texte" section ───────────────────────────────────────────────────
@@ -362,51 +375,43 @@ public struct ReaderThemeCustomizationSheet: View {
 
     // ── Text size ─────────────────────────────────────────────────────────
 
-    /// A− / value / A+, like the « Themes & Settings » sheet's capsule and
-    /// bound to the same `fontScale`: both always show the same size.
+    /// A slider, not the A− / A+ of the « Themes & Settings » sheet: this
+    /// sheet's pinned preview answers while the thumb moves, and the nine
+    /// steps of the range are one drag instead of nine taps. Same value
+    /// (`fontScale`), same bounds and grid (`RenderingDefaults`): the two
+    /// controls always show the same size.
+    /// One row, as tall as the other rows of the card: a taller one pushed
+    /// the « Customize » switch below the fold of an iPhone.
     private var textSizeRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "textformat.size")
-                .font(.system(size: 18))
-                .frame(width: 32, alignment: .leading)
-            Text("Text Size")
-                .font(.body)
-            Spacer()
-            HStack(spacing: 0) {
-                textSizeButton(steps: -1, glyphSize: 13,
-                               label: "Decrease Font Size", identifier: "reader-text-smaller")
-                Text(fontScale.formatted(.percent.precision(.fractionLength(0))))
-                    .font(.system(size: 15).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 56)
-                    .accessibilityIdentifier("reader-text-size-value")
-                textSizeButton(steps: 1, glyphSize: 21,
-                               label: "Increase Font Size", identifier: "reader-text-larger")
-            }
-            .background(Capsule().fill(Color(.tertiarySystemFill)))
+        let percent = fontScale.formatted(.percent.precision(.fractionLength(0)))
+        return HStack(spacing: 10) {
+            Text("A")
+                .font(.system(size: 13))
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            Slider(
+                value: Binding(
+                    get: { fontScale },
+                    set: { fontScale = RenderingDefaults.snappedFontScale($0) }
+                ),
+                in: RenderingDefaults.fontScaleRange,
+                step: RenderingDefaults.fontScaleStep
+            )
+            .tint(.primary)
+            .accessibilityLabel("Text Size")
+            .accessibilityValue(percent)
+            .accessibilityIdentifier("reader-text-size")
+            Text("A")
+                .font(.system(size: 21))
+                .accessibilityHidden(true)
+            Text(percent)
+                .font(.system(size: 15).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 48, alignment: .trailing)
+                .accessibilityIdentifier("reader-text-size-value")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-    }
-
-    private func textSizeButton(steps: Int, glyphSize: CGFloat,
-                                label: LocalizedStringKey, identifier: String) -> some View {
-        let next = RenderingDefaults.steppedFontScale(fontScale, by: steps)
-        let atBound = abs(next - fontScale) < 0.001
-        return Button {
-            Haptic.tap()
-            fontScale = next
-        } label: {
-            Text("A")
-                .font(.system(size: glyphSize))
-                .frame(width: 44, height: 36)
-                .foregroundStyle(atBound ? .secondary : .primary)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(SoftPressButtonStyle())
-        .disabled(atBound)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
     }
 
     // ── "Accessibilité et options de présentation" section ───────────────

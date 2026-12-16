@@ -745,9 +745,9 @@ a que l'appareil n'a pas. La base les désigne par leur nom de fichier
 
 ### Rendu : un défaut global, et des feuilles qui s'en détachent (2026-12-16)
 
-Réglages → **Rendu** fixe la taille, la police et les espacements de toutes
-les feuilles (`AppSettings.defaultReaderSettings`, dans `UserDefaults` : un
-réglage **par appareil**, comme le thème). Une feuille n'a ses propres
+Réglages → **Rendu** fixe le thème, la taille, la police et les espacements
+de toutes les feuilles (`AppSettings.theme` + `AppSettings.defaultReaderSettings`,
+dans `UserDefaults` : un réglage **par appareil**). Une feuille n'a ses propres
 réglages (`Leaf.reader_settings`) que si l'utilisateur les a touchés depuis
 elle ; sinon elle suit le défaut, y compris quand il change.
 
@@ -759,9 +759,32 @@ elle ; sinon elle suit le défaut, y compris quand il change.
   annulable. « Appliquer à toutes les feuilles » : `reset_all_reader_settings`
   en Rust, **une** requête qui vide la colonne ET le blob (le piège de
   dénormalisation décrit plus haut).
-- `DefaultRenderingSettingsView` vit dans LeafFeature (elle réutilise
-  `ReaderThemeCustomizationSheet`) ; `SettingsView`, dans PinkhaCore, la
-  reçoit toute faite de la Library (`SettingsView(rendering:)`).
+- **Réglages → Rendu ouvre directement « Personnaliser le thème » (#512).**
+  L'écran intermédiaire (curseur de taille, ligne « Police et espacement »,
+  « Appliquer à toutes les feuilles ») a disparu : la feuille faisait déjà
+  tout, aperçu en plus. Présentée en **feuille**, pas poussée : elle porte
+  son propre ✕ / ✓ autour de l'aperçu épinglé, qu'un bouton retour
+  doublerait. `DefaultRenderingSheet` vit dans LeafFeature ; `SettingsView`,
+  dans PinkhaCore, la reçoit toute faite de la Library
+  (`SettingsView(renderingSheet:)`) et la présente.
+- **Deux contextes, nommés par `RenderingScope`** — jamais un drapeau :
+
+  | | `.appDefault` (Réglages) | `.leaf(excerpt:)` (feuille « Aa ») |
+  |---|---|---|
+  | écrit | `AppSettings.theme` + `defaultReaderSettings` (`DefaultRenderingEditor`) | le thème et les réglages **de la feuille** (`LeafView`) |
+  | titre | « Rendering » | « Customize Theme » |
+  | aperçu | le passage d'exemple (pas de feuille) | les premiers paragraphes de la feuille |
+  | ligne d'explication | « Every leaf uses this rendering unless you customized it from the leaf itself. » | aucune |
+
+  « Appliquer à toutes les feuilles » et « Réinitialiser le thème » font la
+  même chose dans les deux (`RenderingDefaults.applyToAllLeaves`,
+  `RenderingDefaults.factorySettings`).
+- **Clair ou sombre, depuis Réglages** : `DefaultRenderingEditor.rendersDark`
+  résout l'apparence du défaut (`ReaderAppearance`) comme `LeafView` résout
+  celle d'une feuille. L'ancien écran lisait l'interrupteur
+  `themeDarkVariant` : en sombre, il montrait Calme crème pendant que les
+  feuilles rendaient Calme sombre. Le choix « lumière ambiante » s'y replie
+  sur l'apparence de l'app (pas de capteur lu depuis Réglages).
 - **Espacement des paragraphes ≠ interligne.** L'interligne
   (`lineHeightMultiple`) espace les lignes d'un paragraphe ; l'écart entre
   deux blocs est la marge interne verticale du texte de chaque bloc (moitié
@@ -780,9 +803,13 @@ elle ; sinon elle suit le défaut, y compris quand il change.
 La feuille (`ReaderThemeCustomizationSheet`) ouvre sur les **Thèmes**
 (`ReaderThemeSwatches` : une pastille par `AppSettings.Theme`, dans son papier
 et son encre, dérivée de `ReaderThemeOption.all` — jamais une palette recopiée),
-puis **Texte**, dont la première ligne est la **taille** (A− / valeur / A+, liée
-au même `fontScale` que la capsule de « Thèmes et réglages » : les deux ne
-peuvent pas diverger). En bas, **« Appliquer à toutes les feuilles »**, après
+puis **Texte**, dont la première ligne est la **taille** : un **curseur**
+(#512 — l'aperçu épinglé répond pendant le glissé, et neuf crans valent un
+geste au lieu de neuf touchers), lié au même `fontScale`, aux mêmes bornes
+(70–160 %) et au même pas (10 %) que le A− / A+ de « Thèmes et réglages » :
+les deux ne peuvent pas diverger. Le curseur additionne ses pas en flottant
+(1,2999999999999998) : `RenderingDefaults.snappedFontScale` remet la valeur
+sur la grille avant de l'écrire. En bas, **« Appliquer à toutes les feuilles »**, après
 confirmation.
 
 - **Thème choisi depuis une feuille** : `RenderingDefaults.leafThemeKey` —
@@ -801,7 +828,8 @@ confirmation.
   le store sur un vault (frontmatter seul réécrit ; le garde d'empreinte
   s'applique, et une feuille modifiée ailleurs pendant qu'un éditeur la tient
   est laissée telle quelle sans arrêter les autres). Rend le nombre de
-  feuilles changées. Réglages → Rendu emploie le même appel.
+  feuilles changées. Réglages → Rendu emploie le même appel (le défaut y est
+  déjà ce qu'affiche la feuille).
 - **Les éditeurs ouverts suivent** : `PinkhaStore.renderingResetCount`
   augmente ; chaque `LeafView` affichée appelle
   `followDefaultRenderingAfterReset` (mémoire seule, rien de persisté). Les
