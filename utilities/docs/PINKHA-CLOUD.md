@@ -82,12 +82,40 @@ compris **hors de l'app** (Fichiers, Obsidian). Donc :
 | **Livre** (base de données) | les feuilles d'un dossier, leurs colonnes en **propriétés** ; le schéma et les vues dans un fichier **`.base`** (YAML : `filters`, `formulas`, `properties`, `summaries`, `views`) | **à valider** : Bases a table, liste, cartes, kanban ; groupement et ordre des colonnes oui ; **aucune clé de tri n'apparaît dans la syntaxe documentée** — le tri par vue de Pinkha (manuel, création…) devra aller dans une extension `pinkha_*` si Obsidian la tolère. **Coût à connaître** : les valeurs sont aujourd'hui indexées par UUID de colonne, le frontmatter par **nom** — renommer une colonne réécrit toutes les feuilles du livre |
 | Compost | dossier `.compost/` | sûr (§ 3) |
 
-**Où vit le vault — décision de Gloire, en phase 0.** Sur iPhone, Obsidian
-n'ouvrirait (à vérifier dans sa doc) que les vaults de **son** dossier iCloud ou
-les vaults locaux : un vault dans le conteneur de Pinkha serait lisible par
-Obsidian sur Mac, pas sur iPhone. L'alternative : l'utilisateur **choisit un
-dossier** (sélecteur de dossier + *security-scoped bookmark*), qui peut être son
-vault Obsidian. Pinkha Manager lui pose la question.
+**Où vit le vault — décidé par Gloire (2026-12-16) : un dossier choisi.**
+Au premier lancement, Pinkha propose **son** dossier iCloud ; l'utilisateur
+peut en choisir un autre, **y compris son vault Obsidian**, et le même vault
+doit s'ouvrir dans les deux apps, sur iPhone comme sur Mac.
+
+Ce que dit la doc d'Obsidian (« Sync your notes across devices », lue le
+2026-12-16) :
+
+- sur iOS, les vaults « doivent être dans le dossier **Obsidian** d'iCloud
+  Drive » ; ailleurs, on « peut rencontrer des problèmes de synchronisation »
+  (impossible ou seulement fragile : **non précisé**) ;
+- sur Mac : `iCloud Drive/Obsidian/<nom du vault>`, et le dossier « Obsidian »
+  doit rester téléchargé (« Keep Downloaded » sur macOS 15+).
+
+Donc, pour partager un vault avec Obsidian **sur iPhone**, c'est **Pinkha qui
+va dans le dossier d'Obsidian**, jamais l'inverse : l'utilisateur choisit
+`iCloud Drive/Obsidian/<vault>` dans le sélecteur. Le dossier propre à Pinkha
+reste le défaut pour qui n'utilise pas Obsidian.
+
+Ce que ça engage (phase 2) :
+
+- **sélecteur de dossier** + **security-scoped bookmark persistant**, résolu à
+  chaque lancement, **redemandé s'il est périmé** (dossier déplacé, accès
+  révoqué) ;
+- **coexistence dans le même dossier** : ne jamais toucher `.obsidian/` ;
+  savoir qu'Obsidian a son propre `.trash/` (son contenu n'apparaît pas dans
+  Pinkha) ; ne pas indexer `.obsidian/`, `.trash/`, `.compost/` ;
+- **les `.md` écrits par Obsidian n'ont pas d'`id`** : Pinkha leur en attribue
+  un **à la première écriture, jamais à la simple lecture** — ouvrir un vault ne
+  doit pas réécrire des milliers de fichiers. D'ici là, l'index les tient par
+  leur chemin ;
+- un vault Obsidian peut contenir ce que Pinkha ne sait pas rendre (plugins,
+  syntaxes tierces) : **le préserver tel quel** au réenregistrement (le bloc
+  inconnu est un bloc brut, rendu en texte).
 
 ## 2. Le cœur Rust
 
@@ -133,7 +161,7 @@ qu'il le veut.
 
 | Client | Comment | À construire |
 |---|---|---|
-| **Claude Code** | lit le vault directement (des fichiers) — sur Mac, `~/Library/Mobile Documents/iCloud~com~gloiiire~pinkha/Documents/` si le vault est dans le conteneur de Pinkha, sinon le dossier choisi (§ 1) | rien |
+| **Claude Code** | lit le vault directement (des fichiers) — sur Mac, `~/Library/Mobile Documents/iCloud~com~gloiiire~pinkha/Documents/` (dossier de Pinkha), ou `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/<vault>/` si le vault est partagé avec Obsidian | rien |
 | **Claude Desktop** | `crates/pinkha-mcp` en **stdio**, branché sur le vault | brancher le crate sur `MarkdownVaultStore` |
 | **claude.ai** (web et mobile) | connecteur MCP **distant** | un serveur — **optionnel, en dernier** (§ 6) |
 
@@ -199,8 +227,8 @@ DNS Cloudflare en **DNS seul** ; **Terraform** avec état distant (S3 + verrou)
 ## 8. Décisions qui restent à Gloire
 
 1. **L'ordre des phases** (proposé ci-dessus ; il ne l'a pas encore tranché).
-2. **Où vit le vault** (§ 1) : conteneur de Pinkha, ou dossier choisi —
-   éventuellement son vault Obsidian.
+2. ~~Où vit le vault~~ — **décidé** : un dossier choisi, le dossier de Pinkha
+   par défaut (§ 1).
 3. Les points « à trancher » du § 1, présentés avec des exemples à la fin de
    la phase 0 — surtout : **couleurs** (6 d'Obsidian ou 9 de Pinkha en HTML),
    **icône des encadrés**, **wikiliens ou liens Markdown**.
