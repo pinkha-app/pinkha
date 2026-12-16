@@ -1485,14 +1485,115 @@ s'applique **avant d'écrire**, pas seulement en lecture.
 **Et quand il écrit, il écrit la forme normalisée d'Obsidian**, pour que la
 réécriture à l'ouverture soit sans effet :
 
-- les clés au premier niveau **dans l'ordre alphabétique** (le bloc `pinkha:`
-  arrive donc en tête, avant `filters`) ;
+- au premier niveau, **les clés inconnues d'abord**, dans leur ordre (le bloc
+  `pinkha:` arrive donc en tête), **puis** `filters`, `formulas`,
+  `properties`, `views` — ce n'est **pas** l'ordre alphabétique (`pinkha`
+  précède `filters`) ; règle exacte au § 18 ;
 - les guillemets d'Obsidian : aucun quand la valeur n'en exige pas, doubles
-  sinon ;
+  sinon, simples quand la valeur contient `"` mais pas `'` ;
 - les chemins de propriété comme Obsidian les écrit (`groupBy.property:
-  Statut`, pas `note.Statut`) ; `note["Lu le"]` reste tel quel dans `sort`.
+  Statut`, pas `note.Statut`) ; `note["Lu le"]` reste tel quel dans `sort` —
+  mais Obsidian y lit une propriété **nommée** `note["Lu le"]` (§ 18).
 
 **Test à verrouiller (phase 1)** : un `.base` écrit par Pinkha, ouvert dans
 Obsidian (VM `pinkha-obsidian`), **garde la même empreinte** (SHA-256). Les
 fichiers d'exemple réécrits par Obsidian le 2026-12-16 servent de référence de
 la forme normalisée.
+
+## 18. Phase 1B — ce que le codec des livres a établi (2026-12-16)
+
+Codec : `src/infrastructure/vault/book_format/`. Les deux `.base` réécrits par
+Obsidian sont les fixtures de `tests/fixtures/vault_book/obsidian/` ; le
+codec les reproduit **octet pour octet**.
+
+### 18.1 La forme normalisée d'Obsidian, lue dans son code
+
+La différence entre les exemples et leur réécriture laissait des règles à
+deviner. Elles ont été lues dans le paquet d'Obsidian lui-même
+(`QueryConfig.getSerializable`, la sérialisation d'une vue, `stringifyYaml`).
+
+| Élément | Règle |
+|---|---|
+| bibliothèque YAML | le paquet npm `yaml` (v2), schéma *core* YAML 1.2, appelé avec `lineWidth: 0` (aucun repli de ligne) et `nullStr: ""` |
+| premier niveau | clés inconnues dans leur ordre, puis `filters`, `formulas` (si non vide), `properties`, `views`, `newItemFolder`, `newItemTemplate` ; `display` est versé dans `properties.<id>.displayName` puis supprimé ; `summaries` garde sa place |
+| une vue | `type`, `name`, `filters`, `groupBy`, `groupOrder` (seulement avec `groupBy`), `order`, `sort`, `limit` (si > 0), `summaries`, puis les clés inconnues (`pinkha_*`) dans leur ordre |
+| une entrée de `properties` | ses clés inconnues, puis `displayName` en dernier ; une entrée vide disparaît |
+| chemins de propriété (`order`, `sort`, `groupBy`, clés de `summaries`) | `note.X` devient `X`, sauf si `X` commence par `file.`, `formula.` ou `note.` |
+| guillemets | aucun si possible ; doubles sinon ; **simples** si la valeur contient `"` sans `'` ; toujours quand le schéma *core* lirait autre chose qu'un texte (`true`, `12`, `1.5`, `null`, `~`, `.inf`) — une clé `"2"` comprise |
+| texte sur plusieurs lignes | bloc littéral `\|`, `\|-` ou `\|+` |
+| nombres | comme `String(nombre)` en JavaScript (`1e+21`, `1e-7`) |
+
+### 18.2 `note["Lu le"]` dans `sort` n'est pas un tri sur `Lu le`
+
+Dans `order`, `sort` et `groupBy`, Obsidian attend un **identifiant de
+propriété** (`Lu le`, `note.Lu le`, `file.name`, `formula.x`), pas une
+expression. `note["Lu le"]` y désigne une propriété **nommée**
+`note["Lu le"]`, qui n'existe pas : la vue « Essai : clé sort » de l'exemple
+ne triait vraisemblablement rien (L8 n'a pas été noté au § 15). Pinkha écrit
+donc le tri natif avec le nom nu (`property: Lu le`), comme l'interface
+d'Obsidian (L9 : `property: Pages`). La syntaxe `note["…"]` ne sert que dans
+les **expressions** (filtres, formules).
+
+### 18.3 Ce que Pinkha écrit, et ce qu'il garde
+
+- **Rien ne bouge sans changement de sens.** Le tri, les filtres, le type
+  d'une vue qui se relisent à l'identique restent écrits tels quels. Une vue
+  de l'exemple qui garde un tri sur colonne dans `pinkha_sort` (format d'avant
+  le § 15) le garde donc, jusqu'à ce que son tri change dans Pinkha.
+- **Tris (O8-C)** : tous sur des colonnes → `sort:` natif seul. Dès qu'une
+  source propre à Pinkha est là (`created`, `published`,
+  `manual_then_created`) → `pinkha_sort` porte **toute** la liste, dans
+  l'ordre de priorité, et `sort:` les tris sur colonnes. À la lecture, si le
+  `sort:` natif ne correspond plus aux tris sur colonnes de `pinkha_sort`, le
+  tri a été changé dans Obsidian : **le natif gagne**. Les entrées natives sur
+  autre chose qu'une colonne (`file.mtime`, une formule) sont gardées.
+- **Filtres** : un élément du `and:` que Pinkha ne sait pas lire est gardé,
+  après les siens ; un `or:` / `not:` est gardé entier.
+- **Formules** : Pinkha ne possède que celles des rollups `Count`
+  (`<relation>.length`, nom de formule dans `schema[].formula`). Les autres —
+  dont `pinkha_publication` de l'exemple — sont gardées telles quelles et
+  **pas engendrées**.
+- **Nom de la colonne Titre et d'un rollup `Count`** : le `displayName` de
+  `properties` l'emporte sur `schema[].name` (un en-tête renommé dans
+  Obsidian).
+- **Calendrier** : `type: calendar` (O9-B) se lit comme un calendrier et se
+  réécrit en O9-A.
+- **Une référence vers aucune colonne** (rollup, tri, filtre, regroupement)
+  s'écrit par son UUID, qui se relit.
+- **Identifiants provisoires** (§ 5.2) pour un livre, une colonne ou une vue
+  sans `id` : UUID v5 (dossier ; id du livre + nom ; id du livre + nom +
+  rang). Ils ne sont **pas** écrits tant qu'ils restent provisoires.
+- **Titre du livre** : `pinkha.title` seulement si son Markdown en ligne
+  diffère du nom du dossier (O7-C).
+
+### 18.4 Dates avec heure d'une colonne
+
+Le § 16 dit « même schéma » sans nommer la clé de l'instant. Retenu :
+**`pinkha_instant_<Nom>`** (`Lu le` → `pinkha_instant_Lu le`). Une colonne ne
+commence jamais par `pinkha_` (§ 9.6), et ce préfixe ne recoupe aucune clé de
+feuille (`pinkha_order`, `pinkha_theme`…), alors que `pinkha_<Nom>` le ferait
+pour une colonne nommée `order`. Une date seule (`YYYY-MM-DD`) garde une clé
+unique.
+
+### 18.5 Renommer une colonne
+
+`plan_column_rename` rend le livre renommé, le `.base` avec
+`renamed_from`, et pour chaque ligne qui porte la clé une modification
+**`Rename { from, to }`** (la clé change de nom **sur place**, sa source
+reste intacte, § 1.2) — ou `Remove` quand la ligne porte déjà le nouveau nom.
+La clé d'instant d'une date suit. Après une coupure, `resume_rename_edits`
+finit le travail à la réindexation. Le Titre (nom du fichier) et un rollup ne
+touchent aucune ligne.
+
+### 18.6 Restes connus
+
+- `should_write` renvoie une **erreur** (et n'écrit rien) si le fichier
+  existant n'est pas du YAML valide ou n'est pas un `.base` de Pinkha.
+- Le test de propriété des fuseaux (§ 16) porte sur des **décalages fixes**
+  (Paris, Montréal…). Le passage à l'heure d'été d'un vrai fuseau exige une
+  base de fuseaux (`chrono-tz`) que le dépôt n'a pas ; `LocalZone` passe par
+  le fuseau du système.
+- Une vue sans `views` du tout : Obsidian y ajoute une vue par défaut ;
+  le codec ne l'imite pas (un livre Pinkha a toujours au moins une vue).
+- L'émetteur YAML vit dans `book_format/yaml.rs` en attendant d'être fusionné
+  avec l'émetteur partagé du vault.
