@@ -15,6 +15,7 @@ pub mod ports;
 pub use client::{PublishClient, PublishOutcome, RetryPolicy, shared_signing_lock};
 pub use error::PublishError;
 pub use page::{PageAsset, RenderedPage};
+pub use plain_page::{ImageLoader, raster_asset};
 pub use ports::{
     AppAttest, AttestFailure, HttpRequest, HttpResponse, Method, PageSource, Publication,
     PublicationStore, Transport,

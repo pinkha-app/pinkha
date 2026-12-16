@@ -9062,6 +9062,16 @@
           }
         }
       }
+    },
+    "A picture in this leaf says where it was taken, and that could not be removed. Nothing was published.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une image de cette feuille indique où elle a été prise, et cela n’a pas pu être retiré. Rien n’a été publié."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -8,7 +8,7 @@ mod mock;
 
 use std::sync::Arc;
 
-use fakes::{EchoAttest, MemoryKeychain};
+use fakes::{EchoAttest, MarkerCleaner, MemoryKeychain, sha256_hex};
 use pinkha::{PinkhaApi, PublishError, PublishErrorCode, Publisher};
 use serde_json::json;
 
@@ -27,6 +27,7 @@ fn rig() -> Rig {
         mock.base.clone(),
         Arc::new(EchoAttest::default()),
         keychain.clone(),
+        Arc::new(MarkerCleaner::default()),
     )
     .expect("publisher");
     let images = std::env::temp_dir().join(format!("pinkha-publish-{}", uuid::Uuid::new_v4()));
@@ -165,6 +166,7 @@ fn the_simulator_and_an_unconfigured_build_say_so() {
         rig.mock.base.clone(),
         Arc::new(EchoAttest::unsupported()),
         Arc::new(MemoryKeychain::default()),
+        Arc::new(MarkerCleaner::default()),
     )
     .expect("publisher");
     assert_eq!(
@@ -178,6 +180,7 @@ fn the_simulator_and_an_unconfigured_build_say_so() {
         String::new(),
         Arc::new(EchoAttest::default()),
         Arc::new(MemoryKeychain::default()),
+        Arc::new(MarkerCleaner::default()),
     )
     .expect("publisher");
     assert!(!unconfigured.is_configured());
@@ -208,4 +211,108 @@ fn bad_input_is_refused_at_the_boundary() {
         .publisher
         .publish(rig.api.clone(), missing, rig.images_dir());
     assert!(matches!(error, Err(PublishError::Render { .. })));
+}
+
+impl Rig {
+    fn leaf_with_image(&self, file: &str, bytes: &[u8]) -> String {
+        std::fs::write(self.images.join(file), bytes).expect("image");
+        let leaf = self.api.create_leaf("Holiday".into()).expect("leaf");
+        self.api
+            .add_block(
+                leaf.clone(),
+                json!({"Image": {"file": file, "caption": [], "width": "Full"}}).to_string(),
+            )
+            .expect("image block");
+        leaf
+    }
+
+    fn uploaded_images(&self, page_id: &str) -> Vec<(String, Vec<u8>)> {
+        self.mock.with(|state| {
+            state.pages[page_id]
+                .objects
+                .iter()
+                .filter(|(key, _)| key.as_str() != page_id)
+                .map(|(key, bytes)| (key.clone(), bytes.clone()))
+                .collect()
+        })
+    }
+}
+
+#[test]
+fn an_image_leaves_without_its_location_named_after_the_clean_bytes() {
+    let rig = rig();
+    let leaf = rig.leaf_with_image("photo.jpg", b"jpeg-pixels GPS:48.8566,2.3522; more");
+    let page = rig
+        .publisher
+        .publish(rig.api.clone(), leaf, rig.images_dir())
+        .expect("publishes");
+
+    let images = rig.uploaded_images(&page.page_id);
+    assert_eq!(images.len(), 1);
+    let (key, bytes) = &images[0];
+    assert_eq!(bytes.as_slice(), b"jpeg-pixels  more");
+    assert!(!String::from_utf8_lossy(bytes).contains("GPS"));
+    let clean_name = format!("{}.jpg", sha256_hex(bytes));
+    assert_eq!(key, &format!("{}/{clean_name}", page.page_id));
+    assert!(rig.html(&page.page_id).contains(&clean_name));
+}
+
+#[test]
+fn a_location_that_cannot_be_removed_refuses_the_page() {
+    let rig = rig();
+    std::fs::write(rig.images.join("ok.jpg"), b"fine").expect("image");
+    let leaf = rig.leaf_with_image("stuck.jpg", b"jpeg STUCK-GPS");
+    rig.api
+        .add_block(
+            leaf.clone(),
+            json!({"Image": {"file": "ok.jpg", "caption": [], "width": "Full"}}).to_string(),
+        )
+        .expect("second image");
+
+    let error = rig
+        .publisher
+        .publish(rig.api.clone(), leaf.clone(), rig.images_dir());
+    assert_eq!(
+        error.map(|_| ()),
+        Err(PublishError::ImageLocation {
+            file: "stuck.jpg".into()
+        })
+    );
+    let log = rig.mock.log();
+    assert!(
+        !log.iter().any(|line| line.starts_with("PUT /pages")),
+        "{log:?}"
+    );
+    assert!(!log.iter().any(|line| line.starts_with("S3")), "{log:?}");
+
+    assert_eq!(rig.publisher.publication_for_leaf(leaf.clone()), Ok(None));
+
+    let preview = rig
+        .publisher
+        .preview_page(rig.api.clone(), leaf, rig.images_dir());
+    assert!(matches!(preview, Err(PublishError::ImageLocation { .. })));
+}
+
+#[test]
+fn the_preview_shows_what_would_leave() {
+    let rig = rig();
+    let leaf = rig.leaf_with_image("phone.heic", b"heic GPS:1,2; pixels");
+    let preview = rig
+        .publisher
+        .preview_page(rig.api.clone(), leaf, rig.images_dir())
+        .expect("previews");
+    assert_eq!(preview.assets.len(), 1);
+    let asset = &preview.assets[0];
+    assert_eq!(asset.data, b"heic  pixels".to_vec());
+    assert_eq!(asset.name, format!("{}.jpg", sha256_hex(&asset.data)));
+    assert!(preview.html.contains(&format!("/preview/{}", asset.name)));
+    assert!(
+        rig.mock.log().is_empty(),
+        "a preview never calls the server"
+    );
+    assert!(
+        rig.publisher
+            .preview_page(rig.api.clone(), "x".into(), rig.images_dir())
+            .is_err()
+    );
 }

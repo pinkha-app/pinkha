@@ -918,7 +918,14 @@ dans `crates/publish-api`, serveur dans `server/api`.
 - `PublishCenter` (PinkhaCore) porte le `Publisher` ; l'adresse vient de
   `PINKHA_API_URL` (Info.plist ← `Secrets.xcconfig`), vide tant que le serveur
   n'est pas déployé : la feuille le dit.
-- **Rendu** : `plain_page.rs` attend `render_page` derrière `PageSource`.
+- **Aucune image ne part avec un lieu** : un troisième trait étranger,
+  `PublishImageCleaner` (`LocationStrippingCleaner` → `VaultImageEncoder`),
+  nettoie **chaque** image *avant* qu'elle soit nommée — nom et empreinte
+  sont ceux des octets nettoyés, les seuls qui partent. Un lieu impossible à
+  retirer refuse toute la page (`ImageLocation`), rien n'est envoyé.
+  `preview_page` rend la page sans serveur (tests, aperçu).
+- **Rendu** : `plain_page.rs` attend `render_page` derrière `PageSource` ; le
+  chargeur d'images (`ImageLoader`) est le point d'accroche du nettoyage.
 - Tests UI : `--ui-test-publish-sheet` ouvre la feuille, `--ui-test-published`
   marque la feuille comme publiée dans un trousseau **en mémoire** — un test
   n'écrit jamais dans le vrai trousseau synchronisé.

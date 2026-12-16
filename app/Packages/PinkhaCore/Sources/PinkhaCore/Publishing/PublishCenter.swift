@@ -55,7 +55,9 @@ public final class PublishCenter {
         let keychain: PublishKeychain = memory ?? SystemPublishKeychain()
         let url = PublishConfiguration.apiURL(bundle: bundle, arguments: arguments)
         return PublishCenter(
-            publisher: try? Publisher(baseUrl: url, attest: attest, keychain: keychain),
+            publisher: try? Publisher(
+                baseUrl: url, attest: attest, keychain: keychain, cleaner: LocationStrippingCleaner()
+            ),
             attestSupported: attest.isSupported(),
             uiTestKeychain: memory
         )
@@ -153,6 +155,8 @@ extension PublishError {
             String(localized: "Publishing isn't available in this build.")
         case .AttestUnavailable:
             String(localized: "Publishing needs App Attest, which this device doesn't offer. The simulator never does.")
+        case .ImageLocation:
+            String(localized: "A picture in this leaf says where it was taken, and that could not be removed. Nothing was published.")
         case .Attest, .Keychain, .Render, .Protocol:
             String(localized: "Publishing failed. Try again later.")
         case .Network:

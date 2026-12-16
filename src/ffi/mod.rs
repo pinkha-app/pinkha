@@ -38,7 +38,8 @@ pub use migration::{
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
 };
 pub use publish::{
-    AppAttestProvider, AttestError, KeychainError, PublicationFfi, PublishError, PublishErrorCode,
+    AppAttestProvider, AttestError, CleanImage, ImageCleanError, KeychainError, PagePreviewFfi,
+    PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode, PublishImageCleaner,
     PublishKeychain, PublishOutcomeFfi, Publisher, StoredPublication,
 };
 pub use types::{

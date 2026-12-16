@@ -35,7 +35,7 @@ struct PublishingTests {
         let errors: [PublishError] = [
             .NotConfigured, .AttestUnavailable, .Attest(detail: "a"), .Keychain(detail: "k"),
             .Network(detail: "n"), .Throttled, .PageTooLarge(detail: "p"), .NotPublished,
-            .Render(detail: "r"), .Protocol(detail: "x"),
+            .Render(detail: "r"), .ImageLocation(file: "p.jpg"), .Protocol(detail: "x"),
         ]
         let codes: [PublishErrorCode] = [
             .payloadInvalid, .attestRequired, .attestInvalid, .attestCounter, .attestKeyUnknown,

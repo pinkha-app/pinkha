@@ -1047,8 +1047,14 @@ async fn a_page_over_the_limits_is_refused_before_the_manifest() {
         text: "many".into(),
         images,
     };
-    let error = rig.client.publish(leaf(), &source).await;
+    let id = leaf();
+    let error = rig.client.publish(id, &source).await;
     assert!(matches!(error, Err(PublishError::PageTooLarge(_))));
+    assert_eq!(
+        rig.client.publication_for_leaf(id),
+        Ok(None),
+        "a reserved, never filled page is not shown as published"
+    );
     assert!(!rig.server.log().iter().any(|line| line.starts_with("PUT")));
 }
 

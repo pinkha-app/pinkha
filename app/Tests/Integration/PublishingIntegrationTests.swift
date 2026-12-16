@@ -1,4 +1,8 @@
+import CoreGraphics
+import CryptoKit
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import Testing
 import PinkhaFFI
 import PinkhaCore
@@ -43,7 +47,7 @@ struct PublishingIntegrationTests {
         url: String, attest: FakeAttest, keychain: MemoryPublishKeychain
     ) throws -> PublishCenter {
         PublishCenter(
-            publisher: try Publisher(baseUrl: url, attest: attest, keychain: keychain),
+            publisher: try Publisher(baseUrl: url, attest: attest, keychain: keychain, cleaner: LocationStrippingCleaner()),
             attestSupported: attest.isSupported(),
             imagesDirectory: { FileManager.default.temporaryDirectory }
         )
@@ -137,7 +141,7 @@ struct PublishingIntegrationTests {
         let keychain = MemoryPublishKeychain()
         let leafId = UUID().uuidString.lowercased()
         let seeded = PublishCenter(
-            publisher: try Publisher(baseUrl: "", attest: FakeAttest(supported: false), keychain: keychain),
+            publisher: try Publisher(baseUrl: "", attest: FakeAttest(supported: false), keychain: keychain, cleaner: LocationStrippingCleaner()),
             attestSupported: false,
             uiTestKeychain: keychain
         )
@@ -148,5 +152,78 @@ struct PublishingIntegrationTests {
         let live = try center(url: "", attest: FakeAttest(supported: false), keychain: other)
         live.seedUITestPublication(leafId: leafId)
         #expect(live.publication(for: leafId) == nil)
+    }
+
+    // ── No location leaves the device ─────────────────────────────────────
+
+    /// A small JPEG that says it was taken in Paris.
+    private func jpegWithGPS() throws -> Data {
+        let context = try #require(CGContext(
+            data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        context.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        let image = try #require(context.makeImage())
+        let data = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        )
+        let gps: [CFString: Any] = [
+            kCGImagePropertyGPSLatitude: 48.8566, kCGImagePropertyGPSLatitudeRef: "N",
+            kCGImagePropertyGPSLongitude: 2.3522, kCGImagePropertyGPSLongitudeRef: "E",
+        ]
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyGPSDictionary: gps] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+
+    private func hasGPS(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else { return false }
+        return properties[kCGImagePropertyGPSDictionary] != nil
+    }
+
+    @Test func aPhotoWithGPSIsPublishedWithoutItNamedAfterTheCleanBytes() throws {
+        let (api, db) = try makeApi()
+        let images = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pinkha_publish_images_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: db)
+            try? FileManager.default.removeItem(at: images)
+        }
+        let photo = try jpegWithGPS()
+        #expect(hasGPS(photo), "the fixture must carry a location")
+        try photo.write(to: images.appendingPathComponent("photo.jpg"))
+        let leafId = try api.createLeaf(title: "Holiday")
+        _ = try api.addBlock(
+            leafId: leafId,
+            blockContentJson: #"{"Image":{"file":"photo.jpg","caption":[],"width":"Full"}}"#
+        )
+        let publisher = try Publisher(
+            baseUrl: unreachable, attest: FakeAttest(supported: true),
+            keychain: MemoryPublishKeychain(), cleaner: LocationStrippingCleaner()
+        )
+
+        let preview = try publisher.previewPage(api: api, leafId: leafId, imagesDir: images.path)
+
+        let asset = try #require(preview.assets.first)
+        #expect(!hasGPS(asset.data), "the published bytes carry no location")
+        let digest = SHA256.hash(data: asset.data).map { String(format: "%02x", $0) }.joined()
+        #expect(asset.name == "\(digest).jpg", "the name is the digest of the stripped bytes")
+        #expect(asset.data != photo)
+        #expect(preview.html.contains(asset.name))
+    }
+
+    @Test func theCleanerKeepsAPictureWithoutLocationByteForByte() throws {
+        let photo = try jpegWithGPS()
+        let stripped = try LocationStrippingCleaner().clean(data: photo, fileExtension: "jpg")
+        #expect(!hasGPS(stripped.data))
+        let again = try LocationStrippingCleaner().clean(data: stripped.data, fileExtension: "JPG")
+        #expect(again.data == stripped.data)
+        #expect(again.fileExtension == "jpg")
     }
 }

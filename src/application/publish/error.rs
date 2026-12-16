@@ -26,6 +26,9 @@ pub enum PublishError {
     /// This leaf has no token on this device.
     NotPublished,
     Render(String),
+    /// This image file still says where it was taken: the page is not
+    /// published, since it would be public.
+    ImageLocation(String),
     /// A response that breaks the contract.
     Protocol(String),
 }
@@ -43,6 +46,9 @@ impl fmt::Display for PublishError {
             Self::PageTooLarge(error) => write!(f, "{error}"),
             Self::NotPublished => write!(f, "this leaf is not published from this device"),
             Self::Render(detail) => write!(f, "render: {detail}"),
+            Self::ImageLocation(file) => {
+                write!(f, "{file} carries a location that could not be removed")
+            }
             Self::Protocol(detail) => write!(f, "unexpected response: {detail}"),
         }
     }
@@ -81,6 +87,7 @@ mod tests {
             PublishError::PageTooLarge(ManifestError::TooManyAssets { count: 2, max: 1 }),
             PublishError::NotPublished,
             PublishError::Render("r".into()),
+            PublishError::ImageLocation("i.jpg".into()),
             PublishError::Protocol("p".into()),
         ];
         for case in cases {

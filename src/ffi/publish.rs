@@ -21,7 +21,7 @@ use super::extractors::tokio_runtime;
 use super::validation::{parse_uuid, validate_string};
 use crate::application::publish::{
     self as flow, AppAttest, AttestFailure, PageSource, Publication, PublicationStore,
-    PublishClient, RenderedPage, plain_page::render_plain_page, shared_signing_lock,
+    PublishClient, RenderedPage, plain_page::render_plain_page, raster_asset, shared_signing_lock,
 };
 use crate::application::use_cases;
 use crate::infrastructure::publish_http::ReqwestTransport;
@@ -254,6 +254,9 @@ pub enum PublishError {
     Render {
         detail: String,
     },
+    ImageLocation {
+        file: String,
+    },
     Protocol {
         detail: String,
     },
@@ -286,6 +289,7 @@ impl From<flow::PublishError> for PublishError {
             },
             E::NotPublished => Self::NotPublished,
             E::Render(detail) => Self::Render { detail },
+            E::ImageLocation(file) => Self::ImageLocation { file },
             E::Protocol(detail) => Self::Protocol { detail },
         }
     }
@@ -331,6 +335,47 @@ fn count(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
+// ── Foreign: images leave without their location ──────────────────────────
+
+#[derive(Debug)]
+pub enum ImageCleanError {
+    LocationNotRemovable,
+    Failed { detail: String },
+}
+
+impl std::fmt::Display for ImageCleanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::LocationNotRemovable => write!(f, "location not removable"),
+            Self::Failed { detail } => write!(f, "{detail}"),
+        }
+    }
+}
+
+impl std::error::Error for ImageCleanError {}
+
+impl From<uniffi::UnexpectedUniFFICallbackError> for ImageCleanError {
+    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Failed {
+            detail: format!("unexpected host error: {}", error.reason),
+        }
+    }
+}
+
+/// An image without location, in the format its bytes really have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CleanImage {
+    pub data: Vec<u8>,
+    pub file_extension: String,
+}
+
+/// Removes the location from an image before it is published, implemented
+/// by the host (`VaultImageEncoder` on iOS). See `pinkha.udl`.
+#[uniffi::trait_interface]
+pub trait PublishImageCleaner: Send + Sync + std::fmt::Debug {
+    fn clean(&self, data: Vec<u8>, file_extension: String) -> Result<CleanImage, ImageCleanError>;
+}
+
 // ── The page of a leaf ────────────────────────────────────────────────────
 
 /// Until the reading renderer (`render_page`) lands, the plain page.
@@ -338,6 +383,7 @@ struct LeafPage<'a> {
     api: &'a PinkhaApi,
     leaf_id: Uuid,
     images_dir: PathBuf,
+    cleaner: &'a dyn PublishImageCleaner,
 }
 
 /// Reads an image block's file. A name that is not a bare file name
@@ -350,24 +396,73 @@ fn read_image(dir: &Path, file: &str) -> Option<Vec<u8>> {
     std::fs::read(dir.join(file)).ok()
 }
 
-impl PageSource for LeafPage<'_> {
-    fn render(
+/// An image block's asset, **cleaned before it is named**: every image
+/// goes through the host's location check, whatever its origin (an older
+/// image, a Notion import, a received `.pinkha`), and its content-addressed
+/// name and digest are those of the cleaned bytes — the only bytes that
+/// ever leave. A location that cannot be removed refuses the whole page.
+fn clean_asset(
+    cleaner: &dyn PublishImageCleaner,
+    dir: &Path,
+    file: &str,
+) -> Result<Option<flow::PageAsset>, flow::PublishError> {
+    let Some(bytes) = read_image(dir, file) else {
+        return Ok(None);
+    };
+    let extension = file.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+    match cleaner.clean(bytes, extension.to_string()) {
+        Ok(clean) => Ok(raster_asset(clean.data, &clean.file_extension)),
+        Err(ImageCleanError::LocationNotRemovable) => {
+            Err(flow::PublishError::ImageLocation(file.to_string()))
+        }
+        Err(ImageCleanError::Failed { detail }) => {
+            Err(flow::PublishError::Render(format!("{file}: {detail}")))
+        }
+    }
+}
+
+impl LeafPage<'_> {
+    fn render_leaf(
         &self,
         page_id: &str,
         linked: &std::collections::HashMap<Uuid, String>,
     ) -> Result<RenderedPage, flow::PublishError> {
         let leaf = use_cases::get_leaf(&self.api.uow(), self.leaf_id)
             .map_err(|error| flow::PublishError::Render(error.to_string()))?;
-        Ok(render_plain_page(&leaf, page_id, linked, &|file| {
-            read_image(&self.images_dir, file)
-        }))
+        render_plain_page(&leaf, page_id, linked, &|file| {
+            clean_asset(self.cleaner, &self.images_dir, file)
+        })
     }
+}
+
+impl PageSource for LeafPage<'_> {
+    fn render(
+        &self,
+        page_id: &str,
+        linked: &std::collections::HashMap<Uuid, String>,
+    ) -> Result<RenderedPage, flow::PublishError> {
+        self.render_leaf(page_id, linked)
+    }
+}
+
+/// What a page would carry, rendered without the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PagePreviewFfi {
+    pub html: String,
+    pub assets: Vec<PreviewAssetFfi>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewAssetFfi {
+    pub name: String,
+    pub data: Vec<u8>,
 }
 
 // ── The facade ────────────────────────────────────────────────────────────
 
 pub struct Publisher {
     client: PublishClient<ReqwestTransport>,
+    cleaner: Arc<dyn PublishImageCleaner>,
 }
 
 impl Publisher {
@@ -377,6 +472,7 @@ impl Publisher {
         base_url: String,
         attest: Arc<dyn AppAttestProvider>,
         keychain: Arc<dyn PublishKeychain>,
+        cleaner: Arc<dyn PublishImageCleaner>,
     ) -> Result<Self, PublishError> {
         validate_string(&base_url, "base_url").map_err(PublishError::from)?;
         let transport =
@@ -388,7 +484,7 @@ impl Publisher {
             Arc::new(ForeignKeychain(keychain)),
         )
         .with_signing_lock(shared_signing_lock());
-        Ok(Self { client })
+        Ok(Self { client, cleaner })
     }
 
     pub fn is_configured(&self) -> bool {
@@ -409,6 +505,7 @@ impl Publisher {
             api: &api,
             leaf_id,
             images_dir: PathBuf::from(images_dir),
+            cleaner: self.cleaner.as_ref(),
         };
         let outcome = tokio_runtime().block_on(self.client.publish(leaf_id, &source))?;
         Ok(PublishOutcomeFfi {
@@ -418,6 +515,43 @@ impl Publisher {
             uploaded_images: count(outcome.uploaded_images),
             skipped_images: count(outcome.skipped_images),
             uploaded_html: outcome.uploaded_html,
+        })
+    }
+
+    /// Renders the leaf's page as it would be published — images cleaned
+    /// and named — without asking the server. Image `src`s point under
+    /// `/preview/`.
+    pub fn preview_page(
+        &self,
+        api: Arc<PinkhaApi>,
+        leaf_id: String,
+        images_dir: String,
+    ) -> Result<PagePreviewFfi, PublishError> {
+        validate_string(&images_dir, "images_dir")?;
+        let leaf_id = parse_uuid(&leaf_id)?;
+        let source = LeafPage {
+            api: &api,
+            leaf_id,
+            images_dir: PathBuf::from(images_dir),
+            cleaner: self.cleaner.as_ref(),
+        };
+        let linked = self
+            .client
+            .publications()?
+            .into_iter()
+            .map(|known| (known.leaf_id, known.url))
+            .collect();
+        let page = source.render_leaf("preview", &linked)?;
+        Ok(PagePreviewFfi {
+            html: String::from_utf8_lossy(&page.html).into_owned(),
+            assets: page
+                .assets()
+                .iter()
+                .map(|asset| PreviewAssetFfi {
+                    name: asset.name.clone(),
+                    data: asset.bytes.clone(),
+                })
+                .collect(),
         })
     }
 
@@ -550,6 +684,48 @@ mod tests {
             }));
         assert!(matches!(too_large, PublishError::PageTooLarge { detail } if detail.contains('2')));
         assert!(!PublishError::Throttled.to_string().is_empty());
+    }
+
+    #[derive(Debug)]
+    struct Refusing(bool);
+
+    impl PublishImageCleaner for Refusing {
+        fn clean(&self, data: Vec<u8>, _: String) -> Result<CleanImage, ImageCleanError> {
+            if self.0 {
+                Err(ImageCleanError::Failed {
+                    detail: "decoder".into(),
+                })
+            } else {
+                Ok(CleanImage {
+                    data,
+                    file_extension: "avif".into(),
+                })
+            }
+        }
+    }
+
+    #[test]
+    fn a_cleaner_failure_names_the_file_and_other_formats_stay_home() {
+        let dir = std::env::temp_dir().join(format!("pinkha-clean-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("a.jpg"), b"jpeg").expect("write");
+        let failed = clean_asset(&Refusing(true), &dir, "a.jpg");
+        assert!(
+            matches!(failed, Err(flow::PublishError::Render(detail)) if detail.contains("a.jpg"))
+        );
+        // Cleaned into a format pages do not carry: left out, not refused.
+        assert_eq!(clean_asset(&Refusing(false), &dir, "a.jpg"), Ok(None));
+        assert_eq!(clean_asset(&Refusing(true), &dir, "missing.jpg"), Ok(None));
+        let host: ImageCleanError = uniffi::UnexpectedUniFFICallbackError::new("oops").into();
+        assert!(host.to_string().contains("oops"));
+        assert!(!ImageCleanError::LocationNotRemovable.to_string().is_empty());
+        assert_eq!(
+            PublishError::from(flow::PublishError::ImageLocation("g.jpg".into())),
+            PublishError::ImageLocation {
+                file: "g.jpg".into()
+            }
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -4210,6 +4210,219 @@ public func FfiConverterTypePinkhaApi_lower(_ value: PinkhaApi) -> UInt64 {
 
 
 /**
+ * Published pages are public: every image goes through the host's
+ * location check and strip before it is named and uploaded (on iOS,
+ * `VaultImageEncoder`). Called off the main thread; never calls back.
+ */
+public protocol PublishImageCleaner: AnyObject, Sendable {
+    
+    func clean(data: Data, fileExtension: String) throws  -> CleanImage
+    
+}
+/**
+ * Published pages are public: every image goes through the host's
+ * location check and strip before it is named and uploaded (on iOS,
+ * `VaultImageEncoder`). Called off the main thread; never calls back.
+ */
+open class PublishImageCleanerImpl: PublishImageCleaner, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_publishimagecleaner(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_publishimagecleaner(handle, $0) }
+    }
+
+    
+
+    
+open func clean(data: Data, fileExtension: String)throws  -> CleanImage  {
+    return try  FfiConverterTypeCleanImage_lift(try rustCallWithError(FfiConverterTypeImageCleanError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publishimagecleaner_clean(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(data),
+        FfiConverterString.lower(fileExtension),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePublishImageCleaner {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePublishImageCleaner = UniffiVTableCallbackInterfacePublishImageCleaner(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypePublishImageCleaner.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PublishImageCleaner: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypePublishImageCleaner.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PublishImageCleaner: handle missing in uniffiClone")
+            }
+        },
+        clean: { (
+            uniffiHandle: UInt64,
+            data: RustBuffer,
+            fileExtension: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> CleanImage in
+                guard let uniffiObj = try? FfiConverterTypePublishImageCleaner.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.clean(
+                     data: try FfiConverterData.lift(data),
+                     fileExtension: try FfiConverterString.lift(fileExtension)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeCleanImage_lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeImageCleanError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePublishImageCleaner> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePublishImageCleaner>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitPublishImageCleaner() {
+    uniffi_pinkha_fn_init_callback_vtable_publishimagecleaner(UniffiCallbackInterfacePublishImageCleaner.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublishImageCleaner: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<PublishImageCleaner>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = PublishImageCleaner
+
+    public static func lift(_ handle: UInt64) throws -> PublishImageCleaner {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PublishImageCleanerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: PublishImageCleaner) -> UInt64 {
+         if let rustImpl = value as? PublishImageCleanerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublishImageCleaner {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PublishImageCleaner, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishImageCleaner_lift(_ handle: UInt64) throws -> PublishImageCleaner {
+    return try FfiConverterTypePublishImageCleaner.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishImageCleaner_lower(_ value: PublishImageCleaner) -> UInt64 {
+    return FfiConverterTypePublishImageCleaner.lower(value)
+}
+
+
+
+
+
+
+/**
  * The Keychain, implemented by the host. The App Attest key id lives on
  * this device only; page tokens are synchronized (iCloud Keychain), so
  * any device of the account can update or unpublish a page.
@@ -4591,6 +4804,12 @@ public protocol PublisherProtocol: AnyObject, Sendable {
     
     func isConfigured()  -> Bool
     
+    /**
+     * The page as it would be published (images cleaned and named),
+     * without the server.
+     */
+    func previewPage(api: PinkhaApi, leafId: String, imagesDir: String) throws  -> PagePreviewFfi
+    
     func publicationForLeaf(leafId: String) throws  -> PublicationFfi?
     
     func publications() throws  -> [PublicationFfi]
@@ -4654,14 +4873,15 @@ open class Publisher: PublisherProtocol, @unchecked Sendable {
     /**
      * `base_url`: the API's address; empty when this build has none.
      */
-public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: PublishKeychain)throws  {
+public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: PublishKeychain, cleaner: PublishImageCleaner)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypePublishError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_constructor_publisher_new(
         FfiConverterString.lower(baseUrl),
         FfiConverterTypeAppAttestProvider_lower(attest),
-        FfiConverterTypePublishKeychain_lower(keychain),uniffiCallStatus
+        FfiConverterTypePublishKeychain_lower(keychain),
+        FfiConverterTypePublishImageCleaner_lower(cleaner),uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -4697,6 +4917,22 @@ open func isConfigured() -> Bool  {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_publisher_is_configured(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The page as it would be published (images cleaned and named),
+     * without the server.
+     */
+open func previewPage(api: PinkhaApi, leafId: String, imagesDir: String)throws  -> PagePreviewFfi  {
+    return try  FfiConverterTypePagePreviewFfi_lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_preview_page(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePinkhaApi_lower(api),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(imagesDir),uniffiCallStatus
     )
 })
 }
@@ -5610,6 +5846,63 @@ public func FfiConverterTypeBulkOutcomeFfi_lift(_ buf: RustBuffer) throws -> Bul
 #endif
 public func FfiConverterTypeBulkOutcomeFfi_lower(_ value: BulkOutcomeFfi) -> RustBuffer {
     return FfiConverterTypeBulkOutcomeFfi.lower(value)
+}
+
+
+/**
+ * An image without location, in the format its bytes really have.
+ */
+public struct CleanImage: Equatable, Hashable {
+    public var data: Data
+    public var fileExtension: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(data: Data, fileExtension: String) {
+        self.data = data
+        self.fileExtension = fileExtension
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CleanImage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCleanImage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CleanImage {
+        return
+            try CleanImage(
+                data: FfiConverterData.read(from: &buf), 
+                fileExtension: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CleanImage, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.data, into: &buf)
+        FfiConverterString.write(value.fileExtension, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCleanImage_lift(_ buf: RustBuffer) throws -> CleanImage {
+    return try FfiConverterTypeCleanImage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCleanImage_lower(_ value: CleanImage) -> RustBuffer {
+    return FfiConverterTypeCleanImage.lower(value)
 }
 
 
@@ -6883,6 +7176,117 @@ public func FfiConverterTypeNotionPageSummaryFfi_lower(_ value: NotionPageSummar
 
 
 /**
+ * A page as it would be published, rendered without the server.
+ */
+public struct PagePreviewFfi: Equatable, Hashable {
+    public var html: String
+    public var assets: [PreviewAssetFfi]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(html: String, assets: [PreviewAssetFfi]) {
+        self.html = html
+        self.assets = assets
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PagePreviewFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePagePreviewFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PagePreviewFfi {
+        return
+            try PagePreviewFfi(
+                html: FfiConverterString.read(from: &buf), 
+                assets: FfiConverterSequenceTypePreviewAssetFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PagePreviewFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.html, into: &buf)
+        FfiConverterSequenceTypePreviewAssetFfi.write(value.assets, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePagePreviewFfi_lift(_ buf: RustBuffer) throws -> PagePreviewFfi {
+    return try FfiConverterTypePagePreviewFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePagePreviewFfi_lower(_ value: PagePreviewFfi) -> RustBuffer {
+    return FfiConverterTypePagePreviewFfi.lower(value)
+}
+
+
+public struct PreviewAssetFfi: Equatable, Hashable {
+    public var name: String
+    public var data: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, data: Data) {
+        self.name = name
+        self.data = data
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PreviewAssetFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePreviewAssetFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PreviewAssetFfi {
+        return
+            try PreviewAssetFfi(
+                name: FfiConverterString.read(from: &buf), 
+                data: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PreviewAssetFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterData.write(value.data, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePreviewAssetFfi_lift(_ buf: RustBuffer) throws -> PreviewAssetFfi {
+    return try FfiConverterTypePreviewAssetFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePreviewAssetFfi_lower(_ value: PreviewAssetFfi) -> RustBuffer {
+    return FfiConverterTypePreviewAssetFfi.lower(value)
+}
+
+
+/**
  * A published leaf (its token stays in Rust and the Keychain).
  */
 public struct PublicationFfi: Equatable, Hashable {
@@ -7890,6 +8294,90 @@ public func FfiConverterTypeAttestError_lower(_ value: AttestError) -> RustBuffe
 
 
 public 
+enum ImageCleanError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * The image carries a location that could not be removed.
+     */
+    case LocationNotRemovable
+    case Failed(detail: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension ImageCleanError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImageCleanError: FfiConverterRustBuffer {
+    typealias SwiftType = ImageCleanError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImageCleanError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .LocationNotRemovable
+        case 2: return .Failed(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ImageCleanError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .LocationNotRemovable:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .Failed(detail):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImageCleanError_lift(_ buf: RustBuffer) throws -> ImageCleanError {
+    return try FfiConverterTypeImageCleanError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImageCleanError_lower(_ value: ImageCleanError) -> RustBuffer {
+    return FfiConverterTypeImageCleanError.lower(value)
+}
+
+
+public 
 enum KeychainError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
@@ -8337,6 +8825,12 @@ enum PublishError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case Render(detail: String
     )
     /**
+     * An image of the leaf still says where it was taken, and that could
+     * not be removed: nothing was uploaded.
+     */
+    case ImageLocation(file: String
+    )
+    /**
      * A response that breaks the contract.
      */
     case Protocol(detail: String
@@ -8393,7 +8887,10 @@ public struct FfiConverterTypePublishError: FfiConverterRustBuffer {
         case 10: return .Render(
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 11: return .Protocol(
+        case 11: return .ImageLocation(
+            file: try FfiConverterString.read(from: &buf)
+            )
+        case 12: return .Protocol(
             detail: try FfiConverterString.read(from: &buf)
             )
 
@@ -8455,8 +8952,13 @@ public struct FfiConverterTypePublishError: FfiConverterRustBuffer {
             FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Protocol(detail):
+        case let .ImageLocation(file):
             writeInt(&buf, Int32(11))
+            FfiConverterString.write(file, into: &buf)
+            
+        
+        case let .Protocol(detail):
+            writeInt(&buf, Int32(12))
             FfiConverterString.write(detail, into: &buf)
             
         }
@@ -9599,6 +10101,31 @@ fileprivate struct FfiConverterSequenceTypeNotionPageSummaryFfi: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePreviewAssetFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [PreviewAssetFfi]
+
+    public static func write(_ value: [PreviewAssetFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePreviewAssetFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PreviewAssetFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PreviewAssetFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePreviewAssetFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePublicationFfi: FfiConverterRustBuffer {
     typealias SwiftType = [PublicationFfi]
 
@@ -10271,6 +10798,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_vault_unavailable_leaves() != 36476) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_publishimagecleaner_clean() != 24918) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_publishkeychain_attest_key_id() != 8963) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10290,6 +10820,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_publisher_is_configured() != 20847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_preview_page() != 31508) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_publisher_publication_for_leaf() != 56821) {
@@ -10340,12 +10873,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_constructor_pinkhaapi_open_vault() != 27781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_constructor_publisher_new() != 35378) {
+    if (uniffi_pinkha_checksum_constructor_publisher_new() != 10643) {
         return InitializationResult.apiChecksumMismatch
     }
 
     uniffiCallbackInitAppAttestProvider()
     uniffiCallbackInitMigrationProgressListener()
+    uniffiCallbackInitPublishImageCleaner()
     uniffiCallbackInitPublishKeychain()
     uniffiCallbackInitVaultFiles()
     return InitializationResult.ok

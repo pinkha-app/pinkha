@@ -220,13 +220,29 @@ impl<T: Transport> PublishClient<T> {
             .into_iter()
             .map(|known| (known.leaf_id, known.url))
             .collect();
-        let page = source.render(&publication.page_id, &linked)?;
-        let manifest = page.manifest();
-        manifest
-            .validate(&self.limits)
-            .map_err(PublishError::PageTooLarge)?;
-        let body = serde_json::to_vec(&manifest)
-            .map_err(|error| PublishError::Render(error.to_string()))?;
+        let prepared = source
+            .render(&publication.page_id, &linked)
+            .and_then(|page| {
+                let manifest = page.manifest();
+                manifest
+                    .validate(&self.limits)
+                    .map_err(PublishError::PageTooLarge)?;
+                let body = serde_json::to_vec(&manifest)
+                    .map_err(|error| PublishError::Render(error.to_string()))?;
+                Ok((page, body))
+            });
+        let (page, body) = match prepared {
+            Ok(prepared) => prepared,
+            Err(refusal) => {
+                // A page reserved by this call and never filled is not a
+                // publication: forget it, so the leaf does not show a link
+                // that answers 404. The server keeps nothing worth undoing.
+                if first_publish {
+                    let _ = self.store.remove_publication(&publication.page_id);
+                }
+                return Err(refusal);
+            }
+        };
 
         let path = format!("/pages/{}", publication.page_id);
         let response = match self

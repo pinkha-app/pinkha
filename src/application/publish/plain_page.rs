@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use publish_api::AssetKind;
 use uuid::Uuid;
 
+use super::error::PublishError;
 use super::page::{PageAsset, RenderedPage};
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf};
 
@@ -78,8 +79,10 @@ fn plain(spans: &[InlineText]) -> String {
 struct Renderer<'a> {
     page_id: &'a str,
     linked: &'a HashMap<Uuid, String>,
-    image: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    image: &'a ImageLoader<'a>,
     page: RenderedPage,
+    /// The first image that must not travel: the whole page is refused.
+    refusal: Option<PublishError>,
 }
 
 impl Renderer<'_> {
@@ -144,19 +147,19 @@ impl Renderer<'_> {
         }
     }
 
-    /// Only JPEG, PNG, GIF and WebP travel; anything else (HEIC, SVG) is
-    /// left out rather than published in a format the page refuses.
     fn image(&mut self, file: &str, caption: &[InlineText], out: &mut String) {
-        let Some(kind) = file
-            .rsplit_once('.')
-            .and_then(|(_, ext)| AssetKind::from_extension(&ext.to_ascii_lowercase()))
-        else {
+        if self.refusal.is_some() {
             return;
+        }
+        let asset = match (self.image)(file) {
+            Ok(Some(asset)) => asset,
+            Ok(None) => return,
+            Err(refusal) => {
+                self.refusal = Some(refusal);
+                return;
+            }
         };
-        let Some(bytes) = (self.image)(file) else {
-            return;
-        };
-        let name = self.page.add_asset(PageAsset::new(bytes, kind));
+        let name = self.page.add_asset(asset);
         out.push_str(&format!(
             "<figure><img src=\"/{}/{name}\" alt=\"{}\">",
             self.page_id,
@@ -169,18 +172,33 @@ impl Renderer<'_> {
     }
 }
 
-/// Renders `leaf` as its page. `image` reads an image block's file by name.
+/// Gives the page asset of an image block's file, by its name — its bytes
+/// already cleaned of any location, its name computed from those bytes.
+/// `Ok(None)`: the image stays out of the page (missing, or a format pages
+/// do not carry). `Err`: the whole page must not be published.
+pub type ImageLoader<'a> = dyn Fn(&str) -> Result<Option<PageAsset>, PublishError> + 'a;
+
+/// The asset for raster bytes in a format pages carry (JPEG, PNG, GIF,
+/// WebP), by extension; none for anything else (HEIC, SVG, AVIF…).
+pub fn raster_asset(bytes: Vec<u8>, extension: &str) -> Option<PageAsset> {
+    let kind = AssetKind::from_extension(&extension.to_ascii_lowercase())?;
+    Some(PageAsset::new(bytes, kind))
+}
+
+/// Renders `leaf` as its page. `image` turns an image block's file into
+/// its asset, or refuses the page.
 pub fn render_plain_page(
     leaf: &Leaf,
     page_id: &str,
     linked: &HashMap<Uuid, String>,
-    image: &dyn Fn(&str) -> Option<Vec<u8>>,
-) -> RenderedPage {
+    image: &ImageLoader<'_>,
+) -> Result<RenderedPage, PublishError> {
     let mut renderer = Renderer {
         page_id,
         linked,
         image,
         page: RenderedPage::default(),
+        refusal: None,
     };
     let title = escape(&plain(&leaf.title));
     let mut body = String::new();
@@ -195,9 +213,12 @@ pub fn render_plain_page(
 <title>{title}</title><style>{STYLE}</style></head>\
 <body><main><h1>{title}</h1>{body}</main></body></html>"
     );
+    if let Some(refusal) = renderer.refusal {
+        return Err(refusal);
+    }
     let mut page = renderer.page;
     page.html = html.into_bytes();
-    page
+    Ok(page)
 }
 
 #[cfg(test)]
@@ -224,8 +245,16 @@ mod tests {
 
     fn render(leaf: &Leaf, linked: &HashMap<Uuid, String>) -> (String, RenderedPage) {
         let page = render_plain_page(leaf, "pageid", linked, &|file| {
-            (file != "missing.jpg").then(|| file.as_bytes().to_vec())
-        });
+            if file == "missing.jpg" {
+                return Ok(None);
+            }
+            let extension = file.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+            Ok(raster_asset(
+                file.to_ascii_lowercase().into_bytes(),
+                extension,
+            ))
+        })
+        .unwrap_or_default();
         (
             String::from_utf8(page.html.clone()).unwrap_or_default(),
             page,
@@ -348,5 +377,34 @@ mod tests {
         assert!(html.contains(&format!("src=\"/pageid/{name}\" alt=\"A cat\"")));
         assert!(html.contains("<figcaption>A cat</figcaption>"));
         assert_eq!(html.matches("<img").count(), 2);
+    }
+
+    #[test]
+    fn an_image_that_must_not_travel_refuses_the_whole_page() {
+        let page = leaf(vec![
+            block(BlockContent::Image {
+                file: "a.jpg".into(),
+                caption: vec![],
+                width: ImageWidth::Full,
+            }),
+            block(BlockContent::Image {
+                file: "gps.jpg".into(),
+                caption: vec![],
+                width: ImageWidth::Full,
+            }),
+        ]);
+        let calls = std::cell::Cell::new(0);
+        let result = render_plain_page(&page, "pageid", &HashMap::new(), &|file| {
+            calls.set(calls.get() + 1);
+            if file == "gps.jpg" {
+                Err(PublishError::ImageLocation(file.into()))
+            } else {
+                Ok(raster_asset(b"clean".to_vec(), "jpg"))
+            }
+        });
+        assert_eq!(result, Err(PublishError::ImageLocation("gps.jpg".into())));
+        assert_eq!(calls.get(), 2);
+        assert!(raster_asset(b"x".to_vec(), "heic").is_none());
+        assert!(raster_asset(b"x".to_vec(), "PNG").is_some());
     }
 }
