@@ -38,8 +38,10 @@ mod books;
 pub mod fs;
 mod index;
 mod leaves;
+mod lens;
 mod links;
 pub mod paths;
+mod refresh;
 mod scan;
 mod shelf_file;
 mod shelves;
@@ -62,6 +64,7 @@ pub use fs::{
 pub use index::Place;
 
 use index::Index;
+use lens::Lens;
 
 /// The time zone the store reads and writes dates in, shareable across threads.
 pub trait StoreZone: WallClockZone + Send + Sync {}
@@ -77,6 +80,8 @@ pub struct MarkdownVaultStore {
 /// What one operation sees: the files, the zone, the locked index.
 pub(crate) struct Vault<'a> {
     fs: &'a dyn VaultFileSystem,
+    /// The same files, for what only a [`Lens`] does: batches.
+    lens: &'a Lens<'a>,
     zone: &'a dyn WallClockZone,
     index: &'a Index,
     /// Book schemas read during this operation, by book id.
@@ -84,12 +89,21 @@ pub(crate) struct Vault<'a> {
     /// What the index knew of the items it forgot during this operation:
     /// an iCloud placeholder keeps that record (PHASE-2 § 3.2).
     remembered: std::cell::RefCell<scan::Remembered>,
+    /// The link names the leaf being parsed could not resolve.
+    misses: std::cell::RefCell<std::collections::BTreeSet<String>>,
+    /// Set by an incremental refresh: what it cannot do as a full rebuild
+    /// would (two files claiming one id, an id that changed) is noted in
+    /// `escalate`, and the refresh hands over to a full rebuild.
+    strict: std::cell::Cell<bool>,
+    escalate: std::cell::Cell<bool>,
 }
 
 impl MarkdownVaultStore {
     /// Opens the vault behind `fs`, with its index at `index_path` (outside
-    /// the vault; `":memory:"` for an index that lives as long as the store),
-    /// and indexes every file. Reading writes nothing in the vault.
+    /// the vault; `":memory:"` for an index that lives as long as the store).
+    /// An index built by this version catches up with what changed
+    /// ([`MarkdownVaultStore::refresh`]); any other is rebuilt from the
+    /// files. Reading writes nothing in the vault.
     pub fn open(
         fs: Arc<dyn VaultFileSystem>,
         index_path: &str,
@@ -100,7 +114,7 @@ impl MarkdownVaultStore {
             zone,
             index: Mutex::new(Index::open(index_path)?),
         };
-        store.rebuild_index()?;
+        store.with(|vault| vault.refresh(None).map(|_| ()))?;
         Ok(store)
     }
 
@@ -121,9 +135,64 @@ impl MarkdownVaultStore {
     /// any column rename an interruption left half done (§ 9.7) — the only
     /// writes a reindex makes, and they complete a change Pinkha started.
     pub fn rebuild_index(&self) -> Result<(), PinkhaError> {
+        self.with(|vault| vault.full_rebuild().map(|_| ()))
+    }
+
+    /// Catches the index up with the files (PHASE-2-VAULT-APP § 7.1): the
+    /// whole vault for `None`, else the given paths (a folder with all it
+    /// holds). One `walk`, a comparison with what the index knew, one
+    /// `read_many` for what changed; only folders whose structure changed
+    /// are read again. Gives the leaves whose record changed, appeared or
+    /// went away, for the app to reload what shows them.
+    pub fn refresh(&self, paths: Option<&[String]>) -> Result<Vec<Uuid>, PinkhaError> {
+        self.with(|vault| vault.refresh(paths))
+    }
+
+    /// The whole index as canonical text: every record, link, unresolved
+    /// name and file row, sorted. For tests that compare two indexes (an
+    /// incremental refresh against a full rebuild).
+    #[doc(hidden)]
+    pub fn index_dump(&self) -> Result<String, PinkhaError> {
         self.with(|vault| {
-            vault.rebuild()?;
-            vault.finish_pending_renames()
+            let mut out = String::new();
+            for place in [index::Place::Live, index::Place::Compost] {
+                for record in vault.index.leaves(place)? {
+                    out.push_str(&serde_json::to_value(&record)?.to_string());
+                    out.push('\n');
+                }
+                for record in vault.index.shelves(place)? {
+                    out.push_str(&serde_json::to_value(&record)?.to_string());
+                    out.push('\n');
+                }
+                for record in vault.index.books(place)? {
+                    out.push_str(&serde_json::to_value(&record)?.to_string());
+                    out.push('\n');
+                }
+            }
+            for (source, target) in vault.index.all_links()? {
+                out.push_str(&format!("link {source} -> {target}\n"));
+            }
+            for (path, row) in vault.index.files_within("")? {
+                out.push_str(&format!("file {path} {row:?}\n"));
+            }
+            Ok(out)
+        })
+    }
+
+    /// The live leaves whose file iCloud holds unresolved versions of
+    /// (PHASE-2-VAULT-APP § 4.2), as of the last refresh.
+    pub fn conflicted_leaves(&self) -> Result<Vec<Uuid>, PinkhaError> {
+        self.with(|vault| {
+            let mut out = Vec::new();
+            for (path, row) in vault.index.files_within("")? {
+                if row.has_conflicts
+                    && let Some(leaf) = vault.index.leaf_at(&path)?
+                    && leaf.place == index::Place::Live
+                {
+                    out.push(leaf.id);
+                }
+            }
+            Ok(out)
         })
     }
 
@@ -179,14 +248,23 @@ impl MarkdownVaultStore {
         work: impl FnOnce(&Vault<'_>) -> Result<T, PinkhaError>,
     ) -> Result<T, PinkhaError> {
         let index = self.index.lock().unwrap_or_else(|e| e.into_inner());
+        let lens = Lens::new(self.fs.as_ref());
         let vault = Vault {
-            fs: self.fs.as_ref(),
+            fs: &lens,
+            lens: &lens,
             zone: self.zone.as_ref(),
             index: &index,
             schemas: Default::default(),
             remembered: Default::default(),
+            misses: Default::default(),
+            strict: Default::default(),
+            escalate: Default::default(),
         };
-        work(&vault).map_err(vault_error)
+        let outcome = work(&vault);
+        // What Pinkha wrote is known by its bytes, not yet by its date. A
+        // failure here costs only a reread at the next refresh.
+        let _ = vault.note_touches(lens.take_touches());
+        outcome.map_err(vault_error)
     }
 }
 
@@ -300,5 +378,7 @@ pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
 
 #[cfg(test)]
 mod placeholder_tests;
+#[cfg(test)]
+mod refresh_tests;
 #[cfg(test)]
 mod tests;

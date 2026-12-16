@@ -23,8 +23,12 @@ impl Vault<'_> {
     pub(crate) fn load_leaf(&self, id: Uuid) -> Result<Leaf, PinkhaError> {
         let mut record = self.live_leaf(id)?;
         if self.fs.kind(&record.path)? != Some(EntryKind::File) {
-            // Moved or renamed outside the app: found again by its id (§ 5.1).
-            self.rebuild()?;
+            // Moved or renamed outside the app: found again by its id
+            // (§ 5.1) — its folder first, then the whole vault (PHASE-2 § 7.1).
+            self.refresh(Some(&[paths::parent(&record.path).to_string()]))?;
+            if self.live_leaf(id).is_err() {
+                self.refresh(None)?;
+            }
             record = self.live_leaf(id)?;
         }
         let text = self.fs.read(&record.path)?;
@@ -50,7 +54,7 @@ impl Vault<'_> {
             fresh.has_stored_id = record.has_stored_id;
             fresh.id_path = record.id_path.clone();
             self.index.put_leaf(&fresh)?;
-            self.index.set_links(id, &targets)?;
+            self.index_links(id, &targets)?;
             return Ok(parsed.leaf);
         }
         Ok(self.parse_record(&record)?.leaf)

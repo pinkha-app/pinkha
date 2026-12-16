@@ -16,6 +16,9 @@ pub struct IndexLinks<'a> {
     pub index: &'a Index,
     pub fs: &'a dyn VaultFileSystem,
     pub current: Option<Uuid>,
+    /// Where to note the names that resolved to nothing (`unresolved_links`,
+    /// PHASE-2-VAULT-APP § 7.1); `None` when the caller does not index them.
+    pub misses: Option<&'a std::cell::RefCell<std::collections::BTreeSet<String>>>,
 }
 
 /// Where a verse passage is cached (§ 2.6, O4).
@@ -41,6 +44,20 @@ impl IndexLinks<'_> {
             return None;
         }
         let name = paths::file_name(target);
+        let found = self.resolve_name(target, name);
+        if found.is_none() {
+            self.missed(name);
+        }
+        found
+    }
+
+    fn missed(&self, name: &str) {
+        if let Some(misses) = self.misses {
+            misses.borrow_mut().insert(paths::name_key(name));
+        }
+    }
+
+    fn resolve_name(&self, target: &str, name: &str) -> Option<LeafRecord> {
         let mut candidates = self
             .index
             .live_leaves_with_stem(&paths::name_key(name))
@@ -107,7 +124,11 @@ impl VaultLinks for IndexLinks<'_> {
             .index
             .live_books_with_base(&paths::name_key(name))
             .ok()?;
-        found.first().map(|b| b.id)
+        let id = found.first().map(|b| b.id);
+        if id.is_none() {
+            self.missed(name);
+        }
+        id
     }
 
     fn passage(&self, reference: &str) -> Option<VersePassage> {

@@ -37,9 +37,17 @@ pub(crate) struct Found {
 /// PHASE-2-VAULT-APP), since its file cannot be read.
 #[derive(Default)]
 pub(crate) struct Remembered {
-    leaves: HashMap<String, (LeafRecord, Vec<Uuid>)>,
-    shelves: HashMap<String, ShelfRecord>,
-    books: HashMap<String, BookRecord>,
+    pub leaves: HashMap<String, RememberedLeaf>,
+    pub shelves: HashMap<String, ShelfRecord>,
+    pub books: HashMap<String, BookRecord>,
+}
+
+/// A forgotten leaf: its record, what it linked to, what it could not resolve.
+#[derive(Clone)]
+pub(crate) struct RememberedLeaf {
+    pub record: LeafRecord,
+    pub links: Vec<Uuid>,
+    pub unresolved: Vec<String>,
 }
 
 /// True when `error` says the file is an iCloud placeholder.
@@ -71,7 +79,9 @@ struct FoundLeaf {
     deleted_at: Option<String>,
     modified: String,
     /// For a placeholder: the record it keeps, and what it linked to.
-    placeholder: Option<(LeafRecord, Vec<Uuid>)>,
+    placeholder: Option<RememberedLeaf>,
+    /// The id the file states, when another file holds it.
+    claimed_id: Option<Uuid>,
 }
 
 /// A shelf's name: its `.pinkha.yaml` name while the folder still agrees
@@ -113,23 +123,50 @@ impl Vault<'_> {
             let mut found = Found::default();
             self.collect_contents("", &Ctx::default(), &mut found)?;
             self.commit(found)?;
-            let mut found = Found::default();
-            if self.fs.kind(COMPOST_DIR)? == Some(EntryKind::Dir) {
-                self.collect_compost(COMPOST_DIR, &mut found)?;
-            }
-            self.commit(found)?;
-            for mut leaf in self.index.leaves(Place::Compost)? {
-                if let Some(origin) = origins.get(&leaf.id) {
-                    leaf.origin_dir = Some(origin.clone());
-                    let ctx = self.container_of(origin)?;
-                    leaf.shelf_id = ctx.shelf;
-                    leaf.book_id = ctx.book;
-                    leaf.parent_leaf_id = ctx.parent;
-                    self.index.put_leaf(&leaf)?;
-                }
-            }
-            Ok(())
+            self.collect_compost_into_index(&origins)
         })
+    }
+
+    /// Reads `.trash/` into the index, the live library being indexed
+    /// already; a discarded leaf whose origin is known keeps it.
+    pub(crate) fn collect_compost_into_index(
+        &self,
+        origins: &HashMap<Uuid, String>,
+    ) -> Result<(), PinkhaError> {
+        let mut found = Found::default();
+        if self.fs.kind(COMPOST_DIR)? == Some(EntryKind::Dir) {
+            self.collect_compost(COMPOST_DIR, &mut found)?;
+        }
+        self.commit(found)?;
+        for mut leaf in self.index.leaves(Place::Compost)? {
+            // A placeholder brings the origin it had (its id may have changed).
+            let origin = origins.get(&leaf.id).or(leaf.origin_dir.as_ref()).cloned();
+            if let Some(origin) = origin {
+                leaf.origin_dir = Some(origin.clone());
+                let ctx = self.container_of(&origin)?;
+                leaf.shelf_id = ctx.shelf;
+                leaf.book_id = ctx.book;
+                leaf.parent_leaf_id = ctx.parent;
+                self.index.put_leaf(&leaf)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads one leaf file into `found` (a placeholder included); gives
+    /// its id, `None` when the file cannot be read as a leaf.
+    pub(crate) fn find_leaf(
+        &self,
+        path: &str,
+        ctx: &Ctx,
+        place: Place,
+        found: &mut Found,
+    ) -> Result<Option<Uuid>, PinkhaError> {
+        Ok(self.first_read(path, ctx, place)?.map(|leaf| {
+            let id = leaf.id;
+            found.leaves.push(leaf);
+            id
+        }))
     }
 
     /// Indexes a live folder again after it moved (or came back from the
@@ -205,17 +242,22 @@ impl Vault<'_> {
         Ok(())
     }
 
-    fn remember_leaf(&self, record: LeafRecord) -> Result<(), PinkhaError> {
+    pub(crate) fn remember_leaf(&self, record: LeafRecord) -> Result<(), PinkhaError> {
         let links = self.index.links_from(record.id)?;
-        self.remembered
-            .borrow_mut()
-            .leaves
-            .insert(record.path.clone(), (record, links));
+        let unresolved = self.index.unresolved_of(record.id)?;
+        self.remembered.borrow_mut().leaves.insert(
+            record.path.clone(),
+            RememberedLeaf {
+                record,
+                links,
+                unresolved,
+            },
+        );
         Ok(())
     }
 
     /// Everything the index holds, before a rebuild forgets it.
-    fn remember_everything(&self) -> Result<(), PinkhaError> {
+    pub(crate) fn remember_everything(&self) -> Result<(), PinkhaError> {
         for place in [Place::Live, Place::Compost] {
             for leaf in self.index.leaves(place)? {
                 self.remember_leaf(leaf)?;
@@ -242,7 +284,7 @@ impl Vault<'_> {
     ) -> Result<FoundLeaf, PinkhaError> {
         let modified = time_text(self.fs.modified(path)?);
         let remembered = self.remembered.borrow().leaves.get(path).cloned();
-        let (record, links) = match remembered {
+        let known = match remembered {
             Some(known) => known,
             None => {
                 let stem = paths::leaf_stem(paths::file_name(path)).unwrap_or_default();
@@ -273,10 +315,16 @@ impl Vault<'_> {
                     fingerprint: String::new(),
                     origin_dir: None,
                     available: false,
+                    claimed_id: None,
                 };
-                (record, vec![])
+                RememberedLeaf {
+                    record,
+                    links: vec![],
+                    unresolved: vec![],
+                }
             }
         };
+        let record = &known.record;
         Ok(FoundLeaf {
             path: path.to_string(),
             text: String::new(),
@@ -288,7 +336,8 @@ impl Vault<'_> {
             created: Some(record.created_at.clone()),
             deleted_at: record.deleted_at.clone(),
             modified: record.updated_at.clone(),
-            placeholder: Some((record, links)),
+            placeholder: Some(known.clone()),
+            claimed_id: record.claimed_id,
         })
     }
 
@@ -340,6 +389,7 @@ impl Vault<'_> {
             modified,
             text,
             placeholder: None,
+            claimed_id: None,
         }))
     }
 
@@ -415,7 +465,13 @@ impl Vault<'_> {
         parent: &Ctx,
         found: &mut Found,
     ) -> Result<Ctx, PinkhaError> {
-        if let Some(book) = self.read_book_folder(dir, Place::Live)? {
+        if let Some(mut book) = self.read_book_folder(dir, Place::Live)? {
+            // A book folder copied in Finder: the first one read keeps the
+            // id, the copy gets a provisional one (as a leaf does, § 5.1).
+            if found.books.iter().any(|b| b.id == book.id) {
+                book.claimed_id = Some(book.id);
+                book.id = provisional_leaf_id(dir);
+            }
             let ctx = Ctx {
                 book: Some(book.id),
                 ..Ctx::default()
@@ -423,7 +479,12 @@ impl Vault<'_> {
             found.books.push(book);
             return Ok(ctx);
         }
-        let shelf = self.read_shelf_folder(dir, Place::Live, parent.shelf)?;
+        let mut shelf = self.read_shelf_folder(dir, Place::Live, parent.shelf)?;
+        if found.shelves.iter().any(|s| s.id == shelf.id) {
+            shelf.claimed_id = Some(shelf.id);
+            shelf.id = provisional_leaf_id(dir);
+            shelf.has_file = false;
+        }
         let ctx = Ctx {
             shelf: Some(shelf.id),
             ..Ctx::default()
@@ -432,7 +493,11 @@ impl Vault<'_> {
         Ok(ctx)
     }
 
-    fn read_book_folder(&self, dir: &str, place: Place) -> Result<Option<BookRecord>, PinkhaError> {
+    pub(crate) fn read_book_folder(
+        &self,
+        dir: &str,
+        place: Place,
+    ) -> Result<Option<BookRecord>, PinkhaError> {
         let (base_path, text) = match self.base_in(dir) {
             Ok(Some(found)) => found,
             Ok(None) => return Ok(None),
@@ -481,6 +546,7 @@ impl Vault<'_> {
             updated_at: modified,
             deleted_at,
             notion_id: book.notion_id,
+            claimed_id: None,
         }))
     }
 
@@ -533,6 +599,7 @@ impl Vault<'_> {
                 .unwrap_or_else(|| modified.clone()),
             updated_at: modified,
             deleted_at,
+            claimed_id: None,
         })
     }
 
@@ -544,29 +611,30 @@ impl Vault<'_> {
         if dir != COMPOST_DIR {
             if self.fs.kind(&paths::join(dir, SHELF_FILE))? == Some(EntryKind::File) {
                 let parent = self.live_shelf_at(paths::parent(origin))?;
-                found
-                    .shelves
-                    .push(self.read_shelf_folder(dir, Place::Compost, parent)?);
+                let mut shelf = self.read_shelf_folder(dir, Place::Compost, parent)?;
+                // A discarded copy never takes the id of a live shelf.
+                if found.shelves.iter().any(|s| s.id == shelf.id)
+                    || self.index.shelf(shelf.id)?.is_some()
+                {
+                    shelf.claimed_id = Some(shelf.id);
+                    shelf.id = provisional_leaf_id(dir);
+                    shelf.has_file = false;
+                }
+                found.shelves.push(shelf);
                 return Ok(());
             }
-            if let Some(book) = self.read_book_folder(dir, Place::Compost)? {
+            if let Some(mut book) = self.read_book_folder(dir, Place::Compost)? {
+                if found.books.iter().any(|b| b.id == book.id)
+                    || self.index.book(book.id)?.is_some()
+                {
+                    book.claimed_id = Some(book.id);
+                    book.id = provisional_leaf_id(dir);
+                }
                 found.books.push(book);
                 return Ok(());
             }
         }
-        let ctx = Ctx {
-            shelf: self.live_shelf_at(origin)?,
-            parent: self
-                .index
-                .leaf_at(&format!("{origin}{}", paths::LEAF_EXTENSION))?
-                .filter(|l| l.place == Place::Live)
-                .map(|l| l.id),
-            book: self
-                .index
-                .book_at(origin)?
-                .filter(|b| b.place == Place::Live)
-                .map(|b| b.id),
-        };
+        let ctx = self.compost_read_ctx(dir)?;
         let entries = self.sorted_entries(dir)?;
         let mut stems = HashSet::new();
         for entry in entries.iter().filter(|e| e.kind == EntryKind::File) {
@@ -588,6 +656,25 @@ impl Vault<'_> {
         Ok(())
     }
 
+    /// What a leaf in a folder of the compost is read as: the live
+    /// containers its mirrored path names.
+    pub(crate) fn compost_read_ctx(&self, dir: &str) -> Result<Ctx, PinkhaError> {
+        let origin = out_of_compost(dir);
+        Ok(Ctx {
+            shelf: self.live_shelf_at(origin)?,
+            parent: self
+                .index
+                .leaf_at(&format!("{origin}{}", paths::LEAF_EXTENSION))?
+                .filter(|l| l.place == Place::Live)
+                .map(|l| l.id),
+            book: self
+                .index
+                .book_at(origin)?
+                .filter(|b| b.place == Place::Live)
+                .map(|b| b.id),
+        })
+    }
+
     fn live_shelf_at(&self, dir: &str) -> Result<Option<Uuid>, PinkhaError> {
         if dir.is_empty() {
             return Ok(None);
@@ -601,16 +688,34 @@ impl Vault<'_> {
 
     /// Puts what a walk found into the index: ids first (so links resolve),
     /// then every leaf read again with links.
-    fn commit(&self, found: Found) -> Result<(), PinkhaError> {
+    pub(crate) fn commit(&self, found: Found) -> Result<(), PinkhaError> {
         let Found {
             mut leaves,
             shelves,
             books,
         } = found;
         for shelf in &shelves {
+            if self.strict.get()
+                && self
+                    .index
+                    .shelf(shelf.id)?
+                    .is_some_and(|s| s.path != shelf.path)
+            {
+                // Two folders claim one shelf id: which one a rebuild
+                // keeps depends on the order it reads them in.
+                self.escalate.set(true);
+            }
             self.index.put_shelf(shelf)?;
         }
         for book in &books {
+            if self.strict.get()
+                && self
+                    .index
+                    .book(book.id)?
+                    .is_some_and(|b| b.path != book.path)
+            {
+                self.escalate.set(true);
+            }
             self.forget_schema(book.id);
             self.index.put_book(book)?;
         }
@@ -630,8 +735,16 @@ impl Vault<'_> {
                 .leaf(leaf.id)?
                 .is_some_and(|r| r.path != leaf.path);
             if taken.contains(&leaf.id) || elsewhere {
+                // A refresh cannot tell which of the two a full rebuild
+                // would keep (it sees only what changed): it hands over.
+                if self.strict.get() {
+                    self.escalate.set(true);
+                }
                 let fresh = provisional_leaf_id(&leaf.path);
                 renamed.push((leaf.id, fresh, paths::subpage_dir(&leaf.path).to_string()));
+                if leaf.placeholder.is_none() {
+                    leaf.claimed_id = Some(leaf.id);
+                }
                 leaf.id = fresh;
                 leaf.has_stored_id = false;
             }
@@ -674,12 +787,13 @@ impl Vault<'_> {
                 fingerprint: String::new(),
                 origin_dir: None,
                 available: leaf.placeholder.is_none(),
+                claimed_id: leaf.claimed_id,
             })?;
         }
         // …then each leaf read with them; a placeholder keeps its record.
         for leaf in &leaves {
-            if let Some((known, links)) = &leaf.placeholder {
-                let mut record = known.clone();
+            if let Some(known) = &leaf.placeholder {
+                let mut record = known.record.clone();
                 record.id = leaf.id;
                 record.path = leaf.path.clone();
                 record.place = leaf.place;
@@ -693,7 +807,8 @@ impl Vault<'_> {
                 };
                 record.available = false;
                 self.index.put_leaf(&record)?;
-                self.index.set_links(record.id, links)?;
+                self.index.set_links(record.id, &known.links)?;
+                self.index.set_unresolved(record.id, &known.unresolved)?;
                 continue;
             }
             let parsed =
@@ -709,9 +824,10 @@ impl Vault<'_> {
                 &leaf.modified,
             )?;
             record.has_stored_id = leaf.has_stored_id;
+            record.claimed_id = leaf.claimed_id;
             record.fingerprint = fingerprint(&leaf.text);
             self.index.put_leaf(&record)?;
-            self.index.set_links(record.id, &targets)?;
+            self.index_links(record.id, &targets)?;
         }
         Ok(())
     }
@@ -723,6 +839,8 @@ impl Vault<'_> {
                 Ok(text) => text,
                 // Finished once it downloads: the next reindex comes back here.
                 Err(e) if is_placeholder(&e) => continue,
+                // Gone since the last refresh of its folder: nothing to finish.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(e) => return Err(e.into()),
             };
             let Ok(extras) = BaseExtras::from_text(&text) else {
@@ -766,7 +884,7 @@ impl Vault<'_> {
                 continue;
             }
             let renamed = apply_row_edits(&parsed.frontmatter, &edits);
-            let links = self.links(Some(row.id));
+            let links = self.quiet_links();
             let values = read_row(&book, &renamed, &parsed.leaf.title, &links, self.zone).values;
             let stale_keys = edits
                 .iter()
@@ -795,7 +913,7 @@ impl Vault<'_> {
         for (column, _) in extras.pending_renames() {
             extras.clear_renamed_from(column);
         }
-        let links = self.links(None);
+        let links = self.quiet_links();
         let inline = LeafInline { links: &links };
         let ctx = BaseContext::new(&record.path).with_inline(&inline);
         let text = write_base(&book, &ctx, Some(&extras));

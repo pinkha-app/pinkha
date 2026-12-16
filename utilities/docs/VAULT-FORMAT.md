@@ -1873,9 +1873,8 @@ disque. 150 sur 150 passent. Trois vérifications disent leur écart avec
 ### 20.5 Restes connus
 
 - Le renommage de clé sur place (S10).
-- La reconstruction complète à l'ouverture : correcte, mais elle relit
-  tout ; la phase 2 la rendra incrémentale (date et taille des fichiers),
-  et `NSFilePresenter` réindexera fichier par fichier.
+- ~~La reconstruction complète à l'ouverture~~ : incrémentale depuis R3
+  (§ 20.8).
 - `book_schema` relit le `.base` une fois par opération ; un cache entre
   opérations viendra avec la mesure.
 
@@ -1958,4 +1957,28 @@ Deux décisions de Gloire, issue #436.
 - Étagère dont le `.pinkha.yaml` est fantôme, livre dont le `.base` l'est :
   ils gardent leur enregistrement ; un renommage de colonne attend ses lignes
   fantômes.
+
+### 20.8 L'index incrémental (phase 2, R3)
+
+`PHASE-2-VAULT-APP.md` § 7.1. L'ouverture ne reconstruit plus l'index : elle
+le **rattrape**.
+
+- Table `files` : par chemin suivi (feuilles, `.base`, `.pinkha.yaml`,
+  dossiers vivants ; tout `.trash/`), la date (ms), la taille, l'état de
+  téléchargement, le conflit, l'empreinte. Table `unresolved_links` : les noms
+  qu'une feuille n'a pas pu résoudre.
+- `refresh(paths)` : un `walk`, la comparaison avec `files`, un `read_many`
+  de ce qui a changé ; un changement de **structure** (un dossier, un `.md`
+  qui apparaît ou disparaît, un `.base`, un `.pinkha.yaml`) relit le dossier.
+  Puis les liens qui peuvent se résoudre autrement sont relus.
+- **Invariant, prouvé par un test de propriété** : pour toute suite de
+  changements faits par d'autres apps, `refresh` donne l'index que donne une
+  reconstruction complète. Ce qu'il ne sait pas trancher (un `id` revendiqué
+  deux fois, un `id` changé, un très gros changement), il le passe à une
+  reconstruction.
+- Reconstruction complète : premier passage, index d'une autre version,
+  `rebuild_index()`. Elle lit aussi en un `walk` et un `read_many`.
+- `load` d'un fichier introuvable : `refresh` de son dossier, puis du vault.
+- Dossier copié (même `.pinkha.yaml` ou `.base`) : la copie reçoit un id
+  provisoire, comme une feuille (§ 5.1), au lieu d'écraser l'original.
 

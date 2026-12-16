@@ -980,6 +980,46 @@ dans les réglages. `finish_pending_renames` tourne après les deux.
 **`load_leaf` sur un fichier introuvable** appelle `refresh` du dossier parent,
 puis, seulement si l'`id` reste introuvable, `refresh(None)`.
 
+**Tranché dans R3** (issue #446) — là où ce paragraphe se taisait :
+
+- **Relier « depuis l'index » relit quand même le fichier source.** L'index
+  ne garde pas le texte ; reparser une source (lue en lot avec le reste) est
+  plus simple et plus sûr que d'y stocker chaque nom de lien. Ce qui est
+  relié à nouveau : les feuilles qui liaient une feuille dont le chemin, le
+  titre, l'endroit, la disponibilité ou le parent a changé ; celles dont un
+  `unresolved_links` nomme un nom qui apparaît, disparaît ou change (feuilles
+  **et** `.base`) ; les parents des dossiers relus (leurs sous-pages).
+- **Ce qu'un refresh ne sait pas trancher, il le passe à une reconstruction
+  complète** : deux fichiers (ou deux dossiers copiés) qui revendiquent un
+  même `id`, un fichier dont l'`id` a changé, une étagère ou un livre oublié
+  dont un autre dossier revendique l'`id`, plus de ¼ du vault changé (au-delà
+  de 64 chemins). Ce sont des cas rares ; la propriété « incrémental ≡
+  complet » tient parce que le refresh s'arrête là.
+- **Un dossier copié dans le Finder** (même `.pinkha.yaml` ou même `.base`) :
+  le premier lu garde l'`id`, la copie reçoit un `id` provisoire et garde
+  l'autre dans `claimed_id` — comme une feuille (VAULT-FORMAT § 5.1).
+  Avant R3, la copie écrasait silencieusement l'enregistrement de l'original.
+- **Ce que Pinkha écrit** n'est pas une nouvelle : chaque écriture, déplacement
+  ou retrait du store est noté dans `files` (empreinte connue, date inconnue).
+  Le refresh suivant relit ces fichiers en lot, trouve les mêmes octets, et ne
+  signale que les feuilles dont autre chose que la date a changé.
+- **Le compost se relit entier** quand il change, ou quand la structure de la
+  Library change (un élément jeté appartient au dossier que son origine nomme).
+- Une seule table pour l'état iCloud : `files.has_conflicts` tient lieu de la
+  table `conflicts` du § 4.2 ; `conflicted_leaves()` en donne les feuilles.
+- `refresh(paths)` rend les feuilles touchées ; la reconstruction complète lit
+  elle aussi en un `walk` et un `read_many`.
+- Les tables `files` et `unresolved_links` portent la version 2 de l'index
+  (`PRAGMA user_version`) ; un index d'une autre version se reconstruit.
+
+**Mesuré dans R3** (M3 Max, `--release`, disque, `StdFileSystem`, 2 500
+feuilles, 25 étagères, 12 liens par feuille ; test `measure_2500_leaves`,
+ignoré par défaut) : premier passage **0,81 s** ; réouverture sans changement
+**13 ms** ; réouverture avec 20 feuilles changées **58 ms** ; reconstruction
+complète **0,73 s**. Avec des titres qui se répètent d'une étagère à l'autre
+(« Note 7 » dans chacune), la résolution des liens décode chaque homonyme : le
+premier passage monte à 2,1 s — à reprendre avec la mesure de l'iPhone (D6).
+
 ### 7.2 Ce que ça coûte — mesuré, puis estimé
 
 **Mesure 1 — le store Rust** (2026-12-16, M3 Max, `--release`, disque
