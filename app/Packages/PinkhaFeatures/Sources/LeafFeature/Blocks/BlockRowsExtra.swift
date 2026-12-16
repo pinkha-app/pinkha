@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaCore
+import PinkhaDesignSystem
 
 // ── Quote ─────────────────────────────────────────────────────────────────────
 
@@ -64,8 +65,7 @@ public struct CalloutRowView: View {
             Button {
                 emojiPickerOpen = true
             } label: {
-                Text(icon)
-                    .font(.system(size: 24))
+                IconView(icon: icon, size: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

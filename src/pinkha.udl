@@ -55,6 +55,8 @@ dictionary BlockSearchHitFfi {
     LeafMetaFfi doc;
     string block_id;
     string snippet;
+    u32 match_start;
+    u32 match_len;
 };
 
 /// Bundle of search results across every library surface, returned by
@@ -392,6 +394,27 @@ interface PinkhaApi {
     /// The leaf as Markdown, for apps that are not Pinkha.
     [Throws=PinkhaError]
     string export_leaf_markdown(string leaf_id);
+
+    // ── Verses of the ONT Bible ─────────────────────────────────────────
+    // May reach the network: call from `Task.detached`. `cache_dir` keeps
+    // corpus files between launches.
+
+    /// Quotable books and units, as JSON.
+    [Throws=PinkhaError]
+    string ont_verse_catalog(string cache_dir);
+
+    /// A new verse block's content for `reference`, as `add_block` JSON.
+    [Throws=PinkhaError]
+    string ont_verse_block(string reference, string cache_dir);
+
+    /// Refreshes the leaf's verse blocks; JSON `[{block_id, content}]` of
+    /// the ones that changed.
+    [Throws=PinkhaError]
+    string refresh_leaf_verses(string leaf_id, string cache_dir);
+
+    /// The passage's address on the ONT site.
+    [Throws=PinkhaError]
+    string ont_verse_web_url(string reference);
 
     /// Écrit un instantané horodaté dans `dir` et n'y garde que les `keep`
     /// plus récents. Renvoie le chemin écrit.

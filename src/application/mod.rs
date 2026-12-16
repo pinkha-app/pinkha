@@ -5,5 +5,7 @@ pub mod repository;
 pub mod resilience;
 pub mod shelf_repository;
 pub mod shelf_use_cases;
+pub mod text_fold;
 pub mod unit_of_work;
 pub mod use_cases;
+pub mod verse_corpus;

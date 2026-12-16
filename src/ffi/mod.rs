@@ -19,6 +19,7 @@ mod share;
 mod shelves;
 mod types;
 mod validation;
+mod verses;
 
 pub use error::PinkhaError;
 pub use types::{

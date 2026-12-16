@@ -26,7 +26,8 @@ use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf};
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon};
+use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
@@ -249,7 +250,11 @@ fn remap_blocks_with_images(
                 }
                 remap_runs(caption, ids)
             }
-            BlockContent::Divider | BlockContent::Breadcrumb | BlockContent::Code { .. } => {}
+            // A verse points at the ONT site, never at a leaf: nothing to remap.
+            BlockContent::Divider
+            | BlockContent::Breadcrumb
+            | BlockContent::Code { .. }
+            | BlockContent::Verse { .. } => {}
         }
         remap_blocks_with_images(&mut block.children, ids, images);
     }
@@ -369,10 +374,15 @@ fn blocks_to_markdown(
                 let hashes = "#".repeat((*level as usize + 1).clamp(2, 6));
                 format!("{hashes} {}", runs_to_markdown(text))
             }
-            BlockContent::Quote { icon, text } => match icon {
-                Some(i) => format!("{indent}> {i} {}", runs_to_markdown(text)),
-                None => format!("{indent}> {}", runs_to_markdown(text)),
-            },
+            // An SF Symbol icon is a name only the app can draw: outside it,
+            // the callout keeps its words and drops the icon.
+            BlockContent::Quote {
+                icon: Some(i),
+                text,
+            } if !i.is_empty() && !is_symbol_icon(i) => {
+                format!("{indent}> {i} {}", runs_to_markdown(text))
+            }
+            BlockContent::Quote { text, .. } => format!("{indent}> {}", runs_to_markdown(text)),
             BlockContent::Todo { text, done } => {
                 format!(
                     "{indent}- [{}] {}",
@@ -399,11 +409,39 @@ fn blocks_to_markdown(
             ),
             BlockContent::Embed { url } if url.starts_with("pinkha://") => continue,
             BlockContent::Embed { url } => format!("{indent}{url}"),
+            BlockContent::Verse { reference, passage } => {
+                match verse_to_markdown(reference, passage.as_ref(), &indent) {
+                    Some(quote) => quote,
+                    None => continue,
+                }
+            }
             BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
         };
         out.push(line);
         blocks_to_markdown(&block.children, depth + 1, title_of_leaf, out);
     }
+}
+
+/// A verse block as a quotation, followed by where it comes from: the
+/// attribution and the link travel with the text, wherever it is pasted.
+/// `None` for a reference that names no passage (nothing to point at).
+fn verse_to_markdown(
+    reference: &str,
+    passage: Option<&VersePassage>,
+    indent: &str,
+) -> Option<String> {
+    let parsed = VerseReference::parse(reference).ok()?;
+    let source = match passage {
+        Some(p) => format!("{}, {ONT_ATTRIBUTION}", p.label()),
+        None => ONT_ATTRIBUTION.to_string(),
+    };
+    let mut lines = Vec::new();
+    if let Some(p) = passage {
+        lines.push(format!("{indent}> {}", p.plain_text()));
+        lines.push(format!("{indent}>"));
+    }
+    lines.push(format!("{indent}> — {source} · {}", parsed.web_url()));
+    Some(lines.join("\n"))
 }
 
 /// The leaf as Markdown, for any app that is not Pinkha. Sub-pages appear as
@@ -477,6 +515,29 @@ mod tests {
         assert_eq!(
             md,
             "# Title\n\n## Part\n\n**bold** and [site](https://example.com)\n\n- [x] done\n\n- item\n\n> 💡 tip\n\n```rust\nfn main() {}\n```\n\n---\n"
+        );
+    }
+
+    #[test]
+    fn markdown_drops_a_symbol_icon_but_keeps_an_emoji() {
+        let mut leaf = Leaf::new(vec![]);
+        leaf.blocks = vec![
+            block(BlockContent::Quote {
+                icon: Some("sf:lightbulb.fill".into()),
+                text: vec![run("symbol", vec![])],
+            }),
+            block(BlockContent::Quote {
+                icon: Some("💡".into()),
+                text: vec![run("emoji", vec![])],
+            }),
+            block(BlockContent::Quote {
+                icon: Some(String::new()),
+                text: vec![run("blank", vec![])],
+            }),
+        ];
+        assert_eq!(
+            leaf_to_markdown(&leaf, &|_| None),
+            "> symbol\n\n> 💡 emoji\n\n> blank\n"
         );
     }
 

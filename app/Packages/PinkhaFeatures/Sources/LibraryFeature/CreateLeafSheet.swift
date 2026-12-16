@@ -356,9 +356,13 @@ public struct CreateLeafSheet: View {
                 Label("Icon", systemImage: "face.smiling")
                     .foregroundStyle(.primary)
                 Spacer()
-                Text(standaloneStyle.icon ?? "Choose…")
-                    .font(.title3)
-                    .foregroundStyle(standaloneStyle.icon == nil ? .secondary : .primary)
+                if let icon = standaloneStyle.icon {
+                    IconView(icon: icon, textStyle: .title3)
+                } else {
+                    Text("Choose…")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
                 if standaloneStyle.icon != nil {
                     Button(role: .destructive) {
                         standaloneStyle.icon = nil

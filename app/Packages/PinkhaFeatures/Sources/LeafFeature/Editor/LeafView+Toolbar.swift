@@ -471,15 +471,15 @@ extension LeafView {
     /// Every "add a block" entry point lands here. An image needs a source
     /// first, so it opens the source dialog instead of an empty block.
     func insertBlock(_ type: NewBlockType) {
-        guard type == .image else {
+        guard type == .image || type == .verse else {
             vm.addBlock(type: type, afterId: vm.activeBlockId)
             return
         }
         // From the block picker sheet: let it finish dismissing before the
-        // dialog presents, or UIKit drops the second presentation.
+        // next sheet presents, or UIKit drops the second presentation.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
-            showingImageInsertion = true
+            if type == .image { showingImageInsertion = true } else { showingVerseInsertion = true }
         }
     }
 }

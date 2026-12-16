@@ -112,7 +112,7 @@ private struct BoardCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let icon, !icon.isEmpty {
-                    Text(icon).font(.title3)
+                    IconView(icon: icon, textStyle: .title3)
                 }
                 Text(titleText.isEmpty ? "Untitled" : titleText)
                     .font(.subheadline.weight(.medium))

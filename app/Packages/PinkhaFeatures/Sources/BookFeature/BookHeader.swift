@@ -144,8 +144,7 @@ public struct BookHeaderView: View {
         Menu {
             iconMenuContent
         } label: {
-            Text(vm.icon ?? "🗂️")
-                .font(.system(size: 58))
+            IconView(icon: vm.icon ?? "🗂️", size: 58, platesSymbol: vm.cover != nil)
                 .frame(width: 76, height: 76)
                 .contentShape(Rectangle())
         }

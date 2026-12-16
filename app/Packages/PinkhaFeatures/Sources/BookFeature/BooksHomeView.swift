@@ -123,8 +123,7 @@ private struct BookRow: View {
     @ViewBuilder
     private var iconView: some View {
         if let icon = db.icon, !icon.isEmpty {
-            Text(icon)
-                .font(.title2)
+            IconView(icon: icon, textStyle: .title2)
                 .frame(width: 34, height: 34)
         } else {
             Image(systemName: "book")

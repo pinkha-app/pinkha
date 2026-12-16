@@ -45,6 +45,8 @@ public struct LeafView: View {
     @State var showingBlockPicker = false
     /// The image sources dialog (Photos, camera, Files, paste).
     @State var showingImageInsertion = false
+    /// The passage picker for a verse of La Bible ONT.
+    @State var showingVerseInsertion = false
     @State var editMode: EditMode = .inactive
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
@@ -652,6 +654,16 @@ public struct LeafView: View {
         .sheet(isPresented: $showingBlockPicker) {
             BlockPickerSheet { type in insertBlock(type) }
         }
+        .sheet(isPresented: $showingVerseInsertion) {
+            VerseInsertionSheet(api: vm.api) { content in
+                vm.addVerse(content, afterId: vm.activeBlockId)
+            }
+            .presentationDetents([.medium, .large])
+        }
+        // The corpus may have changed since the verses were quoted. Rust
+        // fetches at most the manifest (cached five minutes) unless a book
+        // actually changed.
+        .task(id: vm.leafId) { await vm.refreshVerses() }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
                 createdAt: vm.createdAt,

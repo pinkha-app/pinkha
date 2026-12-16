@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
 import LeafFeature
 
 /// Mobile-first default — vertical column of cards, one per entry.
@@ -391,8 +392,7 @@ private struct ListRow: View {
     private var iconView: some View {
         Group {
             if let icon, !icon.isEmpty {
-                Text(icon)
-                    .font(.system(size: 32))
+                IconView(icon: icon, size: 32)
             } else {
                 Image(systemName: "doc.text")
                     .font(.system(size: 22))

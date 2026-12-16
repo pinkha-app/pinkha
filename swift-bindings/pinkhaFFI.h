@@ -598,6 +598,21 @@ void uniffi_pinkha_fn_method_pinkhaapi_move_shelf_to(uint64_t ptr, RustBuffer id
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_notion_already_imported(uint64_t ptr, RustBuffer ids, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ONT_VERSE_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ONT_VERSE_BLOCK
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_ont_verse_block(uint64_t ptr, RustBuffer reference, RustBuffer cache_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ONT_VERSE_CATALOG
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ONT_VERSE_CATALOG
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_ont_verse_catalog(uint64_t ptr, RustBuffer cache_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ONT_VERSE_WEB_URL
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ONT_VERSE_WEB_URL
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_ont_verse_web_url(uint64_t ptr, RustBuffer reference, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 void uniffi_pinkha_fn_method_pinkhaapi_outdent_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustCallStatus *_Nonnull out_status
@@ -636,6 +651,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_query_book_json(uint64_t ptr, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_query_book_with_rollups_json(uint64_t ptr, RustBuffer book_id, RustBuffer view_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REFRESH_LEAF_VERSES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REFRESH_LEAF_VERSES
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_refresh_leaf_verses(uint64_t ptr, RustBuffer leaf_id, RustBuffer cache_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RENAME_PROPERTY
@@ -1576,6 +1596,24 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_notion_already_imported(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_BLOCK
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_CATALOG
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_CATALOG
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_catalog(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_WEB_URL
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_WEB_URL
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_web_url(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_outdent_block(void
@@ -1621,6 +1659,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_query_book_json(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_query_book_with_rollups_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REFRESH_LEAF_VERSES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REFRESH_LEAF_VERSES
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_refresh_leaf_verses(void
     
 );
 #endif
