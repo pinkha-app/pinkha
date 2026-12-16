@@ -54,6 +54,10 @@ reader ── https://pages.pinkha.app/<id> ──► CloudFront (no JS, CSP, 5-
    the AWS provider can do it, and what happens past the plan's limits
    (throttling or refusal). Check before relying on it.
 
+The API contract (routes, token, App Attest, limits) is
+[`utilities/docs/PUBLISH-API.md`](../../utilities/docs/PUBLISH-API.md), its types
+the `crates/publish-api` crate.
+
 The API (`api.tf`) stays empty until `api_zip` points at a build of the server
 crate. Code updates go through `cargo lambda deploy`, never through Terraform.
 
