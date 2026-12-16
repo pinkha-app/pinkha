@@ -16,6 +16,18 @@ import XCTest
 
 final class ReaderCustomizeSheetUITests: XCTestCase {
 
+    /// The library is ephemeral under `--ui-test-data`, the app-wide
+    /// rendering is not: it lives in `UserDefaults`, and an « Apply to All
+    /// Leaves » of one run would set the next run's theme and size. The
+    /// argument domain (`-key value`) shadows the stored values for this
+    /// launch only: Original, and no stored default (a string is not the
+    /// `Data` the app reads, so it falls back to `LeafReaderSettings()`).
+    static let launchArguments = [
+        "--ui-test-data", "--ui-test-reader-customize",
+        "-pinkha.settings.theme", "original",
+        "-pinkha.settings.defaultReaderSettings", "none",
+    ]
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -26,13 +38,72 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
     /// exercised, and it keeps the flag count in the app at one.
     private func openCustomizeSheet() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-test-data", "--ui-test-reader-customize"]
+        app.launchArguments = Self.launchArguments
         app.launch()
-
-        let row = app.staticTexts.byLabel("Seeded Leaf 1")
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "seeded leaf never appeared")
-        row.tap()
+        openLeaf("Seeded Leaf 1", in: app)
         return app
+    }
+
+    /// Taps a seeded row; `--ui-test-reader-customize` then presents the
+    /// customize sheet of that leaf on appear.
+    private func openLeaf(_ title: String, in app: XCUIApplication) {
+        // `firstMatch`: once opened, a leaf also shows in the Recent strip.
+        let row = app.staticTexts.byLabel(title).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "\(title) never appeared")
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Customize Theme"].waitForExistence(timeout: 10),
+                      "customize sheet did not present for \(title)")
+    }
+
+    /// Confirm closes the customize sheet, Close the « Themes & Settings »
+    /// one beneath, and the navigation bar's first button goes back to the
+    /// Library.
+    private func leaveLeaf(in app: XCUIApplication) {
+        app.buttons["Confirm"].tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "no Themes & Settings sheet")
+        close.tap()
+        let back = app.navigationBars.buttons.element(boundBy: 0)
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "no back button")
+        back.tap()
+    }
+
+    /// Scrolls the controls by about a fifth of their height: a swipe goes
+    /// a screen at a time and jumps over a slider it should stop on.
+    private func nudgeUp(_ controls: XCUIElement) {
+        let from = controls.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let to = controls.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        from.press(forDuration: 0.05, thenDragTo: to)
+    }
+
+    private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// The percentage's digits only: « 90 % » in French, « 90% » in English.
+    private func textSize(in app: XCUIApplication) -> String {
+        element("reader-text-size-value", in: app).label.filter(\.isNumber)
+    }
+
+    /// Mean colour of a small square at the preview's top-left corner, where
+    /// only the paper shows: the theme's background, measured on screen.
+    private func paperColour(of preview: XCUIElement) -> [Double] {
+        let image = preview.screenshot().image
+        guard let cg = image.cgImage else { return [] }
+        let side = 6
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8,
+                                bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        // Draw only the corner (4 pt in) into the 6×6 context.
+        let scale = image.scale
+        context?.draw(cg, in: CGRect(x: -4 * scale, y: -(CGFloat(cg.height) - CGFloat(side) - 4 * scale),
+                                     width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        var sum = [0.0, 0.0, 0.0]
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            for c in 0..<3 { sum[c] += Double(pixels[i + c]) }
+        }
+        return sum.map { $0 / Double(side * side) }
     }
 
     private func attach(_ app: XCUIApplication, named name: String) {
@@ -99,7 +170,11 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         // reader's.
         let paragraphs = preview.textViews
         XCTAssertGreaterThanOrEqual(paragraphs.count, 2, "the preview needs two paragraphs")
-        let spacing = app.sliders.element(boundBy: 1)
+        // The Themes and Text sections sit above it: bring it on screen.
+        let spacing = app.sliders["reader-slider-paragraph"]
+        let controls = app.descendants(matching: .any)["reader-theme-controls"].firstMatch
+        for _ in 0..<12 where !spacing.isHittable { nudgeUp(controls) }
+        XCTAssertTrue(spacing.isHittable, "paragraph spacing slider out of reach")
         spacing.adjust(toNormalizedSliderPosition: 0)
         let tight = paragraphs.element(boundBy: 1).frame.minY
         attach(app, named: "customize-paragraph-spacing-min")
@@ -109,7 +184,6 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
         XCTAssertGreaterThan(loose - tight, 15,
                              "the paragraph spacing slider did not move the second paragraph")
 
-        let controls = app.descendants(matching: .any)["reader-theme-controls"].firstMatch
         let reset = app.buttons["Reset Theme"]
         for _ in 0..<6 where !(reset.exists && reset.isHittable) {
             controls.swipeUp()
@@ -133,11 +207,76 @@ final class ReaderCustomizeSheetUITests: XCTestCase {
 
         app.buttons["reader-font-picker"].tap()
 
-        XCTAssertTrue(app.staticTexts["Original"].waitForExistence(timeout: 3),
+        // A font row is a button named after its font. Not « Original »:
+        // the Original theme swatch carries that word too.
+        XCTAssertTrue(app.buttons["Athelas"].waitForExistence(timeout: 3),
                       "font list did not expand in place")
         XCTAssertTrue(app.staticTexts["Customize Theme"].exists,
                       "sheet title disappeared — the picker pushed or presented "
                       + "instead of expanding inline")
         attach(app, named: "customize-font-expanded")
+    }
+
+    /// The author's request (#510): the size and the theme are changed in
+    /// the sheet and seen in its preview; « Apply to All Leaves » then
+    /// replaces what another leaf had customized on its own.
+    func testSizeAndThemeChangeThePreviewAndApplyToAllReachesAnotherLeaf() {
+        let app = XCUIApplication()
+        app.launchArguments = Self.launchArguments
+        app.launch()
+
+        // Leaf 2 gets its own rendering first: smaller, Tranquille.
+        openLeaf("Seeded Leaf 2", in: app)
+        element("reader-text-smaller", in: app).tap()
+        element("reader-theme-swatch-tranquille", in: app).tap()
+        XCTAssertEqual(textSize(in: app), "90")
+        leaveLeaf(in: app)
+
+        // Leaf 1: larger and Calme, both visible in the pinned preview.
+        openLeaf("Seeded Leaf 1", in: app)
+        let preview = element("reader-theme-preview", in: app)
+        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        let firstParagraph = preview.textViews.element(boundBy: 0)
+        let heightBefore = firstParagraph.frame.height
+        XCTAssertEqual(textSize(in: app), "100")
+        element("reader-text-larger", in: app).tap()
+        element("reader-text-larger", in: app).tap()
+        XCTAssertEqual(textSize(in: app), "120")
+        XCTAssertGreaterThan(firstParagraph.frame.height, heightBefore + 2,
+                             "the text size did not reach the preview")
+        attach(app, named: "customize-size-120")
+
+        let paperBefore = paperColour(of: preview)
+        let calme = element("reader-theme-swatch-calme", in: app)
+        calme.tap()
+        XCTAssertTrue(calme.isSelected, "the Calme swatch is not selected")
+        let paperAfter = paperColour(of: preview)
+        let moved = zip(paperBefore, paperAfter).map { abs($0 - $1) }.max() ?? 0
+        XCTAssertGreaterThan(moved, 8, "the preview's paper did not change with the theme")
+        attach(app, named: "customize-theme-calme")
+
+        // Apply to all, behind its confirmation.
+        let controls = element("reader-theme-controls", in: app)
+        let apply = element("reader-apply-to-all", in: app)
+        for _ in 0..<8 where !(apply.exists && apply.isHittable) {
+            controls.swipeUp()
+        }
+        XCTAssertTrue(apply.isHittable, "could not reach Apply to All Leaves")
+        apply.tap()
+        let confirm = app.buttons["Apply to All"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "no confirmation")
+        attach(app, named: "customize-apply-confirmation")
+        confirm.tap()
+        let footer = element("reader-apply-to-all-footer", in: app)
+        XCTAssertTrue(footer.label.contains("2"),
+                      "both customized leaves should have been reset: \(footer.label)")
+        leaveLeaf(in: app)
+
+        // Leaf 2 lost its own rendering: it shows the applied one.
+        openLeaf("Seeded Leaf 2", in: app)
+        XCTAssertEqual(textSize(in: app), "120", "leaf 2 kept its own size")
+        XCTAssertTrue(element("reader-theme-swatch-calme", in: app).isSelected,
+                      "leaf 2 kept its own theme")
+        attach(app, named: "customize-other-leaf-follows")
     }
 }

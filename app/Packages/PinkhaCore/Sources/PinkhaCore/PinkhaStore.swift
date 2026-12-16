@@ -217,12 +217,21 @@ public final class PinkhaStore {
         return id
     }
 
-    /// Puts every leaf back on the app-wide default rendering (Settings →
-    /// Rendering → Apply to all leaves). Returns how many had their own.
+    /// Bumped by every « Apply to all leaves »: open editors watch it to
+    /// drop, in memory, the theme and settings the library just dropped.
+    public private(set) var renderingResetCount = 0
+
+    /// « Apply to all leaves »: every leaf drops its own theme and reader
+    /// settings, in one Rust call, and follows the app-wide default (set by
+    /// the caller beforehand). Returns how many leaves had their own.
+    ///
+    /// The count is bumped even when the call fails: on a vault, leaves are
+    /// rewritten one by one, and those already reset must re-render.
     @discardableResult
-    public func resetAllReaderSettings() -> UInt32? {
+    public func resetAllLeafRendering() -> UInt32? {
         guard let api else { return nil }
-        let count = tryCatch(into: &errorMessage) { try api.resetAllReaderSettings() }
+        let count = tryCatch(into: &errorMessage) { try api.resetAllLeafRendering() }
+        renderingResetCount += 1
         load()
         return count
     }

@@ -660,6 +660,12 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     u32 reset_all_reader_settings();
 
+    /// « Apply to all leaves »: every leaf drops its own theme AND its own
+    /// reader settings, so it follows the app-wide default; returns how
+    /// many leaves had either.
+    [Throws=PinkhaError]
+    u32 reset_all_leaf_rendering();
+
     [Throws=PinkhaError]
     void delete_block(string leaf_id, string block_id);
 

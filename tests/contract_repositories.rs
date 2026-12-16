@@ -215,6 +215,7 @@ contract!(
     leaf_pin_survives_a_save_after_rename,
     leaf_manual_order_survives_a_save_after_rename,
     leaf_reader_settings_are_cleared,
+    leaf_rendering_overrides_are_cleared_by_apply_to_all,
     leaf_listing_by_shelf,
     leaf_blocks_keep_their_ids_through_use_cases,
     leaf_rich_content_round_trips,
@@ -535,6 +536,74 @@ fn leaf_reader_settings_are_cleared(lib: &dyn Library) {
             .expect("load")
             .reader_settings
             .is_none()
+    );
+}
+
+/// « Apply to all leaves »: every live leaf drops its own theme and reader
+/// settings — whichever it had — and keeps everything else; a composted
+/// leaf is not touched, like the rest of the live-only bulk operations.
+fn leaf_rendering_overrides_are_cleared_by_apply_to_all(lib: &dyn Library) {
+    let custom = ReaderSettings {
+        font_scale: 1.3,
+        line_spacing: 2.0,
+        paragraph_spacing: 0.6,
+        theme_appearance: "dark".into(),
+        custom_layout_enabled: true,
+        ..ReaderSettings::default()
+    };
+    let mut themed = leaf("Thème seul");
+    themed.theme = Some("calme".into());
+    themed.blocks = vec![pinkha::domain::leaf::Block::new(BlockContent::Text(runs(
+        "Le corps reste.",
+    )))];
+    let mut tuned = leaf("Réglages seuls");
+    tuned.reader_settings = Some(custom.clone());
+    let mut both = leaf("Les deux");
+    both.theme = Some("tranquille".into());
+    both.reader_settings = Some(custom.clone());
+    let plain = leaf("Rien");
+    let mut composted = leaf("Au compost");
+    composted.theme = Some("papier".into());
+    for doc in [&themed, &tuned, &both, &plain, &composted] {
+        lib.leaves().save(doc).expect("save");
+    }
+    lib.leaves().delete(composted.id).expect("compost");
+
+    assert_eq!(
+        use_cases::reset_all_leaf_rendering(&lib.uow()).expect("reset"),
+        3,
+        "only the live leaves with an override count"
+    );
+
+    for doc in [&themed, &tuned, &both, &plain] {
+        let loaded = lib.leaves().load(doc.id).expect("load");
+        assert_eq!(loaded.theme, None, "{} kept its theme", title_of(doc));
+        assert_eq!(
+            loaded.reader_settings,
+            None,
+            "{} kept its settings",
+            title_of(doc)
+        );
+        assert_eq!(title_of(&loaded), title_of(doc), "the title is untouched");
+    }
+    let body = lib.leaves().load(themed.id).expect("load").blocks;
+    assert_eq!(body.len(), 1);
+    assert_eq!(
+        body[0].content, themed.blocks[0].content,
+        "the body is untouched"
+    );
+
+    // A later save writes from what was loaded: the overrides stay gone.
+    let mut renamed = lib.leaves().load(both.id).expect("load");
+    renamed.title = runs("Les deux, renommée");
+    lib.leaves().save(&renamed).expect("save");
+    let reloaded = lib.leaves().load(both.id).expect("load");
+    assert!(reloaded.theme.is_none() && reloaded.reader_settings.is_none());
+
+    assert_eq!(
+        use_cases::reset_all_leaf_rendering(&lib.uow()).expect("again"),
+        0,
+        "nothing left to reset"
     );
 }
 

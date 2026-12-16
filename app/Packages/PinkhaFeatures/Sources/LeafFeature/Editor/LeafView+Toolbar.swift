@@ -246,6 +246,28 @@ public extension LeafView {
     /// = nil) + bold + line/letter/word spacing + margin + justify
     /// + custom-layout flag. Ignores `themeDarkVariant` since it's
     /// a separate axis (sun/moon toggle, not part of typography).
+    /// A theme picked from either reader sheet. The leaf stores it only
+    /// when it differs from the app-wide theme (`RenderingDefaults`), and
+    /// takes its typography, as Apple Books does — the size, the font and
+    /// the appearance stay the reader's.
+    func selectReaderTheme(_ choice: AppSettings.Theme) {
+        vm.saveTheme(RenderingDefaults.leafThemeKey(for: choice, appTheme: settings.theme))
+        vm.saveReaderSettings(vm.readerSettings.withFactoryTypography(of: choice))
+    }
+
+    /// « Apply to all leaves »: this leaf's rendering, as the Customize
+    /// Theme sheet shows it, becomes the default, and every leaf drops its
+    /// own. Read before anything changes, since setting the app-wide theme
+    /// moves `effectiveTheme` for a leaf that inherits it.
+    func applyRenderingToAllLeaves() -> UInt32? {
+        let theme = effectiveTheme
+        let shown = vm.readerSettings
+        let count = RenderingDefaults.applyToAllLeaves(
+            theme: theme, readerSettings: shown, settings: settings, store: store)
+        vm.followDefaultRenderingAfterReset(settings.defaultReaderSettings)
+        return count
+    }
+
     var isAtThemeFactoryDefaults: Bool {
         let s = vm.readerSettings
         let t = effectiveTheme

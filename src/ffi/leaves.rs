@@ -300,6 +300,14 @@ impl PinkhaApi {
         use_cases::reset_all_reader_settings(&self.uow()).map_err(PinkhaError::from)
     }
 
+    /// « Apply to all leaves »: every leaf drops its own theme and reader
+    /// settings and follows the app-wide default. Returns how many leaves
+    /// had either. One statement on SQLite; leaf by leaf, through the
+    /// store and its guard, on a vault.
+    pub fn reset_all_leaf_rendering(&self) -> Result<u32, PinkhaError> {
+        use_cases::reset_all_leaf_rendering(&self.uow()).map_err(PinkhaError::from)
+    }
+
     /// Sets the block-level text color, or clears it when `color` is `None`.
     ///
     /// Color is a color name like `"red"` / `"blue"` / `"green"` etc. — the

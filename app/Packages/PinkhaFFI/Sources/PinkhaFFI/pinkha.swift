@@ -1672,6 +1672,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func reorderChildBlocks(leafId: String, parentId: String, order: [String]) throws 
     
     /**
+     * « Apply to all leaves »: every leaf drops its own theme AND its own
+     * reader settings, so it follows the app-wide default; returns how
+     * many leaves had either.
+     */
+    func resetAllLeafRendering() throws  -> UInt32
+    
+    /**
      * Puts every leaf back on the app-wide default rendering; returns how
      * many leaves had their own reader settings.
      */
@@ -3371,6 +3378,20 @@ open func reorderChildBlocks(leafId: String, parentId: String, order: [String])t
         FfiConverterSequenceString.lower(order),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * « Apply to all leaves »: every leaf drops its own theme AND its own
+     * reader settings, so it follows the app-wide default; returns how
+     * many leaves had either.
+     */
+open func resetAllLeafRendering()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_reset_all_leaf_rendering(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -10800,6 +10821,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_reorder_child_blocks() != 19826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_reset_all_leaf_rendering() != 12802) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_reset_all_reader_settings() != 22258) {

@@ -325,3 +325,59 @@ fn the_kept_block_ids_hold_only_for_the_text_they_were_made_for() {
         "« Levain. » does not take the id « Farine. » had"
     );
 }
+
+/// The text after the frontmatter: what « Apply to all leaves » must not
+/// touch, byte for byte.
+fn body_of(text: &str) -> &str {
+    let start = text
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n").map(|end| 4 + end + 5))
+        .unwrap_or(0);
+    &text[start..]
+}
+
+#[test]
+fn apply_to_all_rewrites_only_the_frontmatter_and_respects_the_guard() {
+    let (store, fs) = MarkdownVaultStore::in_memory().expect("store");
+    let mut open = Leaf::new(runs("Ouverte"));
+    open.theme = Some("calme".into());
+    open.blocks
+        .push(crate::domain::leaf::Block::new(BlockContent::Text(runs(
+            "Le corps, tel quel.",
+        ))));
+    LeafRepository::save(&store, &open).expect("save");
+    let mut stale = Leaf::new(runs("Changée ailleurs"));
+    stale.theme = Some("papier".into());
+    LeafRepository::save(&store, &stale).expect("save");
+
+    // The editor holds both; Obsidian then edits the second one.
+    store.load_for_editing(open.id).expect("serve");
+    store.load_for_editing(stale.id).expect("serve");
+    let open_path = store.leaf_path(open.id).expect("path").expect("indexed");
+    let stale_path = store.leaf_path(stale.id).expect("path").expect("indexed");
+    let before = fs.read(&open_path).expect("text");
+    let elsewhere = with_first_paragraph(&fs.read(&stale_path).expect("text"), "Ajouté.");
+    fs.write_externally(&stale_path, &elsewhere).expect("edit");
+
+    assert_eq!(
+        LeafRepository::clear_all_rendering_overrides(&store).expect("reset"),
+        1,
+        "the leaf changed elsewhere is refused, not counted, and stops nothing"
+    );
+
+    let after = fs.read(&open_path).expect("text");
+    assert!(before.contains("pinkha_theme") && !after.contains("pinkha_theme"));
+    assert_eq!(
+        body_of(&after),
+        body_of(&before),
+        "the body is not rewritten"
+    );
+    store
+        .ensure_unchanged_since_served(open.id)
+        .expect("Pinkha's own rewrite keeps the editor served");
+    assert_eq!(
+        fs.read(&stale_path).expect("text"),
+        elsewhere,
+        "not one byte of the change made elsewhere is lost"
+    );
+}

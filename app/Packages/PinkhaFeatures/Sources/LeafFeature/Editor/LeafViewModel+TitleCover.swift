@@ -103,6 +103,16 @@ public extension LeafViewModel {
         }
     }
 
+    /// After « Apply to all leaves »: the library already dropped this
+    /// leaf's theme and settings (one Rust call for every leaf), so only the
+    /// memory follows — nothing is persisted, and no undo step is added.
+    func followDefaultRenderingAfterReset(_ defaults: LeafReaderSettings) {
+        theme = nil
+        hasOwnReaderSettings = false
+        defaultReaderSettings = defaults
+        readerSettings = defaults
+    }
+
     /// `nil` = follow the default. Optimistic, persisted through the FFI,
     /// with its inverse registered for undo.
     private func persistReaderSettings(_ own: LeafReaderSettings?) {
