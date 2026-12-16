@@ -318,6 +318,28 @@ prend jamais le verrou de l'index.
    les blocages du fil principal (*app hang*), on lit ce compteur avant
    d'aller plus loin.
 
+### 1.5 bis Tranché dans R5 (issue #452)
+
+- **`#[uniffi::trait_interface]`** sur le trait Rust : en mode UDL, c'est
+  cet attribut qui ajoute la méthode cachée `uniffi_foreign_handle` dont le
+  code généré a besoin (le manuel ne le dit que pour les macros).
+- **Le constructeur prend un troisième argument**, `cache_dir` : la
+  décision 4 du § 10 sort le cache des versets du vault, et c'est l'hôte qui
+  connaît son dossier `Caches/` (`Caches/Vaults/<clé>/`). Écrire ce cache
+  n'échoue jamais une sauvegarde.
+- **`list` rend des `VaultWalkEntry`** (chemin relatif au vault + `stat`),
+  comme `walk` : un seul type d'entrée côté Swift.
+- **Erreurs FFI dédiées** `Conflict(id)` et `NotDownloaded(path)` (au lieu
+  de `InvalidOperation` / `Storage` dans R2 et R4) : S4 les reconnaît sans
+  lire un texte. `Resilience.swift` les nomme ; `NotDownloaded` est
+  récupérable, `Conflict` jamais.
+- **Méthodes du vault** exposées dès R5 pour S2–S4 : `refresh_vault`,
+  `rebuild_vault_index`, `vault_census` (placeholders comptés comme
+  présents), `vault_unavailable_leaves`, `vault_conflicted_leaves`,
+  `keep_both_leaf`, `keep_version_copy`, `is_vault`.
+- Les méthodes de la base classique refusent sur un vault **avant toute
+  écriture** (un instantané ne crée pas son dossier pour rien).
+
 ### 1.6 Chaque opération, côté Swift
 
 | Port | Coordination | Opération | Remarque |
@@ -699,7 +721,12 @@ Le VM reçoit le conflit et propose les trois gestes du § 4.4, sa version
 
 - **L'empreinte servie vit en mémoire, dans le store** (`served`, par
   feuille), pas dans l'index : elle décrit une session d'édition, pas le
-  vault. Un `LeafRepository::load` la pose ; un `save` réussi la remplace.
+  vault. **Seul le chargement de l'éditeur la pose** —
+  `MarkdownVaultStore::load_for_editing`, que `get_leaf_json` appelle en mode
+  vault (corrigé dans R5 : dans R4, tout `LeafRepository::load` la posait, or
+  chaque appel FFI d'édition — `update_block`, `update_leaf_title`… — fait
+  son propre `load` puis `save` dans Rust, si bien que la garde ne voyait
+  jamais le modèle de l'éditeur). Une sauvegarde réussie la remplace.
 - **La garde a deux temps.** `save` compare l'empreinte servie au texte du
   fichier au moment de sauvegarder (le modèle de l'éditeur est-il périmé ?) ;
   puis **toute** écriture de feuille passe par

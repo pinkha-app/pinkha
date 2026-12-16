@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::fs::VaultFileSystem;
 use super::index::{Index, LeafRecord};
-use super::paths::{self, CACHE_DIR, LEAF_EXTENSION};
+use super::paths::{self, LEAF_EXTENSION};
 use crate::domain::verse::VersePassage;
 use crate::infrastructure::vault::book_format::RelationLinks;
 use crate::infrastructure::vault::leaf_format::{LinkTarget, LinkedLeaf, VaultLinks};
@@ -14,17 +14,27 @@ use crate::infrastructure::vault::leaf_format::{LinkTarget, LinkedLeaf, VaultLin
 /// are sub-pages (§ 2.2).
 pub struct IndexLinks<'a> {
     pub index: &'a Index,
-    pub fs: &'a dyn VaultFileSystem,
+    /// Where the verse passages are cached (§ 2.6, O4): the app's caches,
+    /// or the vault's `.pinkha/` for a store opened without them.
+    pub cache: &'a dyn VaultFileSystem,
+    pub passages_dir: &'a str,
     pub current: Option<Uuid>,
     /// Where to note the names that resolved to nothing (`unresolved_links`,
     /// PHASE-2-VAULT-APP § 7.1); `None` when the caller does not index them.
     pub misses: Option<&'a std::cell::RefCell<std::collections::BTreeSet<String>>>,
 }
 
-/// Where a verse passage is cached (§ 2.6, O4).
-pub fn passage_path(reference: &str) -> String {
+/// The passages folder inside the vault, for a store opened without a
+/// cache of its own (tools, tests): `.pinkha/passages`.
+pub const VAULT_PASSAGES_DIR: &str = ".pinkha/passages";
+/// The passages folder inside the app's caches (PHASE-2-VAULT-APP § 10:
+/// a cache never travels through iCloud).
+pub const CACHE_PASSAGES_DIR: &str = "passages";
+
+/// Where a verse passage is cached in `dir` (§ 2.6, O4).
+pub fn passage_path(dir: &str, reference: &str) -> String {
     let key = Uuid::new_v5(&Uuid::NAMESPACE_URL, reference.as_bytes());
-    format!("{CACHE_DIR}/passages/{}.json", key.simple())
+    format!("{dir}/{}.json", key.simple())
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -132,7 +142,10 @@ impl VaultLinks for IndexLinks<'_> {
     }
 
     fn passage(&self, reference: &str) -> Option<VersePassage> {
-        let text = self.fs.read(&passage_path(reference)).ok()?;
+        let text = self
+            .cache
+            .read(&passage_path(self.passages_dir, reference))
+            .ok()?;
         let cached: CachedPassage = serde_json::from_str(&text).ok()?;
         (cached.reference == reference).then_some(cached.passage)
     }

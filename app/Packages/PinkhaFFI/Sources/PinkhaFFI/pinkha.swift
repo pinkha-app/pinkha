@@ -460,7 +460,13 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -506,6 +512,22 @@ fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     }
 
     public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
+    typealias FfiType = Int64
+    typealias SwiftType = Int64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int64, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -577,6 +599,24 @@ fileprivate struct FfiConverterString: FfiConverter {
         let len = Int32(value.utf8.count)
         writeInt(&buf, len)
         writeBytes(&buf, value.utf8)
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
     }
 }
 
@@ -833,6 +873,24 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func inspectSnapshot(path: String) throws  -> LibraryCensusFfi
     
     /**
+     * True when this API was opened on a vault.
+     */
+    func isVault()  -> Bool
+    
+    /**
+     * « Keep both »: the leaf as the editor holds it (`leaf_json`) saved
+     * beside the original as a new leaf, titled `title (suffix)`. Gives
+     * its id.
+     */
+    func keepBothLeaf(leafJson: String, suffix: String) throws  -> String
+    
+    /**
+     * « Keep both » for another version's text of leaf `id`: written
+     * beside it byte for byte, with a new id and `title (suffix)`.
+     */
+    func keepVersionCopy(id: String, text: String, suffix: String) throws  -> String
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -995,10 +1053,22 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func queryBookWithRollupsJson(bookId: String, viewId: String) throws  -> String
     
     /**
+     * Reads the whole vault again into a fresh index.
+     */
+    func rebuildVaultIndex() throws 
+    
+    /**
      * Refreshes the leaf's verse blocks; JSON `[{block_id, content}]` of
      * the ones that changed.
      */
     func refreshLeafVerses(leafId: String, cacheDir: String) throws  -> String
+    
+    /**
+     * Catches the vault's index up with its files: the whole vault for
+     * none, else the given paths. Gives the ids of the leaves whose record
+     * changed, appeared or went away.
+     */
+    func refreshVault(paths: [String]?) throws  -> [String]
     
     func renameProperty(bookId: String, propertyId: String, newName: String) throws 
     
@@ -1286,6 +1356,21 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     
     func updateView(bookId: String, viewId: String, filtersJson: String, sortsJson: String) throws 
     
+    /**
+     * What the vault holds, as counts (placeholders count as present).
+     */
+    func vaultCensus() throws  -> LibraryCensusFfi
+    
+    /**
+     * Leaves whose file has unresolved iCloud conflict versions, by id.
+     */
+    func vaultConflictedLeaves() throws  -> [String]
+    
+    /**
+     * Leaves whose file is a placeholder (to grey out), by id.
+     */
+    func vaultUnavailableLeaves() throws  -> [String]
+    
 }
 open class PinkhaApi: PinkhaApiProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1349,6 +1434,24 @@ public convenience init(dbPath: String)throws  {
         try! rustCall { uniffi_pinkha_fn_free_pinkhaapi(handle, $0) }
     }
 
+    
+    /**
+     * Opens a vault of Markdown files instead (phase 2, opt-in): `files`
+     * reaches them, the index lives at `index_path` (outside the vault),
+     * and caches the app can refetch (verse passages) in `cache_dir`
+     * (outside the vault too). Reading writes nothing in the vault. The
+     * classic library is not opened.
+     */
+public static func openVault(files: VaultFiles, indexPath: String, cacheDir: String)throws  -> PinkhaApi  {
+    return try  FfiConverterTypePinkhaApi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_constructor_pinkhaapi_open_vault(
+        FfiConverterTypeVaultFiles_lower(files),
+        FfiConverterString.lower(indexPath),
+        FfiConverterString.lower(cacheDir),uniffiCallStatus
+    )
+})
+}
     
 
     
@@ -2021,6 +2124,50 @@ open func inspectSnapshot(path: String)throws  -> LibraryCensusFfi  {
 }
     
     /**
+     * True when this API was opened on a vault.
+     */
+open func isVault() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_is_vault(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * « Keep both »: the leaf as the editor holds it (`leaf_json`) saved
+     * beside the original as a new leaf, titled `title (suffix)`. Gives
+     * its id.
+     */
+open func keepBothLeaf(leafJson: String, suffix: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_keep_both_leaf(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafJson),
+        FfiConverterString.lower(suffix),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * « Keep both » for another version's text of leaf `id`: written
+     * beside it byte for byte, with a new id and `title (suffix)`.
+     */
+open func keepVersionCopy(id: String, text: String, suffix: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_keep_version_copy(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(suffix),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -2433,6 +2580,17 @@ open func queryBookWithRollupsJson(bookId: String, viewId: String)throws  -> Str
 }
     
     /**
+     * Reads the whole vault again into a fresh index.
+     */
+open func rebuildVaultIndex()throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_rebuild_vault_index(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Refreshes the leaf's verse blocks; JSON `[{block_id, content}]` of
      * the ones that changed.
      */
@@ -2443,6 +2601,21 @@ open func refreshLeafVerses(leafId: String, cacheDir: String)throws  -> String  
             self.uniffiCloneHandle(),
         FfiConverterString.lower(leafId),
         FfiConverterString.lower(cacheDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Catches the vault's index up with its files: the whole vault for
+     * none, else the given paths. Gives the ids of the leaves whose record
+     * changed, appeared or went away.
+     */
+open func refreshVault(paths: [String]?)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_refresh_vault(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceString.lower(paths),uniffiCallStatus
     )
 })
 }
@@ -3182,6 +3355,42 @@ open func updateView(bookId: String, viewId: String, filtersJson: String, sortsJ
 }
 }
     
+    /**
+     * What the vault holds, as counts (placeholders count as present).
+     */
+open func vaultCensus()throws  -> LibraryCensusFfi  {
+    return try  FfiConverterTypeLibraryCensusFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_vault_census(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Leaves whose file has unresolved iCloud conflict versions, by id.
+     */
+open func vaultConflictedLeaves()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_vault_conflicted_leaves(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Leaves whose file is a placeholder (to grey out), by id.
+     */
+open func vaultUnavailableLeaves()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_vault_unavailable_leaves(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 
     
 }
@@ -3225,6 +3434,622 @@ public func FfiConverterTypePinkhaApi_lift(_ handle: UInt64) throws -> PinkhaApi
 #endif
 public func FfiConverterTypePinkhaApi_lower(_ value: PinkhaApi) -> UInt64 {
     return FfiConverterTypePinkhaApi.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The files of one vault, as the host reaches them (on iOS: file
+ * coordination, security-scoped access). Every path is relative to the
+ * vault. Rust calls these on its own thread and waits: an implementation
+ * never blocks on the main thread, and never calls back into `PinkhaApi`.
+ */
+public protocol VaultFiles: AnyObject, Sendable {
+    
+    func createDirAll(path: String) throws 
+    
+    /**
+     * The items directly in a folder.
+     */
+    func list(dir: String) throws  -> [VaultWalkEntry]
+    
+    /**
+     * Hands an item to the system trash; gives where it went, when known.
+     * Throws `Unsupported` when there is no trash: the item stays.
+     */
+    func moveToTrash(path: String) throws  -> String?
+    
+    /**
+     * The bytes of a file. A placeholder: start its download, throw `NotDownloaded`.
+     */
+    func read(path: String) throws  -> Data
+    
+    /**
+     * Many files, coordinated as one batch; each file fails alone.
+     */
+    func readMany(paths: [String]) throws  -> [VaultRead]
+    
+    /**
+     * Removes a folder only if it is empty (`rmdir`), never anything else.
+     */
+    func removeEmptyDir(path: String) throws 
+    
+    /**
+     * Moves a file or a folder, creating `to`'s folders; throws
+     * `AlreadyExists` rather than replace anything.
+     */
+    func rename(from: String, to: String) throws 
+    
+    /**
+     * What is at `path`; none when nothing is there.
+     */
+    func stat(path: String) throws  -> VaultStat?
+    
+    /**
+     * Every item under a folder (`""`: the vault), at any depth, in one call.
+     */
+    func walk(dir: String) throws  -> [VaultWalkEntry]
+    
+    /**
+     * Replaces or creates a file in one step, creating its folders. With
+     * `expected_fingerprint` (lowercase hex SHA-256 of the bytes Rust last
+     * read), throws `Changed` — writing nothing — unless the file holds
+     * exactly those bytes, checked inside the coordinated write. Never
+     * writes over a placeholder (`NotDownloaded`).
+     */
+    func writeAtomic(path: String, contents: Data, expectedFingerprint: String?) throws 
+    
+}
+/**
+ * The files of one vault, as the host reaches them (on iOS: file
+ * coordination, security-scoped access). Every path is relative to the
+ * vault. Rust calls these on its own thread and waits: an implementation
+ * never blocks on the main thread, and never calls back into `PinkhaApi`.
+ */
+open class VaultFilesImpl: VaultFiles, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_vaultfiles(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_vaultfiles(handle, $0) }
+    }
+
+    
+
+    
+open func createDirAll(path: String)throws   {try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_create_dir_all(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The items directly in a folder.
+     */
+open func list(dir: String)throws  -> [VaultWalkEntry]  {
+    return try  FfiConverterSequenceTypeVaultWalkEntry.lift(try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_list(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Hands an item to the system trash; gives where it went, when known.
+     * Throws `Unsupported` when there is no trash: the item stays.
+     */
+open func moveToTrash(path: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_move_to_trash(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The bytes of a file. A placeholder: start its download, throw `NotDownloaded`.
+     */
+open func read(path: String)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_read(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Many files, coordinated as one batch; each file fails alone.
+     */
+open func readMany(paths: [String])throws  -> [VaultRead]  {
+    return try  FfiConverterSequenceTypeVaultRead.lift(try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_read_many(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(paths),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes a folder only if it is empty (`rmdir`), never anything else.
+     */
+open func removeEmptyDir(path: String)throws   {try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_remove_empty_dir(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Moves a file or a folder, creating `to`'s folders; throws
+     * `AlreadyExists` rather than replace anything.
+     */
+open func rename(from: String, to: String)throws   {try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_rename(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(from),
+        FfiConverterString.lower(to),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * What is at `path`; none when nothing is there.
+     */
+open func stat(path: String)throws  -> VaultStat?  {
+    return try  FfiConverterOptionTypeVaultStat.lift(try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_stat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Every item under a folder (`""`: the vault), at any depth, in one call.
+     */
+open func walk(dir: String)throws  -> [VaultWalkEntry]  {
+    return try  FfiConverterSequenceTypeVaultWalkEntry.lift(try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_walk(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Replaces or creates a file in one step, creating its folders. With
+     * `expected_fingerprint` (lowercase hex SHA-256 of the bytes Rust last
+     * read), throws `Changed` — writing nothing — unless the file holds
+     * exactly those bytes, checked inside the coordinated write. Never
+     * writes over a placeholder (`NotDownloaded`).
+     */
+open func writeAtomic(path: String, contents: Data, expectedFingerprint: String?)throws   {try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_write_atomic(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterData.lower(contents),
+        FfiConverterOptionString.lower(expectedFingerprint),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceVaultFiles {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceVaultFiles = UniffiVTableCallbackInterfaceVaultFiles(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeVaultFiles.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface VaultFiles: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeVaultFiles.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface VaultFiles: handle missing in uniffiClone")
+            }
+        },
+        createDirAll: { (
+            uniffiHandle: UInt64,
+            path: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.createDirAll(
+                     path: try FfiConverterString.lift(path)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        list: { (
+            uniffiHandle: UInt64,
+            dir: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> [VaultWalkEntry] in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.list(
+                     dir: try FfiConverterString.lift(dir)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeVaultWalkEntry.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        moveToTrash: { (
+            uniffiHandle: UInt64,
+            path: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String? in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.moveToTrash(
+                     path: try FfiConverterString.lift(path)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        read: { (
+            uniffiHandle: UInt64,
+            path: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.read(
+                     path: try FfiConverterString.lift(path)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        readMany: { (
+            uniffiHandle: UInt64,
+            paths: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> [VaultRead] in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.readMany(
+                     paths: try FfiConverterSequenceString.lift(paths)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeVaultRead.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        removeEmptyDir: { (
+            uniffiHandle: UInt64,
+            path: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.removeEmptyDir(
+                     path: try FfiConverterString.lift(path)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        rename: { (
+            uniffiHandle: UInt64,
+            from: RustBuffer,
+            to: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.rename(
+                     from: try FfiConverterString.lift(from),
+                     to: try FfiConverterString.lift(to)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        stat: { (
+            uniffiHandle: UInt64,
+            path: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> VaultStat? in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.stat(
+                     path: try FfiConverterString.lift(path)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeVaultStat.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        walk: { (
+            uniffiHandle: UInt64,
+            dir: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> [VaultWalkEntry] in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.walk(
+                     dir: try FfiConverterString.lift(dir)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeVaultWalkEntry.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        writeAtomic: { (
+            uniffiHandle: UInt64,
+            path: RustBuffer,
+            contents: RustBuffer,
+            expectedFingerprint: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.writeAtomic(
+                     path: try FfiConverterString.lift(path),
+                     contents: try FfiConverterData.lift(contents),
+                     expectedFingerprint: try FfiConverterOptionString.lift(expectedFingerprint)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceVaultFiles> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceVaultFiles>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitVaultFiles() {
+    uniffi_pinkha_fn_init_callback_vtable_vaultfiles(UniffiCallbackInterfaceVaultFiles.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultFiles: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<VaultFiles>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = VaultFiles
+
+    public static func lift(_ handle: UInt64) throws -> VaultFiles {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return VaultFilesImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: VaultFiles) -> UInt64 {
+         if let rustImpl = value as? VaultFilesImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultFiles {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: VaultFiles, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultFiles_lift(_ handle: UInt64) throws -> VaultFiles {
+    return try FfiConverterTypeVaultFiles.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultFiles_lower(_ value: VaultFiles) -> UInt64 {
+    return FfiConverterTypeVaultFiles.lower(value)
 }
 
 
@@ -4346,6 +5171,219 @@ public func FfiConverterTypeSuperSearchResultsFfi_lower(_ value: SuperSearchResu
 }
 
 
+/**
+ * One file of `read_many`: its bytes, or why not.
+ */
+public struct VaultRead: Equatable, Hashable {
+    public var path: String
+    public var contents: Data?
+    public var failure: VaultIoError?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, contents: Data?, failure: VaultIoError?) {
+        self.path = path
+        self.contents = contents
+        self.failure = failure
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultRead: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultRead: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultRead {
+        return
+            try VaultRead(
+                path: FfiConverterString.read(from: &buf), 
+                contents: FfiConverterOptionData.read(from: &buf), 
+                failure: FfiConverterOptionTypeVaultIoError.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultRead, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterOptionData.write(value.contents, into: &buf)
+        FfiConverterOptionTypeVaultIoError.write(value.failure, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultRead_lift(_ buf: RustBuffer) throws -> VaultRead {
+    return try FfiConverterTypeVaultRead.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultRead_lower(_ value: VaultRead) -> RustBuffer {
+    return FfiConverterTypeVaultRead.lower(value)
+}
+
+
+/**
+ * What the host knows of an item without reading it.
+ */
+public struct VaultStat: Equatable, Hashable {
+    public var kind: VaultEntryKind
+    /**
+     * Milliseconds since the Unix epoch.
+     */
+    public var modifiedMs: Int64?
+    /**
+     * Bytes; none for a folder.
+     */
+    public var size: UInt64?
+    public var download: VaultDownload
+    /**
+     * iCloud holds versions of this file that nobody chose between.
+     */
+    public var hasConflicts: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: VaultEntryKind, 
+        /**
+         * Milliseconds since the Unix epoch.
+         */modifiedMs: Int64?, 
+        /**
+         * Bytes; none for a folder.
+         */size: UInt64?, download: VaultDownload, 
+        /**
+         * iCloud holds versions of this file that nobody chose between.
+         */hasConflicts: Bool) {
+        self.kind = kind
+        self.modifiedMs = modifiedMs
+        self.size = size
+        self.download = download
+        self.hasConflicts = hasConflicts
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultStat: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultStat: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultStat {
+        return
+            try VaultStat(
+                kind: FfiConverterTypeVaultEntryKind.read(from: &buf), 
+                modifiedMs: FfiConverterOptionInt64.read(from: &buf), 
+                size: FfiConverterOptionUInt64.read(from: &buf), 
+                download: FfiConverterTypeVaultDownload.read(from: &buf), 
+                hasConflicts: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultStat, into buf: inout [UInt8]) {
+        FfiConverterTypeVaultEntryKind.write(value.kind, into: &buf)
+        FfiConverterOptionInt64.write(value.modifiedMs, into: &buf)
+        FfiConverterOptionUInt64.write(value.size, into: &buf)
+        FfiConverterTypeVaultDownload.write(value.download, into: &buf)
+        FfiConverterBool.write(value.hasConflicts, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultStat_lift(_ buf: RustBuffer) throws -> VaultStat {
+    return try FfiConverterTypeVaultStat.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultStat_lower(_ value: VaultStat) -> RustBuffer {
+    return FfiConverterTypeVaultStat.lower(value)
+}
+
+
+/**
+ * One item of `list` or `walk`.
+ */
+public struct VaultWalkEntry: Equatable, Hashable {
+    /**
+     * Relative to the vault, `/`-separated, no leading `/`. A placeholder
+     * `.Note.md.icloud` is given under its real name, `Note.md`.
+     */
+    public var path: String
+    public var stat: VaultStat
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Relative to the vault, `/`-separated, no leading `/`. A placeholder
+         * `.Note.md.icloud` is given under its real name, `Note.md`.
+         */path: String, stat: VaultStat) {
+        self.path = path
+        self.stat = stat
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultWalkEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultWalkEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultWalkEntry {
+        return
+            try VaultWalkEntry(
+                path: FfiConverterString.read(from: &buf), 
+                stat: FfiConverterTypeVaultStat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultWalkEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterTypeVaultStat.write(value.stat, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultWalkEntry_lift(_ buf: RustBuffer) throws -> VaultWalkEntry {
+    return try FfiConverterTypeVaultWalkEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultWalkEntry_lower(_ value: VaultWalkEntry) -> RustBuffer {
+    return FfiConverterTypeVaultWalkEntry.lower(value)
+}
+
+
 public 
 enum PinkhaError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -4356,6 +5394,18 @@ enum PinkhaError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case InvalidOperation(detail: String
     )
     case Storage(detail: String
+    )
+    /**
+     * A vault leaf changed elsewhere since it was loaded: nothing was
+     * written. Reload it, or keep both (`keep_both_leaf`).
+     */
+    case Conflict(id: String
+    )
+    /**
+     * A vault file is in iCloud but not on this device yet: nothing was
+     * read or written, its download was asked for. Retry once it arrives.
+     */
+    case NotDownloaded(path: String
     )
 
     
@@ -4395,6 +5445,12 @@ public struct FfiConverterTypePinkhaError: FfiConverterRustBuffer {
         case 3: return .Storage(
             detail: try FfiConverterString.read(from: &buf)
             )
+        case 4: return .Conflict(
+            id: try FfiConverterString.read(from: &buf)
+            )
+        case 5: return .NotDownloaded(
+            path: try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -4421,6 +5477,16 @@ public struct FfiConverterTypePinkhaError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
             FfiConverterString.write(detail, into: &buf)
             
+        
+        case let .Conflict(id):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(id, into: &buf)
+            
+        
+        case let .NotDownloaded(path):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(path, into: &buf)
+            
         }
     }
 }
@@ -4438,6 +5504,320 @@ public func FfiConverterTypePinkhaError_lift(_ buf: RustBuffer) throws -> Pinkha
 #endif
 public func FfiConverterTypePinkhaError_lower(_ value: PinkhaError) -> RustBuffer {
     return FfiConverterTypePinkhaError.lower(value)
+}
+
+
+/**
+ * Whether a file's bytes are on this device (`ubiquitousItemDownloadingStatus`).
+ */
+
+public enum VaultDownload: Equatable, Hashable {
+    
+    case local
+    case stale
+    case notDownloaded
+    case notUbiquitous
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VaultDownload: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultDownload: FfiConverterRustBuffer {
+    typealias SwiftType = VaultDownload
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultDownload {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .local
+        
+        case 2: return .stale
+        
+        case 3: return .notDownloaded
+        
+        case 4: return .notUbiquitous
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VaultDownload, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .local:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .stale:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notDownloaded:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notUbiquitous:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultDownload_lift(_ buf: RustBuffer) throws -> VaultDownload {
+    return try FfiConverterTypeVaultDownload.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultDownload_lower(_ value: VaultDownload) -> RustBuffer {
+    return FfiConverterTypeVaultDownload.lower(value)
+}
+
+
+
+/**
+ * What a path names.
+ */
+
+public enum VaultEntryKind: Equatable, Hashable {
+    
+    case file
+    case dir
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VaultEntryKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultEntryKind: FfiConverterRustBuffer {
+    typealias SwiftType = VaultEntryKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultEntryKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .file
+        
+        case 2: return .dir
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VaultEntryKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .file:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .dir:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultEntryKind_lift(_ buf: RustBuffer) throws -> VaultEntryKind {
+    return try FfiConverterTypeVaultEntryKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultEntryKind_lower(_ value: VaultEntryKind) -> RustBuffer {
+    return FfiConverterTypeVaultEntryKind.lower(value)
+}
+
+
+
+/**
+ * What the host's file operations can answer, besides success.
+ */
+public 
+enum VaultIoError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case NotFound(path: String
+    )
+    case AlreadyExists(path: String
+    )
+    case PermissionDenied(path: String, detail: String
+    )
+    /**
+     * A placeholder: the download was asked for, nothing was read or written.
+     */
+    case NotDownloaded(path: String
+    )
+    /**
+     * `write_atomic`'s file no longer holds the expected fingerprint.
+     */
+    case Changed(path: String
+    )
+    /**
+     * No such thing here (a trash, for instance): the item did not move.
+     */
+    case Unsupported(detail: String
+    )
+    /**
+     * The coordination was cancelled (the app was suspended): retried.
+     */
+    case Cancelled(detail: String
+    )
+    case Other(detail: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension VaultIoError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultIoError: FfiConverterRustBuffer {
+    typealias SwiftType = VaultIoError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultIoError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .NotFound(
+            path: try FfiConverterString.read(from: &buf)
+            )
+        case 2: return .AlreadyExists(
+            path: try FfiConverterString.read(from: &buf)
+            )
+        case 3: return .PermissionDenied(
+            path: try FfiConverterString.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 4: return .NotDownloaded(
+            path: try FfiConverterString.read(from: &buf)
+            )
+        case 5: return .Changed(
+            path: try FfiConverterString.read(from: &buf)
+            )
+        case 6: return .Unsupported(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 7: return .Cancelled(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 8: return .Other(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VaultIoError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .NotFound(path):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(path, into: &buf)
+            
+        
+        case let .AlreadyExists(path):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(path, into: &buf)
+            
+        
+        case let .PermissionDenied(path,detail):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(path, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .NotDownloaded(path):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(path, into: &buf)
+            
+        
+        case let .Changed(path):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(path, into: &buf)
+            
+        
+        case let .Unsupported(detail):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Cancelled(detail):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Other(detail):
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultIoError_lift(_ buf: RustBuffer) throws -> VaultIoError {
+    return try FfiConverterTypeVaultIoError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultIoError_lower(_ value: VaultIoError) -> RustBuffer {
+    return FfiConverterTypeVaultIoError.lower(value)
 }
 
 #if swift(>=5.8)
@@ -4467,6 +5847,54 @@ fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
+    typealias SwiftType = Int64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -4483,6 +5911,102 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeVaultStat: FfiConverterRustBuffer {
+    typealias SwiftType = VaultStat?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeVaultStat.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeVaultStat.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeVaultIoError: FfiConverterRustBuffer {
+    typealias SwiftType = VaultIoError?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeVaultIoError.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeVaultIoError.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4712,6 +6236,56 @@ fileprivate struct FfiConverterSequenceTypeShelfMetaFfi: FfiConverterRustBuffer 
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVaultRead: FfiConverterRustBuffer {
+    typealias SwiftType = [VaultRead]
+
+    public static func write(_ value: [VaultRead], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVaultRead.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VaultRead] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VaultRead]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVaultRead.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVaultWalkEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [VaultWalkEntry]
+
+    public static func write(_ value: [VaultWalkEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVaultWalkEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VaultWalkEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VaultWalkEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVaultWalkEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
@@ -4917,6 +6491,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_inspect_snapshot() != 29778) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_is_vault() != 26533) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_keep_both_leaf() != 43225) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_keep_version_copy() != 61195) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_library_census() != 57563) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5013,7 +6596,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_query_book_with_rollups_json() != 46582) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_rebuild_vault_index() != 52026) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_refresh_leaf_verses() != 38610) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_refresh_vault() != 58516) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_rename_property() != 44071) {
@@ -5178,10 +6767,53 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_view() != 24922) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_vault_census() != 28839) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_vault_conflicted_leaves() != 47330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_vault_unavailable_leaves() != 36476) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_create_dir_all() != 1874) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_list() != 62040) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_move_to_trash() != 2048) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_read() != 42231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_read_many() != 23118) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_remove_empty_dir() != 14078) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_rename() != 65387) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_stat() != 53812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_walk() != 32849) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_write_atomic() != 14906) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_constructor_pinkhaapi_new() != 22429) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_constructor_pinkhaapi_open_vault() != 27781) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
+    uniffiCallbackInitVaultFiles()
     return InitializationResult.ok
 }()
 

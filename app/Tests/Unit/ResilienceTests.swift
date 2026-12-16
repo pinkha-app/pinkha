@@ -31,10 +31,18 @@ struct PinkhaErrorUXTests {
         #expect(msg.contains("try again") || msg.contains("Try again"))
     }
 
-    @Test func onlyStorageIsRecoverable() {
+    @Test func onlyStorageAndDownloadsAreRecoverable() {
         #expect(PinkhaError.Storage(detail: "x").isRecoverable)
+        #expect(PinkhaError.NotDownloaded(path: "Notes/Pain.md").isRecoverable)
         #expect(!PinkhaError.NotFound(id: "x").isRecoverable)
         #expect(!PinkhaError.InvalidOperation(detail: "x").isRecoverable)
+        // Retrying a conflict would write the version that lost.
+        #expect(!PinkhaError.Conflict(id: "x").isRecoverable)
+    }
+
+    @Test func vaultErrorsSayWhatHappened() {
+        #expect(PinkhaError.Conflict(id: "x").userMessage.contains("changed elsewhere"))
+        #expect(PinkhaError.NotDownloaded(path: "p").userMessage.contains("iCloud"))
     }
 }
 

@@ -73,6 +73,8 @@ impl<T: WallClockZone + Send + Sync> StoreZone for T {}
 /// The repositories of a Markdown vault. See the module documentation.
 pub struct MarkdownVaultStore {
     fs: Arc<dyn VaultFileSystem>,
+    /// The app's caches (verse passages); `None`: the vault's `.pinkha/`.
+    cache: Option<Arc<dyn VaultFileSystem>>,
     zone: Box<dyn StoreZone>,
     index: Mutex<Index>,
     /// Per leaf, the fingerprint of the text the last `load` served (§ 4.3
@@ -86,6 +88,9 @@ pub(crate) struct Vault<'a> {
     fs: &'a dyn VaultFileSystem,
     /// The same files, for what only a [`Lens`] does: batches.
     lens: &'a Lens<'a>,
+    /// Where verse passages are cached, and in which folder of it.
+    cache: &'a dyn VaultFileSystem,
+    passages_dir: &'a str,
     zone: &'a dyn WallClockZone,
     index: &'a Index,
     /// Book schemas read during this operation, by book id.
@@ -117,8 +122,22 @@ impl MarkdownVaultStore {
         index_path: &str,
         zone: Box<dyn StoreZone>,
     ) -> Result<Self, PinkhaError> {
+        Self::open_with_cache(fs, index_path, zone, None)
+    }
+
+    /// [`MarkdownVaultStore::open`], with the caches the app can refetch
+    /// (verse passages) in `cache` — the app's own caches folder, outside
+    /// the vault (PHASE-2-VAULT-APP § 10: a cache never travels through
+    /// iCloud). Without it, they go to the vault's `.pinkha/`.
+    pub fn open_with_cache(
+        fs: Arc<dyn VaultFileSystem>,
+        index_path: &str,
+        zone: Box<dyn StoreZone>,
+        cache: Option<Arc<dyn VaultFileSystem>>,
+    ) -> Result<Self, PinkhaError> {
         let store = Self {
             fs,
+            cache,
             zone,
             index: Mutex::new(Index::open(index_path)?),
             served: Mutex::new(std::collections::HashMap::new()),
@@ -258,9 +277,15 @@ impl MarkdownVaultStore {
     ) -> Result<T, PinkhaError> {
         let index = self.index.lock().unwrap_or_else(|e| e.into_inner());
         let lens = Lens::new(self.fs.as_ref());
+        let (cache, passages_dir): (&dyn VaultFileSystem, &str) = match &self.cache {
+            Some(cache) => (cache.as_ref(), links::CACHE_PASSAGES_DIR),
+            None => (&lens, links::VAULT_PASSAGES_DIR),
+        };
         let vault = Vault {
             fs: &lens,
             lens: &lens,
+            cache,
+            passages_dir,
             zone: self.zone.as_ref(),
             index: &index,
             schemas: Default::default(),
@@ -284,6 +309,20 @@ impl MarkdownVaultStore {
             }
         }
         outcome.map_err(vault_error)
+    }
+
+    /// Loads a leaf **for the editor** (PHASE-2-VAULT-APP § 4.3): the text
+    /// served is remembered, and every later save of that leaf — by any use
+    /// case — refuses with [`PinkhaError::Conflict`] if the file then holds
+    /// something else. Loads made by the use cases themselves do not serve:
+    /// each of them reads the file fresh and is not the editor's model.
+    pub fn load_for_editing(&self, id: Uuid) -> Result<crate::domain::leaf::Leaf, PinkhaError> {
+        let (leaf, fingerprint) = self.with(|v| {
+            let leaf = v.load_leaf(id)?;
+            Ok((leaf, v.index.leaf(id)?.map(|r| r.fingerprint)))
+        })?;
+        self.serve(id, fingerprint);
+        Ok(leaf)
     }
 
     /// Remembers the text a load served, for the guard of the next save.

@@ -398,12 +398,7 @@ impl LeafRepository for MarkdownVaultStore {
     }
 
     fn load(&self, id: Uuid) -> Result<Leaf, PinkhaError> {
-        let (leaf, fingerprint) = self.with(|v| {
-            let leaf = v.load_leaf(id)?;
-            Ok((leaf, v.index.leaf(id)?.map(|r| r.fingerprint)))
-        })?;
-        self.serve(id, fingerprint);
-        Ok(leaf)
+        self.with(|v| v.load_leaf(id))
     }
 
     fn list(&self) -> Result<Vec<LeafMeta>, PinkhaError> {
