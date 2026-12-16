@@ -21,7 +21,7 @@ public extension LeafViewModel {
             }
             blockSnapshots[newId] = snapshotOf(newBlock)
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Brings the leaf's verse blocks up to the ONT corpus's current text.

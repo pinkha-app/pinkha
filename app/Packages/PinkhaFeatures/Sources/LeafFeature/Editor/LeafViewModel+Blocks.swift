@@ -45,7 +45,7 @@ public extension LeafViewModel {
             autoFocusId = newId
             // Undo: delete the just-created block. deleteBlock auto-registers the redo (reinsertion).
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Saves a picked image's original bytes and inserts an image block for
@@ -67,7 +67,7 @@ public extension LeafViewModel {
             }
             blockSnapshots[newId] = snapshotOf(newBlock)
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Inserts a `Page` block at the end of the leaf — used when a
@@ -85,7 +85,7 @@ public extension LeafViewModel {
             blocks.append(newBlock)
             blockSnapshots[newId] = snapshotOf(newBlock)
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Number of rows immediately after `index` that are descendants of the
@@ -179,7 +179,7 @@ public extension LeafViewModel {
             undoMgr.registerUndo(withTarget: self) { vm in
                 vm.restoreBlockRun(removed, at: index, parentId: parent, siblingIndex: sibling)
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Backspace at the very start of the non-empty text block `id`, whose
@@ -263,7 +263,7 @@ public extension LeafViewModel {
             undoMgr.registerUndo(withTarget: self) { vm in
                 vm.deleteBlock(id: run[0].id)
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
 
@@ -468,7 +468,7 @@ public extension LeafViewModel {
             try api.indentBlock(leafId: leafId, blockId: id)
             reloadBlocksAfterStructuralChange()
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 
@@ -481,7 +481,7 @@ public extension LeafViewModel {
             try api.outdentBlock(leafId: leafId, blockId: id)
             reloadBlocksAfterStructuralChange()
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 
@@ -497,7 +497,7 @@ public extension LeafViewModel {
         do {
             try api.setBlockTextDirection(leafId: leafId, blockId: id, textDirection: direction)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
         undoMgr.registerUndo(withTarget: self) { vm in
@@ -517,7 +517,7 @@ public extension LeafViewModel {
         do {
             try api.setBlockBackgroundColor(leafId: leafId, blockId: id, backgroundColor: color)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
         undoMgr.registerUndo(withTarget: self) { vm in
@@ -537,7 +537,7 @@ public extension LeafViewModel {
         do {
             try api.setBlockColor(leafId: leafId, blockId: id, color: color)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
         undoMgr.registerUndo(withTarget: self) { vm in
@@ -561,7 +561,7 @@ public extension LeafViewModel {
                 vm.deleteBlock(id: newId)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 

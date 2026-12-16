@@ -1413,6 +1413,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func vaultLaunchRecord(vaultKey: String, containerMarkerFound: Bool) throws  -> VaultLaunchRecordFfi
     
     /**
+     * Where leaf `id`'s file is, relative to the vault (none: unknown):
+     * the host reaches its iCloud conflict versions through it.
+     */
+    func vaultLeafPath(id: String) throws  -> String?
+    
+    /**
      * Leaves whose file is a placeholder (to grey out), by id.
      */
     func vaultUnavailableLeaves() throws  -> [String]
@@ -3527,6 +3533,20 @@ open func vaultLaunchRecord(vaultKey: String, containerMarkerFound: Bool)throws 
             self.uniffiCloneHandle(),
         FfiConverterString.lower(vaultKey),
         FfiConverterBool.lower(containerMarkerFound),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Where leaf `id`'s file is, relative to the vault (none: unknown):
+     * the host reaches its iCloud conflict versions through it.
+     */
+open func vaultLeafPath(id: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_vault_leaf_path(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -7353,6 +7373,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_vault_launch_record() != 36525) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_vault_leaf_path() != 49477) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_vault_unavailable_leaves() != 36476) {

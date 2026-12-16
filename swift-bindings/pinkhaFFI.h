@@ -1091,6 +1091,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_conflicted_leaves(uint64_t pt
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_launch_record(uint64_t ptr, RustBuffer vault_key, int8_t container_marker_found, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_LEAF_PATH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_LEAF_PATH
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_leaf_path(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_UNAVAILABLE_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_VAULT_UNAVAILABLE_LEAVES
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_unavailable_leaves(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -2317,6 +2322,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_conflicted_leaves(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_LAUNCH_RECORD
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_LAUNCH_RECORD
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_launch_record(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_LEAF_PATH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_VAULT_LEAF_PATH
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_leaf_path(void
     
 );
 #endif

@@ -64,6 +64,14 @@ impl PinkhaApi {
         Ok(ids(self.vault()?.conflicted_leaves()?))
     }
 
+    /// Where a leaf's file is, relative to the vault: what the host
+    /// needs to reach its iCloud conflict versions (`NSFileVersion`, S4).
+    /// None for an unknown id.
+    pub fn vault_leaf_path(&self, id: String) -> Result<Option<String>, PinkhaError> {
+        let store = self.vault()?;
+        Ok(store.leaf_path(parse_uuid(&id)?)?)
+    }
+
     /// « Keep both »: the editor's version saved beside the original.
     pub fn keep_both_leaf(&self, leaf_json: String, suffix: String) -> Result<String, PinkhaError> {
         let store = self.vault()?;

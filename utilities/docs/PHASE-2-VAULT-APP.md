@@ -903,6 +903,47 @@ l'éditeur et le disque) offre les mêmes trois gestes : « actuelle » = le
 disque, « l'autre » = la mémoire, « les deux » = la mémoire en nouvelle
 feuille.
 
+### 4.5 Tranché dans S4 (les conflits dans l'app)
+
+- **Le conflit de la garde n'offre que deux gestes** : « Garder les deux »
+  (la mémoire en nouvelle feuille, suffixe « ma version » ; geste par défaut,
+  et ce que vaut fermer l'alerte) et « Prendre l'autre version » (le disque ;
+  la modification non enregistrée est abandonnée). « La mémoire écrase le
+  disque » n'est **pas** offert : c'est exactement l'écrasement silencieux
+  que la garde existe pour empêcher, et « les deux » garde déjà la mémoire.
+- **Un conflit arrive aussi sous la forme `NotFound(id_de_bloc)`.** Mesuré
+  dans `VaultConflictIntegrationTests` : chaque appel d'édition FFI relit le
+  fichier **actuel** ; quand il a changé ailleurs, les ids de blocs sont
+  redistribués (§ 4.4) et `update_block` manque son bloc **avant** d'atteindre
+  la garde. Côté Swift, sur un vault, un `NotFound` qui ne nomme pas la
+  feuille elle-même est lu comme le même conflit. Plus propre, côté Rust :
+  vérifier l'empreinte servie **avant** d'appliquer une édition de
+  l'éditeur — à proposer à la piste Rust.
+- **La version de l'éditeur** (`editorLeafJson`) part du JSON chargé, avec le
+  titre, la couverture, l'icône et les blocs en mémoire, ré-imbriqués depuis
+  leurs profondeurs (l'inverse de `flattenBlocks`) ; Rust la lit avec
+  `keep_both_leaf`.
+- **L'ordre de résolution des versions iCloud suit la page `isResolved`** :
+  chaque version marquée résolue, **puis** `removeOtherVersionsOfItem` (« set
+  this property to true …; you must then remove any versions »), le tout dans
+  une écriture coordonnée ; pour « garder l'autre », `replaceItem` d'abord.
+  Le tableau du § 4.4 inversait les deux derniers temps.
+- **« Garder les deux » pour les versions iCloud** copie chaque version
+  (texte lu par une lecture coordonnée de `version.url`) par
+  `keep_version_copy`, suffixe « conflit, <appareil> », **avant** de résoudre
+  quoi que ce soit : une copie qui échoue ne résout ni ne retire rien.
+- **Fermer la feuille des versions sans choisir garde les deux** (§ 9,
+  risque 8).
+- **La feuille montre un aperçu en texte** (les premières lignes, sans le
+  *frontmatter*), pas la version rendue : rendre un texte qui n'est pas dans
+  le vault demanderait un parseur exposé au FFI. À reprendre si D7 montre que
+  l'aperçu ne suffit pas à reconnaître une version.
+- **Signalement discret** : un point sur la rangée de la Library, une pastille
+  en bas de l'éditeur (`overlay`, qui ne touche pas la zone sûre — cf. le gel
+  de la barre de navigation dans CLAUDE.md), jamais une alerte au lancement.
+- **Rust** : un seul ajout, `vault_leaf_path(id)` (le store l'avait,
+  le FFI non) — `NSFileVersion` demande l'URL du fichier.
+
 ---
 
 ## 5. La corbeille du système

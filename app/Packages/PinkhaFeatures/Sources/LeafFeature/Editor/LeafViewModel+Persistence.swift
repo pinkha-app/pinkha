@@ -14,7 +14,7 @@ public extension LeafViewModel {
             let data = try JSONEncoder().encode(new)
             try api.updateBlock(leafId: leafId, blockId: block.id,
                                  contentJson: String(decoding: data, as: UTF8.self))
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Persists a block for non-typing mutations (toggle, icon change, conversion, etc.).
@@ -122,7 +122,9 @@ public extension LeafViewModel {
         // otherwise load() would overwrite in-memory state not yet persisted.
         flushAllBursts()
         do {
-            let doc = try api.getLeaf(id: leafId)
+            let json = try api.getLeafJson(id: leafId)
+            let doc = try JSONDecoder().decode(LeafFfi.self, from: Data(json.utf8))
+            loadedLeafJson = json
             title = doc.title.map(\.content).joined()
             lastPersistedTitle = title
             cover = doc.cover
@@ -150,7 +152,7 @@ public extension LeafViewModel {
                 createdAt = meta.createdAt
                 publishedAt = meta.publishedAt
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Persists a new publish date (ISO-8601) for this leaf and
@@ -166,7 +168,7 @@ public extension LeafViewModel {
                 vm.savePublishedAt(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             publishedAt = previous
         }
     }

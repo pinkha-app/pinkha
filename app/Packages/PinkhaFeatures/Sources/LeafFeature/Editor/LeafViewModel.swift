@@ -59,6 +59,13 @@ public final class LeafViewModel {
     var createdAt: String = ""
     var blocks: [EditableBlock] = []
     var errorMessage: String?
+    /// A vault save refused because the file changed elsewhere since this
+    /// editor loaded it (PHASE-2-VAULT-APP § 4.3): nothing was written.
+    /// `LeafView` offers « keep both » or « use the other version ».
+    public internal(set) var conflict: LeafConflict?
+    /// The leaf JSON as last loaded: the base of « keep both », which adds
+    /// the editor's title and blocks to it (`editorLeafJson()`).
+    @ObservationIgnored var loadedLeafJson: String?
     var autoFocusId: String?
     var autoFocusOffset: Int? = nil
     // Identifiant du bloc qui a le focus. Lu par le sélecteur de blocs

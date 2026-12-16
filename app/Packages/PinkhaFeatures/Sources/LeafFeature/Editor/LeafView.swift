@@ -898,6 +898,9 @@ public struct LeafView: View {
         )) {
             Button("OK") { vm.errorMessage = nil }
         } message: { Text(vm.errorMessage ?? "") }
+        // Vault mode: the editor-versus-disk choice, and iCloud's conflict
+        // versions (PHASE-2-VAULT-APP § 4).
+        .modifier(LeafConflictModifier(vm: vm, store: store))
         // Internal-link navigation: tapping a `pinkha://leaf/{uuid}` link in
         // a block pushes a fresh LeafView onto the same NavigationStack.
         // The destination view runs through `onAppear { vm.load() }`, so the

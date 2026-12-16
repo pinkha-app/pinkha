@@ -27,7 +27,7 @@ public extension LeafViewModel {
                 vm.title = oldTitle
                 vm.saveTitle()
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     func saveCover(_ newCover: String?) {
@@ -40,7 +40,7 @@ public extension LeafViewModel {
             cover = newCover
             try api.updateLeafCover(id: leafId, cover: newCover)
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveCover(oldCover) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Sets the page icon and persists to SQLite via the FFI. Mirrors
@@ -55,7 +55,7 @@ public extension LeafViewModel {
             icon = newIcon
             try api.updateLeafIcon(id: leafId, icon: newIcon)
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveIcon(oldIcon) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Sets (or clears with `nil`) the per-leaf Books-style theme.
@@ -70,7 +70,7 @@ public extension LeafViewModel {
                 vm.saveTheme(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             theme = previous
         }
     }
@@ -118,7 +118,7 @@ public extension LeafViewModel {
                 vm.persistReaderSettings(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             hasOwnReaderSettings = previous != nil
             readerSettings = previousEffective
         }
@@ -137,7 +137,7 @@ public extension LeafViewModel {
                 vm.saveTextDirection(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             textDirection = previous
         }
     }
@@ -156,7 +156,7 @@ public extension LeafViewModel {
                 vm.saveAccentColor(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             accentColor = previous
         }
     }
@@ -172,14 +172,14 @@ public extension LeafViewModel {
             locked = newLocked
             try api.updateLeafLocked(id: leafId, locked: newLocked)
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveLocked(oldLocked) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     func saveCoverImage(data: Data, fileExtension: String = "jpg") {
         do {
             let nom = try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: fileExtension)
             saveCover(nom)
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     func saveCoverImageFromFile(_ url: URL) {
@@ -192,7 +192,7 @@ public extension LeafViewModel {
             let ext = Self.imageExtension(url.pathExtension)
             let nom = try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: ext)
             saveCover(nom)
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     static func writeCoverImage(data: Data, leafId: String, fileExtension: String) throws -> String {
