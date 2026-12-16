@@ -149,6 +149,18 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
         return CGFloat(max(0, spacing)) * baseFontSize
     }
 
+    /// The horizontal inset of the page, on each side: 20 pt, plus the
+    /// MARGINS slider while the custom layout is on. The block rows, the
+    /// pager and the customize sheet's preview all read it here, so the
+    /// preview cannot show a column the page does not have.
+    public static func pageMargin(marginScale: Double, customLayoutEnabled: Bool) -> CGFloat {
+        20 + (customLayoutEnabled ? CGFloat(marginScale * 120) : 0)
+    }
+
+    public var pageMargin: CGFloat {
+        Self.pageMargin(marginScale: marginScale, customLayoutEnabled: customLayoutEnabled)
+    }
+
     public func attributedAttributes(baseFontSize: CGFloat) -> [NSAttributedString.Key: Any] {
         // Short-circuit when there's nothing to add at all (no
         // justify, no overrides) — avoids allocating a paragraph

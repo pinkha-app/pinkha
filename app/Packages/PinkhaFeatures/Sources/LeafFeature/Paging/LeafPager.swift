@@ -104,11 +104,11 @@ public struct LeafPager: View {
     private var pagingActive: Bool { order.canPage(from: currentLeafId) }
 
     private var pageMargin: CGFloat {
-        // Same inset as the block rows (`LeafView+BlockCallbacks`): 20 pt,
-        // plus the margin slider of the reader's custom layout.
+        // Same inset as the block rows (`LeafView+BlockCallbacks`).
         let settings = (live ?? pending)?.readerSettings
-        let extra = (settings?.customLayoutEnabled ?? false) ? CGFloat((settings?.marginScale ?? 0) * 120) : 0
-        return 20 + extra
+        return ReaderTypographyOverrides.pageMargin(
+            marginScale: settings?.marginScale ?? 0,
+            customLayoutEnabled: settings?.customLayoutEnabled ?? false)
     }
 
     private var threshold: CGFloat {

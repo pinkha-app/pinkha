@@ -13,8 +13,9 @@ import PinkhaCore
 /// against the matching background — the earlier hard-coded `.white`
 /// rendered links unreadable in light mode.
 @MainActor
-public func resolvedSelectionTint(_ settings: AppSettings) -> UIColor {
-    settings.cursorFollowsAccent ? UIColor(settings.accentColor) : .label
+public func resolvedSelectionTint(_ settings: AppSettings?) -> UIColor {
+    guard let settings, settings.cursorFollowsAccent else { return .label }
+    return UIColor(settings.accentColor)
 }
 
 // ── Custom attribute keys ─────────────────────────────────────────────────────

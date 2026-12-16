@@ -8,7 +8,9 @@ import PinkhaCore
 // `ThemeOptionsViewModel` surface (cf.
 // `utilities/docs/BOOKS-READER-SETTINGS-RE.md`) :
 //   • Header : X (discard) — title — ✓ (commit)
-//   • Live preview (top ~30 %) rendered with every current setting
+//   • Live preview, PINNED above the controls (only the controls scroll),
+//     at most ~30 % of the sheet, set by the leaf's renderer
+//     (`ReaderThemePreview`) with every setting being edited
 //   • "Texte" section : Police picker row + Gras toggle
 //   • "Accessibilité et options de présentation" section : master
 //     toggle gates 4 sliders (line / character / word spacing + margins)
@@ -31,10 +33,9 @@ public struct ReaderThemeCustomizationSheet: View {
     @Binding var justify: Bool
     @Binding var customLayoutEnabled: Bool
 
-    /// Plain-text sample rendered in the live preview. Apple Books
-    /// uses the current book's actual prose ; we pass the leaf's
-    /// title + first paragraphs. Falls back to the canned sample
-    /// when the leaf is empty.
+    /// The leaf's first paragraphs, separated by blank lines, shown in the
+    /// live preview as Apple Books shows the book's own prose. Under two
+    /// paragraphs the preview falls back to its sample, which has two.
     let leafPreviewText: String
     /// True when the current settings differ from the theme's
     /// factory defaults — drives the Reset button's enabled state
@@ -117,36 +118,46 @@ public struct ReaderThemeCustomizationSheet: View {
     @State private var fontPickerExpanded = false
 
     public var body: some View {
-        // Keep the actions visible while the preview and settings scroll
-        // together, including on short screens and with larger text sizes.
-        VStack(spacing: 0) {
-            header
-                .background(previewBackground.ignoresSafeArea(edges: .top))
-            ScrollView {
+        // The preview sits OUTSIDE the scroll view, so it is pinned. Inside,
+        // it scrolled away with the settings and vanished at the very moment
+        // the slider that changes it was being moved. A preview one has to
+        // scroll back up to see is not a preview.
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
                 VStack(spacing: 0) {
+                    header
                     preview
-                        .padding(.bottom, 18)
-                        .background(previewBackground)
-                    VStack(spacing: 24) {
-                        textSection
-                        accessibilitySection
-                        justifyRow
-                        resetButton
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 18)
-                    .padding(.bottom, 28)
+                        .frame(height: ReaderThemePreview.height(inSheetOfHeight: proxy.size.height))
                 }
+                .background(previewBackground.ignoresSafeArea(edges: .top))
+                Divider()
+                controls
             }
-            // Fond GROUPÉ, pas `.systemBackground`. Mesuré sur Books :
-            // #F3F2F7 en clair et #1C1C1D en sombre — soit exactement
-            // `systemGroupedBackground` dans sa résolution « elevated »,
-            // celle qu'iOS applique aux présentations modales. Les cartes
-            // sont alors blanches PAR-DESSUS ce gris. Nous avions les deux
-            // à l'envers (page blanche, cartes grises), donc les cartes ne
-            // se détachaient pas du fond.
-            .background(Color(.systemGroupedBackground))
         }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    /// The settings, which scroll under the pinned preview.
+    private var controls: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                textSection
+                accessibilitySection
+                justifyRow
+                resetButton
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
+        }
+        .accessibilityIdentifier("reader-theme-controls")
+        // Fond GROUPÉ, pas `.systemBackground`. Mesuré sur Books :
+        // #F3F2F7 en clair et #1C1C1D en sombre — soit exactement
+        // `systemGroupedBackground` dans sa résolution « elevated »,
+        // celle qu'iOS applique aux présentations modales. Les cartes
+        // sont alors blanches PAR-DESSUS ce gris. Nous avions les deux
+        // à l'envers (page blanche, cartes grises), donc les cartes ne
+        // se détachaient pas du fond.
         .background(Color(.systemGroupedBackground))
     }
 
@@ -214,12 +225,9 @@ public struct ReaderThemeCustomizationSheet: View {
 
     // ── Live preview ──────────────────────────────────────────────────────
 
-    /// A fixed-height excerpt using the same attributed-text renderer as
-    /// the leaf. Its text must wrap within the sheet, never contribute an
-    /// unbounded intrinsic width or push the settings below a tall preview.
-    private var preview: some View {
-        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
-        let typography = ReaderTypographyOverrides(
+    /// The settings being edited, as the leaf's block rows receive them.
+    var editedTypography: ReaderTypographyOverrides {
+        ReaderTypographyOverrides(
             bold: bold, lineSpacingMultiple: lineSpacing,
             paragraphSpacing: paragraphSpacing,
             letterSpacing: letterSpacing, wordSpacing: wordSpacing,
@@ -227,31 +235,15 @@ public struct ReaderThemeCustomizationSheet: View {
             customLayoutEnabled: customLayoutEnabled,
             fontFamily: fontFamily == "System" || fontFamily.isEmpty
                 ? themeFontFamily : fontFamily)
-        let font = typography.resolvedFont(theme: readerTheme, size: baseSize)
-        let displayFont = typography.resolvedFont(theme: readerTheme, size: baseSize * 2.6)
-        let textToShow: String = {
-            let trimmed = leafPreviewText.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? ReaderThemeCustomizationSheet.previewSampleText : trimmed
-        }()
-        // Share the leaf's font and paragraph calculations so the preview
-        // cannot drift from the renderer as reader settings evolve.
-        var attrs = typography.attributedAttributes(baseFontSize: baseSize)
-        attrs[.font] = font
-        attrs[.foregroundColor] = UIColor(previewForeground)
-        let body = NSAttributedString(string: textToShow, attributes: attrs)
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Aa")
-                .font(Font(displayFont))
-                .foregroundStyle(previewForeground)
-            PreviewBlockView(attributed: body)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, customLayoutEnabled
-                 ? 16 + CGFloat(marginScale * 120) : 16)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 200, alignment: .topLeading)
-        .clipped()
+    }
+
+    private var preview: some View {
+        ReaderThemePreview(
+            typography: editedTypography,
+            fontScale: fontScale,
+            theme: readerTheme,
+            foreground: previewForeground,
+            paragraphs: ReaderThemePreview.paragraphs(fromLeafText: leafPreviewText))
     }
 
     // ── "Texte" section ───────────────────────────────────────────────────
@@ -555,14 +547,6 @@ public struct ReaderThemeCustomizationSheet: View {
 
     // ── Constants ─────────────────────────────────────────────────────────
 
-    /// Sample text shown in the live preview. Mimics Apple Books'
-    /// `previewText` ivar — a few lines of evocative narrative copy.
-    public static let previewSampleText: String = """
-On the day I cast out my first demon, I hadn't set out to do that. \
-Even when I started praying for the woman involved, I didn't think, \
-"A demon needs to be cast out of her." But that is exactly what happened.
-"""
-
     /// Reading-friendly font families exposed in the picker —
     /// every entry is either iOS-bundled or shipped inside the app
     /// (Publico Text, Canela Text via `Resources/Fonts/Bundled/`).
@@ -600,49 +584,4 @@ Even when I started praying for the woman involved, I didn't think, \
         "Trebuchet MS",
         "Verdana",
     ]
-}
-
-// ── Preview text view (real Pinkha-style block rendering) ───────────────────
-
-/// Read-only `UITextView` wrapper that renders the preview prose with
-/// the EXACT same `NSAttributedString` attributes the leaf's block
-/// rows produce — paragraph style (justify + line-height multiple),
-/// kerning, tracking, font, foreground colour. SwiftUI's native
-/// `Text` lacks a `.justified` alignment ; this bridge gives the
-/// customize sheet a WYSIWYG preview that matches the live leaf
-/// rendering pixel-for-pixel.
-private struct PreviewBlockView: UIViewRepresentable {
-    let attributed: NSAttributedString
-
-    func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView()
-        tv.isEditable = false
-        tv.isSelectable = false
-        tv.isScrollEnabled = false
-        tv.backgroundColor = .clear
-        tv.textContainer.lineFragmentPadding = 0
-        tv.textContainerInset = .zero
-        tv.adjustsFontForContentSizeCategory = false
-        tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return tv
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView,
-                      context: Context) -> CGSize? {
-        guard let proposedWidth = proposal.width, proposedWidth.isFinite else { return nil }
-        // A non-scrolling UITextView otherwise reports the intrinsic width
-        // of its prose. That widens the entire sheet, taking its buttons
-        // and toggles offscreen. Honour SwiftUI's width and measure wrapping
-        // at that width; the preview's viewport limits the visible height.
-        let width = max(0, proposedWidth)
-        let measured = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        let height = min(measured.height, proposal.height ?? measured.height)
-        return CGSize(width: width, height: max(0, height))
-    }
-
-    func updateUIView(_ tv: UITextView, context: Context) {
-        // Re-apply on every change so the preview tracks live slider
-        // drags / toggle flips.
-        tv.attributedText = attributed
-    }
 }

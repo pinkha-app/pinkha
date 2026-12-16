@@ -164,17 +164,18 @@ struct ReaderSettingsPersistenceTests {
 }
 
 /// Exercise SwiftUI's real negotiation with the UIKit preview. Persistence
-/// tests cannot catch a text view making the whole sheet wider than the phone.
+/// tests cannot catch a text view making the whole sheet wider than the phone,
+/// nor a preview that scrolls away with the controls.
 @MainActor
-@Suite("Reader customization — bounded layout")
+@Suite("Reader customization — pinned, bounded preview")
 struct ReaderCustomizationLayoutTests {
-    @Test(arguments: [CGFloat(320), 402, 600], [false, true])
-    func longPreviewStaysInsideTheSheet(width: CGFloat, customLayout: Bool) throws {
-        let prose = String(repeating: "A long paragraph must wrap inside the preview. ", count: 40)
-            + "\n" + String(repeating: "unbroken", count: 80)
+
+    private func sheet(width: CGFloat = 402, height: CGFloat = 700,
+                       paragraphSpacing: Double = 0.6, customLayout: Bool = true,
+                       prose: String = "") -> Hosted {
         let sheet = ReaderThemeCustomizationSheet(
             fontFamily: .constant("System"), bold: .constant(customLayout),
-            lineSpacing: .constant(2.4), paragraphSpacing: .constant(1.0),
+            lineSpacing: .constant(2.4), paragraphSpacing: .constant(paragraphSpacing),
             letterSpacing: .constant(0.20),
             wordSpacing: .constant(0.30), marginScale: .constant(0.6),
             justify: .constant(true), customLayoutEnabled: .constant(customLayout),
@@ -182,40 +183,136 @@ struct ReaderCustomizationLayoutTests {
             previewBackground: .black, previewForeground: .white,
             onCommit: {}, onDiscard: {}, onReset: {}
         )
-        let host = UIHostingController(rootView: sheet)
-        let viewport = CGSize(width: width, height: 700)
-        let fitting = host.sizeThatFits(in: viewport)
-        #expect(fitting.width <= width + 1, "Preview text widened the sheet")
+        return Hosted(sheet, size: CGSize(width: width, height: height))
+    }
 
-        let window = UIWindow(frame: CGRect(origin: .zero, size: viewport))
-        window.rootViewController = host
-        window.isHidden = false
-        defer {
+    @Test(arguments: [CGFloat(320), 402, 600], [false, true])
+    func longPreviewStaysInsideTheSheet(width: CGFloat, customLayout: Bool) throws {
+        // Six paragraphs (the preview's cap), one an unbreakable word: the
+        // excerpts must still wrap, and overflow the bounded preview.
+        let paragraph = String(repeating: "A long paragraph must wrap inside the preview. ", count: 40)
+        let prose = (Array(repeating: paragraph, count: 5) + [String(repeating: "unbroken", count: 80)])
+            .joined(separator: "\n\n")
+        let hosted = sheet(width: width, customLayout: customLayout, prose: prose)
+        defer { hosted.close() }
+        #expect(hosted.host.sizeThatFits(in: hosted.size).width <= width + 1,
+                "Preview text widened the sheet")
+
+        let preview = try #require(hosted.previewScroll)
+        let frame = preview.convert(preview.bounds, to: hosted.host.view)
+        #expect(frame.minX >= 0)
+        #expect(frame.maxX <= width + 1, "Preview escaped the sheet horizontally")
+        // The sheet's content is the window minus its safe area, so the
+        // preview is at most the height computed for the whole window.
+        #expect(frame.height >= 109
+                && frame.height <= ReaderThemePreview.height(inSheetOfHeight: hosted.size.height) + 1,
+                "preview height \(frame.height) out of bounds")
+        for text in hosted.previewTexts {
+            let textFrame = text.convert(text.bounds, to: hosted.host.view)
+            #expect(textFrame.width > 0)
+            #expect(textFrame.minX >= 0 && textFrame.maxX <= width + 1)
+        }
+        // Bounded, so it scrolls in itself rather than clipping its end.
+        #expect(preview.contentSize.height > preview.bounds.height,
+                "Long prose should overflow the bounded preview and scroll in it")
+    }
+
+    @Test(arguments: [CGFloat(420), 700, 874])
+    func thePreviewStaysPinnedWhileTheControlsScroll(height: CGFloat) throws {
+        let hosted = sheet(height: height)
+        defer { hosted.close() }
+        let preview = try #require(hosted.previewScroll)
+        let controls = try #require(hosted.controlsScroll)
+        let before = preview.convert(preview.bounds, to: hosted.host.view)
+
+        let bottom = max(0, controls.contentSize.height - controls.bounds.height
+                         + controls.adjustedContentInset.bottom)
+        #expect(bottom > 0, "the controls should need scrolling with the sliders shown")
+        controls.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+        hosted.layout()
+
+        let after = preview.convert(preview.bounds, to: hosted.host.view)
+        #expect(after == before, "the preview moved with the controls")
+        #expect(after.minY >= 0 && after.maxY <= height)
+        // Medium detent: the controls keep most of the sheet.
+        #expect(controls.bounds.height >= height * 0.45)
+    }
+
+    @Test func thePreviewShowsTwoParagraphsSpacedByTheParagraphSlider() throws {
+        func gap(_ spacing: Double) throws -> CGFloat {
+            let hosted = sheet(paragraphSpacing: spacing)
+            defer { hosted.close() }
+            let texts = hosted.previewTexts
+            try #require(texts.count >= 2)
+            let first = texts[0].convert(texts[0].bounds, to: hosted.host.view)
+            let second = texts[1].convert(texts[1].bounds, to: hosted.host.view)
+            // Glyphs end above the first view's bottom inset, start below
+            // the second view's top inset.
+            return (second.minY + texts[1].textContainerInset.top)
+                - (first.maxY - texts[0].textContainerInset.bottom)
+        }
+        let body = UIFont.preferredFont(forTextStyle: .body).pointSize
+        for spacing in [0.0, 0.6, 1.5] {
+            let expected = ReaderTypographyOverrides(paragraphSpacing: spacing,
+                                                     customLayoutEnabled: true)
+                .paragraphGap(baseFontSize: body)
+            #expect(abs(try gap(spacing) - expected) < 0.5, "gap at \(spacing)")
+        }
+        #expect(try gap(1.5) > gap(0.0) + 20, "the slider must visibly move the paragraphs")
+    }
+
+    /// A sheet hosted in a real window, so UIKit lays out its text views.
+    @MainActor
+    final class Hosted {
+        let host: UIHostingController<ReaderThemeCustomizationSheet>
+        let size: CGSize
+        private let window: UIWindow
+
+        init(_ sheet: ReaderThemeCustomizationSheet, size: CGSize) {
+            self.size = size
+            host = UIHostingController(rootView: sheet)
+            window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            window.rootViewController = host
+            window.isHidden = false
+            layout()
+        }
+
+        func close() {
             window.isHidden = true
             window.rootViewController = nil
         }
-        window.layoutIfNeeded()
-        host.view.layoutIfNeeded()
 
-        let preview = try #require(textView(in: host.view))
-        let frame = preview.convert(preview.bounds, to: host.view)
-        #expect(frame.width > 0)
-        #expect(frame.minX >= 0)
-        #expect(frame.maxX <= width + 1, "Preview escaped the sheet horizontally")
-        #expect(frame.height > 0 && frame.height <= 200)
-        // The preview does not scroll (`isScrollEnabled = false`), so its
-        // `contentSize` is its own bounds and can never exceed the frame.
-        // What proves the prose wraps and is clipped is the height it would
-        // NEED at this width.
-        let needed = preview.sizeThatFits(
-            CGSize(width: frame.width, height: .greatestFiniteMagnitude)).height
-        #expect(needed > frame.height,
-                "Long prose should wrap and be clipped by the preview viewport")
-    }
+        func layout() {
+            window.layoutIfNeeded()
+            host.view.layoutIfNeeded()
+        }
 
-    private func textView(in view: UIView) -> UITextView? {
-        if let text = view as? UITextView { return text }
-        return view.subviews.lazy.compactMap { textView(in: $0) }.first
+        var previewTexts: [ExpandingTextView] {
+            guard let preview = previewScroll else { return [] }
+            return Self.all(ExpandingTextView.self, in: preview)
+                .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
+        }
+
+        /// The scroll view holding the preview's paragraphs.
+        var previewScroll: UIScrollView? {
+            Self.all(UIScrollView.self, in: host.view).first {
+                !($0 is UITextView) && !Self.all(ExpandingTextView.self, in: $0).isEmpty
+            }
+        }
+
+        /// The other one: the settings.
+        var controlsScroll: UIScrollView? {
+            let preview = previewScroll
+            return Self.all(UIScrollView.self, in: host.view).first {
+                !($0 is UITextView) && $0 !== preview
+                    && Self.all(ExpandingTextView.self, in: $0).isEmpty
+                    && $0.contentSize.height > 0
+            }
+        }
+
+        private static func all<T: UIView>(_: T.Type, in view: UIView) -> [T] {
+            ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { all(T.self, in: $0) }
+        }
     }
 }
 
