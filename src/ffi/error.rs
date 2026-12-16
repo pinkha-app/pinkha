@@ -47,6 +47,10 @@ impl From<CoreError> for PinkhaError {
             trash @ CoreError::TrashUnavailable { .. } => Self::Storage {
                 detail: trash.to_string(),
             },
+            // Recoverable: the same call works once iCloud has downloaded it.
+            ghost @ CoreError::NotDownloaded { .. } => Self::Storage {
+                detail: ghost.to_string(),
+            },
         }
     }
 }

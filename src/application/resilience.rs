@@ -51,7 +51,8 @@ pub fn is_transient(err: &PinkhaError) -> bool {
         PinkhaError::NotFound(_)
         | PinkhaError::InvalidOperation(_)
         | PinkhaError::Json(_)
-        | PinkhaError::TrashUnavailable { .. } => false,
+        | PinkhaError::TrashUnavailable { .. }
+        | PinkhaError::NotDownloaded { .. } => false,
     }
 }
 

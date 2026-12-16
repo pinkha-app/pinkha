@@ -11,7 +11,7 @@ use super::paths::{
 };
 use super::shelf_file::ShelfFile;
 use super::write::{Ctx, LeafWrite, RowWrite};
-use super::{EntryKind, Vault, fingerprint, time_text};
+use super::{EntryKind, Vault, VaultCondition, fingerprint, time_text};
 use crate::application::error::PinkhaError;
 use crate::domain::leaf::InlineText;
 use crate::infrastructure::vault::book_format::RowKeyEdit;
@@ -32,6 +32,33 @@ pub(crate) struct Found {
     books: Vec<BookRecord>,
 }
 
+/// What the index knew of the items it forgot during an operation, by
+/// path: an iCloud placeholder found at the same path keeps it (§ 3.2 of
+/// PHASE-2-VAULT-APP), since its file cannot be read.
+#[derive(Default)]
+pub(crate) struct Remembered {
+    leaves: HashMap<String, (LeafRecord, Vec<Uuid>)>,
+    shelves: HashMap<String, ShelfRecord>,
+    books: HashMap<String, BookRecord>,
+}
+
+/// True when `error` says the file is an iCloud placeholder.
+pub(crate) fn is_placeholder(error: &std::io::Error) -> bool {
+    matches!(
+        VaultCondition::of(error),
+        Some(VaultCondition::NotDownloaded { .. })
+    )
+}
+
+/// True when the store met a placeholder, whatever it was doing.
+pub(crate) fn met_placeholder(error: &PinkhaError) -> bool {
+    match error {
+        PinkhaError::Io(io) => is_placeholder(io),
+        PinkhaError::NotDownloaded { .. } => true,
+        _ => false,
+    }
+}
+
 struct FoundLeaf {
     path: String,
     text: String,
@@ -43,6 +70,8 @@ struct FoundLeaf {
     created: Option<String>,
     deleted_at: Option<String>,
     modified: String,
+    /// For a placeholder: the record it keeps, and what it linked to.
+    placeholder: Option<(LeafRecord, Vec<Uuid>)>,
 }
 
 /// A shelf's name: its `.pinkha.yaml` name while the folder still agrees
@@ -79,6 +108,7 @@ impl Vault<'_> {
                     origins.insert(leaf.id, origin);
                 }
             }
+            self.remember_everything()?;
             self.index.clear_items()?;
             let mut found = Found::default();
             self.collect_contents("", &Ctx::default(), &mut found)?;
@@ -153,16 +183,113 @@ impl Vault<'_> {
     /// Removes from the index every item inside `dir` (not `dir` itself).
     pub(crate) fn forget_under(&self, dir: &str) -> Result<(), PinkhaError> {
         for leaf in self.index.leaves_under(dir)? {
-            self.index.remove_leaf(leaf.id)?;
+            let id = leaf.id;
+            self.remember_leaf(leaf)?;
+            self.index.remove_leaf(id)?;
         }
         for shelf in self.index.shelves_under(dir)? {
             self.index.remove_shelf(shelf.id)?;
+            self.remembered
+                .borrow_mut()
+                .shelves
+                .insert(shelf.path.clone(), shelf);
         }
         for book in self.index.books_under(dir)? {
             self.forget_schema(book.id);
             self.index.remove_book(book.id)?;
+            self.remembered
+                .borrow_mut()
+                .books
+                .insert(book.path.clone(), book);
         }
         Ok(())
+    }
+
+    fn remember_leaf(&self, record: LeafRecord) -> Result<(), PinkhaError> {
+        let links = self.index.links_from(record.id)?;
+        self.remembered
+            .borrow_mut()
+            .leaves
+            .insert(record.path.clone(), (record, links));
+        Ok(())
+    }
+
+    /// Everything the index holds, before a rebuild forgets it.
+    fn remember_everything(&self) -> Result<(), PinkhaError> {
+        for place in [Place::Live, Place::Compost] {
+            for leaf in self.index.leaves(place)? {
+                self.remember_leaf(leaf)?;
+            }
+            let mut remembered = self.remembered.borrow_mut();
+            for shelf in self.index.shelves(place)? {
+                remembered.shelves.insert(shelf.path.clone(), shelf);
+            }
+            for book in self.index.books(place)? {
+                remembered.books.insert(book.path.clone(), book);
+            }
+        }
+        Ok(())
+    }
+
+    /// A leaf whose file is a placeholder: what the index knew at that
+    /// path, else a provisional record named after the file. Never a
+    /// deletion (§ 3.2): the leaf stays listed, unavailable.
+    fn placeholder_leaf(
+        &self,
+        path: &str,
+        ctx: &Ctx,
+        place: Place,
+    ) -> Result<FoundLeaf, PinkhaError> {
+        let modified = time_text(self.fs.modified(path)?);
+        let remembered = self.remembered.borrow().leaves.get(path).cloned();
+        let (record, links) = match remembered {
+            Some(known) => known,
+            None => {
+                let stem = paths::leaf_stem(paths::file_name(path)).unwrap_or_default();
+                let record = LeafRecord {
+                    id: provisional_leaf_id(path),
+                    path: path.to_string(),
+                    place,
+                    has_stored_id: false,
+                    id_path: path.to_string(),
+                    shelf_id: ctx.shelf,
+                    parent_leaf_id: ctx.parent,
+                    book_id: ctx.book,
+                    title: vec![InlineText {
+                        content: stem.to_string(),
+                        styles: vec![],
+                    }],
+                    cover: None,
+                    icon: None,
+                    created_at: modified.clone(),
+                    published_at: String::new(),
+                    updated_at: modified.clone(),
+                    pinned_at: None,
+                    manual_order: None,
+                    notion_id: None,
+                    deleted_at: None,
+                    body_text: String::new(),
+                    row_values: HashMap::new(),
+                    fingerprint: String::new(),
+                    origin_dir: None,
+                    available: false,
+                };
+                (record, vec![])
+            }
+        };
+        Ok(FoundLeaf {
+            path: path.to_string(),
+            text: String::new(),
+            ctx: ctx.clone(),
+            place,
+            id: record.id,
+            has_stored_id: record.has_stored_id,
+            title: record.title.clone(),
+            created: Some(record.created_at.clone()),
+            deleted_at: record.deleted_at.clone(),
+            modified: record.updated_at.clone(),
+            placeholder: Some((record, links)),
+        })
     }
 
     fn sorted_entries(&self, dir: &str) -> Result<Vec<super::DirEntry>, PinkhaError> {
@@ -173,15 +300,19 @@ impl Vault<'_> {
 
     /// A first read, without links, for what the walk needs: the id, the
     /// title, the dates. A file that cannot be read is left out of the index
-    /// — and left alone on disk.
+    /// — and left alone on disk; a placeholder is kept (§ 3.2).
     fn first_read(
         &self,
         path: &str,
         ctx: &Ctx,
         place: Place,
     ) -> Result<Option<FoundLeaf>, PinkhaError> {
-        let Ok(text) = self.fs.read(path) else {
-            return Ok(None);
+        let text = match self.fs.read(path) {
+            Ok(text) => text,
+            Err(e) if is_placeholder(&e) => {
+                return self.placeholder_leaf(path, ctx, place).map(Some);
+            }
+            Err(_) => return Ok(None),
         };
         let stem = paths::leaf_stem(paths::file_name(path)).unwrap_or_default();
         let links = LinkTable::default();
@@ -208,6 +339,7 @@ impl Vault<'_> {
             deleted_at: parsed.deleted_at.clone(),
             modified,
             text,
+            placeholder: None,
         }))
     }
 
@@ -249,6 +381,8 @@ impl Vault<'_> {
 
     /// The `.base` of a book folder: `<folder>.base` first, else the first
     /// one with a `pinkha:` key. A `.base` of Obsidian's own is not a book.
+    /// `Err` with a placeholder when a `.base` could not be read for that
+    /// reason and no other one answers.
     pub(crate) fn base_in(&self, dir: &str) -> Result<Option<(String, String)>, PinkhaError> {
         let wanted = paths::name_key(&format!("{}{BASE_EXTENSION}", paths::file_name(dir)));
         let mut bases: Vec<String> = self
@@ -258,15 +392,19 @@ impl Vault<'_> {
             .map(|e| e.name)
             .collect();
         bases.sort_by_key(|name| paths::name_key(name) != wanted);
+        let mut placeholder = None;
         for name in bases {
             let path = paths::join(dir, &name);
-            if let Ok(text) = self.fs.read(&path)
-                && BaseExtras::from_text(&text).is_ok()
-            {
-                return Ok(Some((path, text)));
+            match self.fs.read(&path) {
+                Ok(text) if BaseExtras::from_text(&text).is_ok() => return Ok(Some((path, text))),
+                Err(e) if is_placeholder(&e) => placeholder = placeholder.or(Some(e)),
+                _ => {}
             }
         }
-        Ok(None)
+        match placeholder {
+            Some(e) => Err(e.into()),
+            None => Ok(None),
+        }
     }
 
     /// A folder that is not a leaf's sub-pages: a book when it holds a
@@ -295,8 +433,20 @@ impl Vault<'_> {
     }
 
     fn read_book_folder(&self, dir: &str, place: Place) -> Result<Option<BookRecord>, PinkhaError> {
-        let Some((base_path, text)) = self.base_in(dir)? else {
-            return Ok(None);
+        let (base_path, text) = match self.base_in(dir) {
+            Ok(Some(found)) => found,
+            Ok(None) => return Ok(None),
+            // Its `.base` is a placeholder: the book the index knew there
+            // stays a book; a folder never seen is read as a shelf until
+            // the file downloads (§ 3.2).
+            Err(e) if met_placeholder(&e) => {
+                let known = self.remembered.borrow().books.get(dir).cloned();
+                return Ok(known.map(|mut book| {
+                    book.place = place;
+                    book
+                }));
+            }
+            Err(e) => return Err(e),
         };
         let links = LinkTable::default();
         let inline = LeafInline { links: &links };
@@ -340,11 +490,21 @@ impl Vault<'_> {
         place: Place,
         parent: Option<Uuid>,
     ) -> Result<ShelfRecord, PinkhaError> {
-        let file = self
-            .fs
-            .read(&paths::join(dir, SHELF_FILE))
-            .ok()
-            .and_then(|text| ShelfFile::parse(&text).ok());
+        let file = match self.fs.read(&paths::join(dir, SHELF_FILE)) {
+            Ok(text) => ShelfFile::parse(&text).ok(),
+            Err(e) if is_placeholder(&e) => {
+                // Its `.pinkha.yaml` is a placeholder: keep what the index
+                // knew of the shelf there, id and name included.
+                let known = self.remembered.borrow().shelves.get(dir).cloned();
+                if let Some(mut shelf) = known {
+                    shelf.place = place;
+                    shelf.parent_id = parent;
+                    return Ok(shelf);
+                }
+                None
+            }
+            Err(_) => None,
+        };
         let modified = time_text(self.fs.modified(dir)?);
         let id = file
             .as_ref()
@@ -513,10 +673,29 @@ impl Vault<'_> {
                 row_values: HashMap::new(),
                 fingerprint: String::new(),
                 origin_dir: None,
+                available: leaf.placeholder.is_none(),
             })?;
         }
-        // …then each leaf read with them.
+        // …then each leaf read with them; a placeholder keeps its record.
         for leaf in &leaves {
+            if let Some((known, links)) = &leaf.placeholder {
+                let mut record = known.clone();
+                record.id = leaf.id;
+                record.path = leaf.path.clone();
+                record.place = leaf.place;
+                record.has_stored_id = leaf.has_stored_id;
+                record.shelf_id = leaf.ctx.shelf;
+                record.parent_leaf_id = leaf.ctx.parent;
+                record.book_id = leaf.ctx.book;
+                record.deleted_at = match leaf.place {
+                    Place::Live => None,
+                    Place::Compost => record.deleted_at.or_else(|| Some(leaf.modified.clone())),
+                };
+                record.available = false;
+                self.index.put_leaf(&record)?;
+                self.index.set_links(record.id, links)?;
+                continue;
+            }
             let parsed =
                 self.parse_text(&leaf.text, &leaf.path, &leaf.path, &leaf.ctx, Some(leaf.id))?;
             let (mut record, targets) = self.record_from(
@@ -540,7 +719,12 @@ impl Vault<'_> {
     /// Finishes the column renames an interruption left in a `.base` (§ 9.7).
     pub(crate) fn finish_pending_renames(&self) -> Result<(), PinkhaError> {
         for book in self.index.books(Place::Live)? {
-            let text = self.fs.read(&book.base_path)?;
+            let text = match self.fs.read(&book.base_path) {
+                Ok(text) => text,
+                // Finished once it downloads: the next reindex comes back here.
+                Err(e) if is_placeholder(&e) => continue,
+                Err(e) => return Err(e.into()),
+            };
             let Ok(extras) = BaseExtras::from_text(&text) else {
                 continue;
             };
@@ -565,8 +749,15 @@ impl Vault<'_> {
         let Some(book) = self.book_schema(book_id)? else {
             return Ok(());
         };
+        let mut unfinished = false;
         for row in self.index.rows_of(book_id)? {
             if row.place != Place::Live {
+                continue;
+            }
+            if !row.available {
+                // A placeholder row is renamed once it downloads; until
+                // then the `.base` keeps `renamed_from` for it.
+                unfinished = true;
                 continue;
             }
             let parsed = self.parse_record(&row)?;
@@ -597,6 +788,9 @@ impl Vault<'_> {
                     stale_keys,
                 }),
             })?;
+        }
+        if unfinished {
+            return Ok(());
         }
         for (column, _) in extras.pending_renames() {
             extras.clear_renamed_from(column);

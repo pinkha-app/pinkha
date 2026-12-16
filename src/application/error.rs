@@ -19,6 +19,10 @@ pub enum PinkhaError {
     /// deletes a user file itself, so the item stays where it was (in the
     /// vault's compost) and the user is told why.
     TrashUnavailable { path: String, detail: String },
+    /// The item's file is known (an iCloud placeholder) but its bytes are
+    /// not on this device yet. Nothing was read or written; the download
+    /// has been asked for, and the same call works once it arrives.
+    NotDownloaded { path: String },
 }
 
 impl fmt::Display for PinkhaError {
@@ -33,6 +37,9 @@ impl fmt::Display for PinkhaError {
                 f,
                 "`{path}` could not be moved to the trash and stays in the compost: {detail}"
             ),
+            PinkhaError::NotDownloaded { path } => {
+                write!(f, "`{path}` is not downloaded on this device yet")
+            }
         }
     }
 }
@@ -46,6 +53,7 @@ impl std::error::Error for PinkhaError {
             PinkhaError::InvalidOperation(_) => None,
             PinkhaError::Db(_) => None,
             PinkhaError::TrashUnavailable { .. } => None,
+            PinkhaError::NotDownloaded { .. } => None,
         }
     }
 }
@@ -77,6 +85,18 @@ mod tests {
         let msg = err.to_string();
         assert!(msg.contains(".trash/Note.md") && msg.contains("stays in the compost"));
         assert!(err.source().is_none());
+        assert!(!crate::application::resilience::is_transient(&err));
+    }
+
+    #[test]
+    fn a_placeholder_names_its_file_and_is_not_retried_by_the_backoff() {
+        let err = PinkhaError::NotDownloaded {
+            path: "Notes/Pain.md".into(),
+        };
+        assert!(err.to_string().contains("Notes/Pain.md"));
+        assert!(err.to_string().contains("not downloaded"));
+        assert!(err.source().is_none());
+        // Retrying in a loop would only ask for the same download again.
         assert!(!crate::application::resilience::is_transient(&err));
     }
 

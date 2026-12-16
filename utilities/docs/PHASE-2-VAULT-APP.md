@@ -545,6 +545,27 @@ le § 3.2.
   small and each file is itself relatively small* » ; 2 500 feuilles font
   ~6 Mo de texte (§ 7). Les images de `_assets/` : à l'affichage seulement.
 
+**Tranché dans R2** (issue #444) — là où ce paragraphe se taisait :
+
+- l'enregistrement gardé est celui **du même chemin** ; un fantôme apparu à un
+  autre chemin (déplacé ailleurs pendant qu'il était fantôme) prend un
+  enregistrement provisoire, et son `id` revient à la lecture ;
+- un `.pinkha.yaml` fantôme : l'étagère garde son enregistrement (id, nom,
+  icône). Un `.base` fantôme : le livre connu reste un livre (ses lignes
+  restent listées, sans valeurs de colonnes) ; un dossier jamais vu se lit
+  comme une étagère jusqu'au téléchargement ;
+- **renommer une feuille dont un rétrolien est un fantôme est refusé**
+  (`NotDownloaded`) : la réécriture des liens lit chaque source avant le
+  déplacement, et l'on ne laisse pas un lien cassé derrière soi ;
+- un renommage de colonne interrompu attend ses lignes fantômes :
+  `renamed_from` reste dans le `.base` tant qu'une ligne n'a pas été renommée ;
+- toute lecture d'un fantôme demande son téléchargement — une réindexation
+  les demande donc tous ;
+- l'erreur est `PinkhaError::NotDownloaded { path }` côté cœur, et `Storage`
+  côté FFI (récupérable : le même appel marche une fois le fichier arrivé),
+  sans nouvelle variante FFI pour l'instant ;
+- `MarkdownVaultStore::unavailable_leaves()` donne les feuilles à griser.
+
 ### 3.3 `NSMetadataQuery` : pour le conteneur seulement
 
 | Portée | Ce que dit la doc | Ce qui se passe |
@@ -1092,7 +1113,7 @@ naissent dans l'app ou dans Fichiers.
 | 6 | **Interblocage presenter ↔ coordination ↔ verrou de l'index** | l'app gèle ; le *watchdog* la tue au milieu d'une écriture | règles 1–6 du § 1.5 ; écriture atomique (temporaire + `replaceItemAt`) : un arrêt brutal laisse l'ancien texte ou le nouveau, jamais la moitié |
 | 7 | **Presenter actif en arrière-plan** | l'app est tuée par le système (doc) | retrait à `.background`, retour + relecture à `.active` |
 | 8 | **Résolution de conflit mal ordonnée** | une version perdue, ou des versions qui restent et mangent le quota | ordre Apple (§ 4.4) ; « garder les deux » par défaut quand l'utilisateur ferme la feuille sans choisir |
-| 9 | **Deux appareils attribuent un `id` différent à la même note Obsidian** (première écriture simultanée) | conflit, puis des liens vers l'`id` perdant | à la première écriture, écrire comme `id` **l'id provisoire** déjà dérivé du chemin (`provisional_leaf_id`, UUID v5) : deux appareils écrivent le même. ⚠️ À confirmer dans R2 que rien ne dépend d'un id neuf à ce moment |
+| 9 | **Deux appareils attribuent un `id` différent à la même note Obsidian** (première écriture simultanée) | conflit, puis des liens vers l'`id` perdant | à la première écriture, écrire comme `id` **l'id provisoire** déjà dérivé du chemin (`provisional_leaf_id`, UUID v5) : deux appareils écrivent le même. **Confirmé dans R2** : c'est déjà le cas — `claim_id` écrit l'`id` de l'enregistrement, qui est `provisional_leaf_id(id_path)` tant que le fichier n'en porte pas (test e2e `files_that_go_to_icloud_and_come_back…`) |
 | 10 | **Instantanés du vault rangés dans le vault** | ils meurent avec lui | instantanés frères (§ 2.1, § 6.3) ; dernier non vide jamais supprimé |
 | 11 | **Mode vault qui touche la base classique** | la bibliothèque de sept ans modifiée avant la migration | en mode vault `PinkhaApi` n'ouvre pas `pinkha.db` ; test S2 « identique à l'octet » ; D8 |
 | 12 | **Index pris pour la vérité** | un index périmé masque un fichier | l'index reste jetable ; « Reconstruire l'index » dans les réglages ; propriété R3 incrémental ≡ complet |
