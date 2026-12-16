@@ -693,6 +693,19 @@ public struct LibraryView: View {
                         .tint(.primary)
                     }
                 }
+                // Where people look for it: on the section itself. The
+                // Library's Show menu (top bar) brings it back, since the
+                // section — and this menu — are gone once hidden.
+                Section {
+                    Button {
+                        withAnimation { hidePinnedSection = true }
+                    } label: {
+                        Label("Hide this section", systemImage: "eye.slash")
+                    }
+                    .tint(.primary)
+                } footer: {
+                    Text("Show it again from the Library's sort and filter menu.")
+                }
             } label: {
                 Image(systemName: "arrow.up.arrow.down.circle")
                     .font(.body)

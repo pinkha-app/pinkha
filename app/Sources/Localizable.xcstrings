@@ -2275,6 +2275,17 @@
         }
       }
     },
+    "Hide this section": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer cette section"
+          }
+        }
+      }
+    },
     "Highlight": {
       "comment": "Editor toolbar button — VoiceOver label",
       "extractionState": "manual",
@@ -4549,6 +4560,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afficher"
+          }
+        }
+      }
+    },
+    "Show it again from the Library's sort and filter menu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réaffichez-la depuis le menu de tri et de filtre de la Library."
           }
         }
       }
