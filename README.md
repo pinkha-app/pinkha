@@ -169,7 +169,7 @@ The whole plan: [`utilities/docs/PINKHA-CLOUD.md`](utilities/docs/PINKHA-CLOUD.m
 |---|---|---|
 | Unit | in each module (`#[cfg(test)]`) | `app/Tests/Unit/` — Swift Testing |
 | Integration | `tests/integration_*`, plus one contract suite every store must pass | `app/Tests/Integration/` — Swift through the real FFI, on a temporary database |
-| End to end | `tests/e2e_*` | `app/Tests/UI/` — XCUITest, **currently broken**: the test runner no longer sees the app's accessibility tree |
+| End to end | `tests/e2e_*` | `app/Tests/UI/` — XCUITest, run locally (it needs a logged-in graphical session, so not in CI) |
 
 About 1,090 Rust tests and 570 Swift tests. CI gates Rust line coverage at 89%
 and fails if the generated Swift bindings are out of date.

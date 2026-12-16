@@ -1,5 +1,6 @@
 import Testing
 import PinkhaCore
+import Sentry
 @testable import Pinkha
 
 // `Observability` is a thin wrapper around Sentry. We can't reach into the
@@ -29,5 +30,33 @@ struct ObservabilityTests {
     @Test("capture(message:) tolerates calls before start()")
     func captureMessageBeforeStartIsSafe() {
         Observability.capture(message: "test message")
+    }
+}
+
+// Issue #477: with `debug` on, sentry-cocoa 8.x deadlocks the app at launch
+// (its load validator holds dyld's lock while the app-hang tracker suspends
+// every thread and then waits on that lock). These pin the configuration
+// that avoids it without giving up crash and hang reports.
+@Suite("Sentry options")
+struct SentryOptionsTests {
+
+    private func configured() -> Options {
+        let options = Options()
+        Observability.configure(options, dsn: "https://public@example.invalid/1")
+        return options
+    }
+
+    @Test("debug mode stays off, in every build")
+    func debugModeIsOff() {
+        #expect(configured().debug == false)
+    }
+
+    @Test("crashes, app hangs and watchdog terminations are still reported")
+    func crashAndHangReportingStayOn() {
+        let options = configured()
+        #expect(options.enableCrashHandler)
+        #expect(options.enableAppHangTracking)
+        #expect(options.appHangTimeoutInterval == 2)
+        #expect(options.enableWatchdogTerminationTracking)
     }
 }
