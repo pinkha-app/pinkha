@@ -22,9 +22,14 @@ public enum BlockContentFfi: Codable, Equatable {
     /// `file` is the name in `ImageStorage.directory()`; the caption is
     /// edited like any block's text (`spansOrEmpty` / `withSpans`).
     case image(file: String, caption: [InlineTextFfi], width: ImageWidthFfi)
+    /// Verses of the ONT Bible. Mirrors Rust `BlockContent::Verse`.
+    /// `reference` is the passage in the ONT site's form
+    /// (`bereshit/bereshit-1?v=1-3`); `passage` is the text last fetched,
+    /// refreshed by `refreshLeafVerses` when the corpus changes.
+    case verse(reference: String, passage: VersePassageFfi?)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -34,6 +39,7 @@ public enum BlockContentFfi: Codable, Equatable {
     private struct PayloadLeaf:    Codable { let id: String }
     private struct PayloadEmbed:   Codable { let url: String }
     private struct PayloadImage:   Codable { let file: String; let caption: [InlineTextFfi]?; let width: ImageWidthFfi? }
+    private struct PayloadVerse:   Codable { let reference: String; let passage: VersePassageFfi? }
 
     public init(from decoder: Decoder) throws {
         // Unit variants (Divider, Breadcrumb) are bare strings in serde's externally-tagged format.
@@ -53,6 +59,7 @@ public enum BlockContentFfi: Codable, Equatable {
         if let v = try? c.decode(PayloadLeaf.self,     forKey: .Leaf)             { self = .leaf(id: v.id); return }
         if let v = try? c.decode(PayloadEmbed.self,    forKey: .Embed)            { self = .embed(url: v.url); return }
         if let v = try? c.decode(PayloadImage.self,    forKey: .Image)            { self = .image(file: v.file, caption: v.caption ?? [], width: v.width ?? .full); return }
+        if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
         throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown BlockContent"))
     }
 
@@ -92,6 +99,9 @@ public enum BlockContentFfi: Codable, Equatable {
         case .image(let file, let caption, let width):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadImage(file: file, caption: caption, width: width), forKey: .Image)
+        case .verse(let reference, let passage):
+            var c = encoder.container(keyedBy: K.self)
+            try c.encode(PayloadVerse(reference: reference, passage: passage), forKey: .Verse)
         }
     }
 
@@ -124,6 +134,8 @@ public enum BlockContentFfi: Codable, Equatable {
         }
     }
 
+    /// `true` for a verse of the ONT Bible.
+    public var isVerse: Bool { if case .verse = self { return true }; return false }
     /// `true` for an image block, whose spans are its caption.
     public var isImage: Bool { if case .image = self { return true }; return false }
     /// `true` if this variant is a `.todo` block.
@@ -137,7 +149,8 @@ public enum BlockContentFfi: Codable, Equatable {
     /// open a referenced URL.
     public var isNavigationTarget: Bool {
         switch self {
-        case .leaf, .embed: return true
+        // A verse's link and glosses open on tap, locked or not.
+        case .leaf, .embed, .verse: return true
         default:            return false
         }
     }

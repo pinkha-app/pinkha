@@ -938,6 +938,21 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func notionAlreadyImported(ids: [String]) throws  -> [String]
     
     /**
+     * A new verse block's content for `reference`, as `add_block` JSON.
+     */
+    func ontVerseBlock(reference: String, cacheDir: String) throws  -> String
+    
+    /**
+     * Quotable books and units, as JSON.
+     */
+    func ontVerseCatalog(cacheDir: String) throws  -> String
+    
+    /**
+     * The passage's address on the ONT site.
+     */
+    func ontVerseWebUrl(reference: String) throws  -> String
+    
+    /**
      * Outdents a block: moves it out of its parent up to the grandparent
      * level, right after the former parent. `InvalidOperation` when the
      * block is already at the root.
@@ -978,6 +993,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Returns the filtered/sorted entries with computed rollups as JSON.
      */
     func queryBookWithRollupsJson(bookId: String, viewId: String) throws  -> String
+    
+    /**
+     * Refreshes the leaf's verse blocks; JSON `[{block_id, content}]` of
+     * the ones that changed.
+     */
+    func refreshLeafVerses(leafId: String, cacheDir: String) throws  -> String
     
     func renameProperty(bookId: String, propertyId: String, newName: String) throws 
     
@@ -2265,6 +2286,46 @@ open func notionAlreadyImported(ids: [String])throws  -> [String]  {
 }
     
     /**
+     * A new verse block's content for `reference`, as `add_block` JSON.
+     */
+open func ontVerseBlock(reference: String, cacheDir: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_ont_verse_block(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reference),
+        FfiConverterString.lower(cacheDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Quotable books and units, as JSON.
+     */
+open func ontVerseCatalog(cacheDir: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_ont_verse_catalog(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cacheDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The passage's address on the ONT site.
+     */
+open func ontVerseWebUrl(reference: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_ont_verse_web_url(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reference),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Outdents a block: moves it out of its parent up to the grandparent
      * level, right after the former parent. `InvalidOperation` when the
      * block is already at the root.
@@ -2367,6 +2428,21 @@ open func queryBookWithRollupsJson(bookId: String, viewId: String)throws  -> Str
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(viewId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Refreshes the leaf's verse blocks; JSON `[{block_id, content}]` of
+     * the ones that changed.
+     */
+open func refreshLeafVerses(leafId: String, cacheDir: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_refresh_leaf_verses(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(cacheDir),uniffiCallStatus
     )
 })
 }
@@ -4904,6 +4980,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_notion_already_imported() != 33095) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_block() != 47525) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_catalog() != 15836) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_web_url() != 27161) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4926,6 +5011,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_query_book_with_rollups_json() != 46582) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_refresh_leaf_verses() != 38610) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_rename_property() != 44071) {

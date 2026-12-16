@@ -22,6 +22,8 @@ public extension LeafViewModel {
             case .divider:  content = .divider
             // Images come with a file: `addImage(_:afterId:)`.
             case .image:    return
+            // Verses come with a passage: `addVerse(_:afterId:)`.
+            case .verse:    return
             }
             let data  = try JSONEncoder().encode(content)
             let newId = try api.addBlock(leafId: leafId,

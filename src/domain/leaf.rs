@@ -2,6 +2,8 @@ pub use chaqaq::{InlineStyle, InlineText};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+use crate::domain::verse::VersePassage;
+
 /// Maps a JSON `null` or missing field to `String::default()` (empty),
 /// otherwise expects a normal string. Used by `LeafMeta`'s
 /// timestamp fields so JSON files written by [`crate::domain::leaf::Leaf`]
@@ -103,6 +105,17 @@ pub enum BlockContent {
         caption: Vec<InlineText>,
         #[serde(default)]
         width: ImageWidth,
+    },
+    /// Verses of the ONT Bible. `reference` is the passage in the site's
+    /// own form (`bereshit/bereshit-1?v=1-3`, see [`VerseReference`]);
+    /// `passage` is the text as last fetched, so the block reads offline.
+    /// It is refreshed when the corpus publishes a new version of the book.
+    ///
+    /// [`VerseReference`]: crate::domain::verse::VerseReference
+    Verse {
+        reference: String,
+        #[serde(default)]
+        passage: Option<VersePassage>,
     },
 }
 

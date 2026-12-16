@@ -195,6 +195,8 @@ func blockContent(for type: NewBlockType,
     // Not offered in "Change to" (`NewBlockType.convertible`): an image
     // needs a file. Keep the text if it is ever reached.
     case .image:    return .text(spans)
+    // Same: a verse needs a passage, chosen in its own sheet.
+    case .verse:    return .text(spans)
     }
 }
 
@@ -272,6 +274,8 @@ public struct BlockRowView: View {
             case .image(let file, _, let width):
                 ImageRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                              file: file, width: width, cb: cb)
+            case .verse(let reference, let passage):
+                VerseRowView(reference: reference, passage: passage)
             default:
                 EmptyView()
             }

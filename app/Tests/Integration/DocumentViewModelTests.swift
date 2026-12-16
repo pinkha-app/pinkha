@@ -59,8 +59,8 @@ struct LeafViewModelTests {
         for type in NewBlockType.allCases {
             vm.addBlock(type: type)
         }
-        // `.image` adds nothing here: an image comes with a file, through
-        // `addImage(_:afterId:)`.
+        // `.image` and `.verse` add nothing here: an image comes with a
+        // file (`addImage`), a verse with a passage (`addVerse`).
         #expect(vm.blocks.count == NewBlockType.convertible.count)
     }
 

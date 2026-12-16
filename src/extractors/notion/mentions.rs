@@ -244,7 +244,8 @@ fn rewrite_inlines_in_content(
         | BlockContent::Book { .. }
         | BlockContent::Code { .. }
         | BlockContent::Leaf { .. }
-        | BlockContent::Embed { .. } => None,
+        | BlockContent::Embed { .. }
+        | BlockContent::Verse { .. } => None,
     };
     if let Some(spans) = inlines {
         for span in spans.iter_mut() {
