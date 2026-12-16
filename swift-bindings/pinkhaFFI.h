@@ -243,9 +243,72 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD0
+typedef void (*UniffiCallbackInterfaceAppAttestProviderMethod0)(uint64_t, RustBuffer, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD1
+typedef void (*UniffiCallbackInterfaceAppAttestProviderMethod1)(uint64_t, RustBuffer, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD2
+typedef void (*UniffiCallbackInterfaceAppAttestProviderMethod2)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER_METHOD3
+typedef void (*UniffiCallbackInterfaceAppAttestProviderMethod3)(uint64_t, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER_METHOD0
 typedef void (*UniffiCallbackInterfaceMigrationProgressListenerMethod0)(uint64_t, RustBuffer, uint32_t, uint32_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD0
+typedef void (*UniffiCallbackInterfacePublishKeychainMethod0)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD1
+typedef void (*UniffiCallbackInterfacePublishKeychainMethod1)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD2
+typedef void (*UniffiCallbackInterfacePublishKeychainMethod2)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD3
+typedef void (*UniffiCallbackInterfacePublishKeychainMethod3)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD4
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN_METHOD4
+typedef void (*UniffiCallbackInterfacePublishKeychainMethod4)(uint64_t, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -320,6 +383,18 @@ typedef void (*UniffiCallbackInterfaceVaultFilesMethod9)(uint64_t, RustBuffer, R
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_APP_ATTEST_PROVIDER
+typedef struct UniffiVTableCallbackInterfaceAppAttestProvider {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceAppAttestProviderMethod0 _Nonnull attestKey;
+    UniffiCallbackInterfaceAppAttestProviderMethod1 _Nonnull generateAssertion;
+    UniffiCallbackInterfaceAppAttestProviderMethod2 _Nonnull generateKey;
+    UniffiCallbackInterfaceAppAttestProviderMethod3 _Nonnull isSupported;
+} UniffiVTableCallbackInterfaceAppAttestProvider;
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER
 typedef struct UniffiVTableCallbackInterfaceMigrationProgressListener {
@@ -327,6 +402,19 @@ typedef struct UniffiVTableCallbackInterfaceMigrationProgressListener {
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceMigrationProgressListenerMethod0 _Nonnull onProgress;
 } UniffiVTableCallbackInterfaceMigrationProgressListener;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PUBLISH_KEYCHAIN
+typedef struct UniffiVTableCallbackInterfacePublishKeychain {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfacePublishKeychainMethod0 _Nonnull attestKeyId;
+    UniffiCallbackInterfacePublishKeychainMethod1 _Nonnull publications;
+    UniffiCallbackInterfacePublishKeychainMethod2 _Nonnull removePublication;
+    UniffiCallbackInterfacePublishKeychainMethod3 _Nonnull savePublication;
+    UniffiCallbackInterfacePublishKeychainMethod4 _Nonnull setAttestKeyId;
+} UniffiVTableCallbackInterfacePublishKeychain;
 
 #endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_VAULT_FILES
@@ -346,6 +434,41 @@ typedef struct UniffiVTableCallbackInterfaceVaultFiles {
     UniffiCallbackInterfaceVaultFilesMethod9 _Nonnull writeAtomic;
 } UniffiVTableCallbackInterfaceVaultFiles;
 
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_APPATTESTPROVIDER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_APPATTESTPROVIDER
+uint64_t uniffi_pinkha_fn_clone_appattestprovider(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_APPATTESTPROVIDER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_APPATTESTPROVIDER
+void uniffi_pinkha_fn_free_appattestprovider(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_APPATTESTPROVIDER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_APPATTESTPROVIDER
+void uniffi_pinkha_fn_init_callback_vtable_appattestprovider(const UniffiVTableCallbackInterfaceAppAttestProvider* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_ATTEST_KEY
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_ATTEST_KEY
+RustBuffer uniffi_pinkha_fn_method_appattestprovider_attest_key(uint64_t ptr, RustBuffer key_id, RustBuffer client_data_hash, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_GENERATE_ASSERTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_GENERATE_ASSERTION
+RustBuffer uniffi_pinkha_fn_method_appattestprovider_generate_assertion(uint64_t ptr, RustBuffer key_id, RustBuffer client_data_hash, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_GENERATE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_GENERATE_KEY
+RustBuffer uniffi_pinkha_fn_method_appattestprovider_generate_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
+int8_t uniffi_pinkha_fn_method_appattestprovider_is_supported(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_MIGRATIONPROGRESSLISTENER
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_MIGRATIONPROGRESSLISTENER
@@ -1147,6 +1270,91 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_leaf_path(uint64_t ptr, RustB
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_vault_unavailable_leaves(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHKEYCHAIN
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHKEYCHAIN
+uint64_t uniffi_pinkha_fn_clone_publishkeychain(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_PUBLISHKEYCHAIN
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_PUBLISHKEYCHAIN
+void uniffi_pinkha_fn_free_publishkeychain(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_PUBLISHKEYCHAIN
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_PUBLISHKEYCHAIN
+void uniffi_pinkha_fn_init_callback_vtable_publishkeychain(const UniffiVTableCallbackInterfacePublishKeychain* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_ATTEST_KEY_ID
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_ATTEST_KEY_ID
+RustBuffer uniffi_pinkha_fn_method_publishkeychain_attest_key_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_PUBLICATIONS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_PUBLICATIONS
+RustBuffer uniffi_pinkha_fn_method_publishkeychain_publications(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_REMOVE_PUBLICATION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_REMOVE_PUBLICATION
+void uniffi_pinkha_fn_method_publishkeychain_remove_publication(uint64_t ptr, RustBuffer page_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_SAVE_PUBLICATION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_SAVE_PUBLICATION
+void uniffi_pinkha_fn_method_publishkeychain_save_publication(uint64_t ptr, RustBuffer publication, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_SET_ATTEST_KEY_ID
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHKEYCHAIN_SET_ATTEST_KEY_ID
+void uniffi_pinkha_fn_method_publishkeychain_set_attest_key_id(uint64_t ptr, RustBuffer key_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_PUBLISHER
+uint64_t uniffi_pinkha_fn_clone_publisher(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_PUBLISHER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_PUBLISHER
+void uniffi_pinkha_fn_free_publisher(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CONSTRUCTOR_PUBLISHER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CONSTRUCTOR_PUBLISHER_NEW
+uint64_t uniffi_pinkha_fn_constructor_publisher_new(RustBuffer base_url, uint64_t attest, uint64_t keychain, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_FORGET_PUBLICATION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_FORGET_PUBLICATION
+void uniffi_pinkha_fn_method_publisher_forget_publication(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_IS_CONFIGURED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_IS_CONFIGURED
+int8_t uniffi_pinkha_fn_method_publisher_is_configured(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLICATION_FOR_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLICATION_FOR_LEAF
+RustBuffer uniffi_pinkha_fn_method_publisher_publication_for_leaf(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLICATIONS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLICATIONS
+RustBuffer uniffi_pinkha_fn_method_publisher_publications(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_PUBLISH
+RustBuffer uniffi_pinkha_fn_method_publisher_publish(uint64_t ptr, uint64_t api, RustBuffer leaf_id, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_UNPUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_UNPUBLISH
+void uniffi_pinkha_fn_method_publisher_unpublish(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_VAULTFILES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_VAULTFILES
 uint64_t uniffi_pinkha_fn_clone_vaultfiles(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1480,6 +1688,30 @@ void ffi_pinkha_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonn
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_EVALUATE_VAULT_LAUNCH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_EVALUATE_VAULT_LAUNCH
 uint16_t uniffi_pinkha_checksum_func_evaluate_vault_launch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_ATTEST_KEY
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_ATTEST_KEY
+uint16_t uniffi_pinkha_checksum_method_appattestprovider_attest_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_GENERATE_ASSERTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_GENERATE_ASSERTION
+uint16_t uniffi_pinkha_checksum_method_appattestprovider_generate_assertion(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_GENERATE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_GENERATE_KEY
+uint16_t uniffi_pinkha_checksum_method_appattestprovider_generate_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
+uint16_t uniffi_pinkha_checksum_method_appattestprovider_is_supported(void
     
 );
 #endif
@@ -2401,6 +2633,72 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_vault_unavailable_leaves(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_ATTEST_KEY_ID
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_ATTEST_KEY_ID
+uint16_t uniffi_pinkha_checksum_method_publishkeychain_attest_key_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_PUBLICATIONS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_PUBLICATIONS
+uint16_t uniffi_pinkha_checksum_method_publishkeychain_publications(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_REMOVE_PUBLICATION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_REMOVE_PUBLICATION
+uint16_t uniffi_pinkha_checksum_method_publishkeychain_remove_publication(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_SAVE_PUBLICATION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_SAVE_PUBLICATION
+uint16_t uniffi_pinkha_checksum_method_publishkeychain_save_publication(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_SET_ATTEST_KEY_ID
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHKEYCHAIN_SET_ATTEST_KEY_ID
+uint16_t uniffi_pinkha_checksum_method_publishkeychain_set_attest_key_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_FORGET_PUBLICATION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_FORGET_PUBLICATION
+uint16_t uniffi_pinkha_checksum_method_publisher_forget_publication(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_IS_CONFIGURED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_IS_CONFIGURED
+uint16_t uniffi_pinkha_checksum_method_publisher_is_configured(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLICATION_FOR_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLICATION_FOR_LEAF
+uint16_t uniffi_pinkha_checksum_method_publisher_publication_for_leaf(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLICATIONS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLICATIONS
+uint16_t uniffi_pinkha_checksum_method_publisher_publications(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_PUBLISH
+uint16_t uniffi_pinkha_checksum_method_publisher_publish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_UNPUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PUBLISHER_UNPUBLISH
+uint16_t uniffi_pinkha_checksum_method_publisher_unpublish(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_VAULTFILES_CREATE_DIR_ALL
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_VAULTFILES_CREATE_DIR_ALL
 uint16_t uniffi_pinkha_checksum_method_vaultfiles_create_dir_all(void
@@ -2470,6 +2768,12 @@ uint16_t uniffi_pinkha_checksum_constructor_pinkhaapi_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_CONSTRUCTOR_PINKHAAPI_OPEN_VAULT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_CONSTRUCTOR_PINKHAAPI_OPEN_VAULT
 uint16_t uniffi_pinkha_checksum_constructor_pinkhaapi_open_vault(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_CONSTRUCTOR_PUBLISHER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_CONSTRUCTOR_PUBLISHER_NEW
+uint16_t uniffi_pinkha_checksum_constructor_publisher_new(void
     
 );
 #endif

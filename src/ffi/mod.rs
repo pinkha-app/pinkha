@@ -10,6 +10,8 @@
 //! - [`extractors`] — Notion / Bear / Craft import endpoints
 //! - [`vault`], [`vault_files`] — the vault of Markdown files (phase 2,
 //!   opt-in): the host's files behind a foreign trait
+//! - [`publish`] — publishing a leaf to the web (App Attest and the
+//!   Keychain behind foreign traits)
 //! - [`vault_backup`] — a vault's snapshots, restore and launch census
 
 mod books;
@@ -19,6 +21,7 @@ mod extractors;
 mod leaves;
 mod library;
 mod migration;
+mod publish;
 mod share;
 mod shelves;
 mod types;
@@ -33,6 +36,10 @@ pub use migration::{
     MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
+};
+pub use publish::{
+    AppAttestProvider, AttestError, KeychainError, PublicationFfi, PublishError, PublishErrorCode,
+    PublishKeychain, PublishOutcomeFfi, Publisher, StoredPublication,
 };
 pub use types::{
     BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,

@@ -624,6 +624,344 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * App Attest, implemented by the host with `DCAppAttestService`. Rust
+ * calls these off the main thread and waits; an implementation may block
+ * on Apple's completion handlers, and never calls back into Rust.
+ */
+public protocol AppAttestProvider: AnyObject, Sendable {
+    
+    /**
+     * The CBOR attestation object of `key_id` for this 32-byte hash.
+     */
+    func attestKey(keyId: String, clientDataHash: Data) throws  -> Data
+    
+    /**
+     * The assertion of `key_id` over this 32-byte hash.
+     */
+    func generateAssertion(keyId: String, clientDataHash: Data) throws  -> Data
+    
+    /**
+     * A new key in the Secure Enclave; its id, standard base64.
+     */
+    func generateKey() throws  -> String
+    
+    func isSupported()  -> Bool
+    
+}
+/**
+ * App Attest, implemented by the host with `DCAppAttestService`. Rust
+ * calls these off the main thread and waits; an implementation may block
+ * on Apple's completion handlers, and never calls back into Rust.
+ */
+open class AppAttestProviderImpl: AppAttestProvider, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_appattestprovider(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_appattestprovider(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The CBOR attestation object of `key_id` for this 32-byte hash.
+     */
+open func attestKey(keyId: String, clientDataHash: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeAttestError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_appattestprovider_attest_key(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(keyId),
+        FfiConverterData.lower(clientDataHash),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The assertion of `key_id` over this 32-byte hash.
+     */
+open func generateAssertion(keyId: String, clientDataHash: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeAttestError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_appattestprovider_generate_assertion(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(keyId),
+        FfiConverterData.lower(clientDataHash),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A new key in the Secure Enclave; its id, standard base64.
+     */
+open func generateKey()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAttestError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_appattestprovider_generate_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func isSupported() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_appattestprovider_is_supported(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceAppAttestProvider {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceAppAttestProvider = UniffiVTableCallbackInterfaceAppAttestProvider(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeAppAttestProvider.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface AppAttestProvider: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeAppAttestProvider.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface AppAttestProvider: handle missing in uniffiClone")
+            }
+        },
+        attestKey: { (
+            uniffiHandle: UInt64,
+            keyId: RustBuffer,
+            clientDataHash: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeAppAttestProvider.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.attestKey(
+                     keyId: try FfiConverterString.lift(keyId),
+                     clientDataHash: try FfiConverterData.lift(clientDataHash)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeAttestError_lower
+            )
+        },
+        generateAssertion: { (
+            uniffiHandle: UInt64,
+            keyId: RustBuffer,
+            clientDataHash: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeAppAttestProvider.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.generateAssertion(
+                     keyId: try FfiConverterString.lift(keyId),
+                     clientDataHash: try FfiConverterData.lift(clientDataHash)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeAttestError_lower
+            )
+        },
+        generateKey: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String in
+                guard let uniffiObj = try? FfiConverterTypeAppAttestProvider.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.generateKey(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeAttestError_lower
+            )
+        },
+        isSupported: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeAppAttestProvider.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.isSupported(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceAppAttestProvider> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceAppAttestProvider>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitAppAttestProvider() {
+    uniffi_pinkha_fn_init_callback_vtable_appattestprovider(UniffiCallbackInterfaceAppAttestProvider.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAppAttestProvider: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<AppAttestProvider>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = AppAttestProvider
+
+    public static func lift(_ handle: UInt64) throws -> AppAttestProvider {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return AppAttestProviderImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: AppAttestProvider) -> UInt64 {
+         if let rustImpl = value as? AppAttestProviderImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AppAttestProvider {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AppAttestProvider, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppAttestProvider_lift(_ handle: UInt64) throws -> AppAttestProvider {
+    return try FfiConverterTypeAppAttestProvider.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppAttestProvider_lower(_ value: AppAttestProvider) -> UInt64 {
+    return FfiConverterTypeAppAttestProvider.lower(value)
+}
+
+
+
+
+
+
+/**
  * Told of each step of a migration, on the thread that runs it (never the
  * main thread). An implementation never calls back into `PinkhaApi`.
  */
@@ -3872,6 +4210,595 @@ public func FfiConverterTypePinkhaApi_lower(_ value: PinkhaApi) -> UInt64 {
 
 
 /**
+ * The Keychain, implemented by the host. The App Attest key id lives on
+ * this device only; page tokens are synchronized (iCloud Keychain), so
+ * any device of the account can update or unpublish a page.
+ */
+public protocol PublishKeychain: AnyObject, Sendable {
+    
+    func attestKeyId() throws  -> String?
+    
+    func publications() throws  -> [StoredPublication]
+    
+    /**
+     * No-op when absent.
+     */
+    func removePublication(pageId: String) throws 
+    
+    /**
+     * Creates or replaces the item of `publication.page_id`.
+     */
+    func savePublication(publication: StoredPublication) throws 
+    
+    /**
+     * None: forget the key id.
+     */
+    func setAttestKeyId(keyId: String?) throws 
+    
+}
+/**
+ * The Keychain, implemented by the host. The App Attest key id lives on
+ * this device only; page tokens are synchronized (iCloud Keychain), so
+ * any device of the account can update or unpublish a page.
+ */
+open class PublishKeychainImpl: PublishKeychain, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_publishkeychain(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_publishkeychain(handle, $0) }
+    }
+
+    
+
+    
+open func attestKeyId()throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeKeychainError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publishkeychain_attest_key_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func publications()throws  -> [StoredPublication]  {
+    return try  FfiConverterSequenceTypeStoredPublication.lift(try rustCallWithError(FfiConverterTypeKeychainError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publishkeychain_publications(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * No-op when absent.
+     */
+open func removePublication(pageId: String)throws   {try rustCallWithError(FfiConverterTypeKeychainError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publishkeychain_remove_publication(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(pageId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Creates or replaces the item of `publication.page_id`.
+     */
+open func savePublication(publication: StoredPublication)throws   {try rustCallWithError(FfiConverterTypeKeychainError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publishkeychain_save_publication(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeStoredPublication_lower(publication),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * None: forget the key id.
+     */
+open func setAttestKeyId(keyId: String?)throws   {try rustCallWithError(FfiConverterTypeKeychainError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publishkeychain_set_attest_key_id(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(keyId),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePublishKeychain {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePublishKeychain = UniffiVTableCallbackInterfacePublishKeychain(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypePublishKeychain.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PublishKeychain: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypePublishKeychain.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PublishKeychain: handle missing in uniffiClone")
+            }
+        },
+        attestKeyId: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String? in
+                guard let uniffiObj = try? FfiConverterTypePublishKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.attestKeyId(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeKeychainError_lower
+            )
+        },
+        publications: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> [StoredPublication] in
+                guard let uniffiObj = try? FfiConverterTypePublishKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.publications(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeStoredPublication.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeKeychainError_lower
+            )
+        },
+        removePublication: { (
+            uniffiHandle: UInt64,
+            pageId: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePublishKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.removePublication(
+                     pageId: try FfiConverterString.lift(pageId)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeKeychainError_lower
+            )
+        },
+        savePublication: { (
+            uniffiHandle: UInt64,
+            publication: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePublishKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.savePublication(
+                     publication: try FfiConverterTypeStoredPublication_lift(publication)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeKeychainError_lower
+            )
+        },
+        setAttestKeyId: { (
+            uniffiHandle: UInt64,
+            keyId: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePublishKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.setAttestKeyId(
+                     keyId: try FfiConverterOptionString.lift(keyId)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeKeychainError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePublishKeychain> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePublishKeychain>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitPublishKeychain() {
+    uniffi_pinkha_fn_init_callback_vtable_publishkeychain(UniffiCallbackInterfacePublishKeychain.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublishKeychain: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<PublishKeychain>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = PublishKeychain
+
+    public static func lift(_ handle: UInt64) throws -> PublishKeychain {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PublishKeychainImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: PublishKeychain) -> UInt64 {
+         if let rustImpl = value as? PublishKeychainImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublishKeychain {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PublishKeychain, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishKeychain_lift(_ handle: UInt64) throws -> PublishKeychain {
+    return try FfiConverterTypePublishKeychain.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishKeychain_lower(_ value: PublishKeychain) -> UInt64 {
+    return FfiConverterTypePublishKeychain.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Publishes leaves as public pages. The methods that reach the server
+ * block until done: call them off the main thread. One signed call at a
+ * time for the whole process (App Attest's counter).
+ */
+public protocol PublisherProtocol: AnyObject, Sendable {
+    
+    /**
+     * Drops the leaf's token without asking the server (after
+     * `TokenInvalid`): the next publish reserves a new page.
+     */
+    func forgetPublication(leafId: String) throws 
+    
+    func isConfigured()  -> Bool
+    
+    func publicationForLeaf(leafId: String) throws  -> PublicationFfi?
+    
+    func publications() throws  -> [PublicationFfi]
+    
+    /**
+     * Publishes the leaf, or updates its page. Image files are read from
+     * `images_dir`.
+     */
+    func publish(api: PinkhaApi, leafId: String, imagesDir: String) throws  -> PublishOutcomeFfi
+    
+    /**
+     * Removes the page with its token only (no App Attest).
+     */
+    func unpublish(leafId: String) throws 
+    
+}
+/**
+ * Publishes leaves as public pages. The methods that reach the server
+ * block until done: call them off the main thread. One signed call at a
+ * time for the whole process (App Attest's counter).
+ */
+open class Publisher: PublisherProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_publisher(self.handle, $0) }
+    }
+    /**
+     * `base_url`: the API's address; empty when this build has none.
+     */
+public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: PublishKeychain)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_constructor_publisher_new(
+        FfiConverterString.lower(baseUrl),
+        FfiConverterTypeAppAttestProvider_lower(attest),
+        FfiConverterTypePublishKeychain_lower(keychain),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_publisher(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Drops the leaf's token without asking the server (after
+     * `TokenInvalid`): the next publish reserves a new page.
+     */
+open func forgetPublication(leafId: String)throws   {try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_forget_publication(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+}
+}
+    
+open func isConfigured() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_is_configured(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func publicationForLeaf(leafId: String)throws  -> PublicationFfi?  {
+    return try  FfiConverterOptionTypePublicationFfi.lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_publication_for_leaf(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+open func publications()throws  -> [PublicationFfi]  {
+    return try  FfiConverterSequenceTypePublicationFfi.lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_publications(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Publishes the leaf, or updates its page. Image files are read from
+     * `images_dir`.
+     */
+open func publish(api: PinkhaApi, leafId: String, imagesDir: String)throws  -> PublishOutcomeFfi  {
+    return try  FfiConverterTypePublishOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_publish(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePinkhaApi_lower(api),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(imagesDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes the page with its token only (no App Attest).
+     */
+open func unpublish(leafId: String)throws   {try rustCallWithError(FfiConverterTypePublishError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_publisher_unpublish(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublisher: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = Publisher
+
+    public static func lift(_ handle: UInt64) throws -> Publisher {
+        return Publisher(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: Publisher) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Publisher {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Publisher, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublisher_lift(_ handle: UInt64) throws -> Publisher {
+    return try FfiConverterTypePublisher.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublisher_lower(_ value: Publisher) -> UInt64 {
+    return FfiConverterTypePublisher.lower(value)
+}
+
+
+
+
+
+
+/**
  * The files of one vault, as the host reaches them (on iOS: file
  * coordination, security-scoped access). Every path is relative to the
  * vault. Rust calls these on its own thread and waits: an implementation
@@ -5956,6 +6883,155 @@ public func FfiConverterTypeNotionPageSummaryFfi_lower(_ value: NotionPageSummar
 
 
 /**
+ * A published leaf (its token stays in Rust and the Keychain).
+ */
+public struct PublicationFfi: Equatable, Hashable {
+    public var leafId: String
+    public var pageId: String
+    public var url: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(leafId: String, pageId: String, url: String) {
+        self.leafId = leafId
+        self.pageId = pageId
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PublicationFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublicationFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublicationFfi {
+        return
+            try PublicationFfi(
+                leafId: FfiConverterString.read(from: &buf), 
+                pageId: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PublicationFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.leafId, into: &buf)
+        FfiConverterString.write(value.pageId, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublicationFfi_lift(_ buf: RustBuffer) throws -> PublicationFfi {
+    return try FfiConverterTypePublicationFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublicationFfi_lower(_ value: PublicationFfi) -> RustBuffer {
+    return FfiConverterTypePublicationFfi.lower(value)
+}
+
+
+public struct PublishOutcomeFfi: Equatable, Hashable {
+    public var pageId: String
+    public var url: String
+    /**
+     * This call reserved the page.
+     */
+    public var firstPublish: Bool
+    public var uploadedImages: UInt32
+    /**
+     * Images the server already held, not sent again.
+     */
+    public var skippedImages: UInt32
+    /**
+     * False when the page's HTML had not changed.
+     */
+    public var uploadedHtml: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pageId: String, url: String, 
+        /**
+         * This call reserved the page.
+         */firstPublish: Bool, uploadedImages: UInt32, 
+        /**
+         * Images the server already held, not sent again.
+         */skippedImages: UInt32, 
+        /**
+         * False when the page's HTML had not changed.
+         */uploadedHtml: Bool) {
+        self.pageId = pageId
+        self.url = url
+        self.firstPublish = firstPublish
+        self.uploadedImages = uploadedImages
+        self.skippedImages = skippedImages
+        self.uploadedHtml = uploadedHtml
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PublishOutcomeFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublishOutcomeFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublishOutcomeFfi {
+        return
+            try PublishOutcomeFfi(
+                pageId: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                firstPublish: FfiConverterBool.read(from: &buf), 
+                uploadedImages: FfiConverterUInt32.read(from: &buf), 
+                skippedImages: FfiConverterUInt32.read(from: &buf), 
+                uploadedHtml: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PublishOutcomeFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.pageId, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterBool.write(value.firstPublish, into: &buf)
+        FfiConverterUInt32.write(value.uploadedImages, into: &buf)
+        FfiConverterUInt32.write(value.skippedImages, into: &buf)
+        FfiConverterBool.write(value.uploadedHtml, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishOutcomeFfi_lift(_ buf: RustBuffer) throws -> PublishOutcomeFfi {
+    return try FfiConverterTypePublishOutcomeFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishOutcomeFfi_lower(_ value: PublishOutcomeFfi) -> RustBuffer {
+    return FfiConverterTypePublishOutcomeFfi.lower(value)
+}
+
+
+/**
  * What the library holds after a restore, and where the library as it was
  * just before was kept, so the restore can be undone.
  */
@@ -6087,6 +7163,72 @@ public func FfiConverterTypeShelfMetaFfi_lift(_ buf: RustBuffer) throws -> Shelf
 #endif
 public func FfiConverterTypeShelfMetaFfi_lower(_ value: ShelfMetaFfi) -> RustBuffer {
     return FfiConverterTypeShelfMetaFfi.lower(value)
+}
+
+
+/**
+ * One page token. In the synchronized Keychain: service
+ * `app.pinkha.pages`, account = `page_id`, `kSecAttrGeneric` = `leaf_id`.
+ */
+public struct StoredPublication: Equatable, Hashable {
+    public var pageId: String
+    public var leafId: String
+    public var token: String
+    public var url: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pageId: String, leafId: String, token: String, url: String) {
+        self.pageId = pageId
+        self.leafId = leafId
+        self.token = token
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StoredPublication: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStoredPublication: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StoredPublication {
+        return
+            try StoredPublication(
+                pageId: FfiConverterString.read(from: &buf), 
+                leafId: FfiConverterString.read(from: &buf), 
+                token: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StoredPublication, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.pageId, into: &buf)
+        FfiConverterString.write(value.leafId, into: &buf)
+        FfiConverterString.write(value.token, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredPublication_lift(_ buf: RustBuffer) throws -> StoredPublication {
+    return try FfiConverterTypeStoredPublication.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredPublication_lower(_ value: StoredPublication) -> RustBuffer {
+    return FfiConverterTypeStoredPublication.lower(value)
 }
 
 
@@ -6648,6 +7790,181 @@ public func FfiConverterTypeVaultWalkEntry_lower(_ value: VaultWalkEntry) -> Rus
 
 
 /**
+ * What `DCAppAttestService` can answer, besides success.
+ */
+public 
+enum AttestError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * No App Attest here (the simulator).
+     */
+    case Unsupported
+    /**
+     * The platform no longer knows this key (`DCError.invalidKey`).
+     */
+    case InvalidKey(detail: String
+    )
+    case Failed(detail: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension AttestError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttestError: FfiConverterRustBuffer {
+    typealias SwiftType = AttestError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttestError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Unsupported
+        case 2: return .InvalidKey(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 3: return .Failed(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AttestError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Unsupported:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .InvalidKey(detail):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Failed(detail):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttestError_lift(_ buf: RustBuffer) throws -> AttestError {
+    return try FfiConverterTypeAttestError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttestError_lower(_ value: AttestError) -> RustBuffer {
+    return FfiConverterTypeAttestError.lower(value)
+}
+
+
+public 
+enum KeychainError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Failed(detail: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension KeychainError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeychainError: FfiConverterRustBuffer {
+    typealias SwiftType = KeychainError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeychainError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Failed(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: KeychainError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Failed(detail):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeychainError_lift(_ buf: RustBuffer) throws -> KeychainError {
+    return try FfiConverterTypeKeychainError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeychainError_lower(_ value: KeychainError) -> RustBuffer {
+    return FfiConverterTypeKeychainError.lower(value)
+}
+
+
+/**
  * What a destination folder holds: the migration runs only into `Empty`,
  * `ObsidianOnly` (a `.obsidian/` left alone) or `Interrupted` (a run
  * again continues it).
@@ -6975,6 +8292,344 @@ public func FfiConverterTypePinkhaError_lift(_ buf: RustBuffer) throws -> Pinkha
 public func FfiConverterTypePinkhaError_lower(_ value: PinkhaError) -> RustBuffer {
     return FfiConverterTypePinkhaError.lower(value)
 }
+
+
+public 
+enum PublishError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * This build has no API address (`PINKHA_API_URL`).
+     */
+    case NotConfigured
+    /**
+     * No App Attest on this device (the simulator).
+     */
+    case AttestUnavailable
+    case Attest(detail: String
+    )
+    case Keychain(detail: String
+    )
+    /**
+     * No answer from the server, after retries.
+     */
+    case Network(detail: String
+    )
+    /**
+     * The service is busy (API Gateway throttling), after retries.
+     */
+    case Throttled
+    /**
+     * One of the API's documented errors.
+     */
+    case Rejected(code: PublishErrorCode, detail: String
+    )
+    /**
+     * Over a page limit; checked before asking.
+     */
+    case PageTooLarge(detail: String
+    )
+    /**
+     * No token for this leaf on this device.
+     */
+    case NotPublished
+    case Render(detail: String
+    )
+    /**
+     * A response that breaks the contract.
+     */
+    case Protocol(detail: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension PublishError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublishError: FfiConverterRustBuffer {
+    typealias SwiftType = PublishError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublishError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .NotConfigured
+        case 2: return .AttestUnavailable
+        case 3: return .Attest(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 4: return .Keychain(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 5: return .Network(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 6: return .Throttled
+        case 7: return .Rejected(
+            code: try FfiConverterTypePublishErrorCode.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 8: return .PageTooLarge(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 9: return .NotPublished
+        case 10: return .Render(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 11: return .Protocol(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PublishError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .NotConfigured:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .AttestUnavailable:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .Attest(detail):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Keychain(detail):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Network(detail):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case .Throttled:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .Rejected(code,detail):
+            writeInt(&buf, Int32(7))
+            FfiConverterTypePublishErrorCode.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .PageTooLarge(detail):
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case .NotPublished:
+            writeInt(&buf, Int32(9))
+        
+        
+        case let .Render(detail):
+            writeInt(&buf, Int32(10))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Protocol(detail):
+            writeInt(&buf, Int32(11))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishError_lift(_ buf: RustBuffer) throws -> PublishError {
+    return try FfiConverterTypePublishError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishError_lower(_ value: PublishError) -> RustBuffer {
+    return FfiConverterTypePublishError.lower(value)
+}
+
+
+/**
+ * The API's documented error codes (PUBLISH-API § 8).
+ */
+
+public enum PublishErrorCode: Equatable, Hashable {
+    
+    case payloadInvalid
+    case attestRequired
+    case attestInvalid
+    case attestCounter
+    case attestKeyUnknown
+    case attestationInvalid
+    case challengeInvalid
+    case tokenInvalid
+    case pageNotFound
+    case tooLarge
+    case unsupportedType
+    case quotaExceeded
+    case storageFull
+    case `internal`
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PublishErrorCode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublishErrorCode: FfiConverterRustBuffer {
+    typealias SwiftType = PublishErrorCode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublishErrorCode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .payloadInvalid
+        
+        case 2: return .attestRequired
+        
+        case 3: return .attestInvalid
+        
+        case 4: return .attestCounter
+        
+        case 5: return .attestKeyUnknown
+        
+        case 6: return .attestationInvalid
+        
+        case 7: return .challengeInvalid
+        
+        case 8: return .tokenInvalid
+        
+        case 9: return .pageNotFound
+        
+        case 10: return .tooLarge
+        
+        case 11: return .unsupportedType
+        
+        case 12: return .quotaExceeded
+        
+        case 13: return .storageFull
+        
+        case 14: return .`internal`
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PublishErrorCode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .payloadInvalid:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .attestRequired:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .attestInvalid:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .attestCounter:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .attestKeyUnknown:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .attestationInvalid:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .challengeInvalid:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .tokenInvalid:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .pageNotFound:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .tooLarge:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .unsupportedType:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .quotaExceeded:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .storageFull:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .`internal`:
+            writeInt(&buf, Int32(14))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishErrorCode_lift(_ buf: RustBuffer) throws -> PublishErrorCode {
+    return try FfiConverterTypePublishErrorCode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublishErrorCode_lower(_ value: PublishErrorCode) -> RustBuffer {
+    return FfiConverterTypePublishErrorCode.lower(value)
+}
+
 
 
 /**
@@ -7524,6 +9179,30 @@ fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePublicationFfi: FfiConverterRustBuffer {
+    typealias SwiftType = PublicationFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePublicationFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePublicationFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeVaultLaunchRecordFfi: FfiConverterRustBuffer {
     typealias SwiftType = VaultLaunchRecordFfi?
 
@@ -7920,6 +9599,31 @@ fileprivate struct FfiConverterSequenceTypeNotionPageSummaryFfi: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePublicationFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [PublicationFfi]
+
+    public static func write(_ value: [PublicationFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePublicationFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PublicationFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PublicationFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePublicationFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeShelfMetaFfi: FfiConverterRustBuffer {
     typealias SwiftType = [ShelfMetaFfi]
 
@@ -7937,6 +9641,31 @@ fileprivate struct FfiConverterSequenceTypeShelfMetaFfi: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeShelfMetaFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStoredPublication: FfiConverterRustBuffer {
+    typealias SwiftType = [StoredPublication]
+
+    public static func write(_ value: [StoredPublication], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStoredPublication.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StoredPublication] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StoredPublication]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStoredPublication.read(from: &buf))
         }
         return seq
     }
@@ -8069,6 +9798,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_pinkha_checksum_func_evaluate_vault_launch() != 3274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_appattestprovider_attest_key() != 43430) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_appattestprovider_generate_assertion() != 15215) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_appattestprovider_generate_key() != 29203) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_appattestprovider_is_supported() != 1960) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_migrationprogresslistener_on_progress() != 21169) {
@@ -8530,6 +10271,39 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_vault_unavailable_leaves() != 36476) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_publishkeychain_attest_key_id() != 8963) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publishkeychain_publications() != 53489) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publishkeychain_remove_publication() != 11852) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publishkeychain_save_publication() != 46612) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publishkeychain_set_attest_key_id() != 12249) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_forget_publication() != 31852) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_is_configured() != 20847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_publication_for_leaf() != 56821) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_publications() != 25356) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_publish() != 34790) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_publisher_unpublish() != 57596) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_vaultfiles_create_dir_all() != 1874) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8566,8 +10340,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_constructor_pinkhaapi_open_vault() != 27781) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_constructor_publisher_new() != 35378) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
+    uniffiCallbackInitAppAttestProvider()
     uniffiCallbackInitMigrationProgressListener()
+    uniffiCallbackInitPublishKeychain()
     uniffiCallbackInitVaultFiles()
     return InitializationResult.ok
 }()
