@@ -224,7 +224,8 @@ image déjà en cache (`max_ttl`) ; un navigateur qui a déjà l'image la garde.
 ## 6. Le HTML attendu
 
 La CSP de `pages.tf` le contraint, et le serveur ne voit pas le HTML pour le
-corriger : **c'est au rendu Rust de le tenir.**
+corriger : **c'est au rendu Rust de le tenir.** Ce rendu est décrit dans
+[`PAGES.md`](PAGES.md).
 
 ```
 default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline';
