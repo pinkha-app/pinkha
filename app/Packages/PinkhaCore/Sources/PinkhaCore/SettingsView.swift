@@ -226,6 +226,22 @@ public struct SettingsView: View {
                     Text("Hides every chrome element (tab bar, accessory bubble, toolbar) so you can just read. Trigger with a multi-finger long-press anywhere, or via the eyeglasses entry in the bubble's ⋯ menu. A floating ⊘ button always brings the chrome back.")
                 }
 
+                // Vault mode, phase 2 (PHASE-2-VAULT-APP § 6.1): opt-in,
+                // off by default. The classic library stays the default
+                // and is never touched by it.
+                Section {
+                    NavigationLink {
+                        VaultSettingsView()
+                    } label: {
+                        Label("Library in files (beta)", systemImage: "folder")
+                    }
+                    .tint(.primary)
+                } header: {
+                    Text("Advanced")
+                } footer: {
+                    Text("Keep your leaves as Markdown files in a folder — Pinkha's own in iCloud, or one you choose, such as an Obsidian vault.")
+                }
+
                 #if DEBUG
                 // Compiled out of release builds. Verbatim strings keep it out
                 // of the string catalog.

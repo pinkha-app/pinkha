@@ -42,6 +42,7 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             tabsChrome
+            vaultOverlay
             // Floating exit button — only visible in reader mode. Sits
             // in the top-right safe-area so it doesn't overlap the leaf
             // content the user is reading. Glass capsule mirrors the
@@ -89,6 +90,9 @@ struct ContentView: View {
     @ViewBuilder
     private var tabsChrome: some View {
         rootTabs
+            // A new library, a new tree: nothing pushed in one library (a
+            // leaf, a shelf) survives into the other, whose ids differ.
+            .id(store.connectionID)
             // iOS 26 tab-bar morphing : the tab bar collapses when the user
             // scrolls down so the content gets more breathing room, and
             // reappears on scroll-up.
@@ -155,7 +159,10 @@ struct ContentView: View {
                 }
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .background, let api = store.api else { return }
+                // The classic snapshots stop on a vault: nothing changes in
+                // the classic library then, and its rotation must not run
+                // (PHASE-2-VAULT-APP § 6.3).
+                guard phase == .background, let api = store.api, !store.isVaultMode else { return }
                 Task.detached(priority: .utility) {
                     LibrarySnapshots.runIfDue(api: api)
                 }
@@ -209,7 +216,8 @@ struct ContentView: View {
                     onImportBear: { composer.showingBearImport = true },
                     onImportCraftTextBundle: { composer.showingCraftTextBundleImport = true },
                     onImportCraftCombined: { composer.showingCraftCombinedImport = true },
-                    onShowAllLeaves: { openSwitcher() }
+                    onShowAllLeaves: { openSwitcher() },
+                    showsClassicLibraryTools: !store.isVaultMode
                 )
                 // `.tabViewBottomAccessory` hosts its content in a
                 // UIKit-bridged container that doesn't pick up the
@@ -228,7 +236,15 @@ struct ContentView: View {
             }
             .modifier(ContentSheets(composer: composer, store: store, settings: settings, tabManager: tabManager))
             .modifier(ContentAlerts(composer: composer, store: store))
-            .onAppear { store.connect() }
+            .onAppear {
+                tabManager.switchLibrary(scope: Self.tabScope(for: settings.libraryBackend))
+                store.connect(backend: settings.libraryBackend)
+            }
+            // Settings › Advanced › Library in files: close one library,
+            // open the other (PHASE-2-VAULT-APP § 6.1).
+            .onChange(of: settings.libraryBackend) { _, backend in
+                reconnect(to: backend)
+            }
             .task { composer.bindQuickActions() }
             .errorAlert(message: $store.errorMessage, onRetry: store.load)
             // Bibliothèque disparue depuis le lancement précédent (PRO-146) :
@@ -250,7 +266,10 @@ struct ContentView: View {
                 isPresented: Binding(get: { vanishedSince != nil }, set: { if !$0 { vanishedSince = nil } }),
                 presenting: vanishedSince
             ) { _ in
-                Button("Choose a snapshot") { composer.showingBackup = true }
+                // The classic snapshots cannot restore a vault.
+                if !store.isVaultMode {
+                    Button("Choose a snapshot") { composer.showingBackup = true }
+                }
                 Button("Not now", role: .cancel) {}
             } message: { previous in
                 Text("At its last launch on \(previous.date.formatted(date: .abbreviated, time: .shortened)), Pinkha held \(previous.liveLeaves) leaves and \(previous.liveBooks) books. Your snapshots can bring them back.")
@@ -295,6 +314,41 @@ struct ContentView: View {
 
     /// Relevé du lancement précédent quand la bibliothèque a disparu depuis.
     @State private var vanishedSince: LaunchRecord?
+
+    // ── Vault mode ───────────────────────────────────────────────────────
+
+    /// While a vault opens, and when it cannot: these cover the tabs, so
+    /// that an unreachable vault never looks like an empty library (§ 2.3).
+    @ViewBuilder
+    private var vaultOverlay: some View {
+        switch store.vaultStatus {
+        case .opening:
+            VaultOpeningView()
+                .transition(.opacity)
+        case .unreachable(let record, let failure):
+            VaultAccessLostView(
+                record: record,
+                failure: failure,
+                onChoose: { backend in settings.libraryBackend = backend },
+                onRetry: { reconnect(to: settings.libraryBackend) },
+                onClassic: { settings.libraryBackend = .classic })
+            .transition(.opacity)
+        case .classic, .open:
+            EmptyView()
+        }
+    }
+
+    /// Closes the current library and opens `backend`. The tabs and view
+    /// models of one library never reach the other.
+    private func reconnect(to backend: LibraryBackend) {
+        store.disconnect()
+        tabManager.switchLibrary(scope: Self.tabScope(for: backend))
+        store.connect(backend: backend)
+    }
+
+    private static func tabScope(for backend: LibraryBackend) -> String? {
+        backend.vaultKey.map { "vault.\($0)" }
+    }
 
     /// Whether the CreateBubble should render in the current context.
     /// Returns false when the user has the "Hide outside Library root"

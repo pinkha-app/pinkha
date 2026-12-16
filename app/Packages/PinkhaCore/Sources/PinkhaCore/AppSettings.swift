@@ -673,6 +673,18 @@ public final class AppSettings {
     public static let rotationLockKey    = "pinkha.settings.rotationLocked"
     private let linkPreviewsKey          = "pinkha.settings.linkPreviewsEnabled"
     private let bookPageTurnKey          = "pinkha.settings.bookPageTurn"
+    private let libraryBackendKey        = "pinkha.settings.libraryBackend"
+
+    /// Which library the app opens: the classic one by default, a vault of
+    /// Markdown files on opt-in (Settings › Advanced, PHASE-2-VAULT-APP
+    /// § 6.1). Changing it reconnects `PinkhaStore` (`ContentView`). Not
+    /// touched by « Reset all settings »: switching libraries under the
+    /// user is not a display preference.
+    public var libraryBackend: LibraryBackend {
+        didSet {
+            UserDefaults.standard.set(libraryBackend.storageValue, forKey: libraryBackendKey)
+        }
+    }
 
     /// How a leaf opened from a book turns to its neighbours. Slide by
     /// default — the swipe the author already reads with in ONT.
@@ -958,6 +970,8 @@ public final class AppSettings {
         self.hidesAccessoryOutsideLibraryRoot = UserDefaults.standard.bool(forKey: hidesAccessoryOffRootKey)
         self.bookPageTurn = BookPageTurn(
             rawValue: UserDefaults.standard.string(forKey: bookPageTurnKey) ?? "") ?? .slide
+        self.libraryBackend = LibraryBackend(
+            storageValue: UserDefaults.standard.string(forKey: libraryBackendKey))
     }
 
     public var accentColor: Color { accentChoice.color }

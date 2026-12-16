@@ -544,6 +544,51 @@ Application Support/Pinkha/
   se reconstruisent pas (`block_ids`, `entries`, VAULT-FORMAT § 20.2) ; leur
   perte est ce que le format permet déjà.
 
+### 2.6 Tranché dans S2 (ouvrir un vault)
+
+- **Deux *bookmarks* par dossier choisi.** `vaults.json` garde le
+  `.minimalBookmark` de l'article Apple (`bookmark`) **et** un *bookmark* sans
+  option (`full_bookmark`). À l'ouverture, le minimal est essayé d'abord, le
+  complet ensuite ; le journal (`Logger`, sous-système `com.gloiiire.pinkha`,
+  catégorie `vault`) dit lequel a ouvert le vault et s'il était périmé. Le
+  simulateur ne dit rien de l'accès après relance (son bac à sable n'exige
+  aucune portée) : c'est D2 qui tranchera, et l'on retirera alors celui qui
+  ne sert pas. Coût : quelques centaines d'octets par vault.
+- **Un *bookmark* périmé est refait tout de suite** (les deux), pendant
+  l'accès, avec l'URL résolue — la page de l'initialiseur, pas l'exemple de
+  l'article qui s'arrête.
+- **Le vault Pinkha choisit son lieu une fois** : `kind` vaut `pinkha_cloud`
+  ou `pinkha_local` (en plus de `picked`), fixé au choix selon
+  `ubiquityIdentityToken`. Un vault `pinkha_cloud` sans iCloud est
+  **inaccessible** (`iCloudUnavailable`), jamais rouvert en local à la place :
+  ce serait un vault vide qui se fait passer pour le vrai (§ 2.4, point 3).
+- **Un échec n'est jamais un vault vide** : clé inconnue, *bookmark* qui ne se
+  résout plus, accès refusé, dossier disparu (jamais recréé), iCloud absent,
+  index illisible — tous mènent à l'écran « accès perdu », qui recouvre les
+  onglets. Pour un dossier choisi : « Rechoisir le dossier » (nouvelle clé,
+  § 2.5) ; pour le vault Pinkha : « Réessayer ». Et toujours « Revenir à la
+  bibliothèque classique ».
+- **Non fait : le changement de compte iCloud** (§ 2.4, point 4). Comparer
+  `ubiquityIdentityToken` demande d'archiver un jeton opaque dont rien ne
+  garantit que l'archive soit stable ; un faux positif enfermerait
+  l'utilisateur hors de son vault. Le relevé du lancement (`libraryVanished`,
+  par vault) en voit l'effet. À reprendre si D7/D8 montrent un besoin.
+- **La bascule** : `PinkhaStore.connect(backend:)` / `disconnect()` ;
+  l'ouverture d'un vault tourne en `Task.detached` et s'abandonne si
+  l'utilisateur a rebasculé entre-temps. `connectionID` re-crée l'arbre des
+  onglets, et `TabManager.switchLibrary(scope:)` donne à chaque bibliothèque
+  ses propres onglets et « récents » persistés : les ids de l'une n'ont aucun
+  sens dans l'autre.
+- **En mode vault**, l'interface masque « Sauvegarde » et « Importer depuis… »
+  (la bulle de création), l'instantané classique au passage en arrière-plan
+  ne tourne pas (donc sa rotation non plus, § 6.3), et l'alerte « bibliothèque
+  vide » ne propose pas d'instantané classique.
+- **Le relevé du lancement** compare chaque vault à lui-même (une clé de
+  trousseau par vault), sans mesure de disque ; un vault inaccessible donne
+  `vaultUnreachable` **sans** remplacer le relevé précédent, pour que le
+  lancement réussi suivant se compare à la dernière fois où l'on a vu le
+  vault.
+
 ---
 
 ## 3. iCloud : fantômes et changements venus d'ailleurs

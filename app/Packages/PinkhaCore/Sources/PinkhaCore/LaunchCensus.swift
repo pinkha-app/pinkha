@@ -86,12 +86,16 @@ public enum LaunchVerdict: Equatable, Sendable {
     case containerReset(previous: LaunchRecord)
     /// Il y avait quelque chose au lancement précédent, il n'y a plus rien.
     case libraryVanished(previous: LaunchRecord)
+    /// Mode vault : le dossier du vault ne s'ouvre plus (signet qui ne se
+    /// résout plus, accès retiré, iCloud absent). Jamais confondu avec un
+    /// vault vide (PHASE-2-VAULT-APP § 6.4).
+    case vaultUnreachable(reason: String)
 
     /// Vrai quand le lancement mérite une alerte.
     public var isAlarming: Bool {
         switch self {
         case .firstLaunch, .normal: false
-        case .containerReset, .libraryVanished: true
+        case .containerReset, .libraryVanished, .vaultUnreachable: true
         }
     }
 }
@@ -168,15 +172,21 @@ public enum LaunchCensus {
         return d
     }()
 
-    static func loadPrevious() -> LaunchRecord? {
-        guard let json = Keychain.load(keychainKey) else { return nil }
+    /// Un vault se compare à lui-même, jamais à la bibliothèque classique :
+    /// une clé de trousseau par vault (§ 6.4).
+    static func keychainKey(vault: String?) -> String {
+        vault.map { "\(keychainKey).vault.\($0)" } ?? keychainKey
+    }
+
+    static func loadPrevious(vault: String? = nil) -> LaunchRecord? {
+        guard let json = Keychain.load(keychainKey(vault: vault)) else { return nil }
         return try? decoder.decode(LaunchRecord.self, from: Data(json.utf8))
     }
 
-    static func remember(_ record: LaunchRecord) {
+    static func remember(_ record: LaunchRecord, vault: String? = nil) {
         guard let data = try? encoder.encode(record),
               let json = String(data: data, encoding: .utf8) else { return }
-        Keychain.save(json, for: keychainKey)
+        Keychain.save(json, for: keychainKey(vault: vault))
     }
 
     // MARK: Journal — dans iCloud Drive
@@ -264,6 +274,52 @@ public enum LaunchCensus {
     }
 }
 
+
+// MARK: - Mode vault (PHASE-2-VAULT-APP § 6.4)
+
+public extension LaunchCensus {
+
+    /// Le relevé d'un vault ouvert : `vault_census()` (les fantômes comptent
+    /// comme présents), comparé au lancement précédent **du même vault**.
+    /// Pas de disque à mesurer ici — l'index est jetable, le vault est
+    /// ailleurs — donc ni `containerReset` ni taille de base.
+    @discardableResult
+    static func recordVault(api: PinkhaApi, key: String, now: Date = Date()) -> LaunchVerdict? {
+        guard let census = try? api.vaultCensus() else { return nil }
+        let info = Bundle.main.infoDictionary
+        let current = LaunchRecord(
+            date: now,
+            containerID: "vault:\(key)",
+            appBuild: "\(info?["CFBundleShortVersionString"] as? String ?? "?")+\(info?["CFBundleVersion"] as? String ?? "?")",
+            osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+            disk: DiskState(databaseExisted: true, databaseBytes: 0, walBytes: 0, coverCount: 0,
+                            containerMarkerFound: true),
+            liveLeaves: census.liveLeaves,
+            compostedLeaves: census.compostedLeaves,
+            liveBooks: census.liveBooks,
+            liveShelves: census.liveShelves
+        )
+        let verdict = evaluate(previous: loadPrevious(vault: key), current: current)
+        remember(current, vault: key)
+        if verdict.isAlarming {
+            Observability.captureAsEvent(message: verdict.sentryMessage(current: current))
+        }
+        Task.detached(priority: .utility) {
+            appendToLedger(current, verdict: verdict)
+        }
+        return verdict
+    }
+
+    /// Le vault ne s'est pas ouvert. Le relevé précédent n'est **pas**
+    /// remplacé : le prochain lancement réussi se comparera à la dernière
+    /// fois où l'on a vu le vault, pas à un vide qui n'en est pas un.
+    @discardableResult
+    static func recordVaultUnreachable(key: String, reason: String) -> LaunchVerdict {
+        Observability.captureAsEvent(message: "[vaultUnreachable] vault=\(key) reason=\(reason)")
+        return .vaultUnreachable(reason: reason)
+    }
+}
+
 extension LaunchVerdict {
     var label: String {
         switch self {
@@ -271,6 +327,7 @@ extension LaunchVerdict {
         case .normal: "normal"
         case .containerReset: "containerReset"
         case .libraryVanished: "libraryVanished"
+        case .vaultUnreachable: "vaultUnreachable"
         }
     }
 
@@ -278,7 +335,7 @@ extension LaunchVerdict {
     func sentryMessage(current: LaunchRecord) -> String {
         let prev: LaunchRecord? = switch self {
         case .containerReset(let p), .libraryVanished(let p): p
-        case .firstLaunch, .normal: nil
+        case .firstLaunch, .normal, .vaultUnreachable: nil
         }
         let avant = prev.map {
             "previous \(ISO8601DateFormatter().string(from: $0.date)) container=\($0.containerID) leaves=\($0.liveLeaves) books=\($0.liveBooks)"
