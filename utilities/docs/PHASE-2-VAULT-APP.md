@@ -695,6 +695,35 @@ valeur, **sans conflit visible**. iCloud ne voit qu'une écriture de plus.
 Le VM reçoit le conflit et propose les trois gestes du § 4.4, sa version
 « mienne » étant celle en mémoire.
 
+**Tranché dans R4** (issue #450) :
+
+- **L'empreinte servie vit en mémoire, dans le store** (`served`, par
+  feuille), pas dans l'index : elle décrit une session d'édition, pas le
+  vault. Un `LeafRepository::load` la pose ; un `save` réussi la remplace.
+- **La garde a deux temps.** `save` compare l'empreinte servie au texte du
+  fichier au moment de sauvegarder (le modèle de l'éditeur est-il périmé ?) ;
+  puis **toute** écriture de feuille passe par
+  `write_atomic_if(expected = empreinte du texte dont elle repart)` (le
+  fichier a-t-il bougé entre la lecture et l'écriture ?). Le second temps
+  vaut aussi pour les réécritures internes (épingle, renommage, rétroliens).
+- **Les réécritures de Pinkha ne cassent pas la session** : épingler ou
+  renommer depuis la Library réécrit le fichier ; si l'éditeur avait servi
+  le texte d'où part cette réécriture, son empreinte servie suit. Si le
+  fichier avait changé ailleurs entre-temps, elle ne suit pas : la sauvegarde
+  suivante de l'éditeur est un conflit, comme il se doit.
+- **FFI** : `PinkhaError::Conflict { leaf_id }` passe pour l'instant en
+  `InvalidOperation` (détail stable : « leaf <id> changed elsewhere since it
+  was loaded »), jamais `Storage` (réessayer réécrirait la version périmée).
+  Une variante FFI dédiée arrive avec le trait étranger (R5).
+- **« Garder les deux »**, deux formes, le suffixe du titre écrit par l'app
+  dans la langue de l'utilisateur :
+  - `keep_both(leaf, suffix)` — la version de l'éditeur, nouvelle feuille à
+    côté de l'originale (nouvel `id`, ni épingle, ni ordre manuel, ni
+    `notion_id`) ; l'originale n'est pas touchée ;
+  - `keep_version_copy(id, text, suffix)` — le texte d'une autre version
+    (S4 : `NSFileVersion`), à côté de l'originale, **octet pour octet** sauf
+    son `id` (neuf) et son titre (suffixé).
+
 ### 4.4 Résoudre
 
 | Geste | Opérations, dans l'ordre (guide *Resolving Document Version Conflicts* + doc `NSFileVersion`) |

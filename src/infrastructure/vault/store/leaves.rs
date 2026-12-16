@@ -12,7 +12,74 @@ use crate::application::repository::LeafRepository;
 use crate::domain::leaf::{Leaf, LeafMeta};
 use crate::infrastructure::vault::file_name::file_stem_for_title;
 
+/// `title (suffix)`: the name of a copy kept beside its original.
+fn suffixed(
+    title: &[crate::domain::leaf::InlineText],
+    suffix: &str,
+) -> Vec<crate::domain::leaf::InlineText> {
+    let mut out = title.to_vec();
+    out.push(crate::domain::leaf::InlineText {
+        content: format!(" ({suffix})"),
+        styles: vec![],
+    });
+    out
+}
+
 impl Vault<'_> {
+    /// « Keep both » for the version the editor holds: a new leaf beside
+    /// the original, which is not touched (PHASE-2-VAULT-APP § 4.4).
+    pub(crate) fn keep_both(&self, leaf: &Leaf, suffix: &str) -> Result<Uuid, PinkhaError> {
+        let original = self.live_leaf(leaf.id)?;
+        let dir = paths::parent(&original.path).to_string();
+        let mut copy = leaf.clone();
+        copy.id = Uuid::new_v4();
+        copy.title = suffixed(&leaf.title, suffix);
+        // The copy is not the page Notion knows, nor pinned in its place.
+        copy.notion_id = None;
+        copy.pinned_at = None;
+        copy.manual_order = None;
+        Ok(self.save_leaf(&copy, None, Some(&dir))?.id)
+    }
+
+    /// « Keep both » for another version of a leaf's file: its text beside
+    /// the original, every block byte for byte; only its id (new) and its
+    /// title (suffixed) are rewritten.
+    pub(crate) fn keep_version_copy(
+        &self,
+        id: Uuid,
+        text: &str,
+        suffix: &str,
+    ) -> Result<Uuid, PinkhaError> {
+        let original = self.live_leaf(id)?;
+        let dir = paths::parent(&original.path).to_string();
+        let ctx = self.container_of(&dir)?;
+        let title = self
+            .parse_text(text, &original.path, &original.id_path, &ctx, None)?
+            .leaf
+            .title;
+        let title = suffixed(&title, suffix);
+        let path = self.unique_leaf_path(&dir, &file_stem_for_title(&plain(&title)), None)?;
+        // First the bytes as they are, then the rewrite that gives the copy
+        // its own id: the rewrite starts from the file it replaces.
+        self.fs.write_atomic(&path, text)?;
+        let mut parsed = self.parse_text(text, &path, &path, &ctx, None)?;
+        parsed.source.claim_id();
+        let mut leaf = parsed.leaf.clone();
+        leaf.id = Uuid::new_v4();
+        leaf.title = title;
+        leaf.notion_id = None;
+        let record = self.write_leaf_file(LeafWrite {
+            path,
+            leaf,
+            previous: Some(parsed),
+            place: Place::Live,
+            deleted_at: None,
+            ctx,
+            row: None,
+        })?;
+        Ok(record.id)
+    }
+
     pub(crate) fn live_leaf(&self, id: Uuid) -> Result<LeafRecord, PinkhaError> {
         self.index
             .leaf(id)?
@@ -93,9 +160,22 @@ impl Vault<'_> {
         dir: Option<&str>,
     ) -> Result<LeafRecord, PinkhaError> {
         let mut record = self.index.leaf(leaf.id)?;
+        let guard = self
+            .guard
+            .borrow_mut()
+            .take_if(|(id, _)| *id == leaf.id)
+            .map(|(_, served)| served);
         if record.as_ref().is_some_and(|r| r.place == Place::Compost) {
             // As in the SQLite store, saving a discarded leaf brings it back.
             record = Some(self.restore_leaf(leaf.id, dir)?);
+        } else if let (Some(served), Some(live)) = (&guard, &record) {
+            // The guard of § 4.3: the editor's model was built from the
+            // text it was served; a file that holds anything else changed
+            // elsewhere, and rewriting it would undo that change silently.
+            let text = self.fs.read(&live.path)?;
+            if fingerprint(&text) != *served {
+                return Err(PinkhaError::Conflict { leaf_id: leaf.id });
+            }
         }
         let target = match dir {
             Some(dir) => dir.to_string(),
@@ -306,12 +386,24 @@ impl LeafRepository for MarkdownVaultStore {
         self.with(|v| v.index.live_leaf_by_notion_id(notion_id))
     }
 
+    /// Saves a leaf the way the app loaded it: when its file changed
+    /// elsewhere since that `load`, nothing is written and the answer is
+    /// [`PinkhaError::Conflict`] (PHASE-2-VAULT-APP § 4.3).
     fn save(&self, doc: &Leaf) -> Result<(), PinkhaError> {
-        self.with(|v| v.save_leaf(doc, None, None).map(|_| ()))
+        let served = self.served(doc.id);
+        self.with(|v| {
+            *v.guard.borrow_mut() = served.map(|s| (doc.id, s));
+            v.save_leaf(doc, None, None).map(|_| ())
+        })
     }
 
     fn load(&self, id: Uuid) -> Result<Leaf, PinkhaError> {
-        self.with(|v| v.load_leaf(id))
+        let (leaf, fingerprint) = self.with(|v| {
+            let leaf = v.load_leaf(id)?;
+            Ok((leaf, v.index.leaf(id)?.map(|r| r.fingerprint)))
+        })?;
+        self.serve(id, fingerprint);
+        Ok(leaf)
     }
 
     fn list(&self) -> Result<Vec<LeafMeta>, PinkhaError> {

@@ -51,6 +51,10 @@ impl From<CoreError> for PinkhaError {
             ghost @ CoreError::NotDownloaded { .. } => Self::Storage {
                 detail: ghost.to_string(),
             },
+            // Not retryable: the user chooses (reload, or keep both).
+            conflict @ CoreError::Conflict { .. } => Self::InvalidOperation {
+                detail: conflict.to_string(),
+            },
         }
     }
 }
