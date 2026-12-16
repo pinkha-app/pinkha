@@ -21,14 +21,15 @@ public enum WorkspaceItem: Identifiable, Sendable {
         switch self { case .leaf(let d): return d.createdAt; case .book(let db): return db.createdAt }
     }
     /// Effective publish date — manual override on the leaf when set,
-    /// `createdAt` otherwise. Books don't yet have a publish
-    /// override surface so they fall back to their createdAt.
+    /// `createdAt` otherwise. A book's is computed in Rust: the latest
+    /// publish date among its rows, its creation while it has none — the
+    /// same date the Books tab sorts on.
     public var publishedAt: String {
         switch self {
         case .leaf(let d):
             return d.publishedAt.isEmpty ? d.createdAt : d.publishedAt
         case .book(let db):
-            return db.createdAt
+            return db.publishedAt.isEmpty ? db.createdAt : db.publishedAt
         }
     }
     public var isBook: Bool { if case .book = self { return true }; return false }

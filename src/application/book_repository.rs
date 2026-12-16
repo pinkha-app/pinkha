@@ -49,4 +49,13 @@ pub trait BookRepository: Send + Sync {
             "purge not supported by this repository".into(),
         ))
     }
+
+    /// Rewrites the Books tab's manual order: the first id gets 0, the
+    /// second 1, and so on. Ids of missing or discarded books are skipped.
+    /// Parallel to [`crate::application::repository::LeafRepository::set_manual_order`].
+    fn set_manual_order(&self, _ordered_ids: &[Uuid]) -> Result<(), PinkhaError> {
+        Err(PinkhaError::InvalidOperation(
+            "set_manual_order not supported by this repository".into(),
+        ))
+    }
 }

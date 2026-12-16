@@ -21,19 +21,19 @@ pub mod ffi;
 pub mod infrastructure;
 
 pub use ffi::{
-    AppAttestProvider, AttestError, BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, CleanImage,
-    DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImageCleanError,
-    ImportResultFfi, KeychainError, LeafMetaFfi, LibraryCensusFfi, LibrarySnapshotFfi,
-    MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
-    MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
-    MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi, NotionDatabaseSummaryFfi,
-    NotionPageSummaryFfi, PagePreviewFfi, PinkhaApi, PinkhaError, PreviewAssetFfi, PublicationFfi,
-    PublishError, PublishErrorCode, PublishImageCleaner, PublishKeychain, PublishOutcomeFfi,
-    Publisher, RepublishReportFfi, RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication,
-    SuperSearchResultsFfi, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
-    VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
-    VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry,
-    evaluate_vault_launch,
+    AppAttestProvider, AttestError, BlockSearchHitFfi, BookMetaFfi, BookSortKeyFfi, BulkOutcomeFfi,
+    CleanImage, DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi,
+    ImageCleanError, ImportResultFfi, KeychainError, LeafMetaFfi, LibraryCensusFfi,
+    LibrarySnapshotFfi, MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi,
+    MigrationDestinationFfi, MigrationMismatchFfi, MigrationNormalisationFfi,
+    MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi, MigrationSourcesFfi,
+    MigrationStepFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, PagePreviewFfi, PinkhaApi,
+    PinkhaError, PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode,
+    PublishImageCleaner, PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi,
+    RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi, VaultDownload,
+    VaultEntryKind, VaultFiles, VaultIoError, VaultLaunchAssessmentFfi, VaultLaunchRecordFfi,
+    VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat,
+    VaultWalkEntry, evaluate_vault_launch,
 };
 
 uniffi::include_scaffolding!("pinkha");

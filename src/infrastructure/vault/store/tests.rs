@@ -799,3 +799,53 @@ fn a_leaf_bound_to_a_book_moves_into_its_folder_and_leaves_with_its_row() {
     LeafRepository::delete(&store, doc.id).expect("discard");
     assert!(row(true));
 }
+
+// ------------------------------------------------------------ § 9.4 bis, § 17
+
+#[test]
+fn reordering_books_rewrites_only_the_bases_whose_order_changes() {
+    let fs = Arc::new(MemoryFileSystem::new());
+    let store = open(&fs);
+    let make = |name: &str| Book::new(runs(name), vec![Property::new("Name", PropertyType::Title)]);
+    let (a, b, c) = (make("Alpha"), make("Beta"), make("Gamma"));
+    for book in [&a, &b, &c] {
+        BookRepository::save(&store, book).expect("save");
+    }
+    BookRepository::set_manual_order(&store, &[a.id, b.id, c.id]).expect("first order");
+    assert!(read(&fs, "Beta/Beta.base").contains("order: 1"));
+
+    fs.clear_writes();
+    BookRepository::set_manual_order(&store, &[a.id, c.id, b.id]).expect("reorder");
+    let writes = fs.writes();
+    assert!(writes.iter().any(|p| p == "Beta/Beta.base"), "{writes:?}");
+    assert!(writes.iter().any(|p| p == "Gamma/Gamma.base"), "{writes:?}");
+    assert!(
+        !writes.iter().any(|p| p == "Alpha/Alpha.base"),
+        "{writes:?}"
+    );
+
+    fs.clear_writes();
+    BookRepository::set_manual_order(&store, &[a.id, c.id, b.id]).expect("same order");
+    assert!(fs.writes().is_empty());
+
+    // The order lives in the files: a fresh index reads it back.
+    let reopened = open(&fs);
+    let order = |id: Uuid| {
+        reopened
+            .list_meta()
+            .expect("list")
+            .into_iter()
+            .find(|m| m.id == id)
+            .and_then(|m| m.manual_order)
+    };
+    assert_eq!(
+        (order(a.id), order(c.id), order(b.id)),
+        (Some(0), Some(1), Some(2))
+    );
+    assert_eq!(
+        BookRepository::load(&reopened, b.id)
+            .expect("load")
+            .manual_order,
+        Some(2)
+    );
+}

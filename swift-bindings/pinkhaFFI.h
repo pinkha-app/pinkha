@@ -806,6 +806,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_library_snapshot(uint64_t ptr, Rust
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_books(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_BOOKS_SORTED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_BOOKS_SORTED
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_books_sorted(uint64_t ptr, RustBuffer key, int8_t ascending, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_CHILD_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_CHILD_LEAVES
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_child_leaves(uint64_t ptr, RustBuffer parent_leaf_id, RustCallStatus *_Nonnull out_status
@@ -1114,6 +1119,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_set_block_color(uint64_t ptr, RustBuffer 
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_BLOCK_TEXT_DIRECTION
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_BLOCK_TEXT_DIRECTION
 void uniffi_pinkha_fn_method_pinkhaapi_set_block_text_direction(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer text_direction, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_BOOKS_MANUAL_ORDER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_BOOKS_MANUAL_ORDER
+void uniffi_pinkha_fn_method_pinkhaapi_set_books_manual_order(uint64_t ptr, RustBuffer ordered_ids, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_LEAF_PINNED
@@ -2123,6 +2133,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_books(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_BOOKS_SORTED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_BOOKS_SORTED
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_books_sorted(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_CHILD_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_CHILD_LEAVES
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_child_leaves(void
@@ -2492,6 +2508,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_block_color(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_BLOCK_TEXT_DIRECTION
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_BLOCK_TEXT_DIRECTION
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_block_text_direction(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_BOOKS_MANUAL_ORDER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_BOOKS_MANUAL_ORDER
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_books_manual_order(void
     
 );
 #endif

@@ -195,6 +195,7 @@ pub fn compare_book(expected: &Book, actual: &Book) -> Comparison {
             )
         })
         .or_else(|| check(expected.locked == actual.locked, "locked"))
+        .or_else(|| check(expected.manual_order == actual.manual_order, "manual_order"))
         .or_else(|| {
             check(
                 expected.published_at_source == actual.published_at_source,

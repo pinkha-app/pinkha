@@ -1,5 +1,5 @@
 use crate::application::error::PinkhaError;
-use crate::application::text_fold::Folded;
+use crate::application::text_fold::reading_order as compare_text;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::book::{
     Book, DateGranularity, DateGrouping, DateGroupingSource, Entry, Filter, FilterCondition, Group,
@@ -508,15 +508,6 @@ fn sortable_text(value: &PropertyValue) -> Option<String> {
         _ => return None,
     };
     (!text.trim().is_empty()).then_some(text)
-}
-
-/// Text as a reader orders it: case and accents ignored (`Été` with the
-/// E's, not after `Zèbre`), the exact spelling only breaking ties so the
-/// order stays stable.
-fn compare_text(x: &str, y: &str) -> Ordering {
-    let fx = Folded::new(x);
-    let fy = Folded::new(y);
-    fx.as_str().cmp(fy.as_str()).then_with(|| x.cmp(y))
 }
 
 pub(super) fn compare_values(a: &PropertyValue, b: &PropertyValue) -> Ordering {

@@ -30,6 +30,13 @@ pub struct BookMeta {
     /// Empty when the backend does not provide it (JSON store, mock).
     #[serde(default)]
     pub created_at: String,
+    /// When the book was last published: see [`latest_publication`].
+    /// Empty when the backend does not provide it (JSON store, mock).
+    #[serde(default)]
+    pub published_at: String,
+    /// Position in the Books tab's Manual sort, mirrors `Book.manual_order`.
+    #[serde(default)]
+    pub manual_order: Option<i32>,
 }
 
 /// A Notion-style book: properties (columns), entries (rows), and views.
@@ -86,6 +93,55 @@ pub struct Book {
     /// `notion_id` column, like the other denormalised fields.
     #[serde(default)]
     pub notion_id: Option<String>,
+    /// Position in the Books tab's Manual sort: 0 first. `None` until the
+    /// user drags books into an order; such books come after the ordered
+    /// ones. Mirrored in the indexed `manual_order` column on SQLite, and
+    /// in `pinkha.order` of the `.base` in a vault (VAULT-FORMAT § 9.4 bis).
+    #[serde(default)]
+    pub manual_order: Option<i32>,
+}
+
+/// When a book was last published: the latest publish date among its live
+/// rows, read the way the book's own « Published » sort reads them (a row
+/// without a publish date follows its creation). A book without rows has
+/// published nothing yet and follows its own creation date — as a leaf
+/// without a publish date does.
+///
+/// `rows` yields `(published_at, created_at)` for each live row. Dates are
+/// compared as instants, so `…+01:00` and `…Z` order correctly; a date
+/// that does not parse loses to one that does.
+pub fn latest_publication<'a>(
+    book_created_at: &str,
+    rows: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> String {
+    rows.into_iter()
+        .map(|(published, created)| {
+            if published.is_empty() {
+                created
+            } else {
+                published
+            }
+        })
+        .filter(|date| !date.is_empty())
+        .max_by(|a, b| compare_dates(a, b))
+        .unwrap_or(book_created_at)
+        .to_string()
+}
+
+/// Orders two RFC 3339 timestamps or `YYYY-MM-DD` dates by the instant they
+/// name; text that parses as neither sorts before any date, then by bytes.
+pub fn compare_dates(a: &str, b: &str) -> std::cmp::Ordering {
+    instant_of(a).cmp(&instant_of(b)).then_with(|| a.cmp(b))
+}
+
+fn instant_of(text: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    if let Ok(at) = chrono::DateTime::parse_from_rfc3339(text) {
+        return Some(at.with_timezone(&chrono::Utc));
+    }
+    chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()
+        .and_then(|day| day.and_hms_opt(0, 0, 0))
+        .map(|midnight| midnight.and_utc())
 }
 
 impl Book {
@@ -108,7 +164,19 @@ impl Book {
             views: vec![default_view],
             created_at: None,
             notion_id: None,
+            manual_order: None,
         }
+    }
+
+    /// [`latest_publication`] of this book, from its live entries.
+    pub fn publication_date(&self, book_created_at: &str) -> String {
+        latest_publication(
+            book_created_at,
+            self.entries
+                .iter()
+                .filter(|e| e.deleted_at.is_none())
+                .map(|e| (e.published_at.as_str(), e.created_at.as_str())),
+        )
     }
 
     /// Publish date driven by the `published_at_source` column for the
@@ -123,15 +191,19 @@ impl Book {
         })
     }
 
-    /// Returns a lightweight `BookMeta` snapshot (timestamps left empty).
+    /// Returns a lightweight `BookMeta` snapshot. `updated_at` is left
+    /// empty: only a store knows when it last wrote the book.
     pub fn meta(&self) -> BookMeta {
+        let created_at = self.created_at.clone().unwrap_or_default();
         BookMeta {
             id: self.id,
             title: self.title.clone(),
             cover: self.cover.clone(),
             icon: self.icon.clone(),
             updated_at: String::new(),
-            created_at: String::new(),
+            published_at: self.publication_date(&created_at),
+            created_at,
+            manual_order: self.manual_order,
         }
     }
 }
@@ -170,6 +242,70 @@ mod tests {
         let meta = db.meta();
         assert_eq!(meta.id, db.id);
         assert_eq!(meta.title, db.title);
+    }
+
+    fn row(published: &str, created: &str) -> Entry {
+        let mut e = Entry::new(HashMap::new());
+        e.published_at = published.into();
+        e.created_at = created.into();
+        e
+    }
+
+    #[test]
+    fn a_book_without_rows_was_published_when_it_was_created() {
+        let db = Book::new(title("Vide"), vec![]);
+        assert_eq!(
+            db.publication_date("2026-01-01T00:00:00Z"),
+            "2026-01-01T00:00:00Z"
+        );
+    }
+
+    #[test]
+    fn a_book_was_published_when_its_latest_row_was() {
+        let mut db = Book::new(title("Journal"), vec![]);
+        db.entries = vec![
+            row("2026-03-01T10:00:00+01:00", "2026-01-01T00:00:00Z"),
+            // No publish date: follows its creation, the latest of all.
+            row("", "2026-04-02T00:00:00Z"),
+            row("2026-02-01", "2026-01-01T00:00:00Z"),
+        ];
+        assert_eq!(
+            db.publication_date("2025-01-01T00:00:00Z"),
+            "2026-04-02T00:00:00Z"
+        );
+    }
+
+    #[test]
+    fn a_deleted_row_publishes_nothing() {
+        let mut db = Book::new(title("Journal"), vec![]);
+        let mut gone = row("2027-01-01T00:00:00Z", "2026-01-01T00:00:00Z");
+        gone.deleted_at = Some("2027-01-02T00:00:00Z".into());
+        db.entries = vec![gone, row("2026-05-01T00:00:00Z", "2026-01-01T00:00:00Z")];
+        assert_eq!(db.publication_date(""), "2026-05-01T00:00:00Z");
+    }
+
+    #[test]
+    fn dates_compare_as_instants_not_as_text() {
+        // 09:30 in Paris is 08:30Z: earlier than 09:00Z, though it reads later.
+        assert_eq!(
+            compare_dates("2026-12-16T09:30:00+01:00", "2026-12-16T09:00:00Z"),
+            std::cmp::Ordering::Less
+        );
+        assert_eq!(
+            latest_publication(
+                "",
+                [
+                    ("2026-12-16T09:30:00+01:00", ""),
+                    ("2026-12-16T09:00:00Z", "")
+                ]
+            ),
+            "2026-12-16T09:00:00Z"
+        );
+        // A bare day is its midnight, UTC.
+        assert_eq!(
+            compare_dates("2026-12-16", "2026-12-15T23:59:00Z"),
+            std::cmp::Ordering::Greater
+        );
     }
 
     #[test]

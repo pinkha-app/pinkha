@@ -200,7 +200,7 @@ PinkhaFeatures              5 cibles avec DAG : LeafFeature ← BookFeature ← 
   │   └─ TabManager.swift   cache MRU des LeafViewModel ouverts (Safari-style tab switcher)
   │
   ├─ BookFeature            ← LeafFeature (NavigationLink → LeafView)
-  │   ├─ BookView, BookViewModel, BookHeader, BookToolbar, BookCascadeDialogs, BooksHomeView
+  │   ├─ BookView, BookViewModel, BookHeader, BookToolbar, BookCascadeDialogs, BooksHomeView, BooksSortKey
   │   ├─ Sheets/BookFilterSheet, BookPropertiesSheet
   │   └─ Views/{Board,Calendar,Gallery,List,Table}View + BookGroupHeader
   │
@@ -291,7 +291,7 @@ Moteur type Notion (défini dans pinkha, pas dans chaqaq) :
 - `ViewType` : Table, Kanban { group_by }, Calendar { property_id }, Gallery
 - `Filter { property_id, condition: FilterCondition }`, `Sort { property_id, order, source: SortSource }`
 - `SortSource` : Property | Creation | ManualThenCreation (pour journaux mixtes)
-- `Book { id, title, properties, entries, views }`, `BookMeta { id, title, updated_at }`
+- `Book { id, title, properties, entries, views, manual_order, … }`, `BookMeta { id, title, updated_at, created_at, published_at, manual_order }` — `published_at` d'un livre est **dérivé** : `latest_publication` (cf. « Onglet Livres » plus bas)
 
 ### `application/error.rs`
 `PinkhaError` : `NotFound(Uuid)`, `InvalidOperation(String)`, `Io(std::io::Error)`, `Json(serde_json::Error)`, `Db(String)`
@@ -328,11 +328,12 @@ Moteur type Notion (défini dans pinkha, pas dans chaqaq) :
 - `empty_trash()` — purge bulk docs + books + shelves (`use_cases/trash.rs`)
 - `delete_items` / `restore_items` / `purge_items(leaf_ids, book_ids, shelf_ids)` — sélection mixte en **un** appel, retourne `BulkOutcomeFfi { affected, skipped }` (`use_cases/trash.rs`). Les ids déjà disparus sont `skipped`, pas une erreur : une sélection est un snapshot pris avant la confirmation, elle peut légitimement périmer. Remplace les boucles Swift qui payaient 1 crossing FFI + 1 `load()` complet **par item**.
 - `list_child_shelves(parent_id)` — filtrage parent/enfant côté Rust (`shelf_use_cases.rs`)
+- `list_books_sorted(key, ascending)` / `set_books_manual_order(ids)` — l'ordre de l'onglet Livres (`book_use_cases/library_order.rs`, FFI `ffi/books_order.rs`)
 - `create_leaf_in_book(book_id, title, values)` — crée le doc, remplit la colonne `PAGE_LINK_PROPERTY` (`__pinkha_page__`) et la colonne Title, lie l'entry au doc (`book_leaf_sync.rs`)
 - `get_leaf_meta(id)` — méta légère sans l'arbre de blocs (icône/cover/titre)
 
 ### `infrastructure/migrations.rs`
-Migrations **écrites à la main** (le crate `rusqlite_migration` est déclaré dans Cargo.toml mais jamais importé). `apply_leaf_migrations` / `apply_book_migrations` délèguent toutes deux à `apply_migrations`, qui s'exécute en entier à chaque ouverture de store — donc 3× par démarrage à froid. Chaque évolution = un `add_column_if_missing` / `CREATE INDEX IF NOT EXISTS` de plus, suivi d'un bump de `PRAGMA user_version` (16 aujourd'hui). Tout doit donc rester idempotent.
+Migrations **écrites à la main** (le crate `rusqlite_migration` est déclaré dans Cargo.toml mais jamais importé). `apply_leaf_migrations` / `apply_book_migrations` délèguent toutes deux à `apply_migrations`, qui s'exécute en entier à chaque ouverture de store — donc 3× par démarrage à froid. Chaque évolution = un `add_column_if_missing` / `CREATE INDEX IF NOT EXISTS` de plus, suivi d'un bump de `PRAGMA user_version` (19 aujourd'hui). Tout doit donc rester idempotent.
 
 ### `infrastructure/sqlite_leaf_store.rs` + `sqlite_book_store.rs`
 Stockage SQLite local-first. Schéma : leaf-as-JSON dans une colonne `data`, avec colonnes indexées (`title_text`, `title_json`, `cover`) pour `list()` rapide sans désérialiser les blocs.
@@ -1386,6 +1387,14 @@ Lie une row de DB au leaf qui la sous-tend (Notion-style : row = page). Set par 
 
 ### `published_at` (Leaf + Entry)
 Tous deux exposent `published_at: String` user-éditable, distinct de `created_at` (immuable). Empty string = "follow `created_at`" (sentinel traité côté `SortSource::Published`). SQLite tient une colonne dédiée (backfill = `created_at` à la migration). UI : sheet `LeafPublishDateSheet` (overflow menu du leaf) + `PublishDatePickerSheet` (context menu d'une row de Book) + `SortSource::Published` dans le `sortMenu` côté Book + `SortKey.publishedAt` dans `LibraryView+Sort`. Use cases : `update_leaf_published_at`, `update_entry_published_at`. FFI tronque à 64 bytes (taille RFC 3339).
+
+### Onglet Livres : le tri (#515)
+Même menu que la Library, même place (barre du haut, à droite) : **Manuel, Nom, Créé, Modifié, Publié** + Croissant/Décroissant (masqué en Manuel, comme la section Épinglés). Le composant est partagé : `SortMenuSections` / `SortMenuOption` (`PinkhaDesignSystem/Controls/SortMenu.swift`), que `LibraryView+Sort` emploie aussi. Préférence à part : `@AppStorage("books.sortKey")` / `("books.sortAsc")`, défaut Modifié décroissant.
+- **Le tri est en Rust** : `PinkhaStore.sortedBooks(by:ascending:)` → `list_books_sorted`. Nom = `text_fold::reading_order` (#408, casse et accents ignorés) ; un livre sans titre reste en bas dans les deux sens. Dates comparées en instants (`domain::book::compare_dates`).
+- **Manuel** : glisser (`.onMove`, seulement sous cette clé) → `set_books_manual_order`. Les livres jamais placés viennent après, du plus ancien au plus récent — comme un nouvel épinglé. SQLite : colonne `books.manual_order` + `json_set` du blob dans le même `UPDATE`. Vault : `pinkha.order` du `.base`, écrit seulement pour les livres dont le rang change (VAULT-FORMAT § 22).
+- **« Publié » d'un livre** = la plus récente date de publication de ses lignes vivantes (une ligne sans date suit sa création) ; sans ligne, sa propre création. Dérivé, jamais saisi : colonne `books.published_at` recalculée par `save()` sur SQLite, calculé depuis l'index sur un vault. `WorkspaceItem.publishedAt` d'un livre l'emploie aussi, donc le tri « Publié » de la Library est d'accord.
+- **La date sous le titre suit la clé** (`BooksSortKey.displayDate`), comme `LibraryView.displayDate` : Créé → création, Publié → publication, Modifié / Nom / Manuel → dernière modification.
+- Test d'interface : `--ui-test-books` (trois livres, base qui survit à une relance) + `--ui-test-books-reset` ; `BooksSortUITests`.
 
 ### Import Notion — concurrence, annulation, link_to_page
 - **Concurrence** : `stream::buffered(3)` sur le fetch des pages (calé sur la rate limit ~3 req/s de Notion). `import_page` ne crée plus l'entry lui-même — il retourne les valeurs et le consommateur insère séquentiellement dans l'ordre Notion (le load-modify-write du blob book ne race jamais). Map notion→pinkha sous `Mutex`.

@@ -200,35 +200,16 @@ public extension LibraryView {
         }
     }
 
-    /// One Picker option rendered as Mail.app does : when selected,
-    /// the Picker's own checkmark appears to the left (system white)
-    /// and the original icon (calendar, arrow, etc.) is tinted in the
-    /// app's accent colour. Unselected rows keep their icon in
-    /// `.primary` so the eye spots the active row at a glance.
-    @ViewBuilder
+    /// One menu row in the Mail.app style — `SortMenuOption`, shared with
+    /// the Books tab, in the app's accent colour.
     func pickerOption(label: LocalizedStringKey,
                       systemImage: String,
                       isSelected: Bool) -> some View {
-        // iOS strips `.foregroundStyle` from SF Symbol images
-        // rendered inside a Menu's `Button` label. The workaround :
-        // pre-bake the colour into a `UIImage` via `.withTintColor`
-        // + `.alwaysOriginal` rendering mode, then hand the
-        // pre-coloured image to `Label`. UIKit can't override what
-        // it didn't generate itself.
-        Label {
-            Text(label)
-        } icon: {
-            if isSelected {
-                Image(uiImage: tintedSymbol("checkmark", color: UIColor(settings.accentColor)))
-            } else {
-                Image(systemName: systemImage)
-            }
-        }
+        SortMenuOption(label: label, systemImage: systemImage,
+                       isSelected: isSelected, accent: settings.accentColor)
     }
 
     /// Returns a `UIImage` rendition of `name` painted in `color`.
-    /// Uses `.alwaysOriginal` so UIKit doesn't re-tint it through
-    /// the host view's tint when the image is mounted in a label.
     func tintedSymbol(_ name: String, color: UIColor) -> UIImage {
         Self.tintedSymbolStatic(name, color: color)
     }
@@ -236,9 +217,7 @@ public extension LibraryView {
     /// callers (`ShelvesSectionView`, `ShelfSortRow`) can pre-bake
     /// their own checkmark icons with the same recipe.
     static func tintedSymbolStatic(_ name: String, color: UIColor) -> UIImage {
-        let cfg = UIImage.SymbolConfiguration(textStyle: .body)
-        let base = UIImage(systemName: name, withConfiguration: cfg) ?? UIImage()
-        return base.withTintColor(color, renderingMode: .alwaysOriginal)
+        SortMenuOption.tintedSymbol(name, color: color)
     }
 }
 
@@ -274,30 +253,11 @@ extension LibraryView {
             // `Section("…")` wrapper still groups the rows visually
             // and the title survives because the body is plain
             // Buttons (no Picker).
-            Section("Sort by") {
-                ForEach(SortKey.allCases) { key in
-                    Button { sortKeyRaw = key.rawValue } label: {
-                        pickerOption(
-                            label: key.label,
-                            systemImage: key.systemImage,
-                            isSelected: sortKey == key)
-                    }
-                }
-            }
-            Section("Order") {
-                Button { sortAscending = true } label: {
-                    pickerOption(
-                        label: "Ascending",
-                        systemImage: "arrow.up",
-                        isSelected: sortAscending)
-                }
-                Button { sortAscending = false } label: {
-                    pickerOption(
-                        label: "Descending",
-                        systemImage: "arrow.down",
-                        isSelected: !sortAscending)
-                }
-            }
+            SortMenuSections(
+                key: Binding(get: { sortKey }, set: { sortKeyRaw = $0.rawValue }),
+                ascending: $sortAscending,
+                showsOrder: true,
+                accent: settings.accentColor)
             Section("Group by") {
                 ForEach(GroupBy.allCases) { key in
                     Button { groupByRaw = key.rawValue } label: {
