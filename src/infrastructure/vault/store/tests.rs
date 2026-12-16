@@ -442,8 +442,14 @@ fn no_code_path_in_the_vault_can_delete_a_file() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/infrastructure/vault");
     let mut files = Vec::new();
     sources(&root, &mut files);
-    // The FFI side of the vault: the adapter to the host's files.
-    for ffi in ["src/ffi/vault_files.rs", "src/ffi/vault.rs"] {
+    // The FFI side of the vault: the adapter to the host's files, and the
+    // safety net (its rotation of snapshot files lives in `library.rs`,
+    // outside the vault).
+    for ffi in [
+        "src/ffi/vault_files.rs",
+        "src/ffi/vault.rs",
+        "src/ffi/vault_backup.rs",
+    ] {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(ffi);
         let text = std::fs::read_to_string(&path).expect("source");
         files.push((path.to_string_lossy().into_owned(), text));

@@ -93,7 +93,11 @@ impl PinkhaApi {
         let chemin = cible.to_string_lossy().into_owned();
 
         docs.snapshot_to(&chemin).map_err(PinkhaError::from)?;
-        prune_snapshots(base, keep as usize)?;
+        prune_snapshots(base, keep as usize, SNAPSHOT_PREFIX, |path| {
+            library_file::inspect(&path.to_string_lossy())
+                .map(|c| !c.is_empty())
+                .unwrap_or(false)
+        })?;
         Ok(chemin)
     }
 
@@ -103,7 +107,7 @@ impl PinkhaApi {
     /// qu'elle ne rassure.
     pub fn list_snapshots(&self, dir: String) -> Result<Vec<String>, PinkhaError> {
         validate_string(&dir, "dir")?;
-        let mut noms = snapshot_names(std::path::Path::new(&dir))?;
+        let mut noms = snapshot_names(std::path::Path::new(&dir), SNAPSHOT_PREFIX)?;
         noms.reverse();
         Ok(noms)
     }
@@ -156,7 +160,7 @@ impl PinkhaApi {
             detail: e.to_string(),
         })?;
         let horodatage = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
-        let safety_copy_path = free_safety_path(base, &horodatage)
+        let safety_copy_path = free_safety_path(base, SNAPSHOT_PREFIX, &horodatage)
             .to_string_lossy()
             .into_owned();
         docs.snapshot_to(&safety_copy_path)
@@ -364,8 +368,12 @@ const SNAPSHOT_PREFIX: &str = "pinkha-";
 /// restored — and overwrite it with the current library before reading it.
 /// The undo would silently restore the present instead of the past. A
 /// safety copy never takes a name that is already taken.
-fn free_safety_path(dir: &std::path::Path, horodatage: &str) -> std::path::PathBuf {
-    let base = format!("{SNAPSHOT_PREFIX}{horodatage}-before-restore");
+pub(super) fn free_safety_path(
+    dir: &std::path::Path,
+    prefix: &str,
+    horodatage: &str,
+) -> std::path::PathBuf {
+    let base = format!("{prefix}{horodatage}-before-restore");
     let first = dir.join(format!("{base}.db"));
     if !first.exists() {
         return first;
@@ -376,9 +384,13 @@ fn free_safety_path(dir: &std::path::Path, horodatage: &str) -> std::path::PathB
         .unwrap_or(first)
 }
 
-/// Noms des instantanés de `dir`, triés par ordre croissant — donc du plus
-/// ancien au plus récent, l'horodatage étant en tête du nom.
-fn snapshot_names(dir: &std::path::Path) -> Result<Vec<String>, PinkhaError> {
+/// Noms des instantanés de `dir` qui portent `prefix`, triés par ordre
+/// croissant — donc du plus ancien au plus récent, l'horodatage étant en
+/// tête du nom.
+pub(super) fn snapshot_names(
+    dir: &std::path::Path,
+    prefix: &str,
+) -> Result<Vec<String>, PinkhaError> {
     if !dir.exists() {
         return Ok(Vec::new());
     }
@@ -388,7 +400,7 @@ fn snapshot_names(dir: &std::path::Path) -> Result<Vec<String>, PinkhaError> {
         })?
         .filter_map(|entree| entree.ok())
         .filter_map(|entree| entree.file_name().into_string().ok())
-        .filter(|nom| nom.starts_with(SNAPSHOT_PREFIX) && nom.ends_with(".db"))
+        .filter(|nom| nom.starts_with(prefix) && nom.ends_with(".db"))
         .collect();
     noms.sort();
     Ok(noms)
@@ -403,18 +415,22 @@ fn snapshot_names(dir: &std::path::Path) -> Result<Vec<String>, PinkhaError> {
 /// toutes les six heures, sept d'entre eux suffisent à pousser hors de la
 /// rotation la dernière copie saine en 42 heures. C'est par chance que
 /// celle du 2026-09-02 a survécu jusqu'au 2026-12-01.
-fn prune_snapshots(dir: &std::path::Path, keep: usize) -> Result<(), PinkhaError> {
-    let noms = snapshot_names(dir)?;
+///
+/// La même règle sert aux instantanés de la bibliothèque classique
+/// (`pinkha-`) et à ceux d'un vault (`vault-`) : seul `has_content` change.
+pub(super) fn prune_snapshots(
+    dir: &std::path::Path,
+    keep: usize,
+    prefix: &str,
+    has_content: impl Fn(&std::path::Path) -> bool,
+) -> Result<(), PinkhaError> {
+    let noms = snapshot_names(dir, prefix)?;
     if noms.len() <= keep {
         return Ok(());
     }
     // Du plus récent au plus ancien : dans le cas courant, l'instantané qui
     // vient d'être écrit est plein et la recherche s'arrête au premier.
-    let dernier_plein = noms.iter().rev().find(|nom| {
-        library_file::inspect(&dir.join(nom).to_string_lossy())
-            .map(|c| !c.is_empty())
-            .unwrap_or(false)
-    });
+    let dernier_plein = noms.iter().rev().find(|nom| has_content(&dir.join(nom)));
     for nom in &noms[..noms.len() - keep] {
         if Some(nom) == dernier_plein {
             continue;

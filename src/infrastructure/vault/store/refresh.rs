@@ -61,7 +61,7 @@ pub(crate) fn indexed(path: &str, kind: EntryKind) -> bool {
 }
 
 /// A file whose bytes the index reads.
-fn worth_reading(path: &str) -> bool {
+pub(crate) fn worth_reading(path: &str) -> bool {
     let name = paths::file_name(path);
     name.ends_with(LEAF_EXTENSION) || name.ends_with(BASE_EXTENSION) || name == SHELF_FILE
 }

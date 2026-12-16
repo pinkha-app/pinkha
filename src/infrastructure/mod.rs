@@ -8,3 +8,4 @@ pub mod sqlite_book_store;
 pub mod sqlite_leaf_store;
 pub mod sqlite_shelf_store;
 pub mod vault;
+pub mod vault_snapshot;

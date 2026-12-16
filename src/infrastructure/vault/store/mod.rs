@@ -34,6 +34,7 @@
 //! [`BookRepository`]: crate::application::book_repository::BookRepository
 //! [`ShelfRepository`]: crate::application::shelf_repository::ShelfRepository
 
+pub mod backup;
 mod books;
 pub mod fs;
 mod index;
@@ -57,6 +58,7 @@ use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
+pub use backup::{CaptureState, CapturedFile, ItemKind, RestoreReport};
 pub use fs::{
     DirEntry, Download, EntryKind, FileStat, Fingerprint, MemoryFileSystem, ReadOutcome,
     StdFileSystem, VaultCondition, VaultFileSystem, WalkEntry,

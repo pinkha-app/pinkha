@@ -1,4 +1,8 @@
-namespace pinkha {};
+namespace pinkha {
+    /// Compares this launch of a vault with its previous one (none: the
+    /// first). Free: an unreachable vault has no `PinkhaApi` to ask.
+    VaultLaunchAssessmentFfi evaluate_vault_launch(VaultLaunchRecordFfi? previous, VaultLaunchRecordFfi current);
+};
 
 // ── Errors ────────────────────────────────────────────────────────────────────
 
@@ -112,6 +116,56 @@ dictionary LibraryCensusFfi {
 dictionary RestoreOutcomeFfi {
     LibraryCensusFfi census;
     string safety_copy_path;
+};
+
+/// What a vault snapshot holds: its items (placeholders included), the
+/// files whose bytes it keeps, those listed without bytes, their size.
+dictionary VaultSnapshotCensusFfi {
+    LibraryCensusFfi census;
+    u32 files;
+    u32 without_bytes;
+    u64 bytes;
+    string created_at;
+};
+
+/// What « restore missing leaves » did. `restored`: vault paths written;
+/// `path_taken`: missing items whose place another file holds, left alone;
+/// `already_present`: items still in the vault (by id, or same bytes);
+/// `without_bytes`: entries the snapshot holds no bytes for; `damaged`:
+/// entries whose bytes no longer match their fingerprint.
+dictionary VaultRestoreOutcomeFfi {
+    sequence<string> restored;
+    sequence<string> path_taken;
+    u32 already_present;
+    u32 without_bytes;
+    u32 damaged;
+    LibraryCensusFfi census;
+    string safety_copy_path;
+};
+
+/// One launch of one vault, keyed by its bookmark key. Counts only.
+dictionary VaultLaunchRecordFfi {
+    string vault_key;
+    boolean reachable;
+    boolean container_marker_found;
+    LibraryCensusFfi census;
+    u32 placeholders;
+};
+
+enum VaultLaunchVerdictFfi {
+    "FirstLaunch",
+    "Normal",
+    "LibraryVanished",
+    "ContainerReset",
+    "VaultUnreachable",
+};
+
+/// The verdict of a vault's launch; `remember`: whether this launch's
+/// record replaces the previous one (never for an unreachable vault).
+dictionary VaultLaunchAssessmentFfi {
+    VaultLaunchVerdictFfi verdict;
+    boolean alarming;
+    boolean remember;
 };
 
 /// What `seed_demo_library` created that the screenshots open.
@@ -325,6 +379,47 @@ interface PinkhaApi {
     /// beside it byte for byte, with a new id and `title (suffix)`.
     [Throws=PinkhaError]
     string keep_version_copy(string id, string text, string suffix);
+
+    // ── Vault safety net (PHASE-2-VAULT-APP § 6.3, § 6.4) ───
+
+    /// Writes a snapshot of the vault's content (`vault-YYYYMMDD-HHMMSS.db`)
+    /// in `dir` — outside the vault — and keeps the `keep` most recent,
+    /// never dropping the last one with content. Gives the path written. A
+    /// cancelled read abandons it: no file, no rotation.
+    [Throws=PinkhaError]
+    string snapshot_vault(string dir, u32 keep);
+
+    /// The vault snapshots in `dir`, newest first. Works on either backend.
+    [Throws=PinkhaError]
+    sequence<string> list_vault_snapshots(string dir);
+
+    /// What the vault snapshot at `path` holds, opened read-only. Works on
+    /// either backend.
+    [Throws=PinkhaError]
+    VaultSnapshotCensusFfi inspect_vault_snapshot(string path);
+
+    /// « Restore missing leaves »: writes back from the snapshot at
+    /// `source_path` only the files missing from the vault, never replacing
+    /// one, after saving the vault as it is to `safety_dir`
+    /// (`…-before-restore`), so the restore can be undone.
+    [Throws=PinkhaError]
+    VaultRestoreOutcomeFfi restore_vault_missing(string source_path, string safety_dir);
+
+    /// Writes the files of the vault snapshot at `path` into `dest_dir` as
+    /// a plain folder; a file already there is kept. Gives how many were
+    /// written. Works on either backend.
+    [Throws=PinkhaError]
+    u32 export_vault_snapshot(string path, string dest_dir);
+
+    /// One snapshot of the vault written to `dest_path` (share sheet), no
+    /// rotation. Gives its size in bytes.
+    [Throws=PinkhaError]
+    u64 export_vault(string dest_path);
+
+    /// This launch of the vault under `vault_key`, for its launch census
+    /// (compare with `evaluate_vault_launch`). Placeholders count as present.
+    [Throws=PinkhaError]
+    VaultLaunchRecordFfi vault_launch_record(string vault_key, boolean container_marker_found);
 
     // ── Leaves ─────────────────────────────────────────────
 
