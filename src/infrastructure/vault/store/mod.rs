@@ -17,11 +17,13 @@
 //! The rules it keeps (§ 1.3, § 2, § 5, § 9.7, § 17):
 //!
 //! - **reading never writes**: opening, indexing and loading change no file;
-//! - `.obsidian/` is never read or written; `.trash/`, `.compost/` and
-//!   `.pinkha/` are not indexed as live leaves;
-//! - **nothing is deleted but by a purge**: discarding moves an item to
-//!   `.compost/<its path>`, restoring moves it back; a shelf goes with its
-//!   folder, leaves included (decision O13);
+//! - `.obsidian/` is never read or written; `.pinkha/` is not indexed;
+//!   `.trash/` is the Compost, shared with Obsidian: read whatever its
+//!   layout, never live, never searched;
+//! - **Pinkha deletes no file**: discarding moves an item to
+//!   `.trash/<its path>`, restoring moves it back (a shelf goes with its
+//!   folder, leaves included — decision O13), and a purge hands it to the
+//!   system trash, or fails and leaves it where it is;
 //! - a leaf is rewritten from its previous source, so untouched blocks keep
 //!   their bytes; a `.base` is written only when its meaning changes;
 //! - renaming a leaf rewrites the links that target it; renaming a column

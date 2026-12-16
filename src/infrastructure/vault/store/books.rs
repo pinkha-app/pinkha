@@ -463,8 +463,9 @@ impl Vault<'_> {
                 "book {id} must be soft-deleted before it can be purged"
             )));
         };
-        self.fs.remove_permanently(&record.path)?;
+        self.send_to_trash(&record.path)?;
         self.index.remove_book(id)?;
+        self.prune_empty_compost_dirs(paths::parent(&record.path))?;
         self.index.set_entry_aliases(id, &[])
     }
 

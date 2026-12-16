@@ -43,6 +43,10 @@ impl From<CoreError> for PinkhaError {
                 detail: e.to_string(),
             },
             CoreError::Db(msg) => Self::Storage { detail: msg },
+            // Recoverable: the item is still in the compost, a retry may work.
+            trash @ CoreError::TrashUnavailable { .. } => Self::Storage {
+                detail: trash.to_string(),
+            },
         }
     }
 }
