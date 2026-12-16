@@ -8,13 +8,14 @@ public struct SettingsView: View {
     @Environment(AppSettings.self) var settings
     @Environment(\.dismiss) private var dismiss
     @State private var showingResetConfirm = false
-    /// Settings → Rendering. Built by the caller: the screen reuses the
-    /// leaf's customization sheet, which lives in LeafFeature, a package
-    /// PinkhaCore cannot depend on.
-    private let rendering: AnyView?
+    @State private var showingRendering = false
+    /// Settings → Rendering: the leaf's Customize Theme sheet, set on the
+    /// app-wide default. Built by the caller because it lives in
+    /// LeafFeature, a package PinkhaCore cannot depend on.
+    private let renderingSheet: AnyView?
 
-    public init(rendering: AnyView? = nil) {
-        self.rendering = rendering
+    public init(renderingSheet: AnyView? = nil) {
+        self.renderingSheet = renderingSheet
     }
 
     public var body: some View {
@@ -95,14 +96,19 @@ public struct SettingsView: View {
                     Text("Books-style reading theme applied to every doc. Each doc can override via its \"…\" overflow menu.")
                 }
 
-                if let rendering {
+                // A sheet, not a push: the Customize Theme sheet carries its
+                // own chrome (✕ / ✓ around a pinned preview), the same one a
+                // leaf presents. Pushed, it would sit under a back button
+                // that duplicates its ✕.
+                if renderingSheet != nil {
                     Section {
-                        NavigationLink {
-                            rendering
+                        Button {
+                            showingRendering = true
                         } label: {
                             Label("Rendering", systemImage: "textformat.size")
                         }
                         .tint(.primary)
+                        .accessibilityIdentifier("settings-rendering")
                     } footer: {
                         Text("Text size, font and spacing used by every leaf. A leaf can still have its own, from its \"Aa\" sheet.")
                     }
@@ -266,6 +272,11 @@ public struct SettingsView: View {
                     Button("Done") { dismiss() }
                         .tint(.primary)
                 }
+            }
+            // Injected explicitly: an iOS 26 sheet does not reliably pass
+            // on the environment of the view that presents it.
+            .sheet(isPresented: $showingRendering) {
+                renderingSheet?.environment(settings)
             }
             .confirmationDialog(
                 "Reset all settings to defaults?",

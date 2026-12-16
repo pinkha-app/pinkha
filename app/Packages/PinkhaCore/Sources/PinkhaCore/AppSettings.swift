@@ -818,7 +818,8 @@ public final class AppSettings {
     /// Kept per device, like the theme — an iPad and an iPhone may read at
     /// different sizes. A leaf customised from its own sheet stores its own
     /// bundle in the library and stops following this one until the user
-    /// picks "Use default rendering" (or "Apply to all leaves" here).
+    /// picks "Use default rendering" (or « Apply to all leaves » in the
+    /// Customize Theme sheet, from a leaf or from Settings → Rendering).
     public var defaultReaderSettings: LeafReaderSettings {
         didSet {
             if let data = try? JSONEncoder().encode(defaultReaderSettings) {

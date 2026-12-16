@@ -4,7 +4,7 @@ import PinkhaFFI
 
 /// The rules the Customize Theme sheet shares between a leaf and
 /// Settings → Rendering: which theme a choice stores, what a theme brings
-/// with it, how the text size steps, and « Apply to all leaves ».
+/// with it, the text size grid, and « Apply to all leaves ».
 @MainActor
 public enum RenderingDefaults {
 
@@ -13,11 +13,26 @@ public enum RenderingDefaults {
     public static let fontScaleRange: ClosedRange<Double> = 0.7...1.6
     public static let fontScaleStep: Double = 0.1
 
-    /// `scale` moved by `steps` steps, kept in range and on the 0.1 grid:
-    /// ten taps of +0.1 must land on 2.0, not on 1.9999999999999998.
-    public static func steppedFontScale(_ scale: Double, by steps: Int) -> Double {
-        let moved = ((scale + Double(steps) * fontScaleStep) * 10).rounded() / 10
-        return min(fontScaleRange.upperBound, max(fontScaleRange.lowerBound, moved))
+    /// `scale` kept in range and on the 0.1 grid. A stepped slider adds its
+    /// steps in floating point: the sixth step from 0.7 is
+    /// 1.2999999999999998, which would be stored as is and compared unequal
+    /// to the 1.3 the A− / A+ of the other sheet writes.
+    public static func snappedFontScale(_ scale: Double) -> Double {
+        let snapped = (scale / fontScaleStep).rounded() * fontScaleStep
+        let onGrid = (snapped * 10).rounded() / 10
+        return min(fontScaleRange.upperBound, max(fontScaleRange.lowerBound, onGrid))
+    }
+
+    /// What « Reset Theme » restores: `theme`'s own typography on the
+    /// factory settings. The light / dark choice is a separate axis (the
+    /// sun / moon of the « Themes & Settings » sheet) and is kept from
+    /// `current`.
+    public static func factorySettings(of theme: AppSettings.Theme,
+                                       keepingAppearanceOf current: LeafReaderSettings) -> LeafReaderSettings {
+        var s = LeafReaderSettings().withFactoryTypography(of: theme)
+        s.themeDarkVariant = current.themeDarkVariant
+        s.themeAppearance = current.themeAppearance
+        return s
     }
 
     /// What a leaf stores when the user picks `choice`: nothing (`nil`,

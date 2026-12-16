@@ -13,22 +13,67 @@ struct RenderingDefaultsTests {
 
     // ── Text size ─────────────────────────────────────────────────────────
 
-    @Test func theTextSizeStepsByATenth() {
-        #expect(RenderingDefaults.steppedFontScale(1.0, by: 1) == 1.1)
-        #expect(RenderingDefaults.steppedFontScale(1.0, by: -1) == 0.9)
-    }
-
-    @Test func theTextSizeStaysOnItsGridAfterManySteps() {
-        var scale = 0.7
-        for _ in 0..<9 { scale = RenderingDefaults.steppedFontScale(scale, by: 1) }
-        #expect(scale == 1.6, "nine tenths from 0.7, not 1.5999999999999999")
+    @Test func theTextSizeSnapsToItsTenthGrid() {
+        // What a stepped slider hands over after six steps from 0.7.
+        #expect(RenderingDefaults.snappedFontScale(0.7 + 0.1 * 6) == 1.3)
+        #expect(RenderingDefaults.snappedFontScale(1.2000000000000002) == 1.2)
+        #expect(RenderingDefaults.snappedFontScale(0.86) == 0.9)
     }
 
     @Test func theTextSizeStopsAtItsBounds() {
-        #expect(RenderingDefaults.steppedFontScale(1.6, by: 1) == 1.6)
-        #expect(RenderingDefaults.steppedFontScale(0.7, by: -1) == 0.7)
+        #expect(RenderingDefaults.snappedFontScale(2.0) == 1.6)
+        #expect(RenderingDefaults.snappedFontScale(0.5) == 0.7)
         #expect(RenderingDefaults.fontScaleRange == 0.7...1.6,
                 "the same bounds as the « Themes & Settings » A− / A+")
+        #expect(RenderingDefaults.fontScaleStep == 0.1,
+                "the same step as the « Themes & Settings » A− / A+")
+    }
+
+    @Test func everyStopOfTheSliderIsATenth() {
+        var stops: [Double] = []
+        var scale = RenderingDefaults.fontScaleRange.lowerBound
+        while scale <= RenderingDefaults.fontScaleRange.upperBound + 0.001 {
+            stops.append(RenderingDefaults.snappedFontScale(scale))
+            scale += RenderingDefaults.fontScaleStep
+        }
+        #expect(stops == [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6])
+    }
+
+    // ── Scope: a leaf, or the app-wide default ───────────────────────────
+
+    @Test func theAppDefaultPreviewsTheSampleSinceItHasNoLeaf() {
+        #expect(RenderingScope.appDefault.previewParagraphs == ReaderThemePreview.sampleParagraphs)
+    }
+
+    @Test func aLeafPreviewsItsOwnProse() {
+        let scope = RenderingScope.leaf(excerpt: "First paragraph.\n\nSecond paragraph.")
+        #expect(scope.previewParagraphs == ["First paragraph.", "Second paragraph."])
+        #expect(RenderingScope.leaf(excerpt: "").previewParagraphs == ReaderThemePreview.sampleParagraphs,
+                "an empty leaf falls back to the sample")
+    }
+
+    @Test func onlyTheAppDefaultSaysItReachesEveryLeaf() {
+        #expect(RenderingScope.appDefault.reach?.key
+                == "Every leaf uses this rendering unless you customized it from the leaf itself.")
+        #expect(RenderingScope.leaf(excerpt: "").reach == nil)
+        #expect(RenderingScope.appDefault.title.key == "Rendering",
+                "the name of the Settings row just tapped")
+        #expect(RenderingScope.leaf(excerpt: "").title.key == "Customize Theme")
+    }
+
+    @Test func resettingRestoresTheThemesTypographyAndKeepsTheAppearance() {
+        var s = LeafReaderSettings()
+        s.fontScale = 1.4
+        s.fontFamily = "Georgia"
+        s.themeAppearance = "dark"
+        s.themeDarkVariant = true
+        let factory = RenderingDefaults.factorySettings(of: .gras, keepingAppearanceOf: s)
+        var expected = LeafReaderSettings().withFactoryTypography(of: .gras)
+        expected.themeAppearance = "dark"
+        expected.themeDarkVariant = true
+        #expect(factory == expected)
+        #expect(factory.fontScale == 1.0 && factory.fontFamily == nil)
+        #expect(factory.themeAppearance == "dark" && factory.themeDarkVariant)
     }
 
     // ── Themes ────────────────────────────────────────────────────────────
@@ -97,12 +142,13 @@ struct RenderingDefaultsTests {
 
     @Test func theSheetPreviewsTheSizeAndThemeItIsGiven() {
         let sheet = ReaderThemeCustomizationSheet(
+            scope: .appDefault,
             fontFamily: .constant("System"), bold: .constant(false),
             lineSpacing: .constant(1.4), paragraphSpacing: .constant(0.6),
             letterSpacing: .constant(0), wordSpacing: .constant(0),
             marginScale: .constant(0), justify: .constant(false),
             customLayoutEnabled: .constant(false),
-            leafPreviewText: "", canReset: false,
+            canReset: false,
             previewBackground: .black, previewForeground: .white,
             themeFontFamily: AppSettings.Theme.calme.fontFamily,
             fontScale: .constant(1.4),
