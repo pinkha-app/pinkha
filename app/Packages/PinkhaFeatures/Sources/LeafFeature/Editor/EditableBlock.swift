@@ -30,39 +30,6 @@ public struct EditableBlock: Identifiable, Equatable {
     public var plainText: String { spans.map(\.content).joined() }
 }
 
-// ── Action repeater ───────────────────────────────────────────────────────────
-// Repeats a closure at a fixed interval (key repeat for navigation arrows).
-// Task-based so the repeat loop is cancellable and MainActor-isolated —
-// no Timer, no Sendable friction on the captured VM method, and tests can
-// drive it with a short interval instead of racing a real run-loop timer.
-
-/// Fires a closure at a regular interval while a navigation key is held down.
-@MainActor
-public final class ActionRepeater {
-    private var task: Task<Void, Never>?
-    public var active: Bool { task != nil }
-
-    /// Starts repeating `step` every `interval` seconds. A second call while
-    /// active is a no-op. Matches the old Timer semantics : the first fire
-    /// happens after one full `interval`, not immediately.
-    func start(interval: TimeInterval = 0.12, _ step: @escaping @MainActor () -> Void) {
-        guard task == nil else { return }
-        task = Task { @MainActor in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(interval))
-                guard !Task.isCancelled else { break }
-                step()
-            }
-        }
-    }
-
-    /// Cancels the repeat loop.
-    func stop() {
-        task?.cancel()
-        task = nil
-    }
-}
-
 // ── Block types ────────────────────────────────────────────────────────────────
 
 /// All block types the user can insert via the block picker.
