@@ -281,7 +281,7 @@ fn row_values_are_written_and_read_with_the_book_codec() {
     let written = write_leaf(&leaf, &ctx(None, &entries));
     assert_eq!(
         written,
-        "---\nid: 00000000-0000-0000-0000-000000000008\nStatut: \"Lu\"\nPages: 412\n---\n"
+        "---\nid: 00000000-0000-0000-0000-000000000008\nStatut: Lu\nPages: 412\n---\n"
     );
     let parsed = parse(&written, "Dune", &links);
     let row = read_row(
@@ -305,6 +305,30 @@ fn row_values_are_written_and_read_with_the_book_codec() {
     assert_eq!(
         write_leaf(&parsed.leaf, &ctx(Some(&parsed.source), &fewer)),
         "---\nid: 00000000-0000-0000-0000-000000000008\nPages: 412\n---\n"
+    );
+
+    // A row written in the older always-double-quoted style: its values are
+    // unchanged, so its lines are given back as they are, quotes included.
+    // Only a key whose value changes is written again, in the new form.
+    let old_style =
+        "---\nid: 00000000-0000-0000-0000-000000000008\nStatut: \"Lu\"\nPages: 412\n---\n";
+    let parsed = parse(old_style, "Dune", &links);
+    let mut leaf = parsed.leaf.clone();
+    assert_eq!(
+        write_leaf(&leaf, &ctx(Some(&parsed.source), &entries)),
+        old_style
+    );
+    leaf.locked = true;
+    assert_eq!(
+        write_leaf(&leaf, &ctx(Some(&parsed.source), &entries)),
+        "---\nid: 00000000-0000-0000-0000-000000000008\npinkha_locked: true\nStatut: \"Lu\"\nPages: 412\n---\n"
+    );
+    values.insert(pages.id, PropertyValue::Number(413.0));
+    values.insert(status.id, PropertyValue::Selection(Some("À lire".into())));
+    let changed = row_frontmatter(&book, &values, &NoRelationLinks);
+    assert_eq!(
+        write_leaf(&parsed.leaf, &ctx(Some(&parsed.source), &changed)),
+        "---\nid: 00000000-0000-0000-0000-000000000008\nStatut: À lire\nPages: 413\n---\n"
     );
 }
 

@@ -1,0 +1,7934 @@
+{
+ "yaml_package": "2.7.1",
+ "cases": [
+  {
+   "key": "Statut",
+   "value": "Lu",
+   "yaml": "Statut: Lu\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À lire",
+   "yaml": "Statut: À lire\n"
+  },
+  {
+   "key": "Statut",
+   "value": "En cours",
+   "yaml": "Statut: En cours\n"
+  },
+  {
+   "key": "Statut",
+   "value": "États-Unis",
+   "yaml": "Statut: États-Unis\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Été",
+   "yaml": "Statut: Été\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚",
+   "yaml": "Statut: 📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚 Livres",
+   "yaml": "Statut: 📚 Livres\n"
+  },
+  {
+   "key": "Statut",
+   "value": "naïve café",
+   "yaml": "Statut: naïve café\n"
+  },
+  {
+   "key": "Statut",
+   "value": "true",
+   "yaml": "Statut: \"true\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "True",
+   "yaml": "Statut: \"True\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "TRUE",
+   "yaml": "Statut: \"TRUE\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "false",
+   "yaml": "Statut: \"false\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "False",
+   "yaml": "Statut: \"False\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "FALSE",
+   "yaml": "Statut: \"FALSE\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "null",
+   "yaml": "Statut: \"null\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Null",
+   "yaml": "Statut: \"Null\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "NULL",
+   "yaml": "Statut: \"NULL\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~",
+   "yaml": "Statut: \"~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "yes",
+   "yaml": "Statut: yes\n"
+  },
+  {
+   "key": "Statut",
+   "value": "no",
+   "yaml": "Statut: no\n"
+  },
+  {
+   "key": "Statut",
+   "value": "on",
+   "yaml": "Statut: on\n"
+  },
+  {
+   "key": "Statut",
+   "value": "off",
+   "yaml": "Statut: off\n"
+  },
+  {
+   "key": "Statut",
+   "value": "y",
+   "yaml": "Statut: y\n"
+  },
+  {
+   "key": "Statut",
+   "value": "n",
+   "yaml": "Statut: n\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Yes",
+   "yaml": "Statut: Yes\n"
+  },
+  {
+   "key": "Statut",
+   "value": "NO",
+   "yaml": "Statut: NO\n"
+  },
+  {
+   "key": "Statut",
+   "value": "12",
+   "yaml": "Statut: \"12\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-12",
+   "yaml": "Statut: \"-12\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+12",
+   "yaml": "Statut: \"+12\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "007",
+   "yaml": "Statut: \"007\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0o17",
+   "yaml": "Statut: \"0o17\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0o8",
+   "yaml": "Statut: 0o8\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0x1F",
+   "yaml": "Statut: \"0x1F\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0xG",
+   "yaml": "Statut: 0xG\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0b101",
+   "yaml": "Statut: 0b101\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1_000",
+   "yaml": "Statut: 1_000\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1.5",
+   "yaml": "Statut: \"1.5\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".5",
+   "yaml": "Statut: \".5\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "5.",
+   "yaml": "Statut: \"5.\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-1.5",
+   "yaml": "Statut: \"-1.5\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1e5",
+   "yaml": "Statut: \"1e5\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1E5",
+   "yaml": "Statut: \"1E5\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1e+5",
+   "yaml": "Statut: \"1e+5\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1e-5",
+   "yaml": "Statut: \"1e-5\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1.5e3",
+   "yaml": "Statut: \"1.5e3\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e5",
+   "yaml": "Statut: e5\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1e",
+   "yaml": "Statut: 1e\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".inf",
+   "yaml": "Statut: \".inf\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".Inf",
+   "yaml": "Statut: \".Inf\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-.inf",
+   "yaml": "Statut: \"-.inf\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+.INF",
+   "yaml": "Statut: \"+.INF\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".nan",
+   "yaml": "Statut: \".nan\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".NaN",
+   "yaml": "Statut: \".NaN\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "inf",
+   "yaml": "Statut: inf\n"
+  },
+  {
+   "key": "Statut",
+   "value": "nan",
+   "yaml": "Statut: nan\n"
+  },
+  {
+   "key": "Statut",
+   "value": "NaN",
+   "yaml": "Statut: NaN\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Infinity",
+   "yaml": "Statut: Infinity\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<<",
+   "yaml": "Statut: <<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=",
+   "yaml": "Statut: =\n"
+  },
+  {
+   "key": "Statut",
+   "value": "2026-01-01",
+   "yaml": "Statut: 2026-01-01\n"
+  },
+  {
+   "key": "Statut",
+   "value": "2026-1-1",
+   "yaml": "Statut: 2026-1-1\n"
+  },
+  {
+   "key": "Statut",
+   "value": "2026-12-16T09:30",
+   "yaml": "Statut: 2026-12-16T09:30\n"
+  },
+  {
+   "key": "Statut",
+   "value": "2026-12-16T09:30:00+01:00",
+   "yaml": "Statut: 2026-12-16T09:30:00+01:00\n"
+  },
+  {
+   "key": "Statut",
+   "value": "2026-12-16 09:30:00",
+   "yaml": "Statut: 2026-12-16 09:30:00\n"
+  },
+  {
+   "key": "Statut",
+   "value": "12:30",
+   "yaml": "Statut: 12:30\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1:2:3",
+   "yaml": "Statut: 1:2:3\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#tag",
+   "yaml": "Statut: \"#tag\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a #b",
+   "yaml": "Statut: \"a #b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a#b",
+   "yaml": "Statut: a#b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#",
+   "yaml": "Statut: \"#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a: b",
+   "yaml": "Statut: \"a: b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a:b",
+   "yaml": "Statut: a:b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "key:",
+   "yaml": "Statut: \"key:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":x",
+   "yaml": "Statut: :x\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a :b",
+   "yaml": "Statut: a :b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\t#b",
+   "yaml": "Statut: \"a\\t#b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "- item",
+   "yaml": "Statut: \"- item\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-a",
+   "yaml": "Statut: -a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-",
+   "yaml": "Statut: \"-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "--",
+   "yaml": "Statut: --\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?",
+   "yaml": "Statut: \"?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "? x",
+   "yaml": "Statut: \"? x\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?x",
+   "yaml": "Statut: ?x\n"
+  },
+  {
+   "key": "Statut",
+   "value": "---",
+   "yaml": "Statut: ---\n"
+  },
+  {
+   "key": "Statut",
+   "value": "--- x",
+   "yaml": "Statut: --- x\n"
+  },
+  {
+   "key": "Statut",
+   "value": "...",
+   "yaml": "Statut: ...\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%x",
+   "yaml": "Statut: \"%x\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@x",
+   "yaml": "Statut: \"@x\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`x`",
+   "yaml": "Statut: \"`x`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&anchor",
+   "yaml": "Statut: \"&anchor\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*alias",
+   "yaml": "Statut: \"*alias\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!tag",
+   "yaml": "Statut: \"!tag\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">",
+   "yaml": "Statut: \">\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'a'",
+   "yaml": "Statut: \"'a'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"a\"",
+   "yaml": "Statut: '\"a\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a'b",
+   "yaml": "Statut: a'b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\"b",
+   "yaml": "Statut: a\"b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'a' \"b\"",
+   "yaml": "Statut: \"'a' \\\"b\\\"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[[Frank Herbert]]",
+   "yaml": "Statut: \"[[Frank Herbert]]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[[Auteurs/Ursula K. Le Guin]]",
+   "yaml": "Statut: \"[[Auteurs/Ursula K. Le Guin]]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[a]",
+   "yaml": "Statut: \"[a]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{a}",
+   "yaml": "Statut: \"{a}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a, b",
+   "yaml": "Statut: a, b\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",",
+   "yaml": "Statut: \",\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " leading",
+   "yaml": "Statut: \" leading\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "trailing ",
+   "yaml": "Statut: \"trailing \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\ttab",
+   "yaml": "Statut: \"\\ttab\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "tab\t",
+   "yaml": "Statut: \"tab\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "  ",
+   "yaml": "Statut: \"  \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\nb",
+   "yaml": "Statut: |-\n  a\n  b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\nb\n",
+   "yaml": "Statut: |\n  a\n  b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\n\nb\n\n",
+   "yaml": "Statut: |+\n  a\n\n  b\n\n"
+  },
+  {
+   "key": "Statut",
+   "value": " a\nb",
+   "yaml": "Statut: |2-\n   a\n  b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n\na",
+   "yaml": "Statut: |-\n  \n\n  a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\n ",
+   "yaml": "Statut: \"a\\n \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n",
+   "yaml": "Statut: \"\\n\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\n",
+   "yaml": "Statut: |\n  a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a fairly long line of text to pass forty chars\n ",
+   "yaml": "Statut: \"a fairly long line of text to pass forty chars\n\n  \\ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a fairly long line of text to pass forty characters\nand a second line",
+   "yaml": "Statut: |-\n  a fairly long line of text to pass forty characters\n  and a second line\n"
+  },
+  {
+   "key": "Statut",
+   "value": "bell\u0007",
+   "yaml": "Statut: \"bell\\a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "nul\u0000x\u0001",
+   "yaml": "Statut: \"nul\\0x\\x01\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "del",
+   "yaml": "Statut: \"del\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "nel",
+   "yaml": "Statut: \"nel\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "https://example.org/a?b=c#d",
+   "yaml": "Statut: https://example.org/a?b=c#d\n"
+  },
+  {
+   "key": "Statut",
+   "value": "C:\\path",
+   "yaml": "Statut: C:\\path\n"
+  },
+  {
+   "key": "Statut",
+   "value": "back\\slash",
+   "yaml": "Statut: back\\slash\n"
+  },
+  {
+   "key": "Statut",
+   "value": "50%",
+   "yaml": "Statut: 50%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "100 %",
+   "yaml": "Statut: 100 %\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Lu",
+   "yaml": "Statut: Lu\n"
+  },
+  {
+   "key": "Lu le",
+   "value": "Lu",
+   "yaml": "Lu le: Lu\n"
+  },
+  {
+   "key": "Prêté",
+   "value": "Lu",
+   "yaml": "Prêté: Lu\n"
+  },
+  {
+   "key": "Résumé",
+   "value": "Lu",
+   "yaml": "Résumé: Lu\n"
+  },
+  {
+   "key": "12",
+   "value": "Lu",
+   "yaml": "\"12\": Lu\n"
+  },
+  {
+   "key": "a: b",
+   "value": "Lu",
+   "yaml": "\"a: b\": Lu\n"
+  },
+  {
+   "key": "pinkha_instant_Lu le",
+   "value": "Lu",
+   "yaml": "pinkha_instant_Lu le: Lu\n"
+  },
+  {
+   "key": "-x",
+   "value": "Lu",
+   "yaml": "-x: Lu\n"
+  },
+  {
+   "key": "#k",
+   "value": "Lu",
+   "yaml": "\"#k\": Lu\n"
+  },
+  {
+   "key": "true",
+   "value": "Lu",
+   "yaml": "\"true\": Lu\n"
+  },
+  {
+   "key": "Pages",
+   "value": 0,
+   "yaml": "Pages: 0\n"
+  },
+  {
+   "key": "Pages",
+   "value": 0,
+   "yaml": "Pages: 0\n"
+  },
+  {
+   "key": "Pages",
+   "value": 1,
+   "yaml": "Pages: 1\n"
+  },
+  {
+   "key": "Pages",
+   "value": -1,
+   "yaml": "Pages: -1\n"
+  },
+  {
+   "key": "Pages",
+   "value": 412,
+   "yaml": "Pages: 412\n"
+  },
+  {
+   "key": "Pages",
+   "value": 1.4,
+   "yaml": "Pages: 1.4\n"
+  },
+  {
+   "key": "Pages",
+   "value": 0.1,
+   "yaml": "Pages: 0.1\n"
+  },
+  {
+   "key": "Pages",
+   "value": 0.30000000000000004,
+   "yaml": "Pages: 0.30000000000000004\n"
+  },
+  {
+   "key": "Pages",
+   "value": -3.5,
+   "yaml": "Pages: -3.5\n"
+  },
+  {
+   "key": "Pages",
+   "value": 123456789.125,
+   "yaml": "Pages: 123456789.125\n"
+  },
+  {
+   "key": "Pages",
+   "value": 1e+21,
+   "yaml": "Pages: 1e+21\n"
+  },
+  {
+   "key": "Pages",
+   "value": 1.5e+21,
+   "yaml": "Pages: 1.5e+21\n"
+  },
+  {
+   "key": "Pages",
+   "value": 0.000001,
+   "yaml": "Pages: 0.000001\n"
+  },
+  {
+   "key": "Pages",
+   "value": 1e-7,
+   "yaml": "Pages: 1e-7\n"
+  },
+  {
+   "key": "Pages",
+   "value": 1.5e-7,
+   "yaml": "Pages: 1.5e-7\n"
+  },
+  {
+   "key": "Pages",
+   "value": 9007199254740992,
+   "yaml": "Pages: 9007199254740992\n"
+  },
+  {
+   "key": "Pages",
+   "value": -1152921504606847000,
+   "yaml": "Pages: -1152921504606847000\n"
+  },
+  {
+   "key": "Pages",
+   "value": 5e-324,
+   "yaml": "Pages: 5e-324\n"
+  },
+  {
+   "key": "Pages",
+   "value": 1.7976931348623157e+308,
+   "yaml": "Pages: 1.7976931348623157e+308\n"
+  },
+  {
+   "key": "Prêté",
+   "value": true,
+   "yaml": "Prêté: true\n"
+  },
+  {
+   "key": "Prêté",
+   "value": false,
+   "yaml": "Prêté: false\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "SF",
+    "Utopie"
+   ],
+   "yaml": "Genres:\n  - SF\n  - Utopie\n"
+  },
+  {
+   "key": "Auteur",
+   "value": [
+    "[[Frank Herbert]]",
+    "[[Auteurs/Ursula K. Le Guin]]"
+   ],
+   "yaml": "Auteur:\n  - \"[[Frank Herbert]]\"\n  - \"[[Auteurs/Ursula K. Le Guin]]\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "true",
+    "12",
+    "",
+    "a: b",
+    "a\nb",
+    "#x",
+    "'q'",
+    "📚"
+   ],
+   "yaml": "Genres:\n  - \"true\"\n  - \"12\"\n  - \"\"\n  - \"a: b\"\n  - |-\n    a\n    b\n  - \"#x\"\n  - \"'q'\"\n  - 📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*é-",
+   "yaml": "Statut: \"*é-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t ",
+   "yaml": "Statut: \"\\t \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">",
+   "yaml": "Statut: \">\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@'",
+   "yaml": "Statut: \"@'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0À",
+   "yaml": "Statut: 0À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "./ a",
+   "yaml": "Statut: ./ a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\" ",
+   "yaml": "Statut: '\" '\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+",
+   "yaml": "Statut: +\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a",
+   "yaml": "Statut: a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!}a",
+   "yaml": "Statut: \"!}a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚",
+   "yaml": "Statut: 📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]:,a-}:",
+   "yaml": "Statut: \"]:,a-}:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'//&1{1+",
+   "yaml": "Statut: \"'//&1{1+\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!a]\te?:",
+   "yaml": "Statut: \"!a]\\te?:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9@📚,📚",
+   "yaml": "Statut: 9@📚,📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+!@>'b",
+   "yaml": "Statut: +!@>'b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é&]>",
+   "yaml": "Statut: é&]>\n"
+  },
+  {
+   "key": "Statut",
+   "value": " \"À|:&~0",
+   "yaml": "Statut: ' \"À|:&~0'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é|~],>##",
+   "yaml": "Statut: é|~],>##\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&@Z0=~%",
+   "yaml": "Statut: \"&@Z0=~%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}`ae+&,",
+   "yaml": "Statut: \"}`ae+&,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "eé`é[\n`,",
+   "yaml": "Statut: |-\n  eé`é[\n  `,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\\t|`-1\t<",
+   "yaml": "Statut: \\\t|`-1\t<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"À|9",
+   "yaml": "Statut: '\"À|9'\n"
+  },
+  {
+   "key": "Statut",
+   "value": " 📚\n{#|\\-",
+   "yaml": "Statut: |2-\n   📚\n  {#|\\-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\">~*Z~À",
+   "yaml": "Statut: '\">~*Z~À'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@Àé,a0",
+   "yaml": "Statut: \"@Àé,a0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{ ",
+   "yaml": "Statut: \"{ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t~a:\\ é1",
+   "yaml": "Statut: \"\\t~a:\\\\ é1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]0'9~Z",
+   "yaml": "Statut: \"]0'9~Z\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1",
+   "yaml": "Statut: \"1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e~\n",
+   "yaml": "Statut: |\n  e~\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",' ",
+   "yaml": "Statut: \",' \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "éZ*`À{\t",
+   "yaml": "Statut: \"éZ*`À{\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e]\":-@` ",
+   "yaml": "Statut: 'e]\":-@` '\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]\t/",
+   "yaml": "Statut: \"]\\t/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'@&'1é",
+   "yaml": "Statut: \"'@&'1é\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`Z1&e\t/",
+   "yaml": "Statut: \"`Z1&e\\t/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1Z~",
+   "yaml": "Statut: 1Z~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é@\"!?",
+   "yaml": "Statut: é@\"!?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!#&",
+   "yaml": "Statut: \"!#&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n*",
+   "yaml": "Statut: |-\n  \n  *\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]\t@#",
+   "yaml": "Statut: \"]\\t@#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z.\"<é",
+   "yaml": "Statut: Z.\"<é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "['.",
+   "yaml": "Statut: \"['.\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\📚.",
+   "yaml": "Statut: \\📚.\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",\\0-/!",
+   "yaml": "Statut: \",\\\\0-/!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~",
+   "yaml": "Statut: \"~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9 #=",
+   "yaml": "Statut: \"9 #=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!?}é\t\"!<",
+   "yaml": "Statut: '!?}é\t\"!<'\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">* &1:#",
+   "yaml": "Statut: \">* &1:#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"",
+   "yaml": "Statut: '\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/[|}",
+   "yaml": "Statut: /[|}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À",
+   "yaml": "Statut: À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9:@",
+   "yaml": "Statut: 9:@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<\"\t|À`",
+   "yaml": "Statut: <\"\t|À`\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚'{",
+   "yaml": "Statut: 📚'{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z/9 e}",
+   "yaml": "Statut: Z/9 e}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "eé=",
+   "yaml": "Statut: eé=\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a ",
+   "yaml": "Statut: \"a \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " '1}e",
+   "yaml": "Statut: \" '1}e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "bZ*]%*À",
+   "yaml": "Statut: bZ*]%*À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À\\**\t",
+   "yaml": "Statut: \"À\\\\**\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " \n*/{:",
+   "yaml": "Statut: |2-\n   \n  */{:\n"
+  },
+  {
+   "key": "Statut",
+   "value": " >=`\"9\\",
+   "yaml": "Statut: ' >=`\"9\\'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚,9]!Z&",
+   "yaml": "Statut: 📚,9]!Z&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "19`:",
+   "yaml": "Statut: \"19`:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚:'1|9",
+   "yaml": "Statut: 📚:'1|9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/:",
+   "yaml": "Statut: \"/:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*e=<",
+   "yaml": "Statut: \"*e=<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n'",
+   "yaml": "Statut: |-\n  \n  '\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]/",
+   "yaml": "Statut: \"]/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`",
+   "yaml": "Statut: \"`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9#9:b/📚",
+   "yaml": "Statut: 9#9:b/📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"--&*",
+   "yaml": "Statut: '\"--&*'\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",&[++",
+   "yaml": "Statut: \",&[++\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-<|<,📚>`",
+   "yaml": "Statut: -<|<,📚>`\n"
+  },
+  {
+   "key": "Statut",
+   "value": " &0Z\"\n:'",
+   "yaml": "Statut: |2-\n   &0Z\"\n  :'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚.0-+",
+   "yaml": "Statut: 📚.0-+\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">\t}",
+   "yaml": "Statut: \">\\t}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1{1\"%>",
+   "yaml": "Statut: 1{1\"%>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/- @",
+   "yaml": "Statut: /- @\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@-~",
+   "yaml": "Statut: \"@-~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/:",
+   "yaml": "Statut: \"/:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".",
+   "yaml": "Statut: .\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{=",
+   "yaml": "Statut: \"{=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0",
+   "yaml": "Statut: \"0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1",
+   "yaml": "Statut: \"1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`/é<é",
+   "yaml": "Statut: \"`/é<é\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9*:\\",
+   "yaml": "Statut: 9*:\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}*\n~\t ",
+   "yaml": "Statut: |-\n  }*\n  ~\t \n"
+  },
+  {
+   "key": "Statut",
+   "value": "+[",
+   "yaml": "Statut: +[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z📚\\<",
+   "yaml": "Statut: Z📚\\<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]b0!9",
+   "yaml": "Statut: \"]b0!9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\a,Z].:|",
+   "yaml": "Statut: \\a,Z].:|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}~\nZe.|/",
+   "yaml": "Statut: |-\n  }~\n  Ze.|/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0[\t",
+   "yaml": "Statut: \"0[\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{a>}'` ",
+   "yaml": "Statut: \"{a>}'` \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "||",
+   "yaml": "Statut: \"||\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z>{/{bÀ[",
+   "yaml": "Statut: Z>{/{bÀ[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚é'a}}",
+   "yaml": "Statut: 📚é'a}}\n"
+  },
+  {
+   "key": "Statut",
+   "value": " @b~|?",
+   "yaml": "Statut: \" @b~|?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚 @!b#éZ",
+   "yaml": "Statut: 📚 @!b#éZ\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~b?<b- }",
+   "yaml": "Statut: ~b?<b- }\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9@+",
+   "yaml": "Statut: 9@+\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-?a\"",
+   "yaml": "Statut: -?a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "< >901",
+   "yaml": "Statut: < >901\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~::-",
+   "yaml": "Statut: ~::-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}.\\<{`📚[",
+   "yaml": "Statut: \"}.\\\\<{`📚[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=b.Ze1b",
+   "yaml": "Statut: =b.Ze1b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@",
+   "yaml": "Statut: \"@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<📚",
+   "yaml": "Statut: <📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9*📚",
+   "yaml": "Statut: 9*📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "' Z\\b@",
+   "yaml": "Statut: \"' Z\\\\b@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1\":>]\\@",
+   "yaml": "Statut: 1\":>]\\@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1\\0",
+   "yaml": "Statut: 1\\0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9\"",
+   "yaml": "Statut: 9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"",
+   "yaml": "Statut: '\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"é}\\@",
+   "yaml": "Statut: '\"é}\\@'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z0",
+   "yaml": "Statut: Z0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"0",
+   "yaml": "Statut: '\"0'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*e",
+   "yaml": "Statut: \"*e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".|>\n&b} ",
+   "yaml": "Statut: |-\n  .|>\n  &b} \n"
+  },
+  {
+   "key": "Statut",
+   "value": "-é",
+   "yaml": "Statut: -é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#é==~a~",
+   "yaml": "Statut: \"#é==~a~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&#&?\\",
+   "yaml": "Statut: \"&#&?\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">=@0@",
+   "yaml": "Statut: \">=@0@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":&e]",
+   "yaml": "Statut: :&e]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}}<.\n\\\"À",
+   "yaml": "Statut: |-\n  }}<.\n  \\\"À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<a|\"9",
+   "yaml": "Statut: <a|\"9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=@ {`\t",
+   "yaml": "Statut: \"=@ {`\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n&-\\@`}",
+   "yaml": "Statut: |-\n  \n  &-\\@`}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{`\t",
+   "yaml": "Statut: \"{`\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1\"À?0\"{",
+   "yaml": "Statut: 1\"À?0\"{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À'#\n@À~,",
+   "yaml": "Statut: |-\n  À'#\n  @À~,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b%* *📚%|",
+   "yaml": "Statut: b%* *📚%|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+# ",
+   "yaml": "Statut: \"+# \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n<\\@",
+   "yaml": "Statut: |-\n  \n  <\\@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b&=%",
+   "yaml": "Statut: b&=%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a&-a",
+   "yaml": "Statut: a&-a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{\n\t[",
+   "yaml": "Statut: |-\n  {\n  \t[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b! `",
+   "yaml": "Statut: b! `\n"
+  },
+  {
+   "key": "Statut",
+   "value": "ee",
+   "yaml": "Statut: ee\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<eb+[]=",
+   "yaml": "Statut: <eb+[]=\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\`/,9}",
+   "yaml": "Statut: \\`/,9}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/#À",
+   "yaml": "Statut: /#À\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".!`",
+   "yaml": "Statut: .!`\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "] ~=",
+   "yaml": "Statut: \"] ~=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z  /~",
+   "yaml": "Statut: Z  /~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\té#{",
+   "yaml": "Statut: \"\\té#{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":\\/&>9,%",
+   "yaml": "Statut: :\\/&>9,%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":e<}",
+   "yaml": "Statut: :e<}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z",
+   "yaml": "Statut: Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%",
+   "yaml": "Statut: \"%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-Z]é>{",
+   "yaml": "Statut: -Z]é>{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\}",
+   "yaml": "Statut: \\}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é@e?#a' ",
+   "yaml": "Statut: \"é@e?#a' \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@,",
+   "yaml": "Statut: \"@,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&",
+   "yaml": "Statut: \"&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "? 9*",
+   "yaml": "Statut: \"? 9*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚* >",
+   "yaml": "Statut: 📚* >\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]<!a\\-/#",
+   "yaml": "Statut: \"]<!a\\\\-/#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&",
+   "yaml": "Statut: \"&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "** ",
+   "yaml": "Statut: \"** \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{~.]",
+   "yaml": "Statut: \"{~.]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",À%\\e",
+   "yaml": "Statut: \",À%\\\\e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*,",
+   "yaml": "Statut: \"*,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+/é+#",
+   "yaml": "Statut: +/é+#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/{]Z*&",
+   "yaml": "Statut: /{]Z*&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@",
+   "yaml": "Statut: \"@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n!e",
+   "yaml": "Statut: |-\n  \n  !e\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e /?:",
+   "yaml": "Statut: \"e /?:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{#: ",
+   "yaml": "Statut: \"{#: \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|@b.@}",
+   "yaml": "Statut: \"|@b.@}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a?b",
+   "yaml": "Statut: a?b\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".=&e\t",
+   "yaml": "Statut: \".=&e\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#b1=:aa",
+   "yaml": "Statut: \"#b1=:aa\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@a",
+   "yaml": "Statut: \"@a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-< ",
+   "yaml": "Statut: \"-< \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%{e%>-<",
+   "yaml": "Statut: \"%{e%>-<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",..>&",
+   "yaml": "Statut: \",..>&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<1&<{",
+   "yaml": "Statut: <1&<{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1@9=-",
+   "yaml": "Statut: 1@9=-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a📚>~-&\\\t",
+   "yaml": "Statut: \"a📚>~-&\\\\\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[,\n📚>À",
+   "yaml": "Statut: |-\n  [,\n  📚>À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@9:e!]#",
+   "yaml": "Statut: \"@9:e!]#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " \t",
+   "yaml": "Statut: \" \\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a:,a9}}",
+   "yaml": "Statut: a:,a9}}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}%`e=#,\"",
+   "yaml": "Statut: '}%`e=#,\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À']",
+   "yaml": "Statut: À']\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",/",
+   "yaml": "Statut: \",/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'",
+   "yaml": "Statut: \"'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1/@",
+   "yaml": "Statut: 1/@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a`.%]é",
+   "yaml": "Statut: a`.%]é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À[",
+   "yaml": "Statut: À[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=\n",
+   "yaml": "Statut: |\n  =\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e~",
+   "yaml": "Statut: e~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "aé-]{1",
+   "yaml": "Statut: aé-]{1\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?\n~&\"Ze*",
+   "yaml": "Statut: |-\n  ?\n  ~&\"Ze*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "  1b:be\\",
+   "yaml": "Statut: \"  1b:be\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":9][ [",
+   "yaml": "Statut: :9][ [\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"~[9",
+   "yaml": "Statut: '\"~[9'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{ ",
+   "yaml": "Statut: \"{ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\.é-!'",
+   "yaml": "Statut: \\.é-!'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "--'",
+   "yaml": "Statut: --'\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".b~\"#📚]",
+   "yaml": "Statut: .b~\"#📚]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'@",
+   "yaml": "Statut: \"'@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":-aÀ9",
+   "yaml": "Statut: :-aÀ9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]é\\0",
+   "yaml": "Statut: \"]é\\\\0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~@",
+   "yaml": "Statut: ~@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+\t]~{\t",
+   "yaml": "Statut: \"+\\t]~{\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/:b{é",
+   "yaml": "Statut: /:b{é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<À.\ta|{e",
+   "yaml": "Statut: <À.\ta|{e\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",{ :1?#",
+   "yaml": "Statut: \",{ :1?#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}%&=",
+   "yaml": "Statut: \"}%&=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#",
+   "yaml": "Statut: \"#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'{📚.",
+   "yaml": "Statut: \"'{📚.\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">",
+   "yaml": "Statut: \">\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À\"\\=",
+   "yaml": "Statut: À\"\\=\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@?~1e",
+   "yaml": "Statut: \"@?~1e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\%=>",
+   "yaml": "Statut: \\%=>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[90%?0\t",
+   "yaml": "Statut: \"[90%?0\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*.!+À",
+   "yaml": "Statut: \"*.!+À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0a@ #>📚",
+   "yaml": "Statut: \"0a@ #>📚\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n[+[+",
+   "yaml": "Statut: |-\n  \n  [+[+\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}\\'%{",
+   "yaml": "Statut: \"}\\\\'%{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/\"&aZ!{",
+   "yaml": "Statut: /\"&aZ!{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚:📚Z.bÀé",
+   "yaml": "Statut: 📚:📚Z.bÀé\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@\n",
+   "yaml": "Statut: |\n  @\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|{~{ ",
+   "yaml": "Statut: \"|{~{ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".##%Z#",
+   "yaml": "Statut: .##%Z#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[&#-@",
+   "yaml": "Statut: \"[&#-@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+",
+   "yaml": "Statut: +\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*<",
+   "yaml": "Statut: \"*<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\Z!9\\\t~",
+   "yaml": "Statut: \\Z!9\\\t~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n#{9",
+   "yaml": "Statut: |-\n  \n  #{9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{é9./0<📚",
+   "yaml": "Statut: \"{é9./0<📚\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/1}:]",
+   "yaml": "Statut: /1}:]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}1#-",
+   "yaml": "Statut: \"}1#-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{@}",
+   "yaml": "Statut: \"{@}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚\n",
+   "yaml": "Statut: |\n  📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|##99&``",
+   "yaml": "Statut: \"|##99&``\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1&|\n1[e",
+   "yaml": "Statut: |-\n  1&|\n  1[e\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é[",
+   "yaml": "Statut: é[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-!<&?\"",
+   "yaml": "Statut: -!<&?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=}\\`.",
+   "yaml": "Statut: =}\\`.\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1?]-}:?=",
+   "yaml": "Statut: 1?]-}:?=\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*\t'0\\0",
+   "yaml": "Statut: \"*\\t'0\\\\0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-! ",
+   "yaml": "Statut: \"-! \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{",
+   "yaml": "Statut: \"{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e",
+   "yaml": "Statut: e\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+ =0:",
+   "yaml": "Statut: \"+ =0:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`éb-+!",
+   "yaml": "Statut: \"`éb-+!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[]",
+   "yaml": "Statut: \"[]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z'/.`bZ",
+   "yaml": "Statut: Z'/.`bZ\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[",
+   "yaml": "Statut: \"[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#!+",
+   "yaml": "Statut: \"#!+\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{%📚>1[* ",
+   "yaml": "Statut: \"{%📚>1[* \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é\t-~':!.",
+   "yaml": "Statut: é\t-~':!.\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|À",
+   "yaml": "Statut: \"|À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0📚",
+   "yaml": "Statut: 0📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚",
+   "yaml": "Statut: 📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|=}<{",
+   "yaml": "Statut: \"|=}<{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b.",
+   "yaml": "Statut: b.\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0[@'À1&{",
+   "yaml": "Statut: 0[@'À1&{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é|]>=\\e",
+   "yaml": "Statut: é|]>=\\e\n"
+  },
+  {
+   "key": "Statut",
+   "value": " -{|'",
+   "yaml": "Statut: \" -{|'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+.~9]}=<",
+   "yaml": "Statut: +.~9]}=<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[@\\:",
+   "yaml": "Statut: \"[@\\\\:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}\"\t.->?",
+   "yaml": "Statut: '}\"\t.->?'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[À:,e📚,",
+   "yaml": "Statut: \"[À:,e📚,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#{%\t",
+   "yaml": "Statut: \"#{%\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`Z",
+   "yaml": "Statut: \"`Z\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+|?`: ",
+   "yaml": "Statut: \"+|?`: \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":=!\"<'-📚",
+   "yaml": "Statut: :=!\"<'-📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0📚@~#",
+   "yaml": "Statut: 0📚@~#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!",
+   "yaml": "Statut: \"!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?a-: é-",
+   "yaml": "Statut: \"?a-: é-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[\\Za#À\n",
+   "yaml": "Statut: |\n  [\\Za#À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`>:'==",
+   "yaml": "Statut: \"`>:'==\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@`é%\t\"",
+   "yaml": "Statut: '@`é%\t\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*Z0",
+   "yaml": "Statut: \"*Z0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "??*a9é\t<",
+   "yaml": "Statut: ??*a9é\t<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`*`",
+   "yaml": "Statut: \"`*`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=a[-:/",
+   "yaml": "Statut: =a[-:/\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".00",
+   "yaml": "Statut: \".00\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-=9%📚a{,",
+   "yaml": "Statut: -=9%📚a{,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1\"*9 \t",
+   "yaml": "Statut: '1\"*9 \t'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\|[*-",
+   "yaml": "Statut: \\|[*-\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":",
+   "yaml": "Statut: \":\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-~é1 =e/",
+   "yaml": "Statut: -~é1 =e/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}",
+   "yaml": "Statut: \"}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\">",
+   "yaml": "Statut: '\">'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a'1@Z&[",
+   "yaml": "Statut: a'1@Z&[\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":,0[~📚é*",
+   "yaml": "Statut: :,0[~📚é*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!]À",
+   "yaml": "Statut: \"!]À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<[.=<<e,",
+   "yaml": "Statut: <[.=<<e,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<\t",
+   "yaml": "Statut: \"<\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a{}\ta@",
+   "yaml": "Statut: a{}\ta@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%>é b =",
+   "yaml": "Statut: \"%>é b =\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!:a<",
+   "yaml": "Statut: \"!:a<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b9@]=%",
+   "yaml": "Statut: b9@]=%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Za*%&é",
+   "yaml": "Statut: Za*%&é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+",
+   "yaml": "Statut: +\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é*é\t",
+   "yaml": "Statut: \"é*é\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&<&0a",
+   "yaml": "Statut: \"&<&0a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#{📚\"{{>",
+   "yaml": "Statut: '#{📚\"{{>'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'?",
+   "yaml": "Statut: \"'?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\+[!",
+   "yaml": "Statut: \\+[!\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[#]Zb|->",
+   "yaml": "Statut: \"[#]Zb|->\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'!📚'À,",
+   "yaml": "Statut: \"'!📚'À,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">?%e\"",
+   "yaml": "Statut: '>?%e\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*}&}[",
+   "yaml": "Statut: \"*}&}[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a9",
+   "yaml": "Statut: a9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9+&]!?Z📚",
+   "yaml": "Statut: 9+&]!?Z📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+<>}{~e",
+   "yaml": "Statut: +<>}{~e\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0}{/!",
+   "yaml": "Statut: 0}{/!\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\&À%\",",
+   "yaml": "Statut: \\&À%\",\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é@{À",
+   "yaml": "Statut: é@{À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!@|1eb:!",
+   "yaml": "Statut: \"!@|1eb:!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#a",
+   "yaml": "Statut: \"#a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<}",
+   "yaml": "Statut: <}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z'",
+   "yaml": "Statut: Z'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t +[=e",
+   "yaml": "Statut: \"\\t +[=e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9 ':",
+   "yaml": "Statut: \"9 ':\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1",
+   "yaml": "Statut: \"1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!-@~#+",
+   "yaml": "Statut: \"!-@~#+\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/b/",
+   "yaml": "Statut: /b/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}",
+   "yaml": "Statut: \"}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "eb",
+   "yaml": "Statut: eb\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".",
+   "yaml": "Statut: .\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{=",
+   "yaml": "Statut: \"{=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@",
+   "yaml": "Statut: \"@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e9~",
+   "yaml": "Statut: e9~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">b><À`",
+   "yaml": "Statut: \">b><À`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=?",
+   "yaml": "Statut: =?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b.📚a|b|[",
+   "yaml": "Statut: b.📚a|b|[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e9À+|/ea",
+   "yaml": "Statut: e9À+|/ea\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*=01",
+   "yaml": "Statut: \"*=01\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<9<0@",
+   "yaml": "Statut: <9<0@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é",
+   "yaml": "Statut: é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~b/>",
+   "yaml": "Statut: ~b/>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é#\"*}\t",
+   "yaml": "Statut: 'é#\"*}\t'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}📚",
+   "yaml": "Statut: \"}📚\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~0📚+\\>~0",
+   "yaml": "Statut: ~0📚+\\>~0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"/\n,\n",
+   "yaml": "Statut: |\n  \"/\n  ,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1",
+   "yaml": "Statut: \"1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "   a{?9",
+   "yaml": "Statut: \"   a{?9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9,",
+   "yaml": "Statut: 9,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+}+ >",
+   "yaml": "Statut: +}+ >\n"
+  },
+  {
+   "key": "Statut",
+   "value": "! +b",
+   "yaml": "Statut: \"! +b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&~1!},",
+   "yaml": "Statut: \"&~1!},\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}#>+📚]&À",
+   "yaml": "Statut: \"}#>+📚]&À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">/]Z]\"|",
+   "yaml": "Statut: '>/]Z]\"|'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%`",
+   "yaml": "Statut: \"%`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=1\t/📚{!",
+   "yaml": "Statut: =1\t/📚{!\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|+!",
+   "yaml": "Statut: \"|+!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é*=-!",
+   "yaml": "Statut: é*=-!\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",<📚|\\%{",
+   "yaml": "Statut: \",<📚|\\\\%{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",00[,",
+   "yaml": "Statut: \",00[,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À>.a[[%:",
+   "yaml": "Statut: \"À>.a[[%:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n>[\n",
+   "yaml": "Statut: |\n  \n  >[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-]\"",
+   "yaml": "Statut: -]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+[}",
+   "yaml": "Statut: +[}\n"
+  },
+  {
+   "key": "Statut",
+   "value": " À/",
+   "yaml": "Statut: \" À/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0📚=\n~`{]",
+   "yaml": "Statut: |-\n  0📚=\n  ~`{]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9\t:'\"b-",
+   "yaml": "Statut: 9\t:'\"b-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "! '",
+   "yaml": "Statut: \"! '\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[",
+   "yaml": "Statut: \"[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">@",
+   "yaml": "Statut: \">@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{\\/",
+   "yaml": "Statut: \"{\\\\/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">}e📚@]1@",
+   "yaml": "Statut: \">}e📚@]1@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-\\`]",
+   "yaml": "Statut: -\\`]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#📚{*À|",
+   "yaml": "Statut: \"#📚{*À|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{\"\"b",
+   "yaml": "Statut: '{\"\"b'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[À",
+   "yaml": "Statut: \"[À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "</90",
+   "yaml": "Statut: </90\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/~]é",
+   "yaml": "Statut: /~]é\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">Zé+`e\"9",
+   "yaml": "Statut: '>Zé+`e\"9'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z+<1}",
+   "yaml": "Statut: Z+<1}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"{é%",
+   "yaml": "Statut: '\"{é%'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a:#&1>{{",
+   "yaml": "Statut: a:#&1>{{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&`",
+   "yaml": "Statut: \"&`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}\\/> -{",
+   "yaml": "Statut: \"}\\\\/> -{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+e|/?.1",
+   "yaml": "Statut: +e|/?.1\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~?&",
+   "yaml": "Statut: ~?&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/",
+   "yaml": "Statut: /\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/*\\-\\📚",
+   "yaml": "Statut: /*\\-\\📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[0[]+À",
+   "yaml": "Statut: \"[0[]+À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " # :<,",
+   "yaml": "Statut: \" # :<,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\nZ..a",
+   "yaml": "Statut: |-\n  \n  Z..a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<~}📚,📚,&",
+   "yaml": "Statut: <~}📚,📚,&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/ &bÀ#/\n",
+   "yaml": "Statut: |\n  / &bÀ#/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'<",
+   "yaml": "Statut: \"'<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`:`'",
+   "yaml": "Statut: \"`:`'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@À",
+   "yaml": "Statut: \"@À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1-,*\t\\",
+   "yaml": "Statut: 1-,*\t\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "91e}!~",
+   "yaml": "Statut: 91e}!~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\n",
+   "yaml": "Statut: |\n  a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0#}' À]",
+   "yaml": "Statut: 0#}' À]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À0-!9",
+   "yaml": "Statut: À0-!9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&}'&a~>é",
+   "yaml": "Statut: \"&}'&a~>é\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À9b0=",
+   "yaml": "Statut: À9b0=\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|{",
+   "yaml": "Statut: \"|{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'%",
+   "yaml": "Statut: \"'%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|'0",
+   "yaml": "Statut: \"|'0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9\"aa/",
+   "yaml": "Statut: 9\"aa/\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":",
+   "yaml": "Statut: \":\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<\\",
+   "yaml": "Statut: <\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&",
+   "yaml": "Statut: \"&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",'~:* e",
+   "yaml": "Statut: \",'~:* e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À1.-",
+   "yaml": "Statut: À1.-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'@'\t📚&",
+   "yaml": "Statut: \"'@'\\t📚&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":[Z\t%",
+   "yaml": "Statut: :[Z\t%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'",
+   "yaml": "Statut: \"'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",",
+   "yaml": "Statut: \",\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+",
+   "yaml": "Statut: +\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}?9:]-",
+   "yaml": "Statut: \"}?9:]-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{%b~",
+   "yaml": "Statut: \"{%b~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a'0] ",
+   "yaml": "Statut: \"a'0] \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~'",
+   "yaml": "Statut: ~'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0+!! ?&",
+   "yaml": "Statut: 0+!! ?&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?>0@ ",
+   "yaml": "Statut: \"?>0@ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",#",
+   "yaml": "Statut: \",#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<:%/]}@<",
+   "yaml": "Statut: <:%/]}@<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚@",
+   "yaml": "Statut: 📚@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<}[\\+/=`",
+   "yaml": "Statut: <}[\\+/=`\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0,'\n``",
+   "yaml": "Statut: |-\n  0,'\n  ``\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%+",
+   "yaml": "Statut: \"%+\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-&\"\n9Z@",
+   "yaml": "Statut: |-\n  -&\"\n  9Z@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]~, *[",
+   "yaml": "Statut: \"]~, *[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{//9-@",
+   "yaml": "Statut: \"{//9-@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-1[{",
+   "yaml": "Statut: -1[{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{=",
+   "yaml": "Statut: \"{=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#\">|@>!'",
+   "yaml": "Statut: \"#\\\">|@>!'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@=@>>\n",
+   "yaml": "Statut: |\n  @=@>>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"Z }?'{'",
+   "yaml": "Statut: \"\\\"Z }?'{'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@&]",
+   "yaml": "Statut: \"@&]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/.",
+   "yaml": "Statut: /.\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}eaé~",
+   "yaml": "Statut: \"}eaé~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<\n",
+   "yaml": "Statut: |\n  <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "  ébb",
+   "yaml": "Statut: \"  ébb\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<~<&\\",
+   "yaml": "Statut: <~<&\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]&?|",
+   "yaml": "Statut: \"]&?|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "> %'",
+   "yaml": "Statut: \"> %'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=#[\"",
+   "yaml": "Statut: =#[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}%/9",
+   "yaml": "Statut: \"}%/9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":=[\t|?\n!",
+   "yaml": "Statut: |-\n  :=[\t|?\n  !\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a",
+   "yaml": "Statut: a\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?",
+   "yaml": "Statut: \"?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " !&/1~>",
+   "yaml": "Statut: \" !&/1~>\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!\n>",
+   "yaml": "Statut: |-\n  !\n  >\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À",
+   "yaml": "Statut: À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\te1",
+   "yaml": "Statut: \"\\te1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*?[%|?",
+   "yaml": "Statut: \"*?[%|?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|!",
+   "yaml": "Statut: \"|!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚e[",
+   "yaml": "Statut: 📚e[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-",
+   "yaml": "Statut: \"-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~?'%=\\",
+   "yaml": "Statut: ~?'%=\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À",
+   "yaml": "Statut: À\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ab ,📚'",
+   "yaml": "Statut: \" ab ,📚'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n ",
+   "yaml": "Statut: \"\\n \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!\n>>\n=",
+   "yaml": "Statut: |-\n  !\n  >>\n  =\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]<!",
+   "yaml": "Statut: \"]<!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " -\\@ -<",
+   "yaml": "Statut: \" -\\\\@ -<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":.#=[é[",
+   "yaml": "Statut: :.#=[é[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e<!",
+   "yaml": "Statut: e<!\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+ a\n:>",
+   "yaml": "Statut: |-\n  + a\n  :>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "90\"`b''{",
+   "yaml": "Statut: 90\"`b''{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\*>b'~!}",
+   "yaml": "Statut: \\*>b'~!}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "ééZÀb",
+   "yaml": "Statut: ééZÀb\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n{",
+   "yaml": "Statut: |-\n  \n  {\n"
+  },
+  {
+   "key": "Statut",
+   "value": " 9*|./]",
+   "yaml": "Statut: \" 9*|./]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=",
+   "yaml": "Statut: =\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z\"b}#=#",
+   "yaml": "Statut: Z\"b}#=#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<&",
+   "yaml": "Statut: <&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<@/",
+   "yaml": "Statut: <@/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é\\% , '>",
+   "yaml": "Statut: é\\% , '>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0&é",
+   "yaml": "Statut: 0&é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'~📚b-",
+   "yaml": "Statut: \"'~📚b-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " b%📚a@<",
+   "yaml": "Statut: \" b%📚a@<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "# e",
+   "yaml": "Statut: \"# e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+<&b} ",
+   "yaml": "Statut: \"+<&b} \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".📚}",
+   "yaml": "Statut: .📚}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%=",
+   "yaml": "Statut: \"%=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&1*",
+   "yaml": "Statut: \"&1*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"a[\"",
+   "yaml": "Statut: '\"a[\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a1\n||]@[",
+   "yaml": "Statut: |-\n  a1\n  ||]@[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{",
+   "yaml": "Statut: \"{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~-|+",
+   "yaml": "Statut: ~-|+\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",",
+   "yaml": "Statut: \",\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`%@",
+   "yaml": "Statut: \"`%@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%+#",
+   "yaml": "Statut: \"%+#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n📚",
+   "yaml": "Statut: |-\n  \n  📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?%&[{[",
+   "yaml": "Statut: ?%&[{[\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".-0%1'",
+   "yaml": "Statut: .-0%1'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[[\\ é< ",
+   "yaml": "Statut: \"[[\\\\ é< \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é\\?/:/ ",
+   "yaml": "Statut: \"é\\\\?/:/ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`=,",
+   "yaml": "Statut: \"`=,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":<]@}À",
+   "yaml": "Statut: :<]@}À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!📚+19:",
+   "yaml": "Statut: \"!📚+19:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-\"`\\\"",
+   "yaml": "Statut: -\"`\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-/",
+   "yaml": "Statut: -/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&\\",
+   "yaml": "Statut: \"&\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=?0À",
+   "yaml": "Statut: =?0À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"\"",
+   "yaml": "Statut: '\"\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+📚[-éÀ]",
+   "yaml": "Statut: +📚[-éÀ]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}1|-:%\t",
+   "yaml": "Statut: \"}1|-:%\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\+:\"",
+   "yaml": "Statut: \\+:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0,/",
+   "yaml": "Statut: 0,/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]*é0",
+   "yaml": "Statut: \"]*é0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?&",
+   "yaml": "Statut: ?&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]!=?!",
+   "yaml": "Statut: \"]!=?!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'{",
+   "yaml": "Statut: \"'{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'? 1",
+   "yaml": "Statut: \"'? 1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a }**",
+   "yaml": "Statut: a }**\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]",
+   "yaml": "Statut: \"]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}é]?@",
+   "yaml": "Statut: \"}é]?@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é",
+   "yaml": "Statut: é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "  ",
+   "yaml": "Statut: \"  \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|%}}##@",
+   "yaml": "Statut: \"|%}}##@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*''.@",
+   "yaml": "Statut: \"*''.@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}",
+   "yaml": "Statut: \"}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]1",
+   "yaml": "Statut: \"]1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'À>\"1",
+   "yaml": "Statut: \"'À>\\\"1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[}a!",
+   "yaml": "Statut: \"[}a!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "--é?\"* `",
+   "yaml": "Statut: --é?\"* `\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=",
+   "yaml": "Statut: =\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<1 *",
+   "yaml": "Statut: <1 *\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`}",
+   "yaml": "Statut: \"`}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " e[",
+   "yaml": "Statut: \" e[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&",
+   "yaml": "Statut: \"&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<~",
+   "yaml": "Statut: <~\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&,a📚!~?",
+   "yaml": "Statut: \"&,a📚!~?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚0&:+=%<",
+   "yaml": "Statut: 📚0&:+=%<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`",
+   "yaml": "Statut: \"`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&*a\t\n%<",
+   "yaml": "Statut: |-\n  &*a\t\n  %<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À\t",
+   "yaml": "Statut: \"À\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|<{=%\"&=",
+   "yaml": "Statut: '|<{=%\"&='\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~+]!",
+   "yaml": "Statut: ~+]!\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!aa ",
+   "yaml": "Statut: \"!aa \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<\\a<-'~9",
+   "yaml": "Statut: <\\a<-'~9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a+`",
+   "yaml": "Statut: a+`\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚📚b",
+   "yaml": "Statut: 📚📚b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\\n@`/*'",
+   "yaml": "Statut: |-\n  \\\n  @`/*'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\nbZ-]",
+   "yaml": "Statut: |-\n  \n  bZ-]\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ~",
+   "yaml": "Statut: \" ~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "| \"\\",
+   "yaml": "Statut: '| \"\\'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+]%[[À",
+   "yaml": "Statut: +]%[[À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~.9!\\/{#",
+   "yaml": "Statut: ~.9!\\/{#\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":\\`é é ",
+   "yaml": "Statut: \":\\\\`é é \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"",
+   "yaml": "Statut: '\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~ 1b#*",
+   "yaml": "Statut: ~ 1b#*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",`",
+   "yaml": "Statut: \",`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z",
+   "yaml": "Statut: Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*",
+   "yaml": "Statut: \"*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`Z",
+   "yaml": "Statut: \"`Z\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "</e|",
+   "yaml": "Statut: </e|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<-/\n!@}",
+   "yaml": "Statut: |-\n  <-/\n  !@}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[]#e '9\t",
+   "yaml": "Statut: \"[]#e '9\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".\n0",
+   "yaml": "Statut: |-\n  .\n  0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n~À'",
+   "yaml": "Statut: |-\n  \n  ~À'\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",@",
+   "yaml": "Statut: \",@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " 'a=1!",
+   "yaml": "Statut: \" 'a=1!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",é\n",
+   "yaml": "Statut: |\n  ,é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À",
+   "yaml": "Statut: À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<-",
+   "yaml": "Statut: <-\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",",
+   "yaml": "Statut: \",\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " À1# ",
+   "yaml": "Statut: \" À1# \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "']",
+   "yaml": "Statut: \"']\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z#|",
+   "yaml": "Statut: Z#|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{~",
+   "yaml": "Statut: \"{~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".\t=} ,.!",
+   "yaml": "Statut: .\t=} ,.!\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a/1~}",
+   "yaml": "Statut: a/1~}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*%>~\t-1 ",
+   "yaml": "Statut: \"*%>~\\t-1 \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e\n:|'`-",
+   "yaml": "Statut: |-\n  e\n  :|'`-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\",
+   "yaml": "Statut: \\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`!`=@%~",
+   "yaml": "Statut: \"`!`=@%~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":/,[",
+   "yaml": "Statut: :/,[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`}e",
+   "yaml": "Statut: \"`}e\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}]é%Z@📚:",
+   "yaml": "Statut: \"}]é%Z@📚:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">{=0e\t-",
+   "yaml": "Statut: \">{=0e\\t-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!",
+   "yaml": "Statut: \"!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}#[Àe\n\n]",
+   "yaml": "Statut: |-\n  }#[Àe\n\n  ]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&*/1#",
+   "yaml": "Statut: \"&*/1#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">,}\\",
+   "yaml": "Statut: \">,}\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*]\n]1Z",
+   "yaml": "Statut: |-\n  *]\n  ]1Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": " e📚1{,{",
+   "yaml": "Statut: \" e📚1{,{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+Z%]-",
+   "yaml": "Statut: +Z%]-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/:,'*",
+   "yaml": "Statut: /:,'*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}&b?1~]>",
+   "yaml": "Statut: \"}&b?1~]>\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'Z[",
+   "yaml": "Statut: \"'Z[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é:b\"b",
+   "yaml": "Statut: é:b\"b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[:'\"=&,-",
+   "yaml": "Statut: \"[:'\\\"=&,-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b]~+,>",
+   "yaml": "Statut: b]~+,>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@ ",
+   "yaml": "Statut: \"@ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\n/{{\t",
+   "yaml": "Statut: |-\n  a\n  /{{\t\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@ !?e=a",
+   "yaml": "Statut: \"@ !?e=a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@",
+   "yaml": "Statut: \"@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/#-\t\t}",
+   "yaml": "Statut: /#-\t\t}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~900",
+   "yaml": "Statut: ~900\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#-\n}\"",
+   "yaml": "Statut: |-\n  #-\n  }\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~1?Z",
+   "yaml": "Statut: ~1?Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|À[+À",
+   "yaml": "Statut: \"|À[+À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\'📚%b}",
+   "yaml": "Statut: \\'📚%b}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*[@  *<",
+   "yaml": "Statut: \"*[@  *<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<e,Z1--\\",
+   "yaml": "Statut: <e,Z1--\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<|=#\\",
+   "yaml": "Statut: <|=#\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?e,📚/'",
+   "yaml": "Statut: ?e,📚/'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",`::Z=",
+   "yaml": "Statut: \",`::Z=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b>0",
+   "yaml": "Statut: b>0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~",
+   "yaml": "Statut: \"~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`9\" @",
+   "yaml": "Statut: '`9\" @'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#-,]À",
+   "yaml": "Statut: \"#-,]À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=:[\\&%",
+   "yaml": "Statut: =:[\\&%\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">!`",
+   "yaml": "Statut: \">!`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9>",
+   "yaml": "Statut: 9>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1|",
+   "yaml": "Statut: 1|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚#}'e\n|1",
+   "yaml": "Statut: |-\n  📚#}'e\n  |1\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z~",
+   "yaml": "Statut: Z~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|@e!1é9{",
+   "yaml": "Statut: \"|@e!1é9{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9</",
+   "yaml": "Statut: 9</\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}@=é",
+   "yaml": "Statut: \"}@=é\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+|b",
+   "yaml": "Statut: +|b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+[=&!\\",
+   "yaml": "Statut: +[=&!\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">📚=90}=",
+   "yaml": "Statut: \">📚=90}=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b.0&e=\t",
+   "yaml": "Statut: \"b.0&e=\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " |{:]<",
+   "yaml": "Statut: \" |{:]<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[':*📚\"",
+   "yaml": "Statut: \"[':*📚\\\"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]/:Z?*b|",
+   "yaml": "Statut: \"]/:Z?*b|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}!*&=*[",
+   "yaml": "Statut: \"}!*&=*[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">9Z",
+   "yaml": "Statut: \">9Z\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n{|[0",
+   "yaml": "Statut: |-\n  \n  {|[0\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">/",
+   "yaml": "Statut: \">/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",#-",
+   "yaml": "Statut: \",#-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-&`1À%",
+   "yaml": "Statut: -&`1À%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=",
+   "yaml": "Statut: =\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0\\&",
+   "yaml": "Statut: 0\\&\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">0/",
+   "yaml": "Statut: \">0/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}{b%9📚-",
+   "yaml": "Statut: \"}{b%9📚-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b` '",
+   "yaml": "Statut: b` '\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|0",
+   "yaml": "Statut: \"|0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".'&À",
+   "yaml": "Statut: .'&À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b",
+   "yaml": "Statut: b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\",
+   "yaml": "Statut: \\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1é< ",
+   "yaml": "Statut: \"1é< \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{]Z! ",
+   "yaml": "Statut: \"{]Z! \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*\nZ",
+   "yaml": "Statut: |-\n  *\n  Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "],}\"📚, \n",
+   "yaml": "Statut: |\n  ],}\"📚, \n"
+  },
+  {
+   "key": "Statut",
+   "value": "'Z\t?-:.",
+   "yaml": "Statut: \"'Z\\t?-:.\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0*",
+   "yaml": "Statut: 0*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\1",
+   "yaml": "Statut: \\1\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/}1!,",
+   "yaml": "Statut: /}1!,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=!\"[|| ~",
+   "yaml": "Statut: =!\"[|| ~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'?-]-",
+   "yaml": "Statut: \"'?-]-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é{&",
+   "yaml": "Statut: é{&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?>`>",
+   "yaml": "Statut: ?>`>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+%\\\\",
+   "yaml": "Statut: +%\\\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\néÀ\\",
+   "yaml": "Statut: |-\n  \n  éÀ\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": " 1@}%",
+   "yaml": "Statut: \" 1@}%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-b,,`\n+{",
+   "yaml": "Statut: |-\n  -b,,`\n  +{\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ?.@>",
+   "yaml": "Statut: \" ?.@>\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`-+~ ",
+   "yaml": "Statut: \"`-+~ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|+#.?,.",
+   "yaml": "Statut: \"|+#.?,.\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À:!\\=+a",
+   "yaml": "Statut: À:!\\=+a\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".:>À,@]",
+   "yaml": "Statut: .:>À,@]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z% *",
+   "yaml": "Statut: Z% *\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[/}",
+   "yaml": "Statut: \"[/}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*",
+   "yaml": "Statut: \"*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n\n~",
+   "yaml": "Statut: |-\n  \n\n  ~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".1%~:?",
+   "yaml": "Statut: .1%~:?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*",
+   "yaml": "Statut: \"*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "['{",
+   "yaml": "Statut: \"['{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[[",
+   "yaml": "Statut: \"[[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "??>>&<1",
+   "yaml": "Statut: ??>>&<1\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e0b~/>&e",
+   "yaml": "Statut: e0b~/>&e\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">:\n~:%&@",
+   "yaml": "Statut: |-\n  >:\n  ~:%&@\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".}1",
+   "yaml": "Statut: .}1\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ?/|=Z,",
+   "yaml": "Statut: \" ?/|=Z,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`@-b,",
+   "yaml": "Statut: \"`@-b,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{\t:e &#",
+   "yaml": "Statut: \"{\\t:e &#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@%📚",
+   "yaml": "Statut: \"@%📚\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~:-!%>",
+   "yaml": "Statut: ~:-!%>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t]-0'",
+   "yaml": "Statut: \"\\t]-0'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ~.",
+   "yaml": "Statut: \" ~.\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0 ~9À-#",
+   "yaml": "Statut: 0 ~9À-#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b",
+   "yaml": "Statut: b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-",
+   "yaml": "Statut: \"-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|!=",
+   "yaml": "Statut: \"|!=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a'.e0",
+   "yaml": "Statut: a'.e0\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":0&",
+   "yaml": "Statut: :0&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+",
+   "yaml": "Statut: +\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",b\t> @#&",
+   "yaml": "Statut: \",b\\t> @#&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!eeÀ0  ",
+   "yaml": "Statut: \"!eeÀ0  \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":+ À:.`",
+   "yaml": "Statut: :+ À:.`\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z9",
+   "yaml": "Statut: Z9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#'{",
+   "yaml": "Statut: \"#'{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n:{%:'\t",
+   "yaml": "Statut: |-\n  \n  :{%:'\t\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z",
+   "yaml": "Statut: Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": " /À\\é~\nZ",
+   "yaml": "Statut: |2-\n   /À\\é~\n  Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*}@  =À,",
+   "yaml": "Statut: \"*}@  =À,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":?",
+   "yaml": "Statut: :?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#e'",
+   "yaml": "Statut: \"#e'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a<*!,0!}",
+   "yaml": "Statut: a<*!,0!}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0!']",
+   "yaml": "Statut: 0!']\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚10`@~a",
+   "yaml": "Statut: 📚10`@~a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t<À?|#`",
+   "yaml": "Statut: \"\\t<À?|#`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|e}/",
+   "yaml": "Statut: \"|e}/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=[é",
+   "yaml": "Statut: =[é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0",
+   "yaml": "Statut: \"0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[Z/\t*%",
+   "yaml": "Statut: \"[Z/\\t*%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&?b\"|À#",
+   "yaml": "Statut: '&?b\"|À#'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+?/',[+",
+   "yaml": "Statut: +?/',[+\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">",
+   "yaml": "Statut: \">\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+",
+   "yaml": "Statut: +\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "| -",
+   "yaml": "Statut: \"| -\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~~@",
+   "yaml": "Statut: ~~@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a@9 ",
+   "yaml": "Statut: \"a@9 \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@\te0+~ ",
+   "yaml": "Statut: \"@\\te0+~ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9}]À[~~",
+   "yaml": "Statut: 9}]À[~~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\". <+91]",
+   "yaml": "Statut: '\". <+91]'\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":&0&b{a",
+   "yaml": "Statut: :&0&b{a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "01[*--",
+   "yaml": "Statut: 01[*--\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]📚",
+   "yaml": "Statut: \"]📚\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|||]\"",
+   "yaml": "Statut: '|||]\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z.>",
+   "yaml": "Statut: Z.>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[",
+   "yaml": "Statut: \"[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'",
+   "yaml": "Statut: \"'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",.@0*]",
+   "yaml": "Statut: \",.@0*]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".\n",
+   "yaml": "Statut: |\n  .\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-:b",
+   "yaml": "Statut: -:b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n`Z?\t",
+   "yaml": "Statut: |-\n  \n  `Z?\t\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!ee",
+   "yaml": "Statut: \"!ee\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*9/.a|À]",
+   "yaml": "Statut: \"*9/.a|À]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!/ ~a📚/,",
+   "yaml": "Statut: \"!/ ~a📚/,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " \tÀ >:[]",
+   "yaml": "Statut: \" \\tÀ >:[]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1À1a*/{a",
+   "yaml": "Statut: 1À1a*/{a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{*\t📚\\",
+   "yaml": "Statut: \"{*\\t📚\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}/À/?%",
+   "yaml": "Statut: \"}/À/?%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ] -",
+   "yaml": "Statut: \" ] -\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&\t`\t",
+   "yaml": "Statut: \"&\\t`\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&",
+   "yaml": "Statut: \"&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'}9|",
+   "yaml": "Statut: \"'}9|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " \n1@",
+   "yaml": "Statut: |2-\n   \n  1@\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\9>é@📚\\À",
+   "yaml": "Statut: \\9>é@📚\\À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"?\"} ",
+   "yaml": "Statut: '\"?\"} '\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b#",
+   "yaml": "Statut: b#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'\\:",
+   "yaml": "Statut: \"'\\\\:\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#e{:/",
+   "yaml": "Statut: \"#e{:/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0b\n*~?[1",
+   "yaml": "Statut: |-\n  0b\n  *~?[1\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À9",
+   "yaml": "Statut: À9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]1\nÀ\té]",
+   "yaml": "Statut: |-\n  ]1\n  À\té]\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1Zé<",
+   "yaml": "Statut: 1Zé<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-]&<",
+   "yaml": "Statut: -]&<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%:a||*",
+   "yaml": "Statut: \"%:a||*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"a\"=}\\:[",
+   "yaml": "Statut: '\"a\"=}\\:['\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<'",
+   "yaml": "Statut: <'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À|",
+   "yaml": "Statut: À|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Zé{!",
+   "yaml": "Statut: Zé{!\n"
+  },
+  {
+   "key": "Statut",
+   "value": " 9{:\t&",
+   "yaml": "Statut: \" 9{:\\t&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".[a{",
+   "yaml": "Statut: .[a{\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?éa",
+   "yaml": "Statut: ?éa\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e+! ",
+   "yaml": "Statut: \"e+! \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",!*-",
+   "yaml": "Statut: \",!*-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚",
+   "yaml": "Statut: 📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-\t,%>",
+   "yaml": "Statut: \"-\\t,%>\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-b",
+   "yaml": "Statut: -b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]\n|",
+   "yaml": "Statut: |-\n  ]\n  |\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<",
+   "yaml": "Statut: <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[&0!",
+   "yaml": "Statut: \"[&0!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%',",
+   "yaml": "Statut: \"%',\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",!a+📚~",
+   "yaml": "Statut: \",!a+📚~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&1`#+",
+   "yaml": "Statut: \"&1`#+\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " bé]",
+   "yaml": "Statut: \" bé]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b{\t?9ee\\",
+   "yaml": "Statut: b{\t?9ee\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">*📚]b",
+   "yaml": "Statut: \">*📚]b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " }1",
+   "yaml": "Statut: \" }1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ": &/%%]/",
+   "yaml": "Statut: \": &/%%]/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'90",
+   "yaml": "Statut: \"'90\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">{=",
+   "yaml": "Statut: \">{=\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[~",
+   "yaml": "Statut: \"[~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é",
+   "yaml": "Statut: é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t1} e\t\"",
+   "yaml": "Statut: '\t1} e\t\"'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e=!0",
+   "yaml": "Statut: e=!0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0a?",
+   "yaml": "Statut: 0a?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z `*=ZÀ",
+   "yaml": "Statut: Z `*=ZÀ\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@=` ",
+   "yaml": "Statut: \"@=` \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?",
+   "yaml": "Statut: \"?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=0+ |Zb",
+   "yaml": "Statut: =0+ |Zb\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",1",
+   "yaml": "Statut: \",1\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@#a}>",
+   "yaml": "Statut: \"@#a}>\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é\\ *?",
+   "yaml": "Statut: é\\ *?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\tb'%",
+   "yaml": "Statut: \"\\tb'%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{\\/*[%]\\",
+   "yaml": "Statut: \"{\\\\/*[%]\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`#",
+   "yaml": "Statut: \"`#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " '| \t/!",
+   "yaml": "Statut: \" '| \\t/!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e]#@À",
+   "yaml": "Statut: e]#@À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "ba",
+   "yaml": "Statut: ba\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{<[",
+   "yaml": "Statut: \"{<[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1-:éZbe",
+   "yaml": "Statut: 1-:éZbe\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9>~ ]!\\é",
+   "yaml": "Statut: 9>~ ]!\\é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`e{>/\t",
+   "yaml": "Statut: \"`e{>/\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0",
+   "yaml": "Statut: \"0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t'\"",
+   "yaml": "Statut: \"\\t'\\\"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/",
+   "yaml": "Statut: /\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-+?e@a*",
+   "yaml": "Statut: -+?e@a*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=#éÀ/a#",
+   "yaml": "Statut: =#éÀ/a#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b*%[\t ",
+   "yaml": "Statut: \"b*%[\\t \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~",
+   "yaml": "Statut: \"~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|~📚\\?\"*-",
+   "yaml": "Statut: '|~📚\\?\"*-'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a? *,",
+   "yaml": "Statut: a? *,\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".[,:&>",
+   "yaml": "Statut: .[,:&>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a,",
+   "yaml": "Statut: a,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\\n[",
+   "yaml": "Statut: |-\n  \\\n  [\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|",
+   "yaml": "Statut: \"|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-",
+   "yaml": "Statut: \"-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a+Z&+ @&",
+   "yaml": "Statut: a+Z&+ @&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[📚]Z",
+   "yaml": "Statut: \"[📚]Z\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9?[~",
+   "yaml": "Statut: 9?[~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=/``",
+   "yaml": "Statut: =/``\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚",
+   "yaml": "Statut: 📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9`,>0@\" ",
+   "yaml": "Statut: '9`,>0@\" '\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!~/&",
+   "yaml": "Statut: \"!~/&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " +<",
+   "yaml": "Statut: \" +<\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'",
+   "yaml": "Statut: \"'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\`,|",
+   "yaml": "Statut: \\`,|\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".é?Z",
+   "yaml": "Statut: .é?Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":",
+   "yaml": "Statut: \":\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}01",
+   "yaml": "Statut: \"}01\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|Ze ]\\",
+   "yaml": "Statut: \"|Ze ]\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b\"",
+   "yaml": "Statut: b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]#0",
+   "yaml": "Statut: \"]#0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-\n",
+   "yaml": "Statut: |\n  -\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a*9} '",
+   "yaml": "Statut: a*9} '\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\",
+   "yaml": "Statut: \\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%a\\?[",
+   "yaml": "Statut: \"%a\\\\?[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b",
+   "yaml": "Statut: b\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">ÀéZ9\\ =",
+   "yaml": "Statut: \">ÀéZ9\\\\ =\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<ee`=a&À",
+   "yaml": "Statut: <ee`=a&À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9<  📚?📚b",
+   "yaml": "Statut: 9<  📚?📚b\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n#\t",
+   "yaml": "Statut: |-\n  \n  #\t\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!\"<.!0,+",
+   "yaml": "Statut: '!\"<.!0,+'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[",
+   "yaml": "Statut: \"[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z",
+   "yaml": "Statut: Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+<",
+   "yaml": "Statut: +<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n1[\n/Z",
+   "yaml": "Statut: |-\n  \n  1[\n  /Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\nZÀ ",
+   "yaml": "Statut: |-\n  \n  ZÀ \n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\\t,!9!`%",
+   "yaml": "Statut: \\\t,!9!`%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e[<",
+   "yaml": "Statut: e[<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " b=!",
+   "yaml": "Statut: \" b=!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".@.& .<",
+   "yaml": "Statut: .@.& .<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"?",
+   "yaml": "Statut: '\"?'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&/À9éa'",
+   "yaml": "Statut: \"&/À9éa'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}!\ne",
+   "yaml": "Statut: |-\n  }!\n  e\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9~e?e9",
+   "yaml": "Statut: 9~e?e9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é}\n",
+   "yaml": "Statut: |\n  é}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}['b!@",
+   "yaml": "Statut: \"}['b!@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",\t.10`-",
+   "yaml": "Statut: \",\\t.10`-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",0",
+   "yaml": "Statut: \",0\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"Z@",
+   "yaml": "Statut: '\"Z@'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?",
+   "yaml": "Statut: \"?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">",
+   "yaml": "Statut: \">\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":~?",
+   "yaml": "Statut: :~?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@",
+   "yaml": "Statut: \"@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|=\"* 0",
+   "yaml": "Statut: '|=\"* 0'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b📚>&*",
+   "yaml": "Statut: b📚>&*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`]b",
+   "yaml": "Statut: \"`]b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{=%📚%\\",
+   "yaml": "Statut: \"{=%📚%\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=#ZZ",
+   "yaml": "Statut: =#ZZ\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\n9}&",
+   "yaml": "Statut: |-\n  \n  9}&\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",b.é~>@b",
+   "yaml": "Statut: \",b.é~>@b\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚 |\\][é|",
+   "yaml": "Statut: 📚 |\\][é|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]",
+   "yaml": "Statut: \"]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<!&/..\"&",
+   "yaml": "Statut: <!&/..\"&\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+:~}b+",
+   "yaml": "Statut: +:~}b+\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~b0#é{1\t",
+   "yaml": "Statut: \"~b0#é{1\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",📚%@9*!?",
+   "yaml": "Statut: \",📚%@9*!?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'&",
+   "yaml": "Statut: \"'&\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[~~#,< '",
+   "yaml": "Statut: \"[~~#,< '\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\&]=>",
+   "yaml": "Statut: \\&]=>\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À&e |",
+   "yaml": "Statut: À&e |\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+\">#",
+   "yaml": "Statut: +\">#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "bZ/e",
+   "yaml": "Statut: bZ/e\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t'&/+['*",
+   "yaml": "Statut: \"\\t'&/+['*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".?~:&}`",
+   "yaml": "Statut: .?~:&}`\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">",
+   "yaml": "Statut: \">\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t/-é %",
+   "yaml": "Statut: \"\\t/-é %\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",\\*%",
+   "yaml": "Statut: \",\\\\*%\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=é|%!,",
+   "yaml": "Statut: =é|%!,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a\n[",
+   "yaml": "Statut: |-\n  a\n  [\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1&~\t<",
+   "yaml": "Statut: 1&~\t<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1<#e@%",
+   "yaml": "Statut: 1<#e@%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t",
+   "yaml": "Statut: \"\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&!a-\"b%",
+   "yaml": "Statut: '&!a-\"b%'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\9",
+   "yaml": "Statut: \\9\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"!&+é>b",
+   "yaml": "Statut: '\"!&+é>b'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e%",
+   "yaml": "Statut: e%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/\\[/=Z",
+   "yaml": "Statut: /\\[/=Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "1]",
+   "yaml": "Statut: 1]\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",*#b]:\n",
+   "yaml": "Statut: |\n  ,*#b]:\n"
+  },
+  {
+   "key": "Statut",
+   "value": "%1📚[][\\",
+   "yaml": "Statut: \"%1📚[][\\\\\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"📚",
+   "yaml": "Statut: '\"📚'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é]é",
+   "yaml": "Statut: é]é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~{:%/aÀa",
+   "yaml": "Statut: ~{:%/aÀa\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\",
+   "yaml": "Statut: \\\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".?`.,|",
+   "yaml": "Statut: .?`.,|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " ",
+   "yaml": "Statut: \" \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\"À*\"'#",
+   "yaml": "Statut: \"\\\"À*\\\"'#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~é~",
+   "yaml": "Statut: ~é~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@#+À\t[",
+   "yaml": "Statut: \"@#+À\\t[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-}",
+   "yaml": "Statut: -}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0} 0,=",
+   "yaml": "Statut: 0} 0,=\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[%}/",
+   "yaml": "Statut: \"[%}/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",%-`+[",
+   "yaml": "Statut: \",%-`+[\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ",%!<`",
+   "yaml": "Statut: \",%!<`\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#]a~ÀÀ?~",
+   "yaml": "Statut: \"#]a~ÀÀ?~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":|{{\"+\n<",
+   "yaml": "Statut: |-\n  :|{{\"+\n  <\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#9",
+   "yaml": "Statut: \"#9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "}{[>\"\n📚[",
+   "yaml": "Statut: |-\n  }{[>\"\n  📚[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+0e",
+   "yaml": "Statut: +0e\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":*",
+   "yaml": "Statut: :*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "']<-",
+   "yaml": "Statut: \"']<-\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!{=`!'ÀÀ",
+   "yaml": "Statut: \"!{=`!'ÀÀ\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9.~📚`|%",
+   "yaml": "Statut: 9.~📚`|%\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?",
+   "yaml": "Statut: \"?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]",
+   "yaml": "Statut: \"]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z\"?",
+   "yaml": "Statut: Z\"?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z9\\|\"'-`",
+   "yaml": "Statut: Z9\\|\"'-`\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0}..e]0",
+   "yaml": "Statut: 0}..e]0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "09b<0",
+   "yaml": "Statut: 09b<0\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=-",
+   "yaml": "Statut: =-\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#b9*eZ\n\n",
+   "yaml": "Statut: |+\n  #b9*eZ\n\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "aZ",
+   "yaml": "Statut: aZ\n"
+  },
+  {
+   "key": "Statut",
+   "value": "/=e%*",
+   "yaml": "Statut: /=e%*\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0#é\\ \t!",
+   "yaml": "Statut: 0#é\\ \t!\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'",
+   "yaml": "Statut: \"'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t,À",
+   "yaml": "Statut: \"\\t,À\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " =| ",
+   "yaml": "Statut: \" =| \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]",
+   "yaml": "Statut: \"]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{📚*e|",
+   "yaml": "Statut: \"{📚*e|\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!#}\"%",
+   "yaml": "Statut: '!#}\"%'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "b|0='📚",
+   "yaml": "Statut: b|0='📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+",
+   "yaml": "Statut: +\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\>~",
+   "yaml": "Statut: \\>~\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=|*[,=a",
+   "yaml": "Statut: =|*[,=a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=\\/",
+   "yaml": "Statut: =\\/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z1}\t@%'",
+   "yaml": "Statut: Z1}\t@%'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À>:1~\\[",
+   "yaml": "Statut: À>:1~\\[\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?",
+   "yaml": "Statut: \"?\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*:b+1@#",
+   "yaml": "Statut: \"*:b+1@#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t",
+   "yaml": "Statut: \"\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'📚{#@\t!",
+   "yaml": "Statut: \"'📚{#@\\t!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z",
+   "yaml": "Statut: Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": ":1?",
+   "yaml": "Statut: :1?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`\"\t~:.",
+   "yaml": "Statut: '`\"\t~:.'\n"
+  },
+  {
+   "key": "Statut",
+   "value": "+]\"",
+   "yaml": "Statut: +]\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@,",
+   "yaml": "Statut: \"@,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&9 +",
+   "yaml": "Statut: \"&9 +\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t@ ",
+   "yaml": "Statut: \"\\t@ \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[}",
+   "yaml": "Statut: \"[}\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=À#}~&/📚",
+   "yaml": "Statut: =À#}~&/📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">{📚,|.*",
+   "yaml": "Statut: \">{📚,|.*\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "<{!?",
+   "yaml": "Statut: <{!?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "?b#",
+   "yaml": "Statut: ?b#\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~]'1Z",
+   "yaml": "Statut: ~]'1Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t!📚 / ",
+   "yaml": "Statut: \"\\t!📚 / \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]{",
+   "yaml": "Statut: \"]{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*,{",
+   "yaml": "Statut: \"*,{\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "- ",
+   "yaml": "Statut: \"- \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z/\t,À📚📚",
+   "yaml": "Statut: Z/\t,À📚📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "9",
+   "yaml": "Statut: \"9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "~\tZ0&À/.",
+   "yaml": "Statut: ~\tZ0&À/.\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]\\9+/",
+   "yaml": "Statut: \"]\\\\9+/\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-0?:=",
+   "yaml": "Statut: -0?:=\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|\t%]@1a",
+   "yaml": "Statut: \"|\\t%]@1a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'?& %",
+   "yaml": "Statut: \"'?& %\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@",
+   "yaml": "Statut: \"@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'b?.:,",
+   "yaml": "Statut: \"'b?.:,\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "eé>1~📚",
+   "yaml": "Statut: eé>1~📚\n"
+  },
+  {
+   "key": "Statut",
+   "value": "À",
+   "yaml": "Statut: À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "' ",
+   "yaml": "Statut: \"' \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'Z",
+   "yaml": "Statut: \"'Z\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-* @+",
+   "yaml": "Statut: -* @+\n"
+  },
+  {
+   "key": "Statut",
+   "value": "Z~@<,",
+   "yaml": "Statut: Z~@<,\n"
+  },
+  {
+   "key": "Statut",
+   "value": "'",
+   "yaml": "Statut: \"'\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a'|=@?@a",
+   "yaml": "Statut: a'|=@?@a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=0Z",
+   "yaml": "Statut: =0Z\n"
+  },
+  {
+   "key": "Statut",
+   "value": ">.}?-📚9",
+   "yaml": "Statut: \">.}?-📚9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "📚?",
+   "yaml": "Statut: 📚?\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@-\t📚Z.%+",
+   "yaml": "Statut: \"@-\\t📚Z.%+\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0!\t<",
+   "yaml": "Statut: 0!\t<\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\a?e-}",
+   "yaml": "Statut: \\a?e-}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@*9",
+   "yaml": "Statut: \"@*9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".📚: :",
+   "yaml": "Statut: \".📚: :\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "*-,1+📚",
+   "yaml": "Statut: \"*-,1+📚\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "!Z1\t",
+   "yaml": "Statut: \"!Z1\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": ".+=:@,#é",
+   "yaml": "Statut: .+=:@,#é\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e",
+   "yaml": "Statut: e\n"
+  },
+  {
+   "key": "Statut",
+   "value": "0+]b/",
+   "yaml": "Statut: 0+]b/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "e-|,}",
+   "yaml": "Statut: e-|,}\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]0~",
+   "yaml": "Statut: \"]0~\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "a",
+   "yaml": "Statut: a\n"
+  },
+  {
+   "key": "Statut",
+   "value": "@1+@",
+   "yaml": "Statut: \"@1+@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "--{é}À",
+   "yaml": "Statut: --{é}À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-\\<>1>be",
+   "yaml": "Statut: -\\<>1>be\n"
+  },
+  {
+   "key": "Statut",
+   "value": "]\t,*\\ Z#",
+   "yaml": "Statut: \"]\\t,*\\\\ Z#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é!++é/",
+   "yaml": "Statut: é!++é/\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\b\" =*[|",
+   "yaml": "Statut: \\b\" =*[|\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "ZÀ}-\"b.",
+   "yaml": "Statut: ZÀ}-\"b.\n"
+  },
+  {
+   "key": "Statut",
+   "value": "#*?`@",
+   "yaml": "Statut: \"#*?`@\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "& ",
+   "yaml": "Statut: \"& \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "[1-&!.",
+   "yaml": "Statut: \"[1-&!.\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "=%📚\n }%À",
+   "yaml": "Statut: |-\n  =%📚\n   }%À\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\t@Z",
+   "yaml": "Statut: \"\\t@Z\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "{ 9",
+   "yaml": "Statut: \"{ 9\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "",
+   "yaml": "Statut: \"\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "`📚}''9!",
+   "yaml": "Statut: \"`📚}''9!\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": " !1 a",
+   "yaml": "Statut: \" !1 a\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "-&+e>9* ",
+   "yaml": "Statut: \"-&+e>9* \"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "\\`\\\\",
+   "yaml": "Statut: \\`\\\\\n"
+  },
+  {
+   "key": "Statut",
+   "value": "|0#&Z:#",
+   "yaml": "Statut: \"|0#&Z:#\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "é\t",
+   "yaml": "Statut: \"é\\t\"\n"
+  },
+  {
+   "key": "Statut",
+   "value": "&`ba\"é}",
+   "yaml": "Statut: '&`ba\"é}'\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "[}Z&9"
+   ],
+   "yaml": "Genres:\n  - \"[}Z&9\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "|#|b[9:|"
+   ],
+   "yaml": "Genres:\n  - \"|#|b[9:|\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "=<@9> `\"",
+    ". ., #|",
+    "ae~-"
+   ],
+   "yaml": "Genres:\n  - =<@9> `\"\n  - \". ., #|\"\n  - ae~-\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    " 9}.📚 ",
+    "@~<"
+   ],
+   "yaml": "Genres:\n  - \" 9}.📚 \"\n  - \"@~<\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<}aé",
+    "1{"
+   ],
+   "yaml": "Genres:\n  - <}aé\n  - 1{\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "!"
+   ],
+   "yaml": "Genres:\n  - \"!\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ".",
+    ">",
+    "Àb~\n."
+   ],
+   "yaml": "Genres:\n  - .\n  - \">\"\n  - |-\n    Àb~\n    .\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\\a-&",
+    "e:}1:"
+   ],
+   "yaml": "Genres:\n  - \\a-&\n  - \"e:}1:\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "`",
+    "\"\n",
+    "}[,📚"
+   ],
+   "yaml": "Genres:\n  - \"`\"\n  - |\n    \"\n  - \"}[,📚\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "`é1\\ b"
+   ],
+   "yaml": "Genres:\n  - \"`é1\\\\ b\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "a a%9"
+   ],
+   "yaml": "Genres:\n  - a a%9\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "::"
+   ],
+   "yaml": "Genres:\n  - \"::\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "%",
+    "|\\"
+   ],
+   "yaml": "Genres:\n  - \"%\"\n  - \"|\\\\\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "-",
+    "'",
+    ":!9"
+   ],
+   "yaml": "Genres:\n  - \"-\"\n  - \"'\"\n  - :!9\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "[>",
+    "[=@\\=!\\ "
+   ],
+   "yaml": "Genres:\n  - \"[>\"\n  - \"[=@\\\\=!\\\\ \"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    " `> e\"9",
+    "%",
+    "}b:!0.@-"
+   ],
+   "yaml": "Genres:\n  - ' `> e\"9'\n  - \"%\"\n  - \"}b:!0.@-\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "{À%\tZZ",
+    ".b"
+   ],
+   "yaml": "Genres:\n  - \"{À%\\tZZ\"\n  - .b\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\\",
+    "@}#?-"
+   ],
+   "yaml": "Genres:\n  - \\\n  - \"@}#?-\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "9&{~\t%@/",
+    "é"
+   ],
+   "yaml": "Genres:\n  - 9&{~\t%@/\n  - é\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "Z=[~📚\t9",
+    "-1}->9`"
+   ],
+   "yaml": "Genres:\n  - Z=[~📚\t9\n  - -1}->9`\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "[-\\0*📚=",
+    ":?À& é#"
+   ],
+   "yaml": "Genres:\n  - \"[-\\\\0*📚=\"\n  - :?À& é#\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "📚\nZ\n\t<b",
+    "|{@!e]\\\t",
+    ""
+   ],
+   "yaml": "Genres:\n  - |-\n    📚\n    Z\n    \t<b\n  - \"|{@!e]\\\\\\t\"\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "\\]]@[",
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - \\]]@[\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "@{e{#📚!",
+    "!%~b",
+    ""
+   ],
+   "yaml": "Genres:\n  - \"@{e{#📚!\"\n  - \"!%~b\"\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "  <!:"
+   ],
+   "yaml": "Genres:\n  - \"  <!:\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ".#\"{./Z",
+    "1"
+   ],
+   "yaml": "Genres:\n  - .#\"{./Z\n  - \"1\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "]/À:",
+    "\\",
+    ".%9"
+   ],
+   "yaml": "Genres:\n  - \"]/À:\"\n  - \\\n  - .%9\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "*9&'Z[++",
+    "\n*b",
+    ": "
+   ],
+   "yaml": "Genres:\n  - \"*9&'Z[++\"\n  - |-\n    \n    *b\n  - \": \"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<0:%/#}&",
+    ".\"",
+    "}\n:` "
+   ],
+   "yaml": "Genres:\n  - <0:%/#}&\n  - .\"\n  - |-\n    }\n    :` \n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "eb1&b"
+   ],
+   "yaml": "Genres:\n  - eb1&b\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "|📚\\& ,*e"
+   ],
+   "yaml": "Genres:\n  - \"|📚\\\\& ,*e\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<%? "
+   ],
+   "yaml": "Genres:\n  - \"<%? \"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "-@|À\t",
+    "+&",
+    "\n"
+   ],
+   "yaml": "Genres:\n  - \"-@|À\\t\"\n  - +&\n  - \"\\n\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "#:@Z",
+    ""
+   ],
+   "yaml": "Genres:\n  - \"#:@Z\"\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    " >é~0! {",
+    "?.?>#{9",
+    "<"
+   ],
+   "yaml": "Genres:\n  - \" >é~0! {\"\n  - ?.?>#{9\n  - <\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ",{Z1[>.",
+    "b "
+   ],
+   "yaml": "Genres:\n  - \",{Z1[>.\"\n  - \"b \"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    ",/📚!~-À",
+    "-'"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - \",/📚!~-À\"\n  - -'\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "é* [1Z~.",
+    "-\n"
+   ],
+   "yaml": "Genres:\n  - é* [1Z~.\n  - |\n    -\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "📚\t\n📚' #",
+    " }\t~",
+    "+]9"
+   ],
+   "yaml": "Genres:\n  - |-\n    📚\t\n    📚' #\n  - \" }\\t~\"\n  - +]9\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "1Z:|%=\""
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - 1Z:|%=\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "~\"📚}`][",
+    "\\~b[1"
+   ],
+   "yaml": "Genres:\n  - ~\"📚}`][\n  - \\~b[1\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "]/>{ÀÀ'",
+    "{a|%?'📚\"",
+    "[[Z+"
+   ],
+   "yaml": "Genres:\n  - \"]/>{ÀÀ'\"\n  - \"{a|%?'📚\\\"\"\n  - \"[[Z+\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "@*<@"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - \"@*<@\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "📚~"
+   ],
+   "yaml": "Genres:\n  - 📚~\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "",
+    "@:"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - \"\"\n  - \"@:\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "|"
+   ],
+   "yaml": "Genres:\n  - \"|\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "-\"\"À{",
+    "é}"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - -\"\"À{\n  - é}\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "!91<*,9e",
+    ":><"
+   ],
+   "yaml": "Genres:\n  - \"!91<*,9e\"\n  - :><\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<0~\n~' "
+   ],
+   "yaml": "Genres:\n  - |-\n    <0~\n    ~' \n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\"<+ ~"
+   ],
+   "yaml": "Genres:\n  - '\"<+ ~'\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "`!~-"
+   ],
+   "yaml": "Genres:\n  - \"`!~-\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "::b'[*<0",
+    "0&%",
+    "\n= "
+   ],
+   "yaml": "Genres:\n  - ::b'[*<0\n  - 0&%\n  - |-\n    \n    = \n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ":À`,",
+    "1>!\"`",
+    ""
+   ],
+   "yaml": "Genres:\n  - :À`,\n  - 1>!\"`\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "!",
+    "%📚9\"~"
+   ],
+   "yaml": "Genres:\n  - \"!\"\n  - '%📚9\"~'\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ">*{\\",
+    "0À"
+   ],
+   "yaml": "Genres:\n  - \">*{\\\\\"\n  - 0À\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    ">"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - \">\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "",
+    ",`]?"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - \"\"\n  - \",`]?\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ",]#:"
+   ],
+   "yaml": "Genres:\n  - \",]#:\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\n[ {?",
+    "Z\\|,+!",
+    "<"
+   ],
+   "yaml": "Genres:\n  - |-\n    \n    [ {?\n  - Z\\|,+!\n  - <\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "==\n0",
+    "1é"
+   ],
+   "yaml": "Genres:\n  - |-\n    ==\n    0\n  - 1é\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "{",
+    ":be",
+    "b*.>À|"
+   ],
+   "yaml": "Genres:\n  - \"{\"\n  - :be\n  - b*.>À|\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "1'*📚[",
+    "<&|b`\t["
+   ],
+   "yaml": "Genres:\n  - 1'*📚[\n  - <&|b`\t[\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "@é9\\",
+    "]@>\n"
+   ],
+   "yaml": "Genres:\n  - \"@é9\\\\\"\n  - |\n    ]@>\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "&1` \"`"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - '&1` \"`'\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ",9\"}["
+   ],
+   "yaml": "Genres:\n  - ',9\"}['\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "0<",
+    "|",
+    "/~0é"
+   ],
+   "yaml": "Genres:\n  - 0<\n  - \"|\"\n  - /~0é\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "b%\\%&e0",
+    "\n,+"
+   ],
+   "yaml": "Genres:\n  - b%\\%&e0\n  - |-\n    \n    ,+\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\n\\&\t~,>",
+    "#1?-Z",
+    "À/a/#`@"
+   ],
+   "yaml": "Genres:\n  - |-\n    \n    \\&\t~,>\n  - \"#1?-Z\"\n  - À/a/#`@\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "?0\\1:!",
+    "a",
+    "?"
+   ],
+   "yaml": "Genres:\n  - ?0\\1:!\n  - a\n  - \"?\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<b?é+",
+    "`? /"
+   ],
+   "yaml": "Genres:\n  - <b?é+\n  - \"`? /\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "1b~"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - 1b~\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "* 📚@\"+-"
+   ],
+   "yaml": "Genres:\n  - '* 📚@\"+-'\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "e@",
+    "+é#.: b",
+    "'#{|!e"
+   ],
+   "yaml": "Genres:\n  - e@\n  - \"+é#.: b\"\n  - \"'#{|!e\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ">*:?\"",
+    "\\` ."
+   ],
+   "yaml": "Genres:\n  - '>*:?\"'\n  - \\` .\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "'b:"
+   ],
+   "yaml": "Genres:\n  - \"'b:\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "📚.*~'<",
+    "",
+    "10Z=@e!9"
+   ],
+   "yaml": "Genres:\n  - 📚.*~'<\n  - \"\"\n  - 10Z=@e!9\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ":!"
+   ],
+   "yaml": "Genres:\n  - :!\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "+.\n+:: "
+   ],
+   "yaml": "Genres:\n  - |-\n    +.\n    +:: \n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "%?\t@![ \t",
+    "\"b<a'0"
+   ],
+   "yaml": "Genres:\n  - \"%?\\t@![ \\t\"\n  - \"\\\"b<a'0\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<\t&@&0",
+    ""
+   ],
+   "yaml": "Genres:\n  - <\t&@&0\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "?]!"
+   ],
+   "yaml": "Genres:\n  - ?]!\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "%]+@,"
+   ],
+   "yaml": "Genres:\n  - \"%]+@,\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\t*Z=@1",
+    "\na{\"+b9"
+   ],
+   "yaml": "Genres:\n  - \"\\t*Z=@1\"\n  - |-\n    \n    a{\"+b9\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "!\".a9",
+    "0a"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - '!\".a9'\n  - 0a\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\t]",
+    ""
+   ],
+   "yaml": "Genres:\n  - \"\\t]\"\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "&\t",
+    "À{/>/%@e",
+    "<="
+   ],
+   "yaml": "Genres:\n  - \"&\\t\"\n  - À{/>/%@e\n  - <=\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "-"
+   ],
+   "yaml": "Genres:\n  - \"-\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "Z`%b\tb  ",
+    "`{\"%{!"
+   ],
+   "yaml": "Genres:\n  - \"Z`%b\\tb  \"\n  - '`{\"%{!'\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "]|."
+   ],
+   "yaml": "Genres:\n  - \"]|.\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "|"
+   ],
+   "yaml": "Genres:\n  - \"|\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "%/e📚|!:\n"
+   ],
+   "yaml": "Genres:\n  - |\n    %/e📚|!:\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<"
+   ],
+   "yaml": "Genres:\n  - <\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\t.1",
+    "é\n{ ,📚["
+   ],
+   "yaml": "Genres:\n  - \"\\t.1\"\n  - |-\n    é\n    { ,📚[\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "a*/ {#",
+    "# ?"
+   ],
+   "yaml": "Genres:\n  - a*/ {#\n  - \"# ?\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "",
+    "\"%+@-@/!",
+    "?"
+   ],
+   "yaml": "Genres:\n  - \"\"\n  - '\"%+@-@/!'\n  - \"?\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "`\\+ \n-9"
+   ],
+   "yaml": "Genres:\n  - |-\n    `\\+ \n    -9\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "1{[\t @À"
+   ],
+   "yaml": "Genres:\n  - 1{[\t @À\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ",@{@",
+    "=\t>",
+    " ]:'+"
+   ],
+   "yaml": "Genres:\n  - \",@{@\"\n  - =\t>\n  - \" ]:'+\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [],
+   "yaml": "Genres: []\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "<📚e@",
+    ""
+   ],
+   "yaml": "Genres:\n  - <📚e@\n  - \"\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "é<b",
+    "📚@é"
+   ],
+   "yaml": "Genres:\n  - é<b\n  - 📚@é\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ". ?a?1",
+    "/,"
+   ],
+   "yaml": "Genres:\n  - . ?a?1\n  - /,\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "+e+Z"
+   ],
+   "yaml": "Genres:\n  - +e+Z\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ">* e[~?b"
+   ],
+   "yaml": "Genres:\n  - \">* e[~?b\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    ">",
+    "%",
+    " ? À%%"
+   ],
+   "yaml": "Genres:\n  - \">\"\n  - \"%\"\n  - \" ? À%%\"\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "\\[",
+    ":/\\1&@&="
+   ],
+   "yaml": "Genres:\n  - \\[\n  - :/\\1&@&=\n"
+  },
+  {
+   "key": "Genres",
+   "value": [
+    "1"
+   ],
+   "yaml": "Genres:\n  - \"1\"\n"
+  }
+ ]
+}
