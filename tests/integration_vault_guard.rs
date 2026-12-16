@@ -41,7 +41,7 @@ fn guard_holds(store: &MarkdownVaultStore, fs: &dyn VaultFileSystem) {
     leaf.blocks
         .push(Block::new(BlockContent::Text(runs("Farine."))));
     LeafRepository::save(store, &leaf).expect("save");
-    let mut editing = LeafRepository::load(store, leaf.id).expect("load");
+    let mut editing = store.load_for_editing(leaf.id).expect("load");
     let path = store.leaf_path(leaf.id).expect("path").expect("indexed");
     let elsewhere = format!("{}\nAjouté ailleurs.\n", fs.read(&path).expect("text"));
     fs.write_atomic(&path, &elsewhere).expect("another app");
@@ -132,7 +132,7 @@ fn a_file_changed_between_the_read_and_the_write_is_not_overwritten() {
     leaf.blocks
         .push(Block::new(BlockContent::Text(runs("Farine."))));
     LeafRepository::save(&store, &leaf).expect("save");
-    let mut editing = LeafRepository::load(&store, leaf.id).expect("load");
+    let mut editing = store.load_for_editing(leaf.id).expect("load");
     let path = store.leaf_path(leaf.id).expect("path").expect("indexed");
 
     fs.armed.store(true, Ordering::SeqCst);

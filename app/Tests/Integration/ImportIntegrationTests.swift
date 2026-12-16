@@ -68,8 +68,8 @@ struct ImportIntegrationTests {
             switch error {
             case .Storage, .InvalidOperation:
                 break  // expected — validate_string or SQLite open failure
-            case .NotFound:
-                Issue.record("Unexpected NotFound — import errors should be Storage or InvalidOperation")
+            case .NotFound, .Conflict, .NotDownloaded:
+                Issue.record("Unexpected \(error) — import errors should be Storage or InvalidOperation")
             }
         } catch {
             Issue.record("Expected PinkhaError, got \(type(of: error)): \(error)")
@@ -182,8 +182,8 @@ struct ImportIntegrationTests {
             switch error {
             case .Storage, .InvalidOperation:
                 break
-            case .NotFound:
-                Issue.record("Unexpected NotFound — import errors should be Storage or InvalidOperation")
+            case .NotFound, .Conflict, .NotDownloaded:
+                Issue.record("Unexpected \(error) — import errors should be Storage or InvalidOperation")
             }
         } catch {
             Issue.record("Expected PinkhaError, got \(type(of: error)): \(error)")

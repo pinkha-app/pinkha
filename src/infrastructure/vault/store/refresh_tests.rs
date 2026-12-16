@@ -235,3 +235,43 @@ mod on_disk {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// PHASE-2-VAULT-APP § 10, decision 4: a cache never travels through
+/// iCloud. Opened with the app's caches, the verse passages go there and
+/// the vault holds no `.pinkha/` at all.
+#[test]
+fn verse_passages_go_to_the_apps_caches_not_to_the_vault() {
+    use crate::domain::verse::VersePassage;
+    let fs = Arc::new(MemoryFileSystem::new());
+    let cache = Arc::new(MemoryFileSystem::new());
+    let store = MarkdownVaultStore::open_with_cache(
+        fs.clone(),
+        ":memory:",
+        Box::new(FixedOffset::east_opt(3600).expect("offset")),
+        Some(cache.clone()),
+    )
+    .expect("open");
+    let passage = VersePassage {
+        book_title: "Bereshit".into(),
+        book_french: None,
+        unit_number: 1,
+        verses: vec![],
+        fingerprint: "abc".into(),
+    };
+    let mut doc = Leaf::new(runs("Verset"));
+    doc.add_block(BlockContent::Verse {
+        reference: "bereshit/bereshit-1?v=1".into(),
+        passage: Some(passage.clone()),
+    });
+    LeafRepository::save(&store, &doc).expect("save");
+    assert!(fs.files().keys().all(|p| !p.starts_with(".pinkha")));
+    assert!(cache.files().keys().any(|p| p.starts_with("passages/")));
+    let loaded = LeafRepository::load(&store, doc.id).expect("load");
+    assert_eq!(
+        loaded.blocks[0].content,
+        BlockContent::Verse {
+            reference: "bereshit/bereshit-1?v=1".into(),
+            passage: Some(passage),
+        }
+    );
+}

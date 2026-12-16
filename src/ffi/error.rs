@@ -17,6 +17,10 @@ pub enum PinkhaError {
     InvalidOperation { detail: String },
     /// A storage-layer error occurred (I/O, JSON serialization, SQLite).
     Storage { detail: String },
+    /// A vault leaf changed elsewhere since it was loaded; nothing written.
+    Conflict { id: String },
+    /// A vault file is not on this device yet; nothing read or written.
+    NotDownloaded { path: String },
 }
 
 impl std::fmt::Display for PinkhaError {
@@ -25,6 +29,8 @@ impl std::fmt::Display for PinkhaError {
             Self::NotFound { id } => write!(f, "not found: {id}"),
             Self::InvalidOperation { detail } => write!(f, "invalid operation: {detail}"),
             Self::Storage { detail } => write!(f, "storage: {detail}"),
+            Self::Conflict { id } => write!(f, "conflict: leaf {id} changed elsewhere"),
+            Self::NotDownloaded { path } => write!(f, "not downloaded: {path}"),
         }
     }
 }
@@ -47,13 +53,11 @@ impl From<CoreError> for PinkhaError {
             trash @ CoreError::TrashUnavailable { .. } => Self::Storage {
                 detail: trash.to_string(),
             },
-            // Recoverable: the same call works once iCloud has downloaded it.
-            ghost @ CoreError::NotDownloaded { .. } => Self::Storage {
-                detail: ghost.to_string(),
-            },
-            // Not retryable: the user chooses (reload, or keep both).
-            conflict @ CoreError::Conflict { .. } => Self::InvalidOperation {
-                detail: conflict.to_string(),
+            // The same call works once iCloud has downloaded it.
+            CoreError::NotDownloaded { path } => Self::NotDownloaded { path },
+            // The user chooses: reload, or keep both.
+            CoreError::Conflict { leaf_id } => Self::Conflict {
+                id: leaf_id.to_string(),
             },
         }
     }

@@ -8,6 +8,8 @@
 //! - [`shelves`] — shelves and leaf placement
 //! - [`library`] — cross-domain operations (super search, empty trash)
 //! - [`extractors`] — Notion / Bear / Craft import endpoints
+//! - [`vault`], [`vault_files`] — the vault of Markdown files (phase 2,
+//!   opt-in): the host's files behind a foreign trait
 
 mod books;
 mod demo;
@@ -19,6 +21,8 @@ mod share;
 mod shelves;
 mod types;
 mod validation;
+mod vault;
+pub mod vault_files;
 mod verses;
 
 pub use error::PinkhaError;
@@ -28,6 +32,12 @@ pub use types::{
     LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
     ShelfMetaFfi, SuperSearchResultsFfi,
 };
+pub use vault_files::{
+    ForeignFileSystem, LocalVaultFiles, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
+    VaultRead, VaultStat, VaultWalkEntry,
+};
+
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -35,17 +45,32 @@ use crate::infrastructure::no_op_unit_of_work::NoOpUnitOfWork;
 use crate::infrastructure::sqlite_book_store::SqliteBookStore;
 use crate::infrastructure::sqlite_leaf_store::SqliteLeafStore;
 use crate::infrastructure::sqlite_shelf_store::SqliteShelfStore;
+use crate::infrastructure::vault::store::{MarkdownVaultStore, StdFileSystem};
 
 /// Top-level API exposed to Swift via UniFFI.
 ///
-/// Opens both the leaf and book SQLite stores at the same file path
-/// and exposes all CRUD operations for leaves, blocks, and books.
-/// Blocks and full books cross the boundary as JSON strings (Swift decodes
-/// them with `Codable`) to avoid expressing recursive types in the UDL.
+/// Opens the leaf, book and shelf stores and exposes all CRUD operations
+/// on them. Blocks and full books cross the boundary as JSON strings (Swift
+/// decodes them with `Codable`) to avoid expressing recursive types in the
+/// UDL.
+///
+/// Two backends behind the same API (PHASE-2-VAULT-APP § 6.2): the classic
+/// SQLite library — the default, unchanged — and, opt-in, a vault of
+/// Markdown files. The use cases run unchanged on either, through
+/// [`PinkhaApi::uow`].
 pub struct PinkhaApi {
-    docs: SqliteLeafStore,
-    dbs: SqliteBookStore,
-    shelves: SqliteShelfStore,
+    backend: Backend,
+}
+
+enum Backend {
+    /// The library of `pinkha.db`: the three SQLite stores on one file.
+    Classic {
+        docs: SqliteLeafStore,
+        dbs: SqliteBookStore,
+        shelves: SqliteShelfStore,
+    },
+    /// A vault of Markdown files: one store implements the three ports.
+    Vault { store: MarkdownVaultStore },
 }
 
 impl PinkhaApi {
@@ -76,15 +101,69 @@ impl PinkhaApi {
         let docs = SqliteLeafStore::new(&resolved).map_err(PinkhaError::from)?;
         let dbs = SqliteBookStore::new(&resolved).map_err(PinkhaError::from)?;
         let shelves = SqliteShelfStore::new(&resolved).map_err(PinkhaError::from)?;
-        Ok(Self { docs, dbs, shelves })
+        Ok(Self {
+            backend: Backend::Classic { docs, dbs, shelves },
+        })
+    }
+
+    /// Opens a vault of Markdown files (PHASE-2-VAULT-APP § 2, § 6.2):
+    /// `files` is the host's access to it (file coordination on iOS), the
+    /// index lives at `index_path` and the caches the app can refetch in
+    /// `cache_dir`, both outside the vault. The classic library is not
+    /// opened: in vault mode `pinkha.db` is never touched.
+    pub fn open_vault(
+        files: Arc<dyn VaultFiles>,
+        index_path: String,
+        cache_dir: String,
+    ) -> Result<Self, PinkhaError> {
+        validation::validate_string(&index_path, "index_path")?;
+        validation::validate_string(&cache_dir, "cache_dir")?;
+        let fs = Arc::new(ForeignFileSystem::new(files));
+        let cache = Arc::new(StdFileSystem::new(cache_dir));
+        let store = MarkdownVaultStore::open_with_cache(
+            fs,
+            &index_path,
+            Box::new(crate::infrastructure::vault::dates::LocalZone),
+            Some(cache),
+        )
+        .map_err(PinkhaError::from)?;
+        Ok(Self {
+            backend: Backend::Vault { store },
+        })
     }
 
     /// Opens a non-transactional unit of work that borrows the three
-    /// repositories. Use cases consume `&dyn UnitOfWork`; this is the bridge
-    /// that wires the composition root to each call. The returned UoW's
-    /// `commit()` is a no-op (the underlying stores write through their own
-    /// SQLite connections); a future transactional impl will swap in here.
+    /// repositories of the backend. Use cases consume `&dyn UnitOfWork`;
+    /// this is the bridge that wires the composition root to each call.
+    /// The returned UoW's `commit()` is a no-op (the stores write through
+    /// on their own); a future transactional impl will swap in here.
     fn uow(&self) -> NoOpUnitOfWork<'_> {
-        NoOpUnitOfWork::new(&self.docs, &self.dbs, &self.shelves)
+        match &self.backend {
+            Backend::Classic { docs, dbs, shelves } => NoOpUnitOfWork::new(docs, dbs, shelves),
+            Backend::Vault { store } => NoOpUnitOfWork::new(store, store, store),
+        }
+    }
+
+    /// The SQLite stores, for what only the classic library does (its
+    /// file: snapshots, restore, census; the imports). A vault refuses.
+    fn classic(
+        &self,
+    ) -> Result<(&SqliteLeafStore, &SqliteBookStore, &SqliteShelfStore), PinkhaError> {
+        match &self.backend {
+            Backend::Classic { docs, dbs, shelves } => Ok((docs, dbs, shelves)),
+            Backend::Vault { .. } => Err(PinkhaError::InvalidOperation {
+                detail: "classic library only: this API is open on a vault".to_string(),
+            }),
+        }
+    }
+
+    /// The vault store, for what only a vault does.
+    fn vault(&self) -> Result<&MarkdownVaultStore, PinkhaError> {
+        match &self.backend {
+            Backend::Vault { store } => Ok(store),
+            Backend::Classic { .. } => Err(PinkhaError::InvalidOperation {
+                detail: "vault only: this API is open on the classic library".to_string(),
+            }),
+        }
     }
 }

@@ -66,8 +66,8 @@ fn two_devices_editing_one_leaf_keep_both_versions() {
 
     // The Mac opens the vault and edits the leaf.
     let mac = device(&root);
-    let mut on_mac = LeafRepository::load(&mac, leaf.id).expect("on the Mac");
-    let mut on_iphone = LeafRepository::load(&iphone, leaf.id).expect("on the iPhone");
+    let mut on_mac = mac.load_for_editing(leaf.id).expect("on the Mac");
+    let mut on_iphone = iphone.load_for_editing(leaf.id).expect("on the iPhone");
     on_mac.blocks.push(Block::new(text("Eau, sel — le Mac.")));
     LeafRepository::save(&mac, &on_mac).expect("saved on the Mac");
 
@@ -94,7 +94,7 @@ fn two_devices_editing_one_leaf_keep_both_versions() {
     // The Mac sees the copy appear; both devices carry on without conflict.
     mac.refresh(None).expect("refresh");
     assert_eq!(LeafRepository::list(&mac).expect("list").len(), 2);
-    let mut again = LeafRepository::load(&iphone, leaf.id).expect("reload");
+    let mut again = iphone.load_for_editing(leaf.id).expect("reload");
     again.blocks.push(Block::new(text("Repris sur l'iPhone.")));
     LeafRepository::save(&iphone, &again).expect("a save from the fresh text");
     let on_mac = LeafRepository::load(&mac, leaf.id).expect("the Mac reads it");

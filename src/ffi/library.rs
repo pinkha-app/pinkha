@@ -55,7 +55,8 @@ impl PinkhaApi {
     /// share a single database file.
     pub fn export_library(&self, dest_path: String) -> Result<u64, PinkhaError> {
         validate_string(&dest_path, "dest_path")?;
-        self.docs.snapshot_to(&dest_path).map_err(PinkhaError::from)
+        let (docs, _, _) = self.classic()?;
+        docs.snapshot_to(&dest_path).map_err(PinkhaError::from)
     }
 
     /// Écrit un instantané horodaté dans `dir` et n'y conserve que les
@@ -75,6 +76,7 @@ impl PinkhaApi {
     /// extension. Un dossier d'instantanés partagé avec autre chose ne doit
     /// jamais voir disparaître ce qui ne nous appartient pas.
     pub fn snapshot_library(&self, dir: String, keep: u32) -> Result<String, PinkhaError> {
+        let (docs, _, _) = self.classic()?;
         validate_string(&dir, "dir")?;
         if keep == 0 {
             return Err(PinkhaError::InvalidOperation {
@@ -90,7 +92,7 @@ impl PinkhaApi {
         let cible = base.join(format!("{SNAPSHOT_PREFIX}{horodatage}.db"));
         let chemin = cible.to_string_lossy().into_owned();
 
-        self.docs.snapshot_to(&chemin).map_err(PinkhaError::from)?;
+        docs.snapshot_to(&chemin).map_err(PinkhaError::from)?;
         prune_snapshots(base, keep as usize)?;
         Ok(chemin)
     }
@@ -113,10 +115,8 @@ impl PinkhaApi {
     /// symptom of the 2026 data losses, and it has to be noticed the same
     /// day rather than weeks later.
     pub fn library_census(&self) -> Result<LibraryCensusFfi, PinkhaError> {
-        self.docs
-            .census()
-            .map(Into::into)
-            .map_err(PinkhaError::from)
+        let (docs, _, _) = self.classic()?;
+        docs.census().map(Into::into).map_err(PinkhaError::from)
     }
 
     /// What the snapshot at `path` holds, read without modifying it.
@@ -145,6 +145,7 @@ impl PinkhaApi {
         source_path: String,
         safety_dir: String,
     ) -> Result<RestoreOutcomeFfi, PinkhaError> {
+        let (docs, _, _) = self.classic()?;
         validate_string(&source_path, "source_path")?;
         validate_string(&safety_dir, "safety_dir")?;
         // Vet before writing the safety copy: a refusal should cost nothing.
@@ -158,14 +159,10 @@ impl PinkhaApi {
         let safety_copy_path = free_safety_path(base, &horodatage)
             .to_string_lossy()
             .into_owned();
-        self.docs
-            .snapshot_to(&safety_copy_path)
+        docs.snapshot_to(&safety_copy_path)
             .map_err(PinkhaError::from)?;
 
-        let census = self
-            .docs
-            .restore_from(&source_path)
-            .map_err(PinkhaError::from)?;
+        let census = docs.restore_from(&source_path).map_err(PinkhaError::from)?;
         Ok(RestoreOutcomeFfi {
             census: census.into(),
             safety_copy_path,

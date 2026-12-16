@@ -377,6 +377,7 @@ fn trashed_location(stdout: &str) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 /// A vault on a real disk.
+#[derive(Debug)]
 pub struct StdFileSystem {
     root: PathBuf,
     trash: TrashTarget,

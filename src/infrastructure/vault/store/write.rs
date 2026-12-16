@@ -64,7 +64,8 @@ impl Vault<'_> {
     pub(crate) fn links(&self, current: Option<Uuid>) -> IndexLinks<'_> {
         IndexLinks {
             index: self.index,
-            fs: self.fs,
+            cache: self.cache,
+            passages_dir: self.passages_dir,
             current,
             misses: Some(&self.misses),
         }
@@ -74,7 +75,8 @@ impl Vault<'_> {
     pub(crate) fn quiet_links(&self) -> IndexLinks<'_> {
         IndexLinks {
             index: self.index,
-            fs: self.fs,
+            cache: self.cache,
+            passages_dir: self.passages_dir,
             current: None,
             misses: None,
         }
@@ -516,13 +518,14 @@ impl Vault<'_> {
                 passage: Some(passage),
             } = &block.content
             {
-                let path = passage_path(reference);
+                let path = passage_path(self.passages_dir, reference);
                 let json = serde_json::to_string(&CachedPassage {
                     reference: reference.clone(),
                     passage: passage.clone(),
                 })?;
-                if self.fs.read(&path).ok().as_deref() != Some(json.as_str()) {
-                    self.fs.write_atomic(&path, &json)?;
+                // A cache: failing to fill it never fails the save.
+                if self.cache.read(&path).ok().as_deref() != Some(json.as_str()) {
+                    let _ = self.cache.write_atomic(&path, &json);
                 }
             }
             self.cache_passages(&block.children)?;

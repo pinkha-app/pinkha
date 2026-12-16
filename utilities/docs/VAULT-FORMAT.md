@@ -226,6 +226,10 @@ au § 9.
 
 ### 2.6 `.pinkha/` — caches
 
+> **Phase 2 (R5)** : dans l'app, ces caches vivent hors du vault, dans le
+> dossier de caches de l'app (S7). Le vault n'a plus de `.pinkha/` ; s'il en
+> a un (écrit par une version antérieure), il est ignoré comme avant.
+
 Ce que Pinkha peut **refabriquer** sans perte : aujourd'hui, les passages de
 versets mis en cache (O4). Rien d'autre n'y entre. Le supprimer ne perd rien
 sauf la lecture hors ligne d'un verset jusqu'au prochain réseau.
@@ -1839,7 +1843,7 @@ use cases ─► ports ─► MarkdownVaultStore ─► leaf_format / book_forma
 | S4 | Dossier d'origine disparu à la restauration | le plus proche dossier vivant au-dessus, sinon la racine |
 | S5 | Dossiers miroirs vides laissés dans le compost | retirés quand un élément en revient ou part à la corbeille du système ; seulement un dossier **vide** (`remove_empty_dir`), aucun fichier touché |
 | S6 | Feuille dont le nom est celui d'un dossier existant | la feuille prend le suffixe (l'écrivain ne renomme pas un dossier existant) |
-| S7 | Cache des versets (O4) | `.pinkha/passages/<uuid v5 de la référence>.json` = `{reference, passage}` ; la clé ne dépend que de la référence (la lecture ne connaît qu'elle), l'empreinte est dans le contenu |
+| S7 | Cache des versets (O4) | `passages/<uuid v5 de la référence>.json` = `{reference, passage}` **dans le dossier de caches de l'app** (`open_vault(…, cache_dir)`), hors du vault depuis la phase 2 (R5, décision 4 de `PHASE-2-VAULT-APP.md` § 10 : un cache ne voyage pas par iCloud) ; `.pinkha/passages/` seulement pour un store ouvert sans caches (outils, tests). La clé ne dépend que de la référence (la lecture ne connaît qu'elle), l'empreinte est dans le contenu ; écrire le cache n'échoue jamais une sauvegarde |
 | S8 | Id provisoire et déplacement | Pinkha écrit l'`id` d'une étagère dans son `.pinkha.yaml` avant de la déplacer ; les notes sans `id` d'un dossier déplacé changent d'id provisoire (rien ne les référençait) |
 | S9 | Lien sans alias vers une feuille renommée | suit le nouveau nom (`[[Nouveau]]`), comme Obsidian ; un lien avec alias garde son texte (`[[Nouveau\|texte]]`) |
 | S10 | Renommage de colonne, réécriture des lignes | par l'écrivain des feuilles : l'ancienne clé est retirée, la nouvelle placée dans l'ordre des colonnes — **pas sur place** comme le dit le § 18.5 (il faudrait un renommage de clé dans la source du frontmatter : à faire) |
@@ -1995,4 +1999,22 @@ de l'éditeur sur un fichier changé ailleurs.**
 - « Garder les deux » : `keep_both` (la version de l'éditeur) et
   `keep_version_copy` (le texte d'une autre version), en nouvelle feuille à
   côté de l'originale, nouvel `id`, titre suffixé.
+
+### 20.10 Le pont FFI (phase 2, R5)
+
+`PHASE-2-VAULT-APP.md` § 1, § 6.2. `PinkhaApi` porte deux backends : la
+bibliothèque classique (par défaut, inchangée) et, sur option, un vault.
+
+- `PinkhaApi.openVault(files:indexPath:cacheDir:)` : `files` est le trait
+  étranger `VaultFiles` que l'hôte implémente (S1, `NSFileCoordinator`) ;
+  l'index et les caches vivent hors du vault. `pinkha.db` n'est pas ouvert.
+- `ForeignFileSystem` (Rust) met les fichiers de l'hôte derrière le port ;
+  `LocalVaultFiles` fait l'inverse (un `VaultFileSystem` Rust vu comme
+  `VaultFiles`), pour les tests et les outils.
+- Les méthodes propres à la base classique (instantanés, restauration,
+  relevé, imports, démo) refusent sur un vault ; les méthodes du vault
+  (`refresh_vault`, `vault_census`, placeholders, conflits, « garder les
+  deux ») refusent sur la base classique. `InvalidOperation` dans les deux cas.
+- Erreurs FFI dédiées : `Conflict(id)` (non récupérable) et
+  `NotDownloaded(path)` (récupérable).
 

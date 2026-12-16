@@ -131,6 +131,7 @@ src/
     types.rs                dictionnaires FFI (LeafMetaFfi, BookMetaFfi, ShelfMetaFfi, SuperSearchResultsFfi…) + converters
     validation.rs           parse_uuid, parse_json (5 Mo max), check_string (64 Ko max)
     leaves.rs / books.rs / shelves.rs / library.rs / extractors.rs   impl PinkhaApi par domaine
+    vault.rs / vault_files.rs   mode vault (phase 2) : trait étranger VaultFiles + adapter ForeignFileSystem
   pinkha.udl                interface UDL déclarant l'API publique Swift/Kotlin
   bin/uniffi-bindgen.rs     binaire local pour générer les bindings
   main.rs                   point d'entrée démo
@@ -338,6 +339,7 @@ Façade publique exposée à Swift via UniFFI 0.32.
 - `PinkhaError` FFI : enum `NotFound { id }`, `InvalidOperation { detail }`, `Storage { detail }` — devient un `enum` Swift natif
 - `LeafMetaFfi` / `BookMetaFfi` : structs dictionnaire (id, title_plain, title_json, cover, updated_at, created_at)
 - `PinkhaApi` : ouvre les deux stores SQLite au même chemin, expose toutes les opérations leaves et books
+- **Deux backends** (`enum Backend`, phase 2) : `Classic` (les trois stores SQLite, `PinkhaApi(dbPath:)`, défaut, inchangé) et `Vault` (`MarkdownVaultStore`, `PinkhaApi.openVault(files:indexPath:cacheDir:)`, sur option). `files` est le trait étranger `VaultFiles` (`[Trait, WithForeign]`) que Swift implémente avec `NSFileCoordinator` ; Rust l'appelle sur son propre fil, de façon synchrone. Les méthodes propres à `pinkha.db` (instantanés, restauration, relevé, imports, démo) refusent sur un vault ; celles du vault refusent sur la base classique. Conception : `utilities/docs/PHASE-2-VAULT-APP.md`
 - Les blocs et books complètes transitent en JSON (String) pour éviter le type récursif `Block` dans l'UDL — Swift décode via `Codable`
 - `add_block` retourne l'UUID du bloc créé (pas le leaf entier)
 - Shift+Enter géré côté éditeur : `EditorState.insert('\n')` + `save_edited_block` — aucun variant `LineBreak` nécessaire dans le modèle

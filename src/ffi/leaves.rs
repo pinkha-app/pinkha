@@ -22,9 +22,18 @@ impl PinkhaApi {
     }
 
     /// Returns the full leaf as a JSON string (decodable as `LeafFfi` in Swift).
+    ///
+    /// On a vault this is the editor's load (PHASE-2-VAULT-APP § 4.3): the
+    /// text served is remembered, and a later edit of this leaf made after
+    /// another app changed its file is refused with `Conflict`.
     pub fn get_leaf_json(&self, id: String) -> Result<String, PinkhaError> {
         let uuid = parse_uuid(&id)?;
-        let doc = use_cases::get_leaf(&self.uow(), uuid).map_err(PinkhaError::from)?;
+        let doc = match &self.backend {
+            super::Backend::Vault { store } => store.load_for_editing(uuid)?,
+            super::Backend::Classic { .. } => {
+                use_cases::get_leaf(&self.uow(), uuid).map_err(PinkhaError::from)?
+            }
+        };
         serde_json::to_string(&doc).map_err(|e| PinkhaError::Storage {
             detail: e.to_string(),
         })

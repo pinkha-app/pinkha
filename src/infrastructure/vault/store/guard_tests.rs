@@ -19,7 +19,7 @@ fn leaf_with(store: &MarkdownVaultStore, title: &str, body: &str) -> Leaf {
             body,
         ))));
     LeafRepository::save(store, &leaf).expect("save");
-    LeafRepository::load(store, leaf.id).expect("load")
+    store.load_for_editing(leaf.id).expect("load")
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn a_save_after_a_change_made_elsewhere_fails_and_writes_nothing() {
     assert!(fs.writes().is_empty(), "{:?}", fs.writes());
 
     // Loaded again, the editor sees both and saves without conflict.
-    let mut fresh = LeafRepository::load(&store, editing.id).expect("reload");
+    let mut fresh = store.load_for_editing(editing.id).expect("reload");
     fresh.blocks[0].content = BlockContent::Text(runs("Farine, eau."));
     LeafRepository::save(&store, &fresh).expect("save from the fresh text");
     let text = fs.read(&path).expect("text");
