@@ -138,6 +138,10 @@ fn block_plain_text(content: &BlockContent) -> Option<String> {
                 .join(""),
         ),
         BlockContent::Code { text, .. } => Some(text.clone()),
+        BlockContent::Verse {
+            passage: Some(passage),
+            ..
+        } => Some(passage.plain_text()),
         _ => None,
     }
 }
@@ -235,6 +239,10 @@ fn block_contains(block: &Block, query: &str) -> bool {
             caption: inlines, ..
         } => Folded::new(&title_text(inlines)).contains(query),
         BlockContent::Code { text, .. } => Folded::new(text).contains(query),
+        BlockContent::Verse {
+            passage: Some(passage),
+            ..
+        } => Folded::new(&passage.plain_text()).contains(query),
         _ => false,
     };
     matches_text || blocks_contain(&block.children, query)

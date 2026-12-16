@@ -27,6 +27,7 @@ use uuid::Uuid;
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon};
+use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
@@ -249,7 +250,11 @@ fn remap_blocks_with_images(
                 }
                 remap_runs(caption, ids)
             }
-            BlockContent::Divider | BlockContent::Breadcrumb | BlockContent::Code { .. } => {}
+            // A verse points at the ONT site, never at a leaf: nothing to remap.
+            BlockContent::Divider
+            | BlockContent::Breadcrumb
+            | BlockContent::Code { .. }
+            | BlockContent::Verse { .. } => {}
         }
         remap_blocks_with_images(&mut block.children, ids, images);
     }
@@ -404,11 +409,39 @@ fn blocks_to_markdown(
             ),
             BlockContent::Embed { url } if url.starts_with("pinkha://") => continue,
             BlockContent::Embed { url } => format!("{indent}{url}"),
+            BlockContent::Verse { reference, passage } => {
+                match verse_to_markdown(reference, passage.as_ref(), &indent) {
+                    Some(quote) => quote,
+                    None => continue,
+                }
+            }
             BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
         };
         out.push(line);
         blocks_to_markdown(&block.children, depth + 1, title_of_leaf, out);
     }
+}
+
+/// A verse block as a quotation, followed by where it comes from: the
+/// attribution and the link travel with the text, wherever it is pasted.
+/// `None` for a reference that names no passage (nothing to point at).
+fn verse_to_markdown(
+    reference: &str,
+    passage: Option<&VersePassage>,
+    indent: &str,
+) -> Option<String> {
+    let parsed = VerseReference::parse(reference).ok()?;
+    let source = match passage {
+        Some(p) => format!("{}, {ONT_ATTRIBUTION}", p.label()),
+        None => ONT_ATTRIBUTION.to_string(),
+    };
+    let mut lines = Vec::new();
+    if let Some(p) = passage {
+        lines.push(format!("{indent}> {}", p.plain_text()));
+        lines.push(format!("{indent}>"));
+    }
+    lines.push(format!("{indent}> — {source} · {}", parsed.web_url()));
+    Some(lines.join("\n"))
 }
 
 /// The leaf as Markdown, for any app that is not Pinkha. Sub-pages appear as

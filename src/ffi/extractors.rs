@@ -19,7 +19,7 @@ use super::{PinkhaApi, PinkhaError};
 /// "there is no reactor running" because reqwest registers I/O with Tokio
 /// directly. We sidestep this by exposing the import endpoints as synchronous
 /// FFI methods and `block_on`-ing the extractor future on this runtime.
-fn tokio_runtime() -> &'static tokio::runtime::Runtime {
+pub(super) fn tokio_runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
