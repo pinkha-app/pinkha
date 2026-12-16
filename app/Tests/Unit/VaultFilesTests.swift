@@ -208,3 +208,55 @@ struct VaultPathsTests {
             == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
     }
 }
+
+/// The helpers of `readMany`'s batches (#482): the refusal of a dataless
+/// file, and the queue that runs at the caller's quality of service.
+@Suite("Vault files — batch reads")
+struct DatalessReadsTests {
+
+    @Test func edeadlkIsTheRefusalOfADatalessFile() {
+        let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(EDEADLK))
+        #expect(DatalessReads.isRefusal(posix))
+        // What `Data(contentsOf:)` throws, measured on an evicted iCloud
+        // Drive file: Cocoa 256 over POSIX 11.
+        let wrapped = NSError(
+            domain: NSCocoaErrorDomain, code: CocoaError.fileReadUnknown.rawValue,
+            userInfo: [NSUnderlyingErrorKey: posix])
+        #expect(DatalessReads.isRefusal(wrapped))
+    }
+
+    @Test func otherErrorsAreNotARefusal() {
+        #expect(!DatalessReads.isRefusal(NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT))))
+        #expect(!DatalessReads.isRefusal(NSError(domain: NSCocoaErrorDomain, code: CocoaError.fileReadNoSuchFile.rawValue)))
+        #expect(!DatalessReads.isRefusal(NSError(
+            domain: NSCocoaErrorDomain, code: CocoaError.fileReadUnknown.rawValue,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))])))
+    }
+
+    /// The thread's policy is off inside, and back as it was after — even
+    /// when the body throws: the accessor's thread belongs to a pool.
+    @Test func materialisationIsOffInsideAndRestoredAfter() {
+        let before = DatalessReads.currentPolicy
+        let inside = DatalessReads.withoutMaterializing { DatalessReads.currentPolicy }
+        #expect(inside == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        #expect(DatalessReads.currentPolicy == before)
+
+        struct Boom: Error {}
+        #expect(throws: Boom.self) { try DatalessReads.withoutMaterializing { throw Boom() } }
+        #expect(DatalessReads.currentPolicy == before)
+    }
+
+    @Test(arguments: [QualityOfService.utility, .userInitiated, .background, .userInteractive])
+    func theAccessorQueueRunsAtTheCallersQuality(_ quality: QualityOfService) {
+        let seen = LockedValue(QualityOfService.default)
+        let done = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            seen.set(CoordinatedVaultFiles.qualityOfCallingThread())
+            done.signal()
+        }
+        thread.qualityOfService = quality
+        thread.start()
+        done.wait()
+        #expect(seen.get() == quality)
+    }
+}

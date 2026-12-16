@@ -221,4 +221,8 @@ public final class LockedValue<Value: Sendable>: @unchecked Sendable {
     public func set(_ newValue: Value) {
         lock.withLock { value = newValue }
     }
+
+    public func update(_ change: (inout Value) -> Void) {
+        lock.withLock { change(&value) }
+    }
 }

@@ -220,3 +220,137 @@ struct ICloudVaultKeysTests {
         #expect(try api.vaultConflictedLeaves() == [calm.id])
     }
 }
+
+/// Another app that writes the way coordination allows and nothing more:
+/// in place, in small pieces, under a coordinated write of the file. A read
+/// that is not coordinated with this file can land between two pieces —
+/// a coordinated read of the vault folder does not make it wait (header
+/// `NSFileCoordinator.h`, PHASE-2-VAULT-APP § 1.6 ter).
+private final class InPlaceWriter: @unchecked Sendable {
+    // `@unchecked`: `stop` and `written` are guarded by `lock`.
+    private let lock = NSLock()
+    private var stop = false
+    private var written = 0
+    private let urls: [URL]
+    private let versions: [Data]
+    private let done = DispatchSemaphore(value: 0)
+
+    init(urls: [URL], versions: [Data]) {
+        self.urls = urls
+        self.versions = versions
+    }
+
+    /// Whole files written so far.
+    var count: Int { lock.withLock { written } }
+
+    /// Blocks until `files` whole files are written.
+    func wait(for files: Int) {
+        while count < files { Thread.sleep(forTimeInterval: 0.001) }
+    }
+
+    func start() {
+        let thread = Thread { [self] in
+            var turn = 0
+            while !lock.withLock({ stop }) {
+                let url = urls[turn % urls.count]
+                let version = versions[(turn / urls.count + 1) % versions.count]
+                var error: NSError?
+                NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: [], error: &error) { target in
+                    guard let handle = try? FileHandle(forWritingTo: target) else { return }
+                    defer { try? handle.close() }
+                    try? handle.truncate(atOffset: 0)
+                    var offset = 0
+                    while offset < version.count {
+                        let end = min(offset + 1_024, version.count)
+                        try? handle.write(contentsOf: version[offset..<end])
+                        offset = end
+                        // Widens the window in which the file is half
+                        // written; asserts nothing about time.
+                        usleep(100)
+                    }
+                }
+                lock.withLock { written += 1 }
+                turn += 1
+            }
+            done.signal()
+        }
+        thread.start()
+    }
+
+    func finish() {
+        lock.withLock { stop = true }
+        done.wait()
+    }
+}
+
+@Suite("readMany — one coordinated read per file, granted by batch (#482)", .serialized)
+struct CoordinatedBatchReadTests {
+
+    /// While another app rewrites files in place under coordination,
+    /// `readMany` returns every file whole — its fingerprint is one of the
+    /// versions written —, never reads a ghost, and skips nothing: each path
+    /// comes back, in order, with its bytes or its failure.
+    @Test func filesRewrittenDuringABatchAreReadWhole() throws {
+        let vault = try ICloudVault(leaves: 0); defer { vault.cleanUp() }
+        let busy = (0..<24).map { "Busy/Note\($0).md" }
+        // Three versions of the same length, so that a torn read cannot hide
+        // behind a size: a mix of two would hash to none of them.
+        let versions = ["a", "b", "c"].map { Data(String(repeating: $0, count: 64 * 1_024).utf8) }
+        let known = Set(versions.map(VaultFingerprint.of))
+        for path in busy {
+            try versions[0].write(to: vault.root.appendingPathComponent(path).creatingParent())
+        }
+        // A ghost under its real name, its bytes still on disk: what a read
+        // that does not check first would open — and, on a device, download.
+        try vault.write("Away.md", "# Away\n")
+        vault.iCloud.evict("Away.md")
+        let paths = busy + ["Away.md", "Missing.md"]
+
+        let files = CoordinatedVaultFiles(
+            root: vault.root, presenter: VaultRootPresenter(root: vault.root),
+            iCloud: vault.iCloud, inICloud: true)
+        let writer = InPlaceWriter(urls: busy.map { vault.root.appendingPathComponent($0) }, versions: versions)
+        writer.start()
+        // One file rewritten before the first batch: the reads must see two
+        // versions at least. Then batches go on until the writer has
+        // rewritten every file twice more while they ran — counted, not
+        // timed (#467).
+        writer.wait(for: 1)
+        let target = writer.count + 2 * busy.count
+        var seen = Set<String>()
+        var batches = 0
+        while batches < 20 || writer.count < target {
+            batches += 1
+            let reads = try files.readMany(paths: paths)
+            #expect(reads.map(\.path) == paths, "every path, in order: none skipped")
+            for read in reads.prefix(busy.count) {
+                let bytes = try #require(read.contents, "\(read.path): \(String(describing: read.failure))")
+                let fingerprint = VaultFingerprint.of(bytes)
+                #expect(known.contains(fingerprint), "\(read.path) is torn: \(bytes.count) bytes")
+                seen.insert(fingerprint)
+            }
+            #expect(reads[busy.count].contents == nil)
+            #expect(reads[busy.count].failure == .NotDownloaded(path: "Away.md"))
+            #expect(reads[busy.count + 1].failure == .NotFound(path: "Missing.md"))
+        }
+        writer.finish()
+        #expect(seen.count > 1, "the reads saw more than one version")
+        // One grant per call (26 paths, one batch), never one per file.
+        #expect(files.readCoordinations.get() == ReadCoordinations(batches: batches, singles: 0))
+    }
+}
+
+/// A presenter of the vault root, as the app's: the reader's coordinator
+/// carries it, the writer's does not.
+private final class VaultRootPresenter: NSObject, NSFilePresenter, @unchecked Sendable {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    init(root: URL) { presentedItemURL = root }
+}
+
+private extension URL {
+    func creatingParent() throws -> URL {
+        try FileManager.default.createDirectory(at: deletingLastPathComponent(), withIntermediateDirectories: true)
+        return self
+    }
+}
