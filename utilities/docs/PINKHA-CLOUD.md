@@ -294,7 +294,7 @@ partagé avec ONT**, ressources étiquetées `project=pinkha` ; **alerte budget 
 5 €/mois** filtrée sur cette étiquette ; pages servies par CloudFront au plan
 **flat-rate Free** (0 $/mois, 1 M requêtes, 100 Go, sans dépassement facturé —
 un plafond dur) ; API de publication bornée par le throttling d'API Gateway ;
-code serveur **dans ce dépôt** (`server/`, crate du workspace), pour que le
+code serveur **dans ce dépôt** (`server/api`, son propre workspace Cargo pour tenir le SDK AWS hors du cœur ; il dépend du crate `crates/publish-api`), pour que le
 contrat app ↔ serveur évolue dans la même PR — sans la double synchro qu'on
 subit avec `notion-proxy`. Région **eu-west-3** (RGPD) ; certificats ACM
 d'`api.`/`mcp.` dans cette région, ceux des pages (CloudFront) en us-east-1 ;

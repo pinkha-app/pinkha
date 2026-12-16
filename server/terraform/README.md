@@ -54,6 +54,7 @@ reader ── https://pages.pinkha.app/<id> ──► CloudFront (no JS, CSP, 5-
    the AWS provider can do it, and what happens past the plan's limits
    (throttling or refusal). Check before relying on it.
 
+The server code is [`server/api`](../api/README.md), its own Cargo workspace.
 The API contract (routes, token, App Attest, limits) is
 [`utilities/docs/PUBLISH-API.md`](../../utilities/docs/PUBLISH-API.md), its types
 the `crates/publish-api` crate.

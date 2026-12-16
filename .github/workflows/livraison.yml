@@ -97,6 +97,9 @@ on:
       - "utilities/docs/**"
       # Outillage interne : ne produit pas une ligne du binaire.
       - "crates/pinkha-mcp/**"
+      # La Lambda de publication : déployée par `cargo lambda deploy`, jamais
+      # dans le binaire de l'app.
+      - "server/**"
       # Captures et vitrine de la fiche : elles partent par `fiche.yml`,
       # jamais dans le binaire. Les retoucher ne doit pas dépenser une place
       # de téléversement.
