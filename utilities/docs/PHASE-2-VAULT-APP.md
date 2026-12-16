@@ -583,7 +583,7 @@ Application Support/Pinkha/
   (la bulle de création), l'instantané classique au passage en arrière-plan
   ne tourne pas (donc sa rotation non plus, § 6.3), et l'alerte « bibliothèque
   vide » ne propose pas d'instantané classique.
-- **Le relevé du lancement** compare chaque vault à lui-même (une clé de
+- **Le relevé du lancement** (verdict calculé par Rust depuis S3, § 3.6) compare chaque vault à lui-même (une clé de
   trousseau par vault), sans mesure de disque ; un vault inaccessible donne
   `vaultUnreachable` **sans** remplacer le relevé précédent, pour que le
   lancement réussi suivant se compare à la dernière fois où l'on a vu le
@@ -745,6 +745,48 @@ iCloud qui apporte la version de l'iPad) :
 - **une rafale en cours** → on ne recharge pas sous l'utilisateur ; la
   sauvegarde suivante passe par la garde d'empreinte (§ 4.3) et tombe sur le
   choix de conflit.
+
+### 3.6 Tranché dans S3 (les signaux)
+
+- **`VaultWatcher`** possède les trois signaux d'un vault ouvert ; il naît
+  dans `VaultOpener` **avant** `CoordinatedVaultFiles`, dont chaque
+  coordinateur reçoit son *presenter*.
+- **Anti-rebond** : `VaultChangeQueue`, un ensemble de chemins sales sous
+  verrou ; 500 ms sans signal → un lot. Le vault lui-même (ou
+  `presentedItemDidChange`, un déplacement ou une suppression de la racine)
+  vaut « tout relire ». `PinkhaStore.refreshVault` n'en lance **qu'un à la
+  fois**, hors du fil principal ; un lot arrivé pendant ce temps attend,
+  fusionné aux autres (« tout » l'emporte).
+- **Le *presenter*** marque aussi `presentedSubitemDidAppear` (s'il vient, il
+  ne coûte rien) et `presentedSubitem(at:didResolve:)`. Rappel de S1 : il
+  entend nos propres écritures ; la relecture les retrouve identiques et ne
+  rend aucun id (test `ourOwnWritesAreNotNews`).
+- **`NSMetadataQuery`** seulement pour `pinkha_cloud`, sur sa propre file
+  série, et filtrée sur la racine du vault : la portée couvre tout
+  `Documents/`, donc aussi `Snapshots/` et `Diagnostics/`.
+- **Télécharger d'avance** (§ 3.2) : pour `pinkha_cloud`, à l'ouverture,
+  **avant** le premier passage, une énumération demande chaque `.md`,
+  `.base`, `.pinkha.yaml` non téléchargé. Les arrivées passent par les
+  signaux.
+- **Cycle de vie** : retrait du *presenter* (et arrêt de la requête) à
+  `.background`, retour à `.active` **suivi d'une relecture complète** —
+  seulement s'il avait été retiré, pour ne pas relire deux fois au
+  démarrage.
+- **Éditeur ouvert** : `TabManager.vaultFilesChanged(leafIds:)` →
+  `LeafViewModel.reloadAfterExternalChange()`. Sans rafale en cours, la
+  feuille se recharge et l'historique d'annulation est vidé (il décrivait
+  l'ancien texte) ; avec une rafale, rien — la sauvegarde rencontre la
+  garde (S4). Une feuille fantôme ouverte affiche l'erreur « encore dans
+  iCloud » et se recharge seule quand le fichier arrive.
+- **Feuilles fantômes** : rangée à 50 % d'opacité avec l'icône
+  `icloud.and.arrow.down`, d'après `vault_unavailable_leaves()` lu à chaque
+  `load()`.
+- **Le relevé du lancement passe par Rust** : R7 a livré
+  `vault_launch_record` et `evaluate_vault_launch` en parallèle de S2 ;
+  `LaunchCensus.recordVault` les emploie désormais (règle Rust-first), Swift
+  ne garde que le relevé précédent dans le trousseau.
+- **D4 non câblé** : `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope`
+  n'est pas employé ; s'il marche sur l'iPhone, il s'ajoutera.
 
 ---
 

@@ -6909,6 +6909,23 @@
           }
         }
       }
+    },
+    "In iCloud, not downloaded yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In iCloud, not downloaded yet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans iCloud, pas encore téléchargée"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

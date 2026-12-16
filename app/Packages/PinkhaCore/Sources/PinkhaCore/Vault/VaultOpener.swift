@@ -17,7 +17,7 @@ public enum VaultStatus: Equatable, Sendable {
 
 /// What opening a vault gave.
 public enum VaultOpening: Sendable {
-    case opened(api: PinkhaApi, access: VaultAccess)
+    case opened(api: PinkhaApi, access: VaultAccess, watcher: VaultWatcher)
     case unreachable(record: VaultRecord?, failure: VaultAccessFailure)
 }
 
@@ -41,12 +41,18 @@ public enum VaultOpener {
         case .success(let opened): access = opened
         case .failure(let failure): return .unreachable(record: registry.record(key: key), failure: failure)
         }
+        // The watcher's presenter goes to every coordinator of the vault
+        // (`init(filePresenter:)`), so it exists before the files do (§ 1.5).
+        let watcher = VaultWatcher(root: access.root, watchesContainer: access.record.kind == .pinkhaCloud)
+        if access.record.kind == .pinkhaCloud {
+            VaultWatcher.downloadAhead(root: access.root)
+        }
         do {
             let api = try PinkhaApi.openVault(
-                files: CoordinatedVaultFiles(root: access.root),
+                files: CoordinatedVaultFiles(root: access.root, presenter: watcher.presenter),
                 indexPath: try registry.indexPath(for: key),
                 cacheDir: try registry.cacheDirectory(for: key))
-            return .opened(api: api, access: access)
+            return .opened(api: api, access: access, watcher: watcher)
         } catch {
             access.close()
             let detail = (error as? PinkhaError)?.userMessage ?? error.localizedDescription
