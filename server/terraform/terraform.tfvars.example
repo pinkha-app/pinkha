@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars (gitignored).
+alert_email  = "you@example.com"
+pages_domain = "pages.pinkha.app"
+# api_domain = "api.pinkha.app"
+# api_zip    = "../../target/lambda/pinkha-server/bootstrap.zip"
