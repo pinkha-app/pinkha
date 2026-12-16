@@ -34,6 +34,11 @@ struct LeafConflictModifier: ViewModifier {
                     .accessibilityHint(Text("Choose which version to keep"))
                 }
             }
+            .task(id: vm.leafId) {
+                // A walk reuses iCloud's last answer for an unchanged file;
+                // opening the leaf asks again (PHASE-2-VAULT-APP § 3.7).
+                store.recheckVaultLeaf(vm.leafId)
+            }
             .sheet(isPresented: $showingVersions) {
                 VaultConflictSheet(leafId: vm.leafId) {
                     vm.reloadDiscardingEdits()

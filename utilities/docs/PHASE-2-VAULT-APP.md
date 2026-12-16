@@ -616,6 +616,13 @@ fichier **caché** `.a.txt.icloud` (une *property list*) dans
 conteneur de l'app ; pour iOS 26/27, et pour un dossier **externe** comme
 celui d'Obsidian, rien de récent ne le confirme. Étape D3 du § 8.
 
+**Ce qu'on sait depuis #481** (§ 3.7) : Apple décrit des fichiers
+**_dataless_** dans iCloud Drive sur iOS depuis 16.4 au moins — le fichier
+sous son vrai nom, sa taille gardée, le drapeau `SF_DATALESS` dans
+`st_flags` (notes de version d'iOS 16.4 ; TN3150). Sur le Mac (macOS 27),
+`brctl evict` donne exactement cela, et aucun `.X.icloud`. Pinkha reconnaît
+les deux formes ; laquelle l'iPhone montre reste à voir (D3, D6).
+
 **Conséquence immédiate pour le store actuel.** Il ignore tout nom qui commence
 par `.` et laisse hors de l'index un fichier illisible (`first_read` :
 `let Ok(text) = self.fs.read(path) else { return Ok(None) }`). Sur un iPhone
@@ -787,6 +794,128 @@ iCloud qui apporte la version de l'iPad) :
   ne garde que le relevé précédent dans le trousseau.
 - **D4 non câblé** : `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope`
   n'est pas employé ; s'il marche sur l'iPhone, il s'ajoutera.
+
+### 3.7 Les clés iCloud d'un vault dans iCloud — mesuré (#481)
+
+**Le problème.** #480 a cessé de demander les clés iCloud pour un vault hors
+d'iCloud. Un vault **dans** iCloud — le vault Pinkha
+(`<conteneur>/Documents/Library/`), ou un dossier choisi dans iCloud Drive
+comme `Obsidian/<vault>` — les demandait encore pour chaque entrée de chaque
+`walk` :
+
+- `isUbiquitousItem` ;
+- `ubiquitousItemDownloadingStatus` ;
+- `ubiquitousItemHasUnresolvedConflicts`.
+
+#### Ce que disent la doc et les forums
+
+| Question | Réponse | Source |
+|---|---|---|
+| `enumerator(at:includingPropertiesForKeys:)` lit-il ces clés en lot ? | la doc dit seulement que les valeurs sont « *pre-fetched* » et « *cached in the corresponding NSURL objects* » ; rien sur les clés iCloud. **Mesuré : non** (tableau ci-dessous) | doc `enumerator(at:…)` ; Quinn « The Eskimo! », Swift Forums 13842 (2025) : lire les attributs pendant l'énumération passe par `getattrlistbulk` |
+| `contentsOfDirectory(at:includingPropertiesForKeys:)` ? | même texte. **Mesuré : non** | doc `contentsOfDirectory(at:…)` |
+| Le cache d'une URL | « *first checks if the URL instance already caches…* » ; sur le fil principal, le cache se vide au tour suivant de la boucle ; ailleurs, rien ne dit qu'il se vide (en-tête `NSURL.h`) | doc `resourceValues(forKeys:)`, `removeAllCachedResourceValues()` |
+| `NSMetadataQuery` | les clés `NSMetadataUbiquitousItemDownloadingStatusKey` et `…HasUnresolvedConflictsKey` existent par résultat ; **rien ne dit** que les lire évite un aller-retour, ni qu'un prédicat sur les conflits marche. Et la requête est arrêtée en arrière-plan (§ 3.4), là où tourne l'instantané | doc `NSMetadataItem`, `results`, `resultCount` ; guide d'archive *iCloud File Management* |
+| Un dossier externe | pas de requête : FB9631965, aucun correctif signalé ; en 2025 un *external container* ne voit encore que ses enfants directs | forum 689468 ; forum 783958 (extrait) |
+| La forme d'un fantôme sur iOS | **fichier *dataless*** (drapeau APFS `SF_DATALESS`) dans iCloud Drive sur iOS depuis 16.4 au moins ; « *Remove Download* » dans Fichiers en crée un. Les `.X.icloud` : aucune source Apple récente ne dit qu'ils ont disparu des conteneurs d'app, et des tiers se contredisent | notes de version d'iOS 16.4 (105009536) ; TN3150 ; `sys/stat.h` d'iPhoneOS27.3 (`SF_DATALESS 0x40000000`) |
+| `stat`/`lstat` d'un fichier *dataless* le télécharge-t-il ? | TN3150 le teste par `stat` et `st_flags` ; il ne prévient que pour les **dossiers** intermédiaires *dataless* | TN3150 |
+| `presentedSubitem(at:didGain:)` est-il fiable ? | doc : appelé aussi pour un sous-dossier ; mais plusieurs témoignages disent que seul `presentedSubitemDidChange(at:)` vient à coup sûr | doc ; forum 689468 ; TN2336 |
+| Une API en lot côté *File Provider* | aucune pour une app qui n'est pas le fournisseur | doc `NSFileProviderManager` |
+
+Mesure tierce concordante : DigUp (PR 107, octobre 2026, macOS 27) a retiré
+les mêmes clés pour la même raison, « *about 1.2 ms per entry against
+0.02 ms* », et lit `SF_DATALESS` dans son `lstat` à la place.
+
+#### Ce qu'on a mesuré (Mac)
+
+MacBook Pro M3 Max, macOS 27.3 bêta, le 2026-12-16. Dossier jetable
+`iCloud Drive/pinkha-perf-<horodatage>/` : 25 dossiers × 100 `.md` + un
+README, soit **2 526 entrées**. Charge de l'hôte 60–370 (d'autres sessions
+compilaient) : ce sont des fourchettes, pas des points. Trois passages par
+ligne.
+
+| Ce que demande la boucle de `walk` | Temps |
+|---|---|
+| clés locales seulement | **14–16 ms** |
+| les trois clés, annoncées à l'énumérateur | 3,2–3,5 s |
+| les trois clés, non annoncées | 2,7–8,9 s |
+| `isUbiquitousItem` seule | 0,36–0,63 s |
+| `ubiquitousItemDownloadingStatus` seule | 2,6–7,1 s |
+| `ubiquitousItemHasUnresolvedConflicts` seule | 2,7–4,5 s |
+| `contentsOfDirectory(at:includingPropertiesForKeys:)` récursif, les trois | 2,8–4,4 s |
+| clés locales + `lstat` (`SF_DATALESS`) de chaque fichier | **24–30 ms** |
+
+**Conclusions.**
+
+1. Les annoncer à l'énumérateur ne change rien : c'est **un aller-retour par
+   URL**, ~1–3 ms, quel que soit le chemin d'appel.
+2. Les deux clés coûteuses le sont autant seules qu'ensemble : un appel de
+   `resourceValues` = un aller-retour. Ne demander que les conflits ne fait
+   rien gagner.
+3. Après `brctl evict` de 41 puis 58 fichiers : **le drapeau `SF_DATALESS` et
+   `notDownloaded` coïncident fichier pour fichier**, sous le vrai nom, taille
+   gardée, et aucun `.X.icloud`. Le test coûte ~4 µs par fichier.
+
+#### Ce qui a changé
+
+Un vault dans iCloud ne demande plus les clés que là où la réponse a pu
+changer. `CoordinatedVaultFiles` garde un **registre** (`ICloudStatusLedger`) :
+pour chaque fichier, la dernière réponse d'iCloud et la date et la taille
+pour lesquelles elle a été donnée.
+
+| Le fichier, dans un `walk` | Ce qui est demandé |
+|---|---|
+| `.X.icloud` | rien : un fantôme par son nom (inchangé) |
+| *dataless* (`lstat`, `SF_DATALESS`) | les clés : c'est peut-être un fantôme |
+| même date et même taille que la dernière réponse, qui n'était pas un fantôme | **rien** : la réponse retenue, conflits compris |
+| autre (nouveau, modifié, ancien fantôme) | les clés, puis retenues |
+| un dossier | rien : ni octets à télécharger, ni versions |
+
+- `stat(path)` demande **toujours** et met le registre à jour : c'est par là
+  qu'un signal apprend la vérité (`refresh_vault(paths)` fait un `stat` par
+  chemin).
+- `readMany` ne demande que pour un fichier *dataless* ou que le registre
+  connaît comme fantôme. `read` et `writeAtomic` (un fichier) demandent
+  toujours : écrire sur un fantôme fabriquerait un conflit (§ 3.2).
+- `downloadAhead` choisit ses fichiers par le nom et par `SF_DATALESS`, sans
+  aller-retour.
+- Le registre vit en mémoire, par vault ouvert : **le premier `walk` après
+  le lancement demande tout**, comme avant. Les suivants — le `refresh` du
+  retour au premier plan, celui de l'instantané en arrière-plan — ne
+  demandent presque rien.
+
+**Ce qu'un `walk` ne peut plus voir**, et qui le rattrape :
+
+| Cas | Qui le voit |
+|---|---|
+| une version en conflit arrive, le fichier garde sa date (la version locale a gagné), app au premier plan | `presentedSubitem(at:didGain:)` → `stat` |
+| la même chose, app en arrière-plan ou suspendue | ouvrir la feuille (`recheckVaultLeaf`, un `stat`) ; sinon le **balayage** |
+| un conflit résolu ailleurs | `didResolve` ; sinon le balayage |
+| une éviction | `SF_DATALESS` : le `walk` suivant demande |
+
+**Le balayage** (`sweepConflicts`) redemande les clés de chaque fichier
+retenu, hors du fil principal, et envoie les chemins dont la réponse a
+changé au prochain `refresh`. Il part au retour au premier plan, **au plus
+une fois toutes les 10 minutes**, et s'arrête au passage en arrière-plan
+(un balayage interrompu sera repris au retour suivant). Le premier n'est
+dû que 10 minutes après l'ouverture : le premier `walk` venait de tout
+demander. Il ne concurrence donc ni l'instantané ni le `refresh` du retour.
+
+**Pourquoi pas la `NSMetadataQuery`** : elle ne vaut que pour le conteneur
+(FB9631965) ; elle est arrêtée en arrière-plan, là où tourne l'instantané ;
+et rien de documenté ne dit que lire ses attributs évite l'aller-retour. Le
+registre sert les deux sortes de vault. Si D6 montre que le premier `walk`
+reste trop lent sur l'iPhone, l'étape suivante est de remplir le registre
+depuis ses résultats pour le vault Pinkha.
+
+**⚠️ non confirmé sur l'iPhone** : que le drapeau `SF_DATALESS` y marque
+chaque fantôme. Le Mac le montre, TN3150 et les notes d'iOS 16.4 le
+décrivent pour iOS, mais aucun appareil ne l'a montré ici. Le premier `walk`
+le vérifie de lui-même : il demande tout, compare au drapeau et écrit le
+compte des désaccords dans le journal (`iCloud walk: … disagreements`).
+Étape D6 du § 8.3. Si un fantôme n'était pas marqué, le registre le
+retiendrait tout de même comme fantôme (un fantôme n'est jamais réutilisé),
+et un fichier évincé plus tard sans le drapeau resterait indexé tel quel :
+l'ouvrir passe par `read`, qui demande à iCloud.
 
 ---
 
@@ -1526,14 +1655,49 @@ deux `walk` d'avant la font échouer (vérifié). Côté Swift :
 
 #### Ce qui reste
 
-- **Un vault dans iCloud** (`pinkhaCloud`, ou un dossier choisi dans iCloud
-  Drive) demande toujours les clés iCloud de chaque entrée : il en a besoin
-  (fantômes, conflits). Le simulateur n'a pas de compte iCloud : ce coût n'a
-  pas pu être mesuré ici. **À mesurer sur l'iPhone** — et, s'il est du même
-  ordre, lire l'état de téléchargement dans les résultats de la
-  `NSMetadataQuery` (§ 3.3) plutôt que fichier par fichier.
-- `readMany` reste ~0,45 s pour 2 500 fichiers au premier plan : une
-  coordination par fichier, exigée par Apple à l'intérieur du `prepare`.
+- ~~Un vault dans iCloud demande toujours les clés iCloud de chaque
+  entrée~~ — traité par #481 (§ 3.7) ; mesures ci-dessous.
+- `readMany` reste ~0,45 s pour 2 500 fichiers au premier plan sur le
+  simulateur : une coordination par fichier, exigée par Apple à l'intérieur
+  du `prepare`. **Dans iCloud Drive, c'est désormais le coût principal de
+  l'instantané** (ci-dessous).
+
+#### Un vault dans iCloud, avant / après #481 (Mac)
+
+La vraie `CoordinatedVaultFiles` et le vrai store Rust (`PinkhaApi`, liés à
+un binaire jetable, `--release`), sur le dossier iCloud Drive jetable du
+§ 3.7 : 2 526 entrées, dont 58 fichiers évincés (`brctl evict`) avant chaque
+passage. « Arrière-plan » : le même binaire sous `taskpolicy -b`, la
+politique d'arrière-plan de macOS (E/S et CPU bridés) — l'approximation la
+plus proche, sur le Mac, d'une app iOS passée en arrière-plan. Charge de
+l'hôte 12–300.
+
+| Phase | Avant | Après |
+|---|---|---|
+| `walk` à froid (le premier après l'ouverture) | 5,4–7,9 s | 4,5–6,6 s (*) |
+| `walk` ensuite | 2,9–5,6 s | **0,12–0,89 s** (***) |
+| `refresh_vault(nil)` | 2,5–10,0 s | **0,12–0,19 s** |
+| instantané (`snapshot_vault`) | 7,8–11,3 s | 3,3–4,1 s |
+| dont `readMany` des 2 501 fichiers | 6,9–7,4 s | 3,6–4,3 s |
+| **arrière-plan** — `walk` ensuite | 7,6–7,8 s | **0,24–0,30 s** |
+| **arrière-plan** — `refresh_vault(nil)` | 6,6–23,5 s | **0,22–2,1 s** (**) |
+| **arrière-plan** — instantané | 12,9–36,6 s | 4,6–15,5 s |
+| **arrière-plan** — `readMany` | 7,3–9,2 s | 10,3–12,5 s |
+
+(*) Le premier `walk` demande tout, comme avant : le registre est vide.
+(**) 2,1 s : le premier `refresh` relisait les 48 fantômes arrivés entre-temps.
+(***) Les 58 fichiers *dataless* sont redemandés à chaque `walk` (~1–3 ms
+chacun) : 0,12–0,21 s sur cinq passages, 0,89 s sur un.
+
+**Ce qui reste de l'instantané : les lectures coordonnées.** Mesuré à part,
+dans le même dossier : 2 500 lectures coordonnées une à une dans un
+`prepare` prennent **2,2–2,3 s** ; une seule lecture coordonnée du dossier
+puis 2 500 lectures simples, **36 ms** ; les lectures simples seules,
+66–245 ms. Dans iCloud Drive, chaque coordination parle au fournisseur de
+fichiers. Remplacer la coordination par fichier par celle du dossier est une
+question de correction autant que de vitesse (ce qu'Apple garantit à un
+lecteur qui coordonne un dossier, et pas ses fichiers) : à trancher doc en
+main, dans un chantier à part (#482).
 
 ---
 
@@ -1564,6 +1728,7 @@ document quand elle tranche quelque chose.
 | **S5** Swift — sonde corbeille | `TrashProbe` DEBUG (§ 5.3) | format du rapport | — | appareil seulement | **aucune** : peut partir dès aujourd'hui |
 | **R6** purge selon la sonde | le tableau de décision du § 5.3 appliqué | — | contrat : purge refusée par vault « choisi » si décidé | — | S5 (résultats), S1 |
 | **R7** instantanés du vault | `snapshot_vault`, rotation, « restaurer les manquantes », export, `LaunchCensus` par vault | rotation : jamais le dernier non vide ; restauration ne remplace jamais | instantané pris pendant une écriture : cohérent fichier par fichier | e2e : vault supprimé → restauré depuis l'instantané, toutes les feuilles par `id` | R5, R3 |
+| **#481** Swift — clés iCloud d'un vault dans iCloud | registre des réponses, filtre `SF_DATALESS`, balayage des conflits, `recheckVaultLeaf` (§ 3.7) | plan du registre, échéance du balayage | `ICloudVaultKeysTests` : un iCloud simulé compte les allers-retours — zéro pour un `refresh` et un instantané d'un vault inchangé, 3 comme 60 feuilles ; fantôme jamais supprimé ; conflit qui survit à la réutilisation | D6 | #480 |
 | **S6** Swift — le filet du vault dans l'app (#473) | instantané au passage en arrière-plan, `VaultBackupView` (liste, « restaurer les manquantes », export), relevé → restauration (§ 6.3, « Câblé dans S6 ») | cadence par série, dossier jamais dans le vault, modèle de la vue (service simulé) | `PinkhaApi.openVault` + `CoordinatedVaultFiles` : instantané → deux feuilles effacées → restaurées à l'octet, rien d'autre touché | UI : en attente ; D9 | R7, S2 |
 
 ### 8.2 Ce qui peut avancer en parallèle
@@ -1595,10 +1760,64 @@ Chaque étape se fait sur une **build `device`** installée par
 | D3 | S1 | sur le Mac, créer 50 notes dans le vault Pinkha et dans le vault Obsidian ; sur l'iPhone, **sans les ouvrir**, journaliser `walk` | on sait enfin la forme d'un fantôme (`.X.icloud` ou nom réel + `notDownloaded`) dans les **deux** cas ; la Library les montre toutes, grisées |
 | D4 | S3 | retester `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope` sur le vault Obsidian | on note si elle rend quelque chose sur iOS 26/27 |
 | D5 | S3 | éditer une note dans Obsidian (Mac) pendant que Pinkha (iPhone) est ouvert sur une autre, puis sur la même | la Library se met à jour en < 5 s ; la feuille ouverte se recharge, ou propose le choix si l'on tapait |
-| D6 | R3 + S2 | ouvrir un vault de 2 500 feuilles (généré par l'app depuis la bibliothèque de démo, **pas** la vraie) : premier passage, puis relance | les temps du § 7.2 sont remplacés par des mesures ; aucun *app hang* chez Sentry |
+| D6 | #481 | protocole ci-dessous : un vault de **test** de 2 500 feuilles dans iCloud Drive, choisi sur l'iPhone ; une étagère évincée ; ouverture, arrière-plan, retour | `disagreements 0` à chaque ligne `iCloud walk` ; après le premier, `asked` = le nombre de fichiers évincés ; `snapshot written` en arrière-plan sous 10 s ; aucun *app hang* chez Sentry |
 | D7 | S4 | mode avion sur l'iPhone, éditer la même feuille sur le Mac et l'iPhone, rétablir le réseau | le conflit est montré ; chaque geste du § 4.4 donne le résultat attendu ; les versions résolues disparaissent du quota |
 | D8 | S2 | activer le mode vault, l'utiliser, revenir au classique | `library_census()` classique identique à celui d'avant ; aucun instantané classique perdu |
 | D9 | R7 + S6 (câblé) | passer en arrière-plan, attendre l'instantané ; le retrouver dans Fichiers (`Pinkha ▸ Snapshots ▸ Vault ▸ <clé>`) ; restaurer les manquantes (« … » › Backup) après en avoir jeté et purgé deux ; exporter et ouvrir la feuille de partage | les deux reviennent, rien d'autre n'est touché ; le compte rendu nomme les deux chemins et la copie `…-before-restore` |
+
+#### D6 — mesurer un vault dans iCloud sur l'iPhone (#481)
+
+Ce que le Mac ne peut pas dire : le temps d'un aller-retour au démon iCloud
+sur l'iPhone, et si iOS marque chaque fantôme `SF_DATALESS`. **Jamais la
+vraie bibliothèque** : un dossier de test dans iCloud Drive, choisi comme
+vault. Le vault Pinkha par défaut ne se mesure qu'en lecture du journal,
+sans rien y écrire.
+
+1. **Sur le Mac**, créer le dossier de test (aucune donnée réelle) :
+
+   ```sh
+   D="$HOME/Library/Mobile Documents/com~apple~CloudDocs/pinkha-perf-$(date +%Y%m%d-%H%M%S)"
+   mkdir "$D"
+   for s in $(seq -w 1 25); do mkdir "$D/shelf-$s"
+     for n in $(seq -w 1 100); do
+       printf '# Perf leaf %s/%s\n\nTest only.\n' $s $n > "$D/shelf-$s/perf-leaf-$n.md"
+     done
+   done
+   ```
+
+   Attendre que le Finder ne montre plus de flèche d'envoi sur le dossier.
+2. **Sur l'iPhone, dans Fichiers** : ouvrir le dossier ; sur `shelf-01`,
+   appui long ▸ **Supprimer le téléchargement** (« *Remove Download* ») : ses
+   100 fichiers deviennent des fantômes (TN3150).
+3. **Sur le Mac**, ouvrir **Console**, choisir l'iPhone, filtrer
+   `subsystem:com.gloiiire.pinkha category:vault`, lancer la diffusion.
+4. **Sur l'iPhone**, build `device` (`run-on-device.sh`) ; Réglages ▸ vault ▸
+   **choisir un dossier** ▸ le dossier de test. Noter le temps entre
+   « Opening » et la Library affichée.
+5. **Lire la ligne du premier `walk`** :
+   `iCloud walk: 2525 entries, A asked, D dataless, N not downloaded,
+   P placeholders, K disagreements, T ms`. Attendu : `A` = 2 500 (chaque
+   fichier demandé une fois), **`K = 0`**, et soit `D = N = 100` (fantômes
+   *dataless*), soit `P = 100` (fantômes `.X.icloud`, alors `A` = 2 400).
+   `T` est le coût d'un aller-retour × `A` sur l'iPhone : le chiffre que le
+   simulateur ne pouvait pas donner.
+6. **Passer en arrière-plan** (écran d'accueil) et attendre ~30 s. Lire la
+   ligne `walk` suivante (`asked` attendu = `D`, les seuls fichiers
+   *dataless*) et `snapshot written in … s` (attendu sous 10 s).
+7. **Revenir dans l'app** : nouvelle ligne `walk`, même attendu que
+   l'étape 6.
+8. **Vault Pinkha par défaut** (lecture seule) : rebasculer sur lui et
+   relever les mêmes lignes, sans rien modifier.
+9. **Ranger** : mettre le dossier de test à la corbeille depuis le Finder
+   (jamais `rm`), et revenir au vault d'avant.
+
+**Si `K > 0`** : iOS ne marque pas certains fantômes `SF_DATALESS` ; la
+ligne dit combien. Le registre ne les réutilise jamais, mais un fichier
+évincé **après** le premier `walk` ne serait pas revu : il faut alors
+redemander l'état de téléchargement à chaque `walk` (son coût, `T`, est
+dans la même ligne). **Si `T` du premier `walk` dépasse quelques
+secondes** : remplir le registre depuis la `NSMetadataQuery` pour le vault
+Pinkha (§ 3.7, dernier paragraphe).
 
 ---
 
@@ -1731,6 +1950,22 @@ dont le chemin reprend celui de la page ci-dessous.
 - 689468 — *Querying imported files and folders* (2021–2024 ; DTS : FB9631965) — https://developer.apple.com/forums/thread/689468
 - 709721 — NSMetadataQuery et bookmarks de dossier (2022, sans réponse) — https://developer.apple.com/forums/thread/709721
 - 818723 — « Supprimés récemment », `.Trash`, enregistrement du *file provider* (mars 2026, DTS) — https://developer.apple.com/forums/thread/818723
+
+**iCloud : coût des clés et fichiers *dataless*** (lus le 2026-12-16, #481)
+
+- `FileManager.enumerator(at:includingPropertiesForKeys:options:errorHandler:)` — https://developer.apple.com/documentation/foundation/filemanager/enumerator(at:includingpropertiesforkeys:options:errorhandler:)
+- `FileManager.contentsOfDirectory(at:includingPropertiesForKeys:options:)` — https://developer.apple.com/documentation/foundation/filemanager/contentsofdirectory(at:includingpropertiesforkeys:options:)
+- `URL.resourceValues(forKeys:)` — https://developer.apple.com/documentation/foundation/url/resourcevalues(forkeys:)
+- `NSURL.removeAllCachedResourceValues()` — https://developer.apple.com/documentation/foundation/nsurl/removeallcachedresourcevalues()
+- `NSMetadataQuery.results`, `resultCount`, `NSMetadataItem` — https://developer.apple.com/documentation/foundation/nsmetadataquery/results, …/resultcount, https://developer.apple.com/documentation/foundation/nsmetadataitem
+- TN3150, *Getting ready for dataless files* — https://developer.apple.com/documentation/technotes/tn3150-getting-ready-for-data-less-files
+- Notes de version d'iOS et iPadOS 16.4 (105009536, fichiers *dataless* d'iCloud Drive) — https://developer.apple.com/documentation/ios-ipados-release-notes/ios-ipados-16_4-release-notes
+- TN2336, *Handling version conflicts in the iCloud environment* — https://developer.apple.com/library/content/technotes/tn2336/_index.html
+- `sys/stat.h` d'iPhoneOS27.3.sdk et MacOSX27.3.sdk : `SF_DATALESS 0x40000000` ; `chflags(2)`
+- Quinn « The Eskimo! », *Checking if a URL is a directory* (Swift Forums, 2025) — https://forums.swift.org/t/checking-if-a-url-is-a-directory/13842
+- Forum 783958 (2025, *external ubiquity container*, extrait de recherche : page non lue, 429) — https://developer.apple.com/forums/thread/783958
+- DigUp PR 107 (octobre 2026, mesure tierce sur macOS 27) — https://github.com/ARahim3/DigUp/pull/107
+- Eclectic Light, *macOS Sonoma has changed iCloud Drive radically* — https://eclecticlight.co/2023/10/25/macos-sonoma-has-changed-icloud-drive-radically/
 
 **UniFFI 0.32** (le manuel en ligne a été réorganisé : lu à la source, étiquette
 `v0.32.0`, version verrouillée 0.32.2)
