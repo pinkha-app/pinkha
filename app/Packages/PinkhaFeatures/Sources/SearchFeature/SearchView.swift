@@ -286,27 +286,20 @@ private struct SnippetRow: View {
             .padding(.vertical, 2)
     }
 
+    /// Bolds the span Rust matched. Rust folds accents and apostrophes, so
+    /// `davoir` matches `d’avoir`; only it knows where — a client-side
+    /// substring search would miss it. Offsets are Unicode scalars.
     private var highlightedSnippet: AttributedString {
         var attr = AttributedString(hit.snippet)
-        let tokens = query
-            .split(whereSeparator: { $0.isWhitespace })
-            .map(String.init)
-            .filter { !$0.isEmpty }
-        for token in tokens {
-            highlight(token, in: &attr)
-        }
+        let scalars = attr.unicodeScalars
+        guard hit.matchLen > 0,
+              let start = scalars.index(scalars.startIndex, offsetBy: Int(hit.matchStart),
+                                        limitedBy: scalars.endIndex),
+              let end = scalars.index(start, offsetBy: Int(hit.matchLen),
+                                      limitedBy: scalars.endIndex)
+        else { return attr }
+        attr[start..<end].font = .subheadline.bold()
+        attr[start..<end].foregroundColor = .primary
         return attr
-    }
-
-    private func highlight(_ token: String, in attr: inout AttributedString) {
-        var cursor = attr.startIndex
-        let needle = token.lowercased()
-        while cursor < attr.endIndex,
-              let range = attr[cursor...].range(of: needle,
-                                                options: .caseInsensitive) {
-            attr[range].font = .subheadline.bold()
-            attr[range].foregroundColor = .primary
-            cursor = range.upperBound
-        }
     }
 }
