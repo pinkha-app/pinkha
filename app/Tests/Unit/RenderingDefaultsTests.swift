@@ -41,24 +41,13 @@ struct RenderingDefaultsTests {
 
     // ── Scope: a leaf, or the app-wide default ───────────────────────────
 
-    @Test func theAppDefaultPreviewsTheSampleSinceItHasNoLeaf() {
-        #expect(RenderingScope.appDefault.previewParagraphs == ReaderThemePreview.sampleParagraphs)
-    }
-
-    @Test func aLeafPreviewsItsOwnProse() {
-        let scope = RenderingScope.leaf(excerpt: "First paragraph.\n\nSecond paragraph.")
-        #expect(scope.previewParagraphs == ["First paragraph.", "Second paragraph."])
-        #expect(RenderingScope.leaf(excerpt: "").previewParagraphs == ReaderThemePreview.sampleParagraphs,
-                "an empty leaf falls back to the sample")
-    }
-
     @Test func onlyTheAppDefaultSaysItReachesEveryLeaf() {
         #expect(RenderingScope.appDefault.reach?.key
                 == "Every leaf uses this rendering unless you customized it from the leaf itself.")
-        #expect(RenderingScope.leaf(excerpt: "").reach == nil)
+        #expect(RenderingScope.leaf.reach == nil)
         #expect(RenderingScope.appDefault.title.key == "Rendering",
                 "the name of the Settings row just tapped")
-        #expect(RenderingScope.leaf(excerpt: "").title.key == "Customize Theme")
+        #expect(RenderingScope.leaf.title.key == "Customize Theme")
     }
 
     @Test func resettingRestoresTheThemesTypographyAndKeepsTheAppearance() {
@@ -158,7 +147,11 @@ struct RenderingDefaultsTests {
             onCommit: {}, onDiscard: {}, onReset: {})
         #expect(sheet.fontScale == 1.4)
         #expect(sheet.readerTheme == .calme)
-        #expect(sheet.editedTypography.fontFamily == AppSettings.Theme.calme.fontFamily,
+        // « System » is stored as no family, as the leaf stores it: the block
+        // rows then resolve the theme's own font, through the page's path.
+        #expect(sheet.editedTypography.fontFamily == nil)
+        #expect(sheet.editedTypography.resolvedFont(theme: .calme, size: 17).fontName
+                == AppSettings.Theme.calme.uiFont(size: 17).fontName,
                 "with « System » picked, the preview uses the theme's font")
     }
 }

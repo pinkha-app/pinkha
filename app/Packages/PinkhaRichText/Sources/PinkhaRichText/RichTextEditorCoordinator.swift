@@ -359,6 +359,13 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
 
     public func textViewDidChange(_ tv: UITextView) {
         let text = tv.text ?? ""
+        // A typed space must widen like the others, and a letter typed after
+        // a space must not inherit its width. Attribute-only: the selection
+        // stays, and no change notification follows. Not during a composition
+        // (marked text): touching the storage would disturb the IME.
+        if tv.markedTextRange == nil {
+            applyWordSpacing(parent.extraAttrs ?? [:], to: tv.textStorage)
+        }
 
         // Extract styled spans up front so the shortcut path can keep
         // bold/italic on the trailing content (e.g. `# **Hello**` →

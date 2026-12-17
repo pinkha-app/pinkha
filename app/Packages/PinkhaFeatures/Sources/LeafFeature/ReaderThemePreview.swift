@@ -1,80 +1,54 @@
 import SwiftUI
 import PinkhaCore
 import PinkhaFFI
-import PinkhaRichText
 
-/// The customize sheet's live preview, set by the leaf's own text renderer.
-///
-/// Each paragraph is a `RichTextEditor`, the view a Text block row uses, with
-/// the same font, the same extra attributes and the same `readerTypography`
-/// environment. The gap between two paragraphs is therefore the reader's —
-/// half of `paragraphGap` below one, half above the next — and the PARAGRAPH
-/// SPACING slider moves it here as it does on the page. A copy of the
-/// rendering would drift from the page the first time one of them changed.
-struct ReaderThemePreview: View {
-    let typography: ReaderTypographyOverrides
-    let fontScale: Double
-    let theme: AppSettings.Theme
-    let foreground: Color
-    let paragraphs: [String]
+/// What the Customize Theme preview shows: the leaf's first blocks, or the
+/// sample when there is no leaf (Settings → Rendering) or no prose in it.
+public struct ReaderPreviewContent {
+    let blocks: [EditableBlock]
+    /// Mirrors the leaf's lock: an unlocked leaf shows its empty blocks with
+    /// their placeholder, a locked one without, and the preview must too.
+    let editable: Bool
+    let callbacks: (EditableBlock) -> BlockCallbacks
 
-    var body: some View {
-        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
-        let extras = typography.attributedAttributes(baseFontSize: baseSize)
-        // Bounded by the sheet, so it scrolls in itself: nothing in the
-        // preview becomes unreachable when it is shorter than its text.
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Aa")
-                    .font(Font(typography.resolvedFont(theme: theme, size: baseSize * 2.6)))
-                    .foregroundStyle(foreground)
-                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    RichTextEditor(
-                        spans: .constant([InlineTextFfi(content: paragraph, styles: [])]),
-                        isFocused: .constant(false),
-                        baseFont: typography.resolvedFont(theme: theme, size: baseSize),
-                        extraAttrs: extras.isEmpty ? nil : extras,
-                        themeForegroundColor: UIColor(foreground))
-                    .disabled(true)
-                    .allowsHitTesting(false)
-                }
+    /// The leaf's opening blocks, as they are, empty ones included — they are
+    /// part of the spacing the reader sees. Read-only copies of the leaf's own
+    /// callbacks keep its colours, direction and child-page titles.
+    static func leaf(blocks: [EditableBlock], locked: Bool,
+                     callbacks: @escaping (EditableBlock) -> BlockCallbacks) -> ReaderPreviewContent {
+        guard let opening = openingBlocks(of: blocks) else { return .sample }
+        return ReaderPreviewContent(blocks: opening, editable: !locked,
+                                    callbacks: { callbacks($0).readOnly })
+    }
+
+    static var sample: ReaderPreviewContent {
+        ReaderPreviewContent(blocks: sampleBlocks, editable: false, callbacks: { _ in .inert })
+    }
+
+    /// Enough blocks for `paragraphsWanted` Text paragraphs — two gaps
+    /// between paragraphs, which is what PARAGRAPH SPACING changes — and
+    /// everything before and between them: callouts, headings, empty blocks.
+    /// `nil` when no block in reach has any text.
+    static func openingBlocks(of blocks: [EditableBlock],
+                              paragraphsWanted: Int = 3,
+                              maxBlocks: Int = 12) -> [EditableBlock]? {
+        var opening: [EditableBlock] = []
+        var paragraphs = 0
+        var hasText = false
+        for block in blocks.prefix(maxBlocks) {
+            opening.append(block)
+            guard !block.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { continue }
+            hasText = true
+            if case .text = block.content {
+                paragraphs += 1
+                if paragraphs == paragraphsWanted { break }
             }
-            .padding(.horizontal, typography.pageMargin)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .environment(\.readerTypography, typography)
-        .environment(\.readerFontScale, fontScale)
-        .accessibilityIdentifier("reader-theme-preview")
+        return hasText ? opening : nil
     }
 
-    /// The leaf's own paragraphs when it has at least two, else the sample:
-    /// with a single paragraph the PARAGRAPH SPACING slider shows nothing.
-    /// Each is cut to an excerpt, so the first break between two paragraphs
-    /// falls inside the bounded preview even at the widest spacing — a gap
-    /// one has to scroll the preview to find is a gap one does not see move.
-    static func paragraphs(fromLeafText text: String) -> [String] {
-        let leaf = text.components(separatedBy: "\n\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard leaf.count >= 2 else { return sampleParagraphs }
-        return leaf.prefix(maxParagraphs).map { excerpt($0) }
-    }
-
-    static let maxParagraphs = 6
-    static let maxParagraphLength = 120
-
-    /// The paragraph up to `maxParagraphLength` characters, cut after the
-    /// last whole word and closed with an ellipsis.
-    static func excerpt(_ paragraph: String) -> String {
-        guard paragraph.count > maxParagraphLength else { return paragraph }
-        let head = paragraph.prefix(maxParagraphLength)
-        let cut = head.lastIndex(where: \.isWhitespace) ?? head.endIndex
-        return head[..<cut].trimmingCharacters(in: .whitespacesAndNewlines) + "…"
-    }
-
-    /// One passage, split at its sentences: three short paragraphs, two
-    /// breaks, all within the preview at the default size.
+    /// One passage, split at its sentences: three Text blocks, two gaps.
     static let sampleParagraphs: [String] = [
         "On the day I cast out my first demon, I hadn't set out to do that.",
         """
@@ -84,9 +58,62 @@ struct ReaderThemePreview: View {
         "But that is exactly what happened.",
     ]
 
+    static var sampleBlocks: [EditableBlock] {
+        sampleParagraphs.enumerated().map { index, paragraph in
+            let spans = [InlineTextFfi(content: paragraph, styles: [])]
+            return EditableBlock(id: "reader-preview-sample-\(index)",
+                                 content: .text(spans), spans: spans, done: false)
+        }
+    }
+}
+
+/// The Customize Theme preview: a list built like the leaf's own.
+///
+/// Same rows (`LeafBlockRow` → `BlockRowView`), same row chrome, same list
+/// style, same rendering environment as `LeafView.documentList` — so a
+/// callout is a callout, an empty block takes its line, and the gap between
+/// two paragraphs is what the page shows. It is a separate list only because
+/// it is read-only and bounded; nothing in how a block is laid out differs.
+struct ReaderThemePreview: View {
+    let typography: ReaderTypographyOverrides
+    let fontScale: Double
+    let theme: AppSettings.Theme
+    let foreground: Color
+    let content: ReaderPreviewContent
+
+    var body: some View {
+        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        // A List scrolls, so the bounded preview scrolls in itself and
+        // nothing in it becomes unreachable.
+        List {
+            Text("Aa")
+                .font(Font(typography.resolvedFont(theme: theme, size: baseSize * 2.6)))
+                .foregroundStyle(foreground)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+                .modifier(LeafBlockRowChrome(margin: typography.pageMargin))
+            ForEach(content.blocks) { block in
+                LeafBlockRow(block: .constant(block),
+                             autoFocusId: .constant(nil),
+                             autoFocusOffset: .constant(nil),
+                             cb: content.callbacks(block),
+                             editable: content.editable,
+                             interactive: false) { EmptyView() }
+            }
+            // On the ForEach, as in `LeafView.blockRows`.
+            .modifier(LeafBlockRowChrome(margin: typography.pageMargin))
+        }
+        .modifier(LeafBlockListStyle())
+        .modifier(ReaderRenderingEnvironment(theme: theme, fontScale: fontScale,
+                                             typography: typography))
+        .accessibilityIdentifier("reader-theme-preview")
+    }
+
     /// The preview's height in a sheet of the given height: a third of it,
     /// within bounds. At the medium detent it leaves more than half the sheet
-    /// to the controls; at the large one it stops growing.
+    /// to the controls; at the large one it stops growing. Taller (38 %,
+    /// 320 pt) pushed the Customize switch and the size slider out of reach;
+    /// the preview scrolls instead.
     static func height(inSheetOfHeight sheetHeight: CGFloat) -> CGFloat {
         min(240, max(110, sheetHeight * 0.3))
     }
