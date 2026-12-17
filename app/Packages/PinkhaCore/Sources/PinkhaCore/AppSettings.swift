@@ -106,23 +106,17 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
             primaryCandidates = [family]
         }
         for name in primaryCandidates {
-            if let f = UIFont(name: name, size: size) {
-                let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue]
-                let descriptor = f.fontDescriptor.addingAttributes([.traits: traits])
-                return UIFont(descriptor: descriptor, size: size)
-            }
+            if let f = UIFont(name: name, size: size) { return f.withWeight(weight) }
         }
         // 2) Treat the input as a FAMILY name and ask UIKit to
         //    enumerate its PostScript faces — picks the regular face,
-        //    then applies weight via descriptor. Handles every other
+        //    then takes the face nearest the weight. Handles every other
         //    iOS-bundled family the picker exposes (Avenir Next,
         //    Bodoni 72, Hoefler Text, Iowan Old Style …) generically.
         let faces = UIFont.fontNames(forFamilyName: family)
         if let postscriptName = faces.first,
            let f = UIFont(name: postscriptName, size: size) {
-            let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue]
-            let descriptor = f.fontDescriptor.addingAttributes([.traits: traits])
-            return UIFont(descriptor: descriptor, size: size)
+            return f.withWeight(weight)
         }
         // 3) Last resort : system.
         return UIFont.systemFont(ofSize: size, weight: weight)
@@ -176,12 +170,23 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
             if letterSpacing != 0 {
                 attrs[.kern] = CGFloat(letterSpacing * baseFontSize)
             }
+            // Not `.tracking`: that is letter tracking, and WORD SPACING
+            // used to move every letter like a second CHARACTER SPACING
+            // (measured: letters inside a word shifted 2.3 pt at 30 %).
+            // TextKit has no word-spacing attribute; the text renderer
+            // turns this one into extra kern on each space.
             if wordSpacing != 0 {
-                attrs[.tracking] = CGFloat(wordSpacing * baseFontSize)
+                attrs[.pinkhaWordSpacing] = CGFloat(wordSpacing * baseFontSize)
             }
         }
         return attrs
     }
+}
+
+public extension NSAttributedString.Key {
+    /// Extra width of each space, in points. Not a TextKit attribute: the
+    /// text renderer (`applyWordSpacing`) turns it into kern on the spaces.
+    static let pinkhaWordSpacing = NSAttributedString.Key("com.pinkha.wordSpacing")
 }
 
 private struct ReaderTypographyKey: EnvironmentKey {
@@ -579,9 +584,7 @@ public final class AppSettings {
                 }
             }()
             if let family = resolvedFamily, let f = UIFont(name: family, size: size) {
-                let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: effective.rawValue]
-                let descriptor = f.fontDescriptor.addingAttributes([.traits: traits])
-                return UIFont(descriptor: descriptor, size: size)
+                return f.withWeight(effective)
             }
             return UIFont.systemFont(ofSize: size, weight: effective)
         }

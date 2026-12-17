@@ -283,23 +283,6 @@ public extension LeafView {
             && s.customLayoutEnabled == t.defaultCustomLayoutEnabled
     }
 
-    /// Snippet of the leaf's actual content surfaced in the
-    /// customize-theme sheet's live preview. Mirrors Apple Books'
-    /// behaviour of rendering the current book's prose in the
-    /// preview pane rather than canned sample text. We surface the
-    /// title (if any) + the first few text-bearing blocks.
-    func leafPreviewSnippet() -> String {
-        // Body paragraphs only: the title is not set in the body font on the
-        // page, so the preview's « Aa » stands in for it.
-        var pieces: [String] = []
-        for block in vm.blocks.prefix(8) {
-            let line = block.content.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !line.isEmpty { pieces.append(line) }
-            if pieces.joined(separator: " ").count > 280 { break }
-        }
-        return pieces.joined(separator: "\n\n")
-    }
-
     /// Presents a `UIActivityViewController` rooted in the overflow
     /// button. The UIKit menu can't host a SwiftUI `ShareLink`, so
     /// the Share action surfaces the system share sheet imperatively.

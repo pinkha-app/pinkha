@@ -49,6 +49,8 @@ public struct ReaderThemeCustomizationSheet: View {
     /// change reaches, and the preview's paragraphs (the leaf's own prose as
     /// Apple Books shows the book's, or the sample when there is no leaf).
     let scope: RenderingScope
+    /// The blocks the preview renders; the sample when `nil`.
+    let previewContent: ReaderPreviewContent?
     /// True when the current settings differ from the theme's
     /// factory defaults — drives the Reset button's enabled state
     /// (Apple Books pattern : Reset is greyed out when there's
@@ -95,6 +97,7 @@ public struct ReaderThemeCustomizationSheet: View {
 
     public init(
         scope: RenderingScope,
+        previewContent: ReaderPreviewContent? = nil,
         fontFamily: Binding<String>,
         bold: Binding<Bool>,
         lineSpacing: Binding<Double>,
@@ -131,6 +134,7 @@ public struct ReaderThemeCustomizationSheet: View {
         self._justify = justify
         self._customLayoutEnabled = customLayoutEnabled
         self.scope = scope
+        self.previewContent = previewContent
         self.canReset = canReset
         self.previewBackground = previewBackground
         self.previewForeground = previewForeground
@@ -283,8 +287,10 @@ public struct ReaderThemeCustomizationSheet: View {
             letterSpacing: letterSpacing, wordSpacing: wordSpacing,
             marginScale: marginScale, justify: justify,
             customLayoutEnabled: customLayoutEnabled,
-            fontFamily: fontFamily == "System" || fontFamily.isEmpty
-                ? themeFontFamily : fontFamily)
+            // `nil` for « Original », exactly as the leaf stores it: the
+            // block rows then resolve the theme's own font, through the same
+            // path as on the page.
+            fontFamily: fontFamily == "System" || fontFamily.isEmpty ? nil : fontFamily)
     }
 
     private var preview: some View {
@@ -293,7 +299,7 @@ public struct ReaderThemeCustomizationSheet: View {
             fontScale: fontScale,
             theme: readerTheme,
             foreground: previewForeground,
-            paragraphs: scope.previewParagraphs)
+            content: previewContent ?? .sample)
     }
 
     // ── "Texte" section ───────────────────────────────────────────────────

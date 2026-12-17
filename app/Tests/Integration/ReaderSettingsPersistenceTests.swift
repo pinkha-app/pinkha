@@ -174,7 +174,10 @@ struct ReaderCustomizationLayoutTests {
                        paragraphSpacing: Double = 0.6, customLayout: Bool = true,
                        prose: String = "") -> Hosted {
         let sheet = ReaderThemeCustomizationSheet(
-            scope: .leaf(excerpt: prose),
+            scope: .leaf,
+            previewContent: prose.isEmpty ? nil : .leaf(
+                blocks: prose.components(separatedBy: "\n\n").map { textBlock($0) },
+                locked: true, callbacks: { _ in .inert }),
             fontFamily: .constant("System"), bold: .constant(customLayout),
             lineSpacing: .constant(2.4), paragraphSpacing: .constant(paragraphSpacing),
             letterSpacing: .constant(0.20),
@@ -189,8 +192,8 @@ struct ReaderCustomizationLayoutTests {
 
     @Test(arguments: [CGFloat(320), 402, 600], [false, true])
     func longPreviewStaysInsideTheSheet(width: CGFloat, customLayout: Bool) throws {
-        // Six paragraphs (the preview's cap), one an unbreakable word: the
-        // excerpts must still wrap, and overflow the bounded preview.
+        // Long paragraphs, one an unbreakable word: they must still wrap,
+        // and overflow the bounded preview.
         let paragraph = String(repeating: "A long paragraph must wrap inside the preview. ", count: 40)
         let prose = (Array(repeating: paragraph, count: 5) + [String(repeating: "unbroken", count: 80)])
             .joined(separator: "\n\n")
@@ -241,7 +244,10 @@ struct ReaderCustomizationLayoutTests {
 
     @Test func thePreviewShowsTwoParagraphsSpacedByTheParagraphSlider() throws {
         func gap(_ spacing: Double) throws -> CGFloat {
-            let hosted = sheet(paragraphSpacing: spacing)
+            // Wide and tall enough for two paragraphs to fit the preview's
+            // 240 pt at these settings (72 pt margins, line spacing 2.4): it
+            // is a List, whose off-screen rows are not laid out yet.
+            let hosted = sheet(width: 700, height: 1000, paragraphSpacing: spacing)
             defer { hosted.close() }
             let texts = hosted.previewTexts
             try #require(texts.count >= 2)
@@ -284,8 +290,12 @@ struct ReaderCustomizationLayoutTests {
         }
 
         func layout() {
-            window.layoutIfNeeded()
-            host.view.layoutIfNeeded()
+            // The preview is a List: its cells arrive on a run-loop turn.
+            for _ in 0..<4 {
+                window.layoutIfNeeded()
+                host.view.layoutIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
         }
 
         var previewTexts: [ExpandingTextView] {
@@ -349,7 +359,10 @@ struct ReaderTypographyRenderingTests {
         #expect(paragraph.lineHeightMultiple == 1.96)
         #expect(paragraph.alignment == .justified)
         #expect((attrs[.kern] as? CGFloat) == CGFloat(0.08 * 22))
-        #expect((attrs[.tracking] as? CGFloat) == CGFloat(0.12 * 22))
+        // Word spacing widens the spaces only ("A paragraph…": index 1).
+        let space = textView.attributedText.attributes(at: 1, effectiveRange: nil)
+        #expect(abs(((space[.kern] as? CGFloat) ?? 0) - CGFloat(0.08 * 22 + 0.12 * 22)) < 0.001)
+        #expect(attrs[.tracking] == nil)
         if editing {
             #expect(textView.selectedRange == selection)
             let typing = try #require(textView.typingAttributes[.paragraphStyle] as? NSParagraphStyle)
@@ -364,11 +377,11 @@ struct ReaderTypographyRenderingTests {
         let resetParagraph = reset[.paragraphStyle] as? NSParagraphStyle
         #expect((resetParagraph?.lineHeightMultiple ?? 0) == 0)
         #expect(reset[.kern] == nil)
-        #expect(reset[.tracking] == nil)
+        #expect(textView.attributedText.attributes(at: 1, effectiveRange: nil)[.kern] == nil)
         #expect((reset[.font] as? UIFont) == editor.baseFont)
         if editing {
             #expect(textView.typingAttributes[.kern] == nil)
-            #expect(textView.typingAttributes[.tracking] == nil)
+            #expect(textView.typingAttributes[.pinkhaWordSpacing] == nil)
         }
     }
 
