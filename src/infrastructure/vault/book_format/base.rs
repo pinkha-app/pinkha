@@ -507,6 +507,10 @@ fn read_book(tree: &Node, ctx: &BaseContext) -> Result<Book, VaultFormatError> {
             Some(Node::Int(order)) => i32::try_from(*order).ok(),
             _ => None,
         },
+        // Lenient: a hand-edited or stale id only loses the memory of the
+        // last view, the book then opens on its default one.
+        active_view_id: text_of(pinkha.get("active_view"))
+            .and_then(|id| Uuid::parse_str(id.trim()).ok()),
     })
 }
 
@@ -1132,6 +1136,12 @@ fn write_pinkha(
             (
                 "order",
                 book.manual_order.map(|o| Node::Int(i64::from(o))).into(),
+            ),
+            (
+                "active_view",
+                book.active_view_id
+                    .map(|id| Node::str(id.to_string()))
+                    .into(),
             ),
             (
                 "schema",

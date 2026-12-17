@@ -3,16 +3,17 @@
 //! A leaf opened from a book view pages through the rows that view shows —
 //! the book already holds them, sorted by [`book_use_cases::query`]. Opened
 //! from anywhere else (the Library, Search, a link, a shelf, the tab
-//! switcher), the leaf has no view to follow, so this module answers in one
-//! crossing: the book it is bound to, and that book's leaves in the order
-//! its **default view** shows them.
+//! switcher), this module answers in one crossing: the book it is bound to,
+//! and that book's leaves in the order **the book shows them right now** —
+//! the view the reader last had active there (`Book::active_view_id`, kept
+//! by `set_active_view`), with its sort, direction, date grouping and
+//! filters. Change the sort in the book, and the next opening anywhere
+//! follows it.
 
 use crate::application::book_use_cases;
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::book::{
-    Book, BookMeta, Entry, PAGE_LINK_PROPERTY, PropertyType, PropertyValue, View, ViewType,
-};
+use crate::domain::book::{Book, BookMeta, Entry, PAGE_LINK_PROPERTY, PropertyType, PropertyValue};
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -75,7 +76,7 @@ pub fn context_in(book: &Book, leaf_id: Uuid) -> Option<LeafBookContext> {
 
     let mut stops = page_order(book, true);
     if !stops.iter().any(|s| s.leaf_id == leaf_id) {
-        // The default view filters this leaf out. It is still in the book,
+        // The active view filters this leaf out. It is still in the book,
         // and the reader opened it: page through the same view, unfiltered,
         // rather than refuse to turn at all.
         stops = page_order(book, false);
@@ -88,9 +89,11 @@ pub fn context_in(book: &Book, leaf_id: Uuid) -> Option<LeafBookContext> {
     })
 }
 
-/// The book's leaves in the order its default view shows them.
+/// The book's leaves in the order the book shows them right now: its last
+/// active view (`Book::reading_view`), with that view's sort, direction,
+/// date grouping and filters.
 pub fn page_order(book: &Book, filtered: bool) -> Vec<PageStop> {
-    let entries = match default_view(book) {
+    let entries = match book.reading_view() {
         Some(view) => book_use_cases::reading_order(book, view, filtered),
         // A book without any view shows its rows as stored.
         None => book
@@ -114,15 +117,6 @@ pub fn page_order(book: &Book, filtered: bool) -> Vec<PageStop> {
             })
         })
         .collect()
-}
-
-/// The view a book opens on: its first List view, else its first view —
-/// the rule `BookViewModel` applies when it activates a view on load.
-pub fn default_view(book: &Book) -> Option<&View> {
-    book.views
-        .iter()
-        .find(|v| matches!(v.type_, ViewType::List))
-        .or_else(|| book.views.first())
 }
 
 fn sort_oldest_first(books: &mut [BookMeta]) {
@@ -169,7 +163,7 @@ mod tests {
     use crate::application::unit_of_work::test_support::MockUnitOfWork;
     use crate::domain::book::{
         DateGranularity, DateGrouping, DateGroupingSource, Filter, FilterCondition, Order,
-        Property, Sort, SortSource,
+        Property, Sort, SortSource, View, ViewType,
     };
     use crate::domain::leaf::InlineText;
     use std::collections::HashMap;
@@ -323,6 +317,51 @@ mod tests {
         // Without a List view, the first view rules.
         f.book.views.retain(|v| !matches!(v.type_, ViewType::List));
         assert_eq!(f.titles(), ["A", "B"]);
+    }
+
+    #[test]
+    fn the_last_active_view_wins_over_the_default_one() {
+        let mut f = book("Journal");
+        f.bind("B", 2.0);
+        f.bind("A", 1.0);
+        let mut table = View::new("Table", ViewType::Table);
+        table.sorts = vec![sort_by(f.rank, Order::Ascending)];
+        let table_id = table.id;
+        f.book.views.push(table);
+        assert_eq!(f.titles(), ["B", "A"], "default List view");
+
+        f.book.active_view_id = Some(table_id);
+        assert_eq!(
+            f.titles(),
+            ["A", "B"],
+            "the reader left the book on its Table"
+        );
+
+        // A view since deleted falls back to the default one.
+        f.book.views.retain(|v| v.id != table_id);
+        assert_eq!(f.titles(), ["B", "A"]);
+    }
+
+    #[test]
+    fn only_a_list_view_reads_its_date_groups() {
+        let mut f = book("Journal");
+        for (title, date) in [("Old", "2024-01-01"), ("New", "2026-01-01")] {
+            f.bind(title, 0.0);
+            if let Some(entry) = f.book.entries.last_mut() {
+                entry.created_at = format!("{date}T00:00:00Z");
+            }
+        }
+        let grouping = DateGrouping {
+            source: DateGroupingSource::Created,
+            granularity: DateGranularity::Year,
+            ascending: false,
+        };
+        let mut table = View::new("Table", ViewType::Table);
+        table.date_grouping = Some(grouping);
+        f.book.active_view_id = Some(table.id);
+        f.book.views.push(table);
+        // The Table draws no date tree: its rows stay as stored.
+        assert_eq!(f.titles(), ["Old", "New"]);
     }
 
     #[test]
