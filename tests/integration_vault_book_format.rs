@@ -119,6 +119,7 @@ fn golden_auteurs_from_the_model_alone() {
         created_at: Some("2026-01-10T08:00:00Z".into()),
         notion_id: None,
         manual_order: None,
+        active_view_id: None,
     };
     let ctx = BaseContext::new("Auteurs");
     assert_eq!(write_base(&book, &ctx, None), OBSIDIAN_AUTEURS);

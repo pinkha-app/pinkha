@@ -612,14 +612,35 @@ Aucun point d'entrée ne pousse `LeafView` ou `LeafPager` lui-même. La décisio
 | ouverte depuis | ordre des pages |
 |---|---|
 | une vue du Book | celui que **cette vue** affiche — tri, filtre, recherche (`BookViewModel.pageOrder`, publié par `BookView` dans l'environnement `leafPageOrder` et lu **dans la rangée** : une destination poussée n'hérite pas de l'environnement du lien) |
-| partout ailleurs | celui de la **vue par défaut** du Book, lu en Rust en **un** appel : `leaf_book_context(leaf_id)` (`use_cases/page_turn.rs`) |
+| partout ailleurs | celui que **le Book affiche en ce moment** — la vue où l'auteur l'a laissé, avec son tri, son sens, son regroupement par date et ses filtres — lu en Rust en **un** appel : `leaf_book_context(leaf_id)` (`use_cases/page_turn.rs`) |
 | leaf volante, ou seule de son Book | aucune — `LeafView` nu |
 
-- **Vue par défaut** = la première vue List du Book, sinon sa première vue :
-  la règle de `BookViewModel` au chargement. Ses filtres et tris s'appliquent
-  (`book_use_cases::reading_order`) ; un regroupement par date se lit seau
-  après seau. Si le filtre exclut la leaf ouverte, on feuillette la même vue
-  **sans filtre** plutôt que de refuser de tourner.
+**Sens (#522, règle de l'auteur)** : un balayage qui part du **bord droit**
+(doigt vers la gauche) montre la leaf **suivante** — la rangée du dessous dans
+cet ordre ; du **bord gauche**, la précédente. Mesuré par XCUITest depuis
+l'accueil, le Book et Search (`PageTurnDirectionUITests`).
+
+- **Vue active, persistée** : `Book.active_view_id` (blob JSON en SQLite,
+  `pinkha.active_view` dans le `.base` d'un vault). `BookViewModel` l'écrit à
+  chaque changement de vue (`set_active_view`, sans écriture si rien ne
+  change) et rouvre le Book dessus. `Book::reading_view()` est **la** règle,
+  des deux côtés : vue active si elle existe encore, sinon la première vue
+  List, sinon la première vue. Rien n'est figé : un tri changé dans le Book
+  vaut dès la prochaine ouverture, d'où qu'elle vienne.
+- **Cause de #522** (mesurée) : l'ordre hors du Book était celui de la vue
+  par défaut, pas celui de la vue que l'auteur regardait. Une Table triée par
+  nom (One, Three, Two) contre une List non triée (One, Two, Three) : depuis
+  « Page Two », le bord droit montrait Three, c'est-à-dire **la rangée du
+  dessus** — l'inversion ressentie. Le geste, lui, était juste partout.
+  Second défaut trouvé en chemin : changer de vue ne relisait pas les
+  rangées (`activateView` / `addView` n'appelaient pas
+  `refreshSortedEntries`) — le Book montrait l'ordre de la vue précédente
+  sous le nom de la nouvelle.
+- Filtres et tris de la vue s'appliquent (`book_use_cases::reading_order`) ;
+  un regroupement par date se lit seau après seau, **sur une vue List
+  seulement** (les autres dispositions l'ignorent, comme
+  `BookViewModel.displayOrder`). Si le filtre exclut la leaf ouverte, on
+  feuillette la même vue **sans filtre** plutôt que de refuser de tourner.
 - **Leaf dans plusieurs Books** : le **plus ancien** Book (`created_at`, puis
   l'id à égalité). Ni l'ordre de reliure ni une édition ne le déplacent.
 - Une rangée relie sa leaf par `Entry.leaf_id`, sinon par la cellule cachée
@@ -1489,7 +1510,7 @@ Même menu que la Library, même place (barre du haut, à droite) : **Manuel, No
 `delete_book_cascade` / `restore_book_cascade` (book_leaf_sync, FFI homonymes) : la suppression/restauration d'une DB embarque les leaves liés (`Entry.leaf_id`), docs déjà traités skippés (`NotFound`). UI : `BookCascadeDialogs.swift` — confirmationDialogs partagés (« & its pages » / « only ») branchés sur BooksHome, NotesHome (swipe) et Trash. Les chemins bulk-selection restent DB-only.
 
 ### Sort par vue (Book) — un seul point d'hydratation
-Chaque `View` possède son propre tri. `BookViewModel.hydrateViewConfig(from:)` est **le** seul endroit qui lit `view.sorts` + `dateGrouping` ; il est appelé depuis `load()`, `activateView()` et `addView()`. Trois bugs ont vécu là : lecture depuis `allViews.first` au lieu de la vue active, absence de re-hydratation au changement de vue, et héritage du tri en mémoire par une vue neuve. Un quatrième dessous : `applySort`/`setDateSort` persistaient via FFI sans rafraîchir le cache `views` que l'hydratation relit — le tri disparaissait de l'UI en changeant de vue tout en restant sur disque. `cacheViewSort` miroite l'écriture. Trois tests d'intégration verrouillent reopen / switch-and-return / vue neuve.
+Chaque `View` possède son propre tri. `BookViewModel.hydrateViewConfig(from:)` est **le** seul endroit qui lit `view.sorts` + `dateGrouping` ; il est appelé depuis `load()`, `activateView()` et `addView()`. Trois bugs ont vécu là : lecture depuis `allViews.first` au lieu de la vue active, absence de re-hydratation au changement de vue, et héritage du tri en mémoire par une vue neuve. Un quatrième dessous : `applySort`/`setDateSort` persistaient via FFI sans rafraîchir le cache `views` que l'hydratation relit — le tri disparaissait de l'UI en changeant de vue tout en restant sur disque. `cacheViewSort` miroite l'écriture. Trois tests d'intégration verrouillent reopen / switch-and-return / vue neuve. Depuis #522, la vue active elle-même est persistée (`Book.active_view_id`, écrite par `activateView` / `addView`) : le Book rouvre sur elle, et ses leaves tournent dans son ordre partout ; changer de vue relit aussi les rangées (`refreshSortedEntries`).
 
 ### Lock book — 3 niveaux
 Le header locké rend du `Text` statique (pas un TextField `.disabled` — bypassable sur device iOS 26 avec `axis: .vertical`) ; le VM ignore le commit-au-blur ; `update_book_title`/`update_book_description` refusent en `InvalidOperation` côté Rust.

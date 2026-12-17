@@ -133,6 +133,33 @@ pub fn delete_view(uow: &dyn UnitOfWork, book_id: Uuid, view_id: Uuid) -> Result
     if db.views.len() == before {
         return Err(PinkhaError::NotFound(view_id));
     }
+    if db.active_view_id == Some(view_id) {
+        db.active_view_id = None;
+    }
+    repo.save(&db)
+}
+
+/// Remembers `view_id` as the view the reader last had open in the book:
+/// the book reopens on it, and its leaves page in its order wherever they
+/// are opened from (`use_cases::page_turn`).
+///
+/// Nothing is written when it is already the active view: switching views
+/// must not bump the book's `updated_at` for nothing, since the Books tab
+/// can sort on it.
+pub fn set_active_view(
+    uow: &dyn UnitOfWork,
+    book_id: Uuid,
+    view_id: Uuid,
+) -> Result<(), PinkhaError> {
+    let repo = uow.books();
+    let mut db = repo.load(book_id)?;
+    if !db.views.iter().any(|v| v.id == view_id) {
+        return Err(PinkhaError::NotFound(view_id));
+    }
+    if db.active_view_id == Some(view_id) {
+        return Ok(());
+    }
+    db.active_view_id = Some(view_id);
     repo.save(&db)
 }
 

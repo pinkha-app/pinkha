@@ -1461,7 +1461,8 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     
     /**
      * The book a leaf turns the pages of, wherever it was opened from:
-     * its leaves in the default view's order. `null` for an unbound leaf.
+     * its leaves in the order the book shows them now (its last active
+     * view, with that view's sort and filters). `null` for an unbound leaf.
      * A leaf in several books pages through the oldest one.
      */
     func leafBookContext(leafId: String) throws  -> LeafBookContextFfi?
@@ -1791,6 +1792,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * screenshots. Refuses a library that already holds anything.
      */
     func seedDemoLibrary() throws  -> DemoLibraryFfi
+    
+    /**
+     * Remembers the view the reader has open in the book: the book
+     * reopens on it, and `leaf_book_context` pages in its order.
+     */
+    func setActiveView(bookId: String, viewId: String) throws 
     
     /**
      * Sets or clears the block's background color (Craft-style highlight).
@@ -2853,7 +2860,8 @@ open func keepVersionCopy(id: String, text: String, suffix: String)throws  -> St
     
     /**
      * The book a leaf turns the pages of, wherever it was opened from:
-     * its leaves in the default view's order. `null` for an unbound leaf.
+     * its leaves in the order the book shows them now (its last active
+     * view, with that view's sort and filters). `null` for an unbound leaf.
      * A leaf in several books pages through the oldest one.
      */
 open func leafBookContext(leafId: String)throws  -> LeafBookContextFfi?  {
@@ -3696,6 +3704,20 @@ open func seedDemoLibrary()throws  -> DemoLibraryFfi  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Remembers the view the reader has open in the book: the book
+     * reopens on it, and `leaf_book_context` pages in its order.
+     */
+open func setActiveView(bookId: String, viewId: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_active_view(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(viewId),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -6465,7 +6487,7 @@ public func FfiConverterTypeImportResultFfi_lower(_ value: ImportResultFfi) -> R
 
 
 /**
- * The book a leaf pages through: its leaves in the default view's order,
+ * The book a leaf pages through: its leaves in its active view's order,
  * and the position of the asked leaf among them.
  */
 public struct LeafBookContextFfi: Equatable, Hashable {
@@ -11227,6 +11249,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_seed_demo_library() != 58618) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_active_view() != 7685) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_block_background_color() != 35360) {

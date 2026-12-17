@@ -32,9 +32,14 @@ public struct BookFfi: Codable {
     /// `Book.published_at_source`.
     public var publishedAtSource: String?
 
+    /// The view the reader last had open in the book (`Book.active_view_id`).
+    /// The book reopens on it; `nil` or a vanished id means the default view.
+    public var activeViewId: String?
+
     enum CodingKeys: String, CodingKey {
         case id, title, cover, icon, description, locked, properties, entries, views
         case publishedAtSource = "published_at_source"
+        case activeViewId = "active_view_id"
     }
 
     public init(from decoder: Decoder) throws {
@@ -49,6 +54,7 @@ public struct BookFfi: Codable {
         entries     = try c.decode([EntryFfi].self, forKey: .entries)
         views       = try c.decodeIfPresent([ViewFfi].self, forKey: .views)
         publishedAtSource = try c.decodeIfPresent(String.self, forKey: .publishedAtSource)
+        activeViewId = try c.decodeIfPresent(String.self, forKey: .activeViewId)
     }
 
     public init(
@@ -61,8 +67,10 @@ public struct BookFfi: Codable {
         properties: [PropertyFfi],
         entries: [EntryFfi],
         views: [ViewFfi]? = nil,
-        publishedAtSource: String? = nil
+        publishedAtSource: String? = nil,
+        activeViewId: String? = nil
     ) {
+        self.activeViewId = activeViewId
         self.id          = id
         self.title       = title
         self.cover       = cover

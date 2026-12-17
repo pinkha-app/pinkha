@@ -513,7 +513,8 @@ impl PinkhaApi {
     }
 
     /// The book `leaf_id` turns the pages of, with that book's leaves in
-    /// its default view's order — `None` for a leaf no book binds. One
+    /// the order the book shows them now (its last active view) — `None`
+    /// for a leaf no book binds. One
     /// crossing, so whatever opens a leaf can decide to page it.
     pub fn leaf_book_context(
         &self,

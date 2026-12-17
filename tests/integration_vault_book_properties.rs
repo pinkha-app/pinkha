@@ -332,10 +332,13 @@ fn books() -> impl Strategy<Value = Book> {
                 published_at_source: source.map(|i| properties[i].id),
                 properties,
                 entries: vec![],
-                views,
                 created_at: created,
                 notion_id: notion,
                 manual_order,
+                // The last active view travels in `pinkha.active_view`;
+                // half the books remember one.
+                active_view_id: views.last().map(|v| v.id).filter(|_| locked),
+                views,
             },
         )
 }

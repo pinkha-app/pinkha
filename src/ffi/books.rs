@@ -350,6 +350,15 @@ impl PinkhaApi {
         book_use_cases::delete_view(&self.uow(), book_uuid, view_uuid).map_err(PinkhaError::from)
     }
 
+    /// Remembers the view the reader has open in the book. The book
+    /// reopens on it, and its leaves page in its order from anywhere.
+    pub fn set_active_view(&self, book_id: String, view_id: String) -> Result<(), PinkhaError> {
+        let book_uuid = parse_uuid(&book_id)?;
+        let view_uuid = parse_uuid(&view_id)?;
+        book_use_cases::set_active_view(&self.uow(), book_uuid, view_uuid)
+            .map_err(PinkhaError::from)
+    }
+
     /// Runs the filters and sorts defined on a view and returns matching entries
     /// as a JSON array.
     pub fn query_book_json(&self, book_id: String, view_id: String) -> Result<String, PinkhaError> {
