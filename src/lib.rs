@@ -24,7 +24,7 @@ pub use ffi::{
     AppAttestProvider, AttestError, BlockSearchHitFfi, BookMetaFfi, BookSortKeyFfi, BulkOutcomeFfi,
     CleanImage, DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi,
     ImageCleanError, ImportResultFfi, KeychainError, LeafBookContextFfi, LeafMetaFfi,
-    LeafPageStopFfi, LibraryCensusFfi, LibrarySnapshotFfi, MigrationAssetsFfi,
+    LeafPageStopFfi, LibraryCensusFfi, LibraryOrderItemFfi, LibrarySnapshotFfi, MigrationAssetsFfi,
     MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi, MigrationMismatchFfi,
     MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi,
     MigrationSourcesFfi, MigrationStepFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,

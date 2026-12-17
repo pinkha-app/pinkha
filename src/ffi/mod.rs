@@ -33,7 +33,7 @@ mod vault_backup;
 pub mod vault_files;
 mod verses;
 
-pub use books_order::BookSortKeyFfi;
+pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
 pub use migration::{
     MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,

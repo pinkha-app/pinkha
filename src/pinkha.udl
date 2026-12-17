@@ -67,6 +67,16 @@ dictionary BookMetaFfi {
 /// What the Books tab sorts on. `Manual` ignores the direction.
 enum BookSortKeyFfi { "Manual", "Name", "Created", "Updated", "Published" };
 
+/// One Library item (a leaf or a book) as its sort sees it.
+dictionary LibraryOrderItemFfi {
+    string id;
+    string title;
+    string created_at;
+    string updated_at;
+    string published_at;
+    i32? manual_order;
+};
+
 /// One hit from a block-content search — the leaf metadata plus a
 /// snippet of the matching block for a Notion-style preview.
 dictionary BlockSearchHitFfi {
@@ -906,6 +916,12 @@ interface PinkhaApi {
     /// case and accents (#408); `ascending` is ignored by `Manual`.
     [Throws=PinkhaError]
     sequence<BookMetaFfi> list_books_sorted(BookSortKeyFfi key, boolean ascending);
+
+    /// The Library's items in the order `key` gives, ids first first: the
+    /// Books tab's rule, ties included (creation instant, manual order, id,
+    /// in the sort's direction).
+    [Throws=PinkhaError]
+    sequence<string> order_library_items(sequence<LibraryOrderItemFfi> items, BookSortKeyFfi key, boolean ascending);
 
     /// Persists the Books tab's manual order: first id first.
     [Throws=PinkhaError]

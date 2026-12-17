@@ -3,7 +3,7 @@ use crate::application::text_fold::reading_order as compare_text;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::book::{
     Book, DateGranularity, DateGrouping, DateGroupingSource, Entry, Filter, FilterCondition, Group,
-    Order, PropertyValue, SortSource, View, ViewType,
+    Order, PropertyValue, Sort, SortSource, View, ViewType, compare_dates,
 };
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -33,7 +33,11 @@ pub(crate) fn view_entries(db: &Book, view: &View, filtered: bool) -> Vec<Entry>
         .iter()
         .filter(|e| !e.is_deleted())
         .filter(|e| !filtered || view.filters.iter().all(|f| apply_filter(e, f)))
-        .cloned()
+        .map(|e| Entry {
+            // The row's leaf, resolved once for every reader (`Book::row_leaf`).
+            leaf_id: db.row_leaf(e),
+            ..e.clone()
+        })
         .collect();
     sort_by_view(&mut entries, view);
     entries
@@ -71,56 +75,68 @@ pub(crate) fn reading_order(db: &Book, view: &View, filtered: bool) -> Vec<Entry
     entries
 }
 
+/// Orders `entries` by the view's sort rules, first rule first, and breaks
+/// what they leave equal the same way every time (#526):
+///
+/// 1. the row's creation instant — it always carries a time, where a publish
+///    date is often a bare day shared by a whole batch of imported rows;
+/// 2. the row's id, so two loads never disagree.
+///
+/// Rows have no manual order of their own (that belongs to leaves and books),
+/// so the chain is two steps here and three in [`super::sort_books`].
+///
+/// The tie-breaker follows the first rule's direction: « oldest first »
+/// really puts the oldest-created first among rows published the same day.
+/// A view without a sort keeps its rows as stored.
 fn sort_by_view(entries: &mut [Entry], view: &View) {
-    for sort_rule in view.sorts.iter().rev() {
-        entries.sort_by(|a, b| {
-            let ord = match &sort_rule.source {
-                SortSource::Property => {
-                    let va = a
-                        .values
-                        .get(&sort_rule.property_id)
-                        .unwrap_or(&PropertyValue::Empty);
-                    let vb = b
-                        .values
-                        .get(&sort_rule.property_id)
-                        .unwrap_or(&PropertyValue::Empty);
-                    compare_values(va, vb)
-                }
-                SortSource::Created => a.created_at.cmp(&b.created_at),
-                SortSource::Published => {
-                    // Empty `published_at` (legacy entries pre-field)
-                    // falls back to `created_at` so they sort alongside
-                    // freshly-inserted ones without a jump.
-                    let pa = if a.published_at.is_empty() {
-                        a.created_at.as_str()
-                    } else {
-                        a.published_at.as_str()
-                    };
-                    let pb = if b.published_at.is_empty() {
-                        b.created_at.as_str()
-                    } else {
-                        b.published_at.as_str()
-                    };
-                    pa.cmp(pb)
-                }
-                SortSource::ManualThenCreated => {
-                    let va = a
-                        .values
-                        .get(&sort_rule.property_id)
-                        .unwrap_or(&PropertyValue::Empty);
-                    let vb = b
-                        .values
-                        .get(&sort_rule.property_id)
-                        .unwrap_or(&PropertyValue::Empty);
-                    effective_date(va, &a.created_at).cmp(effective_date(vb, &b.created_at))
-                }
-            };
-            if sort_rule.order == Order::Descending {
-                ord.reverse()
-            } else {
-                ord
-            }
-        });
+    let Some(first) = view.sorts.first() else {
+        return;
+    };
+    let ascending = first.order != Order::Descending;
+    entries.sort_by(|a, b| {
+        view.sorts
+            .iter()
+            .map(|rule| directed(rule.order == Order::Descending, compare_by_rule(a, b, rule)))
+            .find(|ord| ord.is_ne())
+            .unwrap_or_else(|| directed(!ascending, compare_row_ties(a, b)))
+    });
+}
+
+fn directed(descending: bool, ord: Ordering) -> Ordering {
+    if descending { ord.reverse() } else { ord }
+}
+
+/// The tie-breaker of a book's rows: creation instant, then id.
+pub(crate) fn compare_row_ties(a: &Entry, b: &Entry) -> Ordering {
+    compare_dates(&a.created_at, &b.created_at).then_with(|| a.id.cmp(&b.id))
+}
+
+fn compare_by_rule(a: &Entry, b: &Entry, rule: &Sort) -> Ordering {
+    let value = |e: &Entry| {
+        e.values
+            .get(&rule.property_id)
+            .cloned()
+            .unwrap_or(PropertyValue::Empty)
+    };
+    match rule.source {
+        SortSource::Property => compare_values(&value(a), &value(b)),
+        SortSource::Created => compare_dates(&a.created_at, &b.created_at),
+        // An empty `published_at` follows `created_at`, so legacy rows sort
+        // alongside fresh ones without a jump. Dates compare as instants; a
+        // bare day is the start of that day in the reader's zone.
+        SortSource::Published => compare_dates(publication(a), publication(b)),
+        SortSource::ManualThenCreated => compare_dates(
+            effective_date(&value(a), &a.created_at),
+            effective_date(&value(b), &b.created_at),
+        ),
+    }
+}
+
+fn publication(entry: &Entry) -> &str {
+    if entry.published_at.is_empty() {
+        &entry.created_at
+    } else {
+        &entry.published_at
     }
 }
 
@@ -603,6 +619,99 @@ mod tests {
             content: s.to_string(),
             styles: vec![],
         }])
+    }
+
+    /// A row published `published` (bare day or RFC 3339), created at
+    /// `created`, titled by its own name for the assertions.
+    fn dated(name: &str, created: &str, published: &str) -> Entry {
+        let mut entry = Entry::new(HashMap::from([(Uuid::nil(), title(name))]));
+        entry.created_at = created.into();
+        entry.published_at = published.into();
+        entry
+    }
+
+    fn names(entries: &[Entry]) -> Vec<String> {
+        entries
+            .iter()
+            .map(|e| match e.values.get(&Uuid::nil()) {
+                Some(PropertyValue::Title(r)) => r[0].content.clone(),
+                _ => String::new(),
+            })
+            .collect()
+    }
+
+    fn sorted(mut entries: Vec<Entry>, source: SortSource, order: Order) -> Vec<String> {
+        let mut view = View::new("List", ViewType::List);
+        view.sorts = vec![Sort {
+            property_id: Uuid::nil(),
+            order,
+            source,
+        }];
+        sort_by_view(&mut entries, &view);
+        names(&entries)
+    }
+
+    /// #526: a batch published the same bare day, stored out of order. The
+    /// creation instant breaks the tie, in the sort's direction.
+    #[test]
+    fn same_day_publications_follow_their_creation_both_ways() {
+        let batch = || {
+            vec![
+                dated("dusk", "2026-12-15T18:00:00Z", "2026-12-15"),
+                dated("dawn", "2026-12-15T06:00:00Z", "2026-12-15"),
+                dated("noon", "2026-12-15T12:00:00Z", "2026-12-15"),
+            ]
+        };
+        assert_eq!(
+            sorted(batch(), SortSource::Published, Order::Ascending),
+            ["dawn", "noon", "dusk"]
+        );
+        assert_eq!(
+            sorted(batch(), SortSource::Published, Order::Descending),
+            ["dusk", "noon", "dawn"]
+        );
+    }
+
+    #[test]
+    fn equal_creation_instants_fall_back_to_the_id() {
+        let at = "2026-12-15T06:00:00Z";
+        let rows = vec![dated("a", at, ""), dated("b", at, "")];
+        let mut by_id = rows.clone();
+        by_id.sort_by_key(|e| e.id);
+        assert_eq!(
+            sorted(rows.clone(), SortSource::Created, Order::Ascending),
+            names(&by_id)
+        );
+        by_id.reverse();
+        assert_eq!(
+            sorted(rows, SortSource::Created, Order::Descending),
+            names(&by_id)
+        );
+    }
+
+    #[test]
+    fn publish_dates_compare_as_instants_and_empty_follows_creation() {
+        let rows = vec![
+            // 09:30 in Paris is 08:30Z: before 09:00Z though it reads later.
+            dated("paris", "2026-01-01T00:00:00Z", "2026-12-16T09:30:00+01:00"),
+            dated("utc", "2026-01-01T00:00:00Z", "2026-12-16T09:00:00Z"),
+            // No publish date: it follows its creation, the 10th.
+            dated("legacy", "2026-12-10T00:00:00Z", ""),
+        ];
+        assert_eq!(
+            sorted(rows, SortSource::Published, Order::Ascending),
+            ["legacy", "paris", "utc"]
+        );
+    }
+
+    #[test]
+    fn a_view_without_sort_keeps_the_stored_order() {
+        let mut rows = vec![
+            dated("second", "2026-12-15T12:00:00Z", ""),
+            dated("first", "2026-12-15T06:00:00Z", ""),
+        ];
+        sort_by_view(&mut rows, &View::new("List", ViewType::List));
+        assert_eq!(names(&rows), ["second", "first"]);
     }
 
     #[test]

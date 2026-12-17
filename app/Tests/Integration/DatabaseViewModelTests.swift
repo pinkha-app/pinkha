@@ -167,10 +167,12 @@ struct BookViewModelTests {
         let (vm, url) = try makeVM(); defer { cleanup(url) }
         vm.load()
         vm.addEntry()
-        // An entry whose page-link cell was never filled — the tabular-row
-        // case — must report no leaf rather than an empty string.
-        var orphan = vm.entries[0]
-        orphan.values.removeAll()
+        // A tabular row — no leaf, by any link — must report no leaf rather
+        // than an empty string. The leaf travels in `leafId`, resolved by
+        // Rust from `leaf_id` or the page-link cell (#526), so emptying the
+        // cell alone no longer makes an orphan.
+        let row = vm.entries[0]
+        let orphan = EntryFfi(id: row.id, createdAt: row.createdAt, values: [:], leafId: nil)
         #expect(vm.leafId(for: orphan) == nil)
     }
 

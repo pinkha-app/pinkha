@@ -25,7 +25,9 @@ impl PinkhaApi {
     /// Returns the full book as a JSON string.
     pub fn get_book_json(&self, id: String) -> Result<String, PinkhaError> {
         let uuid = parse_uuid(&id)?;
-        let db = book_use_cases::get_book(&self.uow(), uuid).map_err(PinkhaError::from)?;
+        let mut db = book_use_cases::get_book(&self.uow(), uuid).map_err(PinkhaError::from)?;
+        // Each row carries its leaf, however it was bound (`Book::row_leaf`).
+        db.resolve_row_leaves();
         serde_json::to_string(&db).map_err(|e| PinkhaError::Storage {
             detail: e.to_string(),
         })

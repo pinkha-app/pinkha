@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::domain::book::entry::Entry;
 use crate::domain::book::property::Property;
-use crate::domain::book::property::PropertyValue;
+use crate::domain::book::property::{PAGE_LINK_PROPERTY, PropertyValue};
 use crate::domain::book::view::{View, ViewType};
 use crate::domain::leaf::InlineText;
 use serde::{Deserialize, Serialize};
@@ -118,6 +118,37 @@ impl Book {
             .or_else(|| self.default_view())
     }
 
+    /// The leaf a row stands for — **the** rule, for every caller (#526):
+    /// its `leaf_id`, else the hidden page-link cell (`__pinkha_page__`).
+    ///
+    /// The two links exist side by side for historical reasons, and each
+    /// path writes a different one: an import writes both, « create leaf in
+    /// book » writes `leaf_id` and the cell only if the book already had the
+    /// column, « bind to book » writes `leaf_id` alone, and a vault has no
+    /// such column at all. The book screen used to read the cell only, so a
+    /// row bound any other way could not be opened.
+    pub fn row_leaf(&self, entry: &Entry) -> Option<Uuid> {
+        entry.leaf_id.or_else(|| {
+            let page_link = self
+                .properties
+                .iter()
+                .find(|p| p.name == PAGE_LINK_PROPERTY)?;
+            match entry.values.get(&page_link.id) {
+                Some(PropertyValue::Text(text)) => Uuid::parse_str(text.trim()).ok(),
+                _ => None,
+            }
+        })
+    }
+
+    /// Writes [`Self::row_leaf`] into each row's `leaf_id`, so whatever reads
+    /// the rows — the book screen above all — finds the leaf in one place.
+    pub fn resolve_row_leaves(&mut self) {
+        let resolved: Vec<Option<Uuid>> = self.entries.iter().map(|e| self.row_leaf(e)).collect();
+        for (entry, leaf) in self.entries.iter_mut().zip(resolved) {
+            entry.leaf_id = leaf;
+        }
+    }
+
     /// The first List view, else the first view — mobile-first, the rule the
     /// book screen has always applied when nothing was remembered.
     pub fn default_view(&self) -> Option<&View> {
@@ -157,18 +188,37 @@ pub fn latest_publication<'a>(
 
 /// Orders two RFC 3339 timestamps or `YYYY-MM-DD` dates by the instant they
 /// name; text that parses as neither sorts before any date, then by bytes.
+///
+/// **A bare day is the start of that day in the reader's time zone** (the
+/// device's, `chrono::Local`): « 2026-12-15 » sorts before every moment of
+/// the 15th as the reader lives it, and after every moment of the 14th. A
+/// date-only publish date (typed by hand, or imported) and a timestamped
+/// one on the same day therefore compare the way the reader expects. Equal
+/// instants are not settled here: callers break the tie (#526).
 pub fn compare_dates(a: &str, b: &str) -> std::cmp::Ordering {
-    instant_of(a).cmp(&instant_of(b)).then_with(|| a.cmp(b))
+    compare_dates_in(a, b, &chrono::Local)
 }
 
-fn instant_of(text: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+/// [`compare_dates`] with an explicit zone for bare days — for tests, which
+/// must not depend on the machine's zone.
+pub fn compare_dates_in<Z: chrono::TimeZone>(a: &str, b: &str, zone: &Z) -> std::cmp::Ordering {
+    instant_of(a, zone)
+        .cmp(&instant_of(b, zone))
+        .then_with(|| a.cmp(b))
+}
+
+fn instant_of<Z: chrono::TimeZone>(text: &str, zone: &Z) -> Option<chrono::DateTime<chrono::Utc>> {
     if let Ok(at) = chrono::DateTime::parse_from_rfc3339(text) {
         return Some(at.with_timezone(&chrono::Utc));
     }
-    chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
-        .ok()
-        .and_then(|day| day.and_hms_opt(0, 0, 0))
-        .map(|midnight| midnight.and_utc())
+    let midnight = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()?
+        .and_hms_opt(0, 0, 0)?;
+    // `earliest`: on a day whose midnight is skipped or doubled by a clock
+    // change, the start of the day is its first instant.
+    zone.from_local_datetime(&midnight)
+        .earliest()
+        .map(|at| at.with_timezone(&chrono::Utc))
 }
 
 impl Book {
@@ -329,10 +379,37 @@ mod tests {
             ),
             "2026-12-16T09:00:00Z"
         );
-        // A bare day is its midnight, UTC.
+        // A bare day is its midnight in the reader's zone.
+        let utc = chrono::Utc;
         assert_eq!(
-            compare_dates("2026-12-16", "2026-12-15T23:59:00Z"),
+            compare_dates_in("2026-12-16", "2026-12-15T23:59:00Z", &utc),
             std::cmp::Ordering::Greater
+        );
+    }
+
+    #[test]
+    fn a_bare_day_starts_at_the_readers_midnight() {
+        use std::cmp::Ordering::{Greater, Less};
+        let paris = chrono::FixedOffset::east_opt(3600).expect("valid offset");
+        // In Paris the 15th begins at 23:00Z on the 14th.
+        assert_eq!(
+            compare_dates_in("2026-12-15", "2026-12-14T23:30:00Z", &paris),
+            Less
+        );
+        assert_eq!(
+            compare_dates_in("2026-12-15", "2026-12-14T22:30:00Z", &paris),
+            Greater
+        );
+        // Same day, with and without a time: the bare day comes first.
+        assert_eq!(
+            compare_dates_in("2026-12-15", "2026-12-15T08:00:00+01:00", &paris),
+            Less
+        );
+        let new_york = chrono::FixedOffset::west_opt(5 * 3600).expect("valid offset");
+        // 03:00Z on the 15th is still the 14th in New York.
+        assert_eq!(
+            compare_dates_in("2026-12-15", "2026-12-15T03:00:00Z", &new_york),
+            Greater
         );
     }
 

@@ -902,15 +902,19 @@ public final class BookViewModel {
 
     /// The leaf backing a row, read straight from the entry.
     ///
+    /// Rust resolves it (`Book::row_leaf`: `leaf_id`, else the hidden
+    /// page-link cell) before the rows cross the FFI, so this is the one rule
+    /// the tap, the page turn and `leaf_book_context` share. Reading the cell
+    /// alone, as this did, left every row bound through `leaf_id` only — a
+    /// leaf filed with « Bind to book », or created in a book that had no
+    /// page-link column yet — impossible to open (#526).
+    ///
     /// Prefer this over `leafId(forEntryId:)` inside a `ForEach`: the loop
     /// already holds the entry, and looking it back up by id makes rendering
     /// quadratic — every one of N rows re-scanning all N entries. All five
     /// book views did exactly that.
     func leafId(for entry: EntryFfi) -> String? {
-        guard let pageId = pagePropertyId,
-              case .text(let leafId) = entry.values[pageId]
-        else { return nil }
-        return leafId
+        entry.leafId.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Id-based variant, for the two call sites that genuinely only have an

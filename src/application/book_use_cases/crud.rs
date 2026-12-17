@@ -338,7 +338,8 @@ pub fn list_deleted_entries(
     uow: &dyn UnitOfWork,
     book_id: Uuid,
 ) -> Result<Vec<crate::domain::book::Entry>, PinkhaError> {
-    let db = uow.books().load(book_id)?;
+    let mut db = uow.books().load(book_id)?;
+    db.resolve_row_leaves();
     let mut deleted: Vec<_> = db.entries.into_iter().filter(|e| e.is_deleted()).collect();
     deleted.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
     Ok(deleted)

@@ -1612,6 +1612,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func ontVerseWebUrl(reference: String) throws  -> String
     
     /**
+     * The Library's items in the order `key` gives, ids first first: the
+     * Books tab's rule, ties included (creation instant, manual order, id,
+     * in the sort's direction).
+     */
+    func orderLibraryItems(items: [LibraryOrderItemFfi], key: BookSortKeyFfi, ascending: Bool) throws  -> [String]
+    
+    /**
      * Outdents a block: moves it out of its parent up to the grandparent
      * level, right after the former parent. `InvalidOperation` when the
      * block is already at the root.
@@ -3236,6 +3243,23 @@ open func ontVerseWebUrl(reference: String)throws  -> String  {
     uniffi_pinkha_fn_method_pinkhaapi_ont_verse_web_url(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(reference),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Library's items in the order `key` gives, ids first first: the
+     * Books tab's rule, ties included (creation instant, manual order, id,
+     * in the sort's direction).
+     */
+open func orderLibraryItems(items: [LibraryOrderItemFfi], key: BookSortKeyFfi, ascending: Bool)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_order_library_items(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeLibraryOrderItemFfi.lower(items),
+        FfiConverterTypeBookSortKeyFfi_lower(key),
+        FfiConverterBool.lower(ascending),uniffiCallStatus
     )
 })
 }
@@ -6765,6 +6789,79 @@ public func FfiConverterTypeLibraryCensusFfi_lift(_ buf: RustBuffer) throws -> L
 #endif
 public func FfiConverterTypeLibraryCensusFfi_lower(_ value: LibraryCensusFfi) -> RustBuffer {
     return FfiConverterTypeLibraryCensusFfi.lower(value)
+}
+
+
+/**
+ * One Library item (a leaf or a book) as its sort sees it.
+ */
+public struct LibraryOrderItemFfi: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var createdAt: String
+    public var updatedAt: String
+    public var publishedAt: String
+    public var manualOrder: Int32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, createdAt: String, updatedAt: String, publishedAt: String, manualOrder: Int32?) {
+        self.id = id
+        self.title = title
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.publishedAt = publishedAt
+        self.manualOrder = manualOrder
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LibraryOrderItemFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLibraryOrderItemFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LibraryOrderItemFfi {
+        return
+            try LibraryOrderItemFfi(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                updatedAt: FfiConverterString.read(from: &buf), 
+                publishedAt: FfiConverterString.read(from: &buf), 
+                manualOrder: FfiConverterOptionInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LibraryOrderItemFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterString.write(value.updatedAt, into: &buf)
+        FfiConverterString.write(value.publishedAt, into: &buf)
+        FfiConverterOptionInt32.write(value.manualOrder, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLibraryOrderItemFfi_lift(_ buf: RustBuffer) throws -> LibraryOrderItemFfi {
+    return try FfiConverterTypeLibraryOrderItemFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLibraryOrderItemFfi_lower(_ value: LibraryOrderItemFfi) -> RustBuffer {
+    return FfiConverterTypeLibraryOrderItemFfi.lower(value)
 }
 
 
@@ -10509,6 +10606,31 @@ fileprivate struct FfiConverterSequenceTypeLeafPageStopFfi: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLibraryOrderItemFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [LibraryOrderItemFfi]
+
+    public static func write(_ value: [LibraryOrderItemFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLibraryOrderItemFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LibraryOrderItemFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LibraryOrderItemFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLibraryOrderItemFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMigrationCategoryFfi: FfiConverterRustBuffer {
     typealias SwiftType = [MigrationCategoryFfi]
 
@@ -11144,6 +11266,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_web_url() != 27161) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_order_library_items() != 40153) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {

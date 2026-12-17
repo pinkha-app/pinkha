@@ -936,6 +936,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_ont_verse_catalog(uint64_t ptr, Rus
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_ont_verse_web_url(uint64_t ptr, RustBuffer reference, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ORDER_LIBRARY_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ORDER_LIBRARY_ITEMS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_order_library_items(uint64_t ptr, RustBuffer items, RustBuffer key, int8_t ascending, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 void uniffi_pinkha_fn_method_pinkhaapi_outdent_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustCallStatus *_Nonnull out_status
@@ -2296,6 +2301,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_catalog(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_WEB_URL
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ONT_VERSE_WEB_URL
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_web_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ORDER_LIBRARY_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ORDER_LIBRARY_ITEMS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_order_library_items(void
     
 );
 #endif

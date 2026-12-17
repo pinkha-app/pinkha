@@ -1,11 +1,22 @@
 //! The Books tab's sort on the [`PinkhaApi`] facade: the books come back
 //! already sorted, so Swift only displays them (Rust-first).
 
-use crate::application::book_use_cases::{self, BookSortKey};
+use crate::application::book_use_cases::{self, BookSortKey, LibraryItem};
 
 use super::types::{BookMetaFfi, book_meta_to_ffi};
-use super::validation::parse_uuids;
+use super::validation::{parse_uuid, parse_uuids};
 use super::{PinkhaApi, PinkhaError};
+
+/// One Library item as its sort sees it. Dates are RFC 3339 or bare days.
+#[derive(Debug, Clone)]
+pub struct LibraryOrderItemFfi {
+    pub id: String,
+    pub title: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub published_at: String,
+    pub manual_order: Option<i32>,
+}
 
 /// What the Books tab sorts on. Mirrors [`BookSortKey`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +51,32 @@ impl PinkhaApi {
         let metas = book_use_cases::list_books_sorted(&self.uow(), key.into(), ascending)
             .map_err(PinkhaError::from)?;
         Ok(metas.into_iter().map(book_meta_to_ffi).collect())
+    }
+
+    /// The Library's items (leaves and books) in the order `key` gives —
+    /// the same rule, ties included, as the Books tab and a book's own
+    /// date sorts (#526). Returns the ids, first first.
+    pub fn order_library_items(
+        &self,
+        items: Vec<LibraryOrderItemFfi>,
+        key: BookSortKeyFfi,
+        ascending: bool,
+    ) -> Result<Vec<String>, PinkhaError> {
+        let mut items = items
+            .into_iter()
+            .map(|item| {
+                Ok(LibraryItem {
+                    id: parse_uuid(&item.id)?,
+                    title: item.title,
+                    created_at: item.created_at,
+                    updated_at: item.updated_at,
+                    published_at: item.published_at,
+                    manual_order: item.manual_order,
+                })
+            })
+            .collect::<Result<Vec<_>, PinkhaError>>()?;
+        book_use_cases::sort_items(&mut items, key.into(), ascending);
+        Ok(items.into_iter().map(|item| item.id.to_string()).collect())
     }
 
     /// Persists the Books tab's manual order: the first id gets 0, the next

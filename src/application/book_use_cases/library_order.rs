@@ -43,47 +43,136 @@ pub fn set_book_manual_order(
     uow.books().set_manual_order(ordered_ids)
 }
 
-/// Sorts `metas` in place.
-///
-/// - Manual: ordered books by their index, then the books never placed by
-///   hand, oldest first — a new book arrives at the end of the arrangement,
-///   as a newly pinned leaf does in the Pinned section. `ascending` is
-///   ignored: reversing a hand-made order would surprise.
-/// - Name: an untitled book sorts last in both directions, as an empty cell
-///   does in a book's own views.
-/// - Dates: compared as instants. Ties fall back to the name, then the id,
-///   so the order never flickers between two loads.
-pub fn sort_books(metas: &mut [BookMeta], key: BookSortKey, ascending: bool) {
-    let directed = |ord: Ordering| if ascending { ord } else { ord.reverse() };
-    metas.sort_by(|a, b| {
-        let primary = match key {
-            BookSortKey::Manual => manual(a, b),
-            BookSortKey::Name => match (title(a).trim().is_empty(), title(b).trim().is_empty()) {
-                (true, false) => Ordering::Greater,
-                (false, true) => Ordering::Less,
-                _ => directed(reading_order(&title(a), &title(b))),
-            },
-            BookSortKey::Created => directed(compare_dates(&a.created_at, &b.created_at)),
-            BookSortKey::Updated => directed(compare_dates(&a.updated_at, &b.updated_at)),
-            BookSortKey::Published => directed(compare_dates(&a.published_at, &b.published_at)),
-        };
-        primary
-            .then_with(|| reading_order(&title(a), &title(b)))
-            .then_with(|| a.id.cmp(&b.id))
-    });
+/// What a sortable item of the Library or the Books tab exposes to the sort.
+pub trait SortableItem {
+    fn sort_id(&self) -> Uuid;
+    fn sort_title(&self) -> String;
+    fn created_at(&self) -> &str;
+    fn updated_at(&self) -> &str;
+    fn published_at(&self) -> &str;
+    fn manual_order(&self) -> Option<i32>;
 }
 
-fn manual(a: &BookMeta, b: &BookMeta) -> Ordering {
-    match (a.manual_order, b.manual_order) {
-        (Some(x), Some(y)) => x.cmp(&y),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => compare_dates(&a.created_at, &b.created_at),
+impl SortableItem for BookMeta {
+    fn sort_id(&self) -> Uuid {
+        self.id
+    }
+    fn sort_title(&self) -> String {
+        self.title.iter().map(|r| r.content.as_str()).collect()
+    }
+    fn created_at(&self) -> &str {
+        &self.created_at
+    }
+    fn updated_at(&self) -> &str {
+        &self.updated_at
+    }
+    fn published_at(&self) -> &str {
+        &self.published_at
+    }
+    fn manual_order(&self) -> Option<i32> {
+        self.manual_order
     }
 }
 
+/// One item of the Library (a leaf or a book) as its sort sees it. The
+/// Library hands over what it already shows; Rust only orders it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryItem {
+    pub id: Uuid,
+    pub title: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub published_at: String,
+    pub manual_order: Option<i32>,
+}
+
+impl SortableItem for LibraryItem {
+    fn sort_id(&self) -> Uuid {
+        self.id
+    }
+    fn sort_title(&self) -> String {
+        self.title.clone()
+    }
+    fn created_at(&self) -> &str {
+        &self.created_at
+    }
+    fn updated_at(&self) -> &str {
+        &self.updated_at
+    }
+    fn published_at(&self) -> &str {
+        &self.published_at
+    }
+    fn manual_order(&self) -> Option<i32> {
+        self.manual_order
+    }
+}
+
+/// Sorts `metas` in place. See [`sort_items`].
+pub fn sort_books(metas: &mut [BookMeta], key: BookSortKey, ascending: bool) {
+    sort_items(metas, key, ascending);
+}
+
+/// Sorts Library or Books-tab items in place — one rule for both (#526).
+///
+/// - Manual: ordered items by their index, then the items never placed by
+///   hand, oldest first — a new book arrives at the end of the arrangement,
+///   as a newly pinned leaf does in the Pinned section. `ascending` is
+///   ignored: reversing a hand-made order would surprise.
+/// - Name: an untitled item sorts last in both directions, as an empty cell
+///   does in a book's own views.
+/// - Dates: compared as instants; a bare day is the start of that day in the
+///   reader's zone ([`compare_dates`]).
+///
+/// **Ties** — two items published the same day, say — fall back to the
+/// creation instant, then the manual order (placed items first), then the
+/// id, in the sort's direction: « oldest first » puts the oldest-created
+/// first among same-day items, and the order never flickers between loads.
+pub fn sort_items<T: SortableItem>(items: &mut [T], key: BookSortKey, ascending: bool) {
+    let descending = !ascending && key != BookSortKey::Manual;
+    let directed = |ord: Ordering| if descending { ord.reverse() } else { ord };
+    items.sort_by(|a, b| {
+        let primary = match key {
+            BookSortKey::Manual => manual(a, b),
+            BookSortKey::Name => {
+                let (ta, tb) = (a.sort_title(), b.sort_title());
+                match (ta.trim().is_empty(), tb.trim().is_empty()) {
+                    (true, false) => Ordering::Greater,
+                    (false, true) => Ordering::Less,
+                    _ => directed(reading_order(&ta, &tb)),
+                }
+            }
+            BookSortKey::Created => directed(compare_dates(a.created_at(), b.created_at())),
+            BookSortKey::Updated => directed(compare_dates(a.updated_at(), b.updated_at())),
+            BookSortKey::Published => directed(compare_dates(a.published_at(), b.published_at())),
+        };
+        primary.then_with(|| directed(compare_item_ties(a, b)))
+    });
+}
+
+/// Creation instant, then manual order (placed items first), then id.
+pub fn compare_item_ties<T: SortableItem>(a: &T, b: &T) -> Ordering {
+    compare_dates(a.created_at(), b.created_at())
+        .then_with(|| match (a.manual_order(), b.manual_order()) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        })
+        .then_with(|| a.sort_id().cmp(&b.sort_id()))
+}
+
+fn manual<T: SortableItem>(a: &T, b: &T) -> Ordering {
+    match (a.manual_order(), b.manual_order()) {
+        (Some(x), Some(y)) => x.cmp(&y),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => compare_dates(a.created_at(), b.created_at()),
+    }
+}
+
+#[cfg(test)]
 fn title(meta: &BookMeta) -> String {
-    meta.title.iter().map(|r| r.content.as_str()).collect()
+    meta.sort_title()
 }
 
 #[cfg(test)]
@@ -204,13 +293,40 @@ mod tests {
         assert_eq!(names(&m), ["Été", "abricot", "zèbre"]);
     }
 
+    /// #526: published the same bare day, the creation instant decides, in
+    /// the sort's direction.
     #[test]
-    fn equal_dates_fall_back_to_the_name() {
+    fn same_day_publications_follow_their_creation() {
         let mut m = vec![
-            meta("b", "2026-01-01T00:00:00Z", "", ""),
-            meta("a", "2026-01-01T00:00:00Z", "", ""),
+            meta("evening", "2026-12-15T20:00:00Z", "", "2026-12-15"),
+            meta("morning", "2026-12-15T08:00:00Z", "", "2026-12-15"),
+            meta("noon", "2026-12-15T12:00:00Z", "", "2026-12-15"),
         ];
-        sort_books(&mut m, BookSortKey::Created, false);
-        assert_eq!(names(&m), ["a", "b"]);
+        sort_books(&mut m, BookSortKey::Published, true);
+        assert_eq!(names(&m), ["morning", "noon", "evening"]);
+        sort_books(&mut m, BookSortKey::Published, false);
+        assert_eq!(names(&m), ["evening", "noon", "morning"]);
+    }
+
+    #[test]
+    fn equal_instants_fall_back_to_the_manual_order_then_the_id() {
+        let at = "2026-01-01T00:00:00Z";
+        let mut m = vec![
+            meta("loose", at, "", ""),
+            meta("second", at, "", ""),
+            meta("first", at, "", ""),
+        ];
+        m[1].manual_order = Some(1);
+        m[2].manual_order = Some(0);
+        sort_books(&mut m, BookSortKey::Created, true);
+        assert_eq!(names(&m), ["first", "second", "loose"]);
+
+        let mut twins = vec![meta("x", at, "", ""), meta("y", at, "", "")];
+        let lower = twins.iter().map(|b| b.id).min();
+        sort_books(&mut twins, BookSortKey::Created, true);
+        assert_eq!(twins.first().map(|b| b.id), lower);
+        let reversed: Vec<_> = twins.iter().rev().map(|b| b.id).collect();
+        sort_books(&mut twins, BookSortKey::Created, false);
+        assert_eq!(twins.iter().map(|b| b.id).collect::<Vec<_>>(), reversed);
     }
 }
