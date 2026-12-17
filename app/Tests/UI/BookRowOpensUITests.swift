@@ -145,6 +145,41 @@ final class BookRowOpensUITests: XCTestCase {
             .map(\.0)
     }
 
+    /// #528: leaves written on different days but filed the same day, in
+    /// the reverse order. The book reads the leaves' dates: « oldest first »
+    /// is the writing order, each row shows its leaf's day, and the page
+    /// turn follows.
+    func testRowsShowAndSortByTheirLeafsDates() {
+        let app = launch()
+        openBook("Written Book", in: app)
+        sort("Published — oldest first", in: app)
+        sleep(1)
+        let shown = order(of: ["Robot", "De Dieu", "J'avais"], in: app)
+        print("DATES-MEASURE published-oldest-first -> \(shown)")
+        XCTAssertEqual(shown, ["Robot", "De Dieu", "J'avais"], "writing order")
+        // Each row shows its leaf's day, not the filing day (Dec 16 here).
+        // The row's link merges title and date — « Robot, Sat 12 Dec 2026 »
+        // in the simulator's locale — so match the day, not a format.
+        for (title, day) in [("Robot", "12"), ("De Dieu", "14"), ("J'avais", "15")] {
+            let row = app.buttons.matching(NSPredicate(
+                format: "label BEGINSWITH %@ AND label MATCHES %@ AND label CONTAINS %@",
+                title, ".*[^0-9]\(day)[^0-9].*", "2026")).firstMatch
+            let seen = row.waitForExistence(timeout: 3)
+            print("DATES-MEASURE \(title) shows day \(day) -> \(seen ? row.label : "no")")
+            XCTAssertTrue(seen, "« \(title) » does not show the \(day)th")
+        }
+
+        label("De Dieu", in: app).tap()
+        XCTAssertTrue(leafTitle("De Dieu", in: app).waitForExistence(timeout: 6))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.6))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+        sleep(2)
+        let next = ["Robot", "De Dieu", "J'avais"].first { leafTitle($0, in: app).exists } ?? "none"
+        print("DATES-MEASURE page-turn from=De Dieu edge=right -> \(next)")
+        XCTAssertEqual(next, "J'avais")
+    }
+
     func testSameDayPublicationsFollowTheirCreation() {
         let app = launch()
         openBook("Same Day Book", in: app)

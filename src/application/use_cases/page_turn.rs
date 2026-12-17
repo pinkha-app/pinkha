@@ -52,7 +52,7 @@ pub fn leaf_book_context(
     sort_oldest_first(&mut candidates);
 
     for meta in candidates {
-        let book = match uow.books().load(meta.id) {
+        let book = match book_use_cases::load_book_for_reading(uow, meta.id) {
             Ok(book) => book,
             // Composted between the listing and the load: not a home any more.
             Err(PinkhaError::NotFound(_)) => continue,
@@ -197,6 +197,57 @@ mod tests {
         }
         fn delete(&self, _: Uuid) -> Result<(), PinkhaError> {
             Ok(())
+        }
+    }
+
+    /// Leaves the rows may be bound to, with their own dates.
+    #[derive(Default)]
+    struct Leaves {
+        docs: Mutex<HashMap<Uuid, crate::domain::leaf::Leaf>>,
+    }
+
+    impl Leaves {
+        fn put(&self, id: Uuid, created_at: &str, published_at: &str) {
+            let mut leaf = crate::domain::leaf::Leaf::new(vec![]);
+            leaf.id = id;
+            leaf.created_at = Some(created_at.into());
+            leaf.published_at = published_at.into();
+            self.docs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(id, leaf);
+        }
+    }
+
+    impl crate::application::repository::LeafRepository for Leaves {
+        fn save(&self, _: &crate::domain::leaf::Leaf) -> Result<(), PinkhaError> {
+            Ok(())
+        }
+        fn load(&self, id: Uuid) -> Result<crate::domain::leaf::Leaf, PinkhaError> {
+            let docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
+            docs.get(&id).cloned().ok_or(PinkhaError::NotFound(id))
+        }
+        fn list(&self) -> Result<Vec<crate::domain::leaf::LeafMeta>, PinkhaError> {
+            Ok(vec![])
+        }
+        /// Like the real stores, which read the creation date from storage.
+        fn load_meta(&self, id: Uuid) -> Result<crate::domain::leaf::LeafMeta, PinkhaError> {
+            let leaf = self.load(id)?;
+            let mut meta = crate::domain::leaf::LeafMeta::from(&leaf);
+            meta.created_at = leaf.created_at.unwrap_or_default();
+            Ok(meta)
+        }
+        fn delete(&self, _: Uuid) -> Result<(), PinkhaError> {
+            Ok(())
+        }
+        fn move_to_shelf(&self, _: Uuid, _: Option<Uuid>) -> Result<(), PinkhaError> {
+            Ok(())
+        }
+        fn list_by_shelf(
+            &self,
+            _: Option<Uuid>,
+        ) -> Result<Vec<crate::domain::leaf::LeafMeta>, PinkhaError> {
+            Ok(vec![])
         }
     }
 
@@ -420,7 +471,8 @@ mod tests {
         f.bind("A", 1.0);
         let books = Books::default();
         books.put(f.book, "2026-01-01T00:00:00Z");
-        let uow = MockUnitOfWork::with_books(&books);
+        let leaves = Leaves::default();
+        let uow = MockUnitOfWork::with_leaves_and_books(&leaves, &books);
         assert_eq!(leaf_book_context(&uow, Uuid::new_v4()).ok(), Some(None));
     }
 
@@ -439,7 +491,8 @@ mod tests {
         // Listed youngest first: the rule must not depend on listing order.
         books.put(young.book, "2026-05-01T00:00:00Z");
         books.put(old.book, "2025-01-01T00:00:00Z");
-        let uow = MockUnitOfWork::with_books(&books);
+        let leaves = Leaves::default();
+        let uow = MockUnitOfWork::with_leaves_and_books(&leaves, &books);
 
         let context = leaf_book_context(&uow, shared)
             .ok()
@@ -448,6 +501,98 @@ mod tests {
         assert_eq!(context.book_id, old_id);
         assert_eq!(context.index, 1);
         assert_eq!(context.stops[0].title, "Old only");
+    }
+
+    /// « 7 Sha'el »'s three rows (#528): leaves written Dec 12, 14 and 15,
+    /// filed in the book on Dec 15 seconds apart in the reverse order, with
+    /// the filing instant stamped on each row. Returns the book and the
+    /// leaves in writing order.
+    fn filed_late(leaves: &Leaves) -> (Fixture, [Uuid; 3]) {
+        let mut f = book("7 Sha'el");
+        let written = [
+            ("Robot", "2026-12-12T20:45:23Z", "2026-12-15T13:26:50Z"),
+            ("De Dieu", "2026-12-14T16:29:14Z", "2026-12-15T13:26:42Z"),
+            ("J'avais", "2026-12-15T13:18:24Z", "2026-12-15T13:26:23Z"),
+        ];
+        let mut ids = [Uuid::nil(); 3];
+        // Filed J'avais first, Robot last — the stored order.
+        for (i, (title, leaf_created, filed)) in written.iter().enumerate().rev() {
+            let id = f.bind(title, 0.0);
+            ids[i] = id;
+            leaves.put(id, leaf_created, "");
+            if let Some(entry) = f.book.entries.last_mut() {
+                entry.created_at = (*filed).into();
+                entry.published_at = String::new();
+            }
+        }
+        let list = f.list_view();
+        list.sorts = vec![Sort {
+            property_id: Uuid::nil(),
+            order: Order::Ascending,
+            source: SortSource::Published,
+        }];
+        (f, ids)
+    }
+
+    #[test]
+    fn a_row_filed_after_its_leaf_was_written_sorts_by_the_leaf() {
+        let leaves = Leaves::default();
+        let (f, ids) = filed_late(&leaves);
+        let books = Books::default();
+        books.put(f.book, "2026-01-01T00:00:00Z");
+        let uow = MockUnitOfWork::with_leaves_and_books(&leaves, &books);
+
+        let context = leaf_book_context(&uow, ids[1])
+            .ok()
+            .flatten()
+            .expect("bound");
+        let titles: Vec<&str> = context.stops.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles, ["Robot", "De Dieu", "J'avais"], "writing order");
+    }
+
+    #[test]
+    fn the_publish_date_column_still_drives_publication() {
+        let leaves = Leaves::default();
+        let (mut f, ids) = filed_late(&leaves);
+        let day = Property::new("Day", PropertyType::Date);
+        let day_id = day.id;
+        f.book.properties.push(day);
+        f.book.published_at_source = Some(day_id);
+        // The column says J'avais first, Robot last.
+        for (id, date) in ids.iter().zip(["2026-12-20", "2026-12-19", "2026-12-18"]) {
+            if let Some(entry) = f.book.entries.iter_mut().find(|e| e.leaf_id == Some(*id)) {
+                entry.published_at = date.into();
+            }
+        }
+        f.book.adopt_leaf_dates(|id| {
+            use crate::application::repository::LeafRepository;
+            leaves
+                .load_meta(id)
+                .ok()
+                .map(|m| (m.created_at, m.published_at))
+        });
+        assert_eq!(f.titles(), ["J'avais", "De Dieu", "Robot"]);
+        // Creation is still the leaf's.
+        let robot = f.book.entries.iter().find(|e| e.leaf_id == Some(ids[0]));
+        assert_eq!(
+            robot.map(|e| e.created_at.as_str()),
+            Some("2026-12-12T20:45:23Z")
+        );
+    }
+
+    #[test]
+    fn a_tabular_row_keeps_its_own_dates() {
+        let mut f = book("Table");
+        let mut row = Entry::new(HashMap::new());
+        row.created_at = "2026-03-01T00:00:00Z".into();
+        row.published_at = "2026-03-02".into();
+        f.book.entries.push(row);
+        let changed = f
+            .book
+            .adopt_leaf_dates(|_| Some(("2020-01-01T00:00:00Z".into(), "".into())));
+        assert!(!changed);
+        assert_eq!(f.book.entries[0].created_at, "2026-03-01T00:00:00Z");
+        assert_eq!(f.book.entries[0].published_at, "2026-03-02");
     }
 
     #[test]

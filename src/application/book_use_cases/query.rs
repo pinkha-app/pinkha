@@ -15,7 +15,7 @@ pub fn query(
     book_id: Uuid,
     view_id: Uuid,
 ) -> Result<Vec<Entry>, PinkhaError> {
-    let db = uow.books().load(book_id)?;
+    let db = super::load_book_for_reading(uow, book_id)?;
     let view = db
         .views
         .iter()
@@ -251,7 +251,7 @@ pub fn date_grouped_query(
     view_id: Uuid,
     override_grouping: Option<DateGrouping>,
 ) -> Result<Vec<DateGroupNode>, PinkhaError> {
-    let db = uow.books().load(book_id)?;
+    let db = super::load_book_for_reading(uow, book_id)?;
     let entries = query(uow, book_id, view_id)?;
 
     let grouping = match override_grouping {

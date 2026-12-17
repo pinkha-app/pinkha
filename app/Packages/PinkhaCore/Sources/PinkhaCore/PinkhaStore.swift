@@ -314,6 +314,24 @@ public final class PinkhaStore {
                 bookId: sameDay, leafId: leaf, valuesJson: named(title, column: sameDayName))
             try api.updateEntryPublishedAt(bookId: sameDay, entryId: entry, newPublishedAt: "2026-12-15")
         }
+
+        // « Written Book » (#528): leaves written on different days, filed
+        // the same day in the reverse order, their publish dates set on the
+        // leaves afterwards — the book must sort by the leaves' dates.
+        let written = try api.createBook(title: "Written Book")
+        let writtenName = try titleColumn(written)
+        var pages: [(String, String)] = []
+        for (title, day) in [("Robot", "2026-12-12"), ("De Dieu", "2026-12-14"), ("J'avais", "2026-12-15")] {
+            pages.append((try api.createLeaf(title: title), day))
+        }
+        for (leaf, _) in pages.reversed() {
+            let title = try api.getLeafMeta(id: leaf).titlePlain
+            _ = try api.attachLeafToBook(
+                bookId: written, leafId: leaf, valuesJson: named(title, column: writtenName))
+        }
+        for (leaf, day) in pages {
+            try api.updateLeafPublishedAt(id: leaf, newPublishedAt: day)
+        }
     }
 
     /// Opens a `.pinkha` file someone sent: imports it as a fresh copy at

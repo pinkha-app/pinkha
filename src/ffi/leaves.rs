@@ -131,7 +131,8 @@ impl PinkhaApi {
             });
         }
         self.edit_leaf(uuid, |uow| {
-            use_cases::update_leaf_published_at(uow, uuid, new_published_at)
+            // The rows bound to the leaf follow (#528).
+            use_cases::update_leaf_published_at_with_rows(uow, uuid, new_published_at)
         })
     }
 

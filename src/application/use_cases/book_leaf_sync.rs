@@ -233,6 +233,46 @@ pub fn set_published_at_source(
     Ok(touched)
 }
 
+/// Sets a leaf's publish date, and the stored date of every row bound to
+/// it (#528). Rows are read with their leaf's dates anyway
+/// (`load_book_for_reading`); keeping the stored copy equal keeps what is
+/// derived from it at save time — the Books tab's « latest publication » —
+/// right too. A book whose publish-date column drives publication is left
+/// alone: there the column, not the leaf, decides.
+pub fn update_leaf_published_at_with_rows(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    new_published_at: String,
+) -> Result<(), PinkhaError> {
+    leaf_use_cases::update_leaf_published_at(uow, leaf_id, new_published_at.clone())?;
+    for meta in uow.books().candidate_books_for_leaf(leaf_id)? {
+        let mut book = match uow.books().load(meta.id) {
+            Ok(book) => book,
+            Err(PinkhaError::NotFound(_)) => continue,
+            Err(e) => return Err(e),
+        };
+        if book.published_at_source.is_some() {
+            continue;
+        }
+        let bound: Vec<bool> = book
+            .entries
+            .iter()
+            .map(|e| book.row_leaf(e) == Some(leaf_id))
+            .collect();
+        let mut changed = false;
+        for (entry, is_bound) in book.entries.iter_mut().zip(bound) {
+            if is_bound && entry.published_at != new_published_at {
+                entry.published_at = new_published_at.clone();
+                changed = true;
+            }
+        }
+        if changed {
+            uow.books().save(&book)?;
+        }
+    }
+    Ok(())
+}
+
 /// Files an existing leaf as a row of a book **without changing its
 /// dates**. The row takes the leaf's creation and publish dates, not the
 /// moment it was filed: a leaf written in March and filed in December still
