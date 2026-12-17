@@ -310,7 +310,7 @@ fn books() -> impl Strategy<Value = Book> {
                     optional_text(),
                     optional_text(),
                 ),
-                any::<bool>(),
+                (any::<bool>(), prop::option::of(0i32..10_000)),
                 Just((properties, views, source)),
             )
         })
@@ -320,7 +320,7 @@ fn books() -> impl Strategy<Value = Book> {
                 title,
                 description,
                 (icon, cover, created, notion),
-                locked,
+                (locked, manual_order),
                 (properties, views, source),
             )| Book {
                 id,
@@ -335,6 +335,7 @@ fn books() -> impl Strategy<Value = Book> {
                 views,
                 created_at: created,
                 notion_id: notion,
+                manual_order,
             },
         )
 }

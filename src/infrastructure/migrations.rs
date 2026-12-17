@@ -1,4 +1,5 @@
 use crate::application::error::PinkhaError;
+use crate::domain::book::Book;
 use rusqlite::Connection;
 
 /// Applies all versioned schema migrations to the given SQLite connection.
@@ -293,6 +294,58 @@ pub fn apply_migrations(conn: &mut Connection) -> Result<(), PinkhaError> {
     conn.pragma_update(None, "user_version", 18)
         .map_err(|e| PinkhaError::Db(e.to_string()))?;
 
+    // ── v19 : the Books tab sorts like the Library ───────────────────────
+    //
+    // `manual_order` is the user's drag-and-drop order: in the blob (source
+    // of truth) and mirrored here, like `leaves.manual_order`.
+    // `published_at` is derived — the latest publish date among the book's
+    // live rows (`domain::book::latest_publication`). `save()` writes it
+    // from the blob it serialises, the only writer of the blob, so the two
+    // cannot drift. Backfilled in Rust: the rule compares instants, which
+    // SQL's `MAX()` over text cannot do.
+    add_column_if_missing(conn, "books", "manual_order", "INTEGER")?;
+    add_column_if_missing(conn, "books", "published_at", "TEXT NOT NULL DEFAULT ''")?;
+    conn.execute(
+        "UPDATE books SET manual_order = json_extract(data, '$.manual_order')
+          WHERE manual_order IS NULL AND json_extract(data, '$.manual_order') IS NOT NULL",
+        [],
+    )
+    .map_err(|e| PinkhaError::Db(e.to_string()))?;
+    backfill_book_publication(conn)?;
+    conn.pragma_update(None, "user_version", 19)
+        .map_err(|e| PinkhaError::Db(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Fills `books.published_at` where it is still empty. Idempotent: a filled
+/// row is never read again. A blob that no longer parses is left empty
+/// rather than failing the opening of the whole library.
+fn backfill_book_publication(conn: &Connection) -> Result<(), PinkhaError> {
+    let db = |e: rusqlite::Error| PinkhaError::Db(e.to_string());
+    let pending: Vec<(String, String, String)> = {
+        let mut stmt = conn
+            .prepare("SELECT id, data, created_at FROM books WHERE published_at = ''")
+            .map_err(db)?;
+        stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .map_err(db)?
+            .collect::<Result<_, _>>()
+            .map_err(db)?
+    };
+    for (id, data, created_at) in pending {
+        let Ok(book) = serde_json::from_str::<Book>(&data) else {
+            continue;
+        };
+        let published = book.publication_date(&created_at);
+        if published.is_empty() {
+            continue;
+        }
+        conn.execute(
+            "UPDATE books SET published_at = ?1 WHERE id = ?2",
+            rusqlite::params![published, id],
+        )
+        .map_err(db)?;
+    }
     Ok(())
 }
 
@@ -489,7 +542,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .expect("read user_version");
-        assert_eq!(version, 18);
+        assert_eq!(version, 19);
     }
 
     /// A leaf whose `shelf_id` column and JSON blob disagree gets healed,
@@ -524,5 +577,44 @@ mod tests {
             Some("shelf-1"),
             "trashed rows are healed too — restore() would otherwise re-trigger the bug"
         );
+    }
+
+    /// v19: a book written before the Books tab could sort gets its manual
+    /// order mirrored from the blob and its publication date computed from
+    /// its rows — the latest instant, not the latest text.
+    #[test]
+    fn v19_backfills_the_books_tab_sort_columns() {
+        let mut conn = migrated();
+        let blob = serde_json::json!({
+            "id": "6f1c1b5e-0000-4000-8000-000000000001",
+            "title": [],
+            "properties": [],
+            "views": [],
+            "manual_order": 3,
+            "entries": [
+                {"id": "6f1c1b5e-0000-4000-8000-000000000002", "values": {},
+                 "created_at": "2026-01-01T00:00:00Z",
+                 "published_at": "2026-03-01T09:30:00+01:00"},
+                {"id": "6f1c1b5e-0000-4000-8000-000000000003", "values": {},
+                 "created_at": "2026-03-01T09:00:00Z", "published_at": ""}
+            ]
+        });
+        conn.execute(
+            "INSERT INTO books (id, updated_at, created_at, data, published_at, manual_order)
+             VALUES ('b', '2026-01-01T00:00:00Z', '2025-12-01T00:00:00Z', ?1, '', NULL)",
+            [blob.to_string()],
+        )
+        .expect("insert pre-v19 row");
+        apply_migrations(&mut conn).expect("migrate again");
+        let (published, order): (String, Option<i32>) = conn
+            .query_row(
+                "SELECT published_at, manual_order FROM books WHERE id = 'b'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .expect("read");
+        // 09:30+01:00 is 08:30Z: the row created at 09:00Z is the latest.
+        assert_eq!(published, "2026-03-01T09:00:00Z");
+        assert_eq!(order, Some(3));
     }
 }

@@ -45,15 +45,15 @@ private struct GalleryCard: View {
     let api: PinkhaApi
     let onDisappear: () -> Void
 
-    @Environment(TabManager.self) private var tabManager
     @Environment(\.leafPageOrder) private var pageOrder
 
     public var body: some View {
         Group {
             if let leafId {
-                NavigationLink(destination: LeafPager(
-                    startVM: tabManager.open(leafId: leafId, api: api),
-                    order: pageOrder,
+                NavigationLink(destination: OpenedLeaf(
+                    leafId: leafId,
+                    api: api,
+                    bookOrder: pageOrder,
                     onDisappear: onDisappear
                 )) { card }.buttonStyle(.plain)
             } else { card }

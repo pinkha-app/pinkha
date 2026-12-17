@@ -150,6 +150,12 @@ pub struct BookMetaFfi {
     pub updated_at: String,
     /// RFC 3339 timestamp of creation.
     pub created_at: String,
+    /// When the book was last published: the latest publish date among its
+    /// rows, its creation date while it has none
+    /// (`domain::book::latest_publication`).
+    pub published_at: String,
+    /// Position in the Books tab's Manual sort; `None` until placed.
+    pub manual_order: Option<i32>,
 }
 
 /// Converts a [`LeafMeta`] to its FFI representation.
@@ -208,6 +214,8 @@ pub(crate) fn book_meta_to_ffi(m: BookMeta) -> BookMetaFfi {
         icon: m.icon,
         updated_at: m.updated_at,
         created_at: m.created_at,
+        published_at: m.published_at,
+        manual_order: m.manual_order,
     }
 }
 
@@ -228,6 +236,21 @@ pub struct SuperSearchResultsFfi {
 pub struct BulkOutcomeFfi {
     pub affected: u32,
     pub skipped: u32,
+}
+
+/// One leaf of a book, as the page turn announces it.
+#[derive(Debug, Clone)]
+pub struct LeafPageStopFfi {
+    pub leaf_id: String,
+    pub title: String,
+}
+
+/// The book a leaf pages through, and where the leaf sits in it.
+#[derive(Debug, Clone)]
+pub struct LeafBookContextFfi {
+    pub book_id: String,
+    pub stops: Vec<LeafPageStopFfi>,
+    pub index: u32,
 }
 
 /// One copy in a duplicate group (PRO-236). Dates are RFC 3339.

@@ -112,6 +112,17 @@ pub fn fold_query(query: &str) -> String {
     Folded::new(query).as_str().trim().to_string()
 }
 
+/// Text as a reader orders it: case and accents ignored (`Été` with the
+/// E's, not after `Zèbre`), the exact spelling only breaking ties so the
+/// order stays stable. Shared by a book's Name column (#408) and the
+/// Books tab's Name sort.
+pub fn reading_order(x: &str, y: &str) -> std::cmp::Ordering {
+    Folded::new(x)
+        .as_str()
+        .cmp(Folded::new(y).as_str())
+        .then_with(|| x.cmp(y))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

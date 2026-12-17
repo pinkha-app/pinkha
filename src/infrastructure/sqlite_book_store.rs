@@ -34,6 +34,67 @@ impl SqliteBookStore {
     pub fn in_memory() -> Result<Self, PinkhaError> {
         Self::new(":memory:")
     }
+
+    /// The metadata of the books matching `condition` (SQL after `WHERE`),
+    /// read from the indexed columns without parsing any blob.
+    fn metas_where(&self, condition: &str) -> Result<Vec<BookMeta>, PinkhaError> {
+        let sql = format!(
+            "SELECT id, title_json, cover, icon, updated_at, created_at, published_at, manual_order
+               FROM books WHERE {condition}"
+        );
+        retry_with_backoff(|| {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt = conn
+                .prepare(&sql)
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, Option<i32>>(7)?,
+                    ))
+                })
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            let mut metas = Vec::new();
+            for row in rows {
+                let (
+                    id_str,
+                    title_json,
+                    cover,
+                    icon,
+                    updated_at,
+                    created_at,
+                    published_at,
+                    manual_order,
+                ) = row.map_err(|e| PinkhaError::Db(e.to_string()))?;
+                let id = Uuid::parse_str(&id_str).map_err(|_| {
+                    PinkhaError::InvalidOperation(format!("invalid UUID: {id_str}"))
+                })?;
+                let title: Vec<InlineText> = serde_json::from_str(&title_json)?;
+                metas.push(BookMeta {
+                    id,
+                    title,
+                    cover,
+                    icon,
+                    updated_at,
+                    published_at: if published_at.is_empty() {
+                        created_at.clone()
+                    } else {
+                        published_at
+                    },
+                    created_at,
+                    manual_order,
+                });
+            }
+            Ok(metas)
+        })
+    }
 }
 
 impl BookRepository for SqliteBookStore {
@@ -80,21 +141,40 @@ impl BookRepository for SqliteBookStore {
         // for native pinkha books.
         let created_at = db.created_at.clone().unwrap_or_else(|| now.clone());
         let notion_id = db.notion_id.clone();
+        let manual_order = db.manual_order;
         retry_with_backoff(|| {
             let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            // The publication date falls back to the row's frozen creation
+            // date, which only the database knows after the first INSERT.
+            let stored_created: Option<String> = conn
+                .query_row(
+                    "SELECT created_at FROM books WHERE id = ?1",
+                    params![id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            let published_at = db.publication_date(
+                stored_created
+                    .as_deref()
+                    .filter(|c| !c.is_empty())
+                    .unwrap_or(&created_at),
+            );
             conn.execute(
-                "INSERT INTO books (id, title_text, title_json, cover, icon, updated_at, created_at, data, notion_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                "INSERT INTO books (id, title_text, title_json, cover, icon, updated_at, created_at, data, notion_id, manual_order, published_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(id) DO UPDATE SET
-                    title_text = excluded.title_text,
-                    title_json = excluded.title_json,
-                    cover      = excluded.cover,
-                    icon       = excluded.icon,
-                    updated_at = excluded.updated_at,
-                    data       = excluded.data,
-                    notion_id  = excluded.notion_id,
-                    deleted_at = NULL",
-                params![id, title_text, title_json, cover, icon, now, created_at, data, notion_id],
+                    title_text   = excluded.title_text,
+                    title_json   = excluded.title_json,
+                    cover        = excluded.cover,
+                    icon         = excluded.icon,
+                    updated_at   = excluded.updated_at,
+                    data         = excluded.data,
+                    notion_id    = excluded.notion_id,
+                    manual_order = excluded.manual_order,
+                    published_at = excluded.published_at,
+                    deleted_at   = NULL",
+                params![id, title_text, title_json, cover, icon, now, created_at, data, notion_id, manual_order, published_at],
             )
             .map_err(|e| PinkhaError::Db(e.to_string()))?;
             Ok(())
@@ -118,42 +198,16 @@ impl BookRepository for SqliteBookStore {
     }
 
     fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError> {
-        retry_with_backoff(|| {
-            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-            let mut stmt = conn
-                .prepare("SELECT id, title_json, cover, icon, updated_at, created_at FROM books WHERE deleted_at IS NULL")
-                .map_err(|e| PinkhaError::Db(e.to_string()))?;
-            let rows = stmt
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                    ))
-                })
-                .map_err(|e| PinkhaError::Db(e.to_string()))?;
-            let mut metas = Vec::new();
-            for row in rows {
-                let (id_str, title_json, cover, icon, updated_at, created_at) =
-                    row.map_err(|e| PinkhaError::Db(e.to_string()))?;
-                let id = Uuid::parse_str(&id_str).map_err(|_| {
-                    PinkhaError::InvalidOperation(format!("invalid UUID: {id_str}"))
-                })?;
-                let title: Vec<InlineText> = serde_json::from_str(&title_json)?;
-                metas.push(BookMeta {
-                    id,
-                    title,
-                    cover,
-                    icon,
-                    updated_at,
-                    created_at,
-                });
-            }
-            Ok(metas)
-        })
+        self.metas_where("deleted_at IS NULL")
+    }
+
+    fn candidate_books_for_leaf(&self, leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
+        // A `Uuid` prints as lowercase hex and dashes only, so it is safe to
+        // inline. Its serde form is lowercase; a page-link cell written by
+        // hand might not be, hence `lower(data)`.
+        self.metas_where(&format!(
+            "deleted_at IS NULL AND instr(lower(data), '{leaf_id}') > 0"
+        ))
     }
 
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
@@ -173,45 +227,7 @@ impl BookRepository for SqliteBookStore {
     }
 
     fn list_deleted(&self) -> Result<Vec<BookMeta>, PinkhaError> {
-        retry_with_backoff(|| {
-            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-            let mut stmt = conn
-                .prepare(
-                    "SELECT id, title_json, cover, icon, updated_at, created_at FROM books
-                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
-                )
-                .map_err(|e| PinkhaError::Db(e.to_string()))?;
-            let rows = stmt
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                    ))
-                })
-                .map_err(|e| PinkhaError::Db(e.to_string()))?;
-            let mut metas = Vec::new();
-            for row in rows {
-                let (id_str, title_json, cover, icon, updated_at, created_at) =
-                    row.map_err(|e| PinkhaError::Db(e.to_string()))?;
-                let id = Uuid::parse_str(&id_str).map_err(|_| {
-                    PinkhaError::InvalidOperation(format!("invalid UUID: {id_str}"))
-                })?;
-                let title: Vec<InlineText> = serde_json::from_str(&title_json)?;
-                metas.push(BookMeta {
-                    id,
-                    title,
-                    cover,
-                    icon,
-                    updated_at,
-                    created_at,
-                });
-            }
-            Ok(metas)
-        })
+        self.metas_where("deleted_at IS NOT NULL ORDER BY deleted_at DESC")
     }
 
     fn restore(&self, id: Uuid) -> Result<(), PinkhaError> {
@@ -246,6 +262,31 @@ impl BookRepository for SqliteBookStore {
                 )));
             }
             Ok(())
+        })
+    }
+
+    /// The column and the blob in the same statement: the next `save()`
+    /// serialises from the blob, so writing the column alone would be
+    /// undone by it (CLAUDE.md, denormalised columns). `updated_at` is left
+    /// alone — reordering the shelf is not editing the book.
+    fn set_manual_order(&self, ordered_ids: &[Uuid]) -> Result<(), PinkhaError> {
+        retry_with_backoff(|| {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let tx = conn
+                .transaction()
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            for (index, id) in ordered_ids.iter().enumerate() {
+                let order = i32::try_from(index).map_err(|e| PinkhaError::Db(e.to_string()))?;
+                tx.execute(
+                    "UPDATE books
+                        SET manual_order = ?1,
+                            data         = json_set(data, '$.manual_order', ?1)
+                      WHERE id = ?2 AND deleted_at IS NULL",
+                    params![order, id.to_string()],
+                )
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            }
+            tx.commit().map_err(|e| PinkhaError::Db(e.to_string()))
         })
     }
 }

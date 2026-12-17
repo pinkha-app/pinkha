@@ -189,9 +189,15 @@ pub struct BookRecord {
     /// one was given a provisional one (a copy made in Finder, § 5.1).
     #[serde(default)]
     pub claimed_id: Option<Uuid>,
+    /// `pinkha.order` of the `.base`: the Books tab's manual order.
+    #[serde(default)]
+    pub manual_order: Option<i32>,
 }
 
 impl BookRecord {
+    /// The book's metadata. Its publication date needs its rows, which the
+    /// record does not hold: it follows the creation date until the store
+    /// fills it in (`Vault::book_meta`).
     pub fn meta(&self) -> BookMeta {
         BookMeta {
             id: self.id,
@@ -200,6 +206,8 @@ impl BookRecord {
             icon: self.icon.clone(),
             updated_at: self.updated_at.clone(),
             created_at: self.created_at.clone(),
+            published_at: self.created_at.clone(),
+            manual_order: self.manual_order,
         }
     }
 }
@@ -660,6 +668,30 @@ impl Index {
     /// The rows of a book, live and composted.
     pub fn rows_of(&self, book: Uuid) -> Result<Vec<LeafRecord>, PinkhaError> {
         self.leaves_where("book_id = ?1", &[&book.to_string()])
+    }
+
+    /// `(published_at, created_at)` of each row of `book` in `place` — what
+    /// a book's publication date needs, without decoding whole records
+    /// (their text included) for every book of every listing.
+    pub fn row_dates(
+        &self,
+        book: Uuid,
+        place: Place,
+    ) -> Result<Vec<(String, String)>, PinkhaError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT coalesce(json_extract(data, '$.published_at'), ''),
+                        coalesce(json_extract(data, '$.created_at'), '')
+                   FROM leaves WHERE book_id = ?1 AND place = ?2",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map(params![book.to_string(), place.as_str()], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(db)?;
+        rows.collect::<Result<_, _>>().map_err(db)
     }
 
     /// The leaves whose file is in `dir` or below.

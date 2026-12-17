@@ -61,7 +61,9 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 
 - **Books** with typed properties (title, text, number, select, multi-select,
   date, checkbox, URL, relation, rollup) and views (table, board, calendar,
-  gallery, list), each with its own filters and sort.
+  gallery, list), each with its own filters and sort. The Books tab sorts
+  them like the Library: by hand, name, creation, last change, or the date
+  their latest page was published.
 - **Turning pages**: inside a book, swipe to the previous or next leaf.
 - **Shelves** nest. Leaves can be pinned, sorted by hand or by date.
 - **Search** across leaves, books and shelves at once. It forgives accents,

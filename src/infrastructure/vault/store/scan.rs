@@ -547,6 +547,7 @@ impl Vault<'_> {
             deleted_at,
             notion_id: book.notion_id,
             claimed_id: None,
+            manual_order: book.manual_order,
         }))
     }
 

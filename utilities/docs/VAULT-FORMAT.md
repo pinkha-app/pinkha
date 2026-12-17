@@ -33,6 +33,7 @@
 14. Checklist de vérification dans Obsidian 1.15.1
 15–20. Résultats, décisions, phases 1–2
 21. Phase 3 — la migration
+22. L'ordre de l'onglet Livres
 
 ---
 
@@ -848,6 +849,7 @@ pinkha:
   created: 2026-01-10T08:00:00Z
   published_from: Lu le           # published_at_source, par nom de colonne
   notion_id: "…"
+  order: 2                        # manual_order : l'ordre Manuel de l'onglet Livres (§ 22)
   schema:                         # Book.properties, dans l'ordre des colonnes
     - id: 9cf40adb-…
       name: Statut
@@ -2251,3 +2253,49 @@ originaux, par `pinkha-migrate` :
 
 230 couvertures copiées, aucune manquante, aucun HEIC. ~10 s en release
 sur M3 Max (iPhone, coordination iCloud : à mesurer).
+
+## 22. L'ordre de l'onglet Livres (2026-12-17, #515)
+
+L'onglet Livres se trie comme la Library : Manuel, Nom, Créé, Modifié,
+Publié. Le tri est fait en Rust (`list_books_sorted`) ; deux données en
+dépendent.
+
+### 22.1 L'ordre manuel — `pinkha.order`, écrit seulement s'il change
+
+`Book.manual_order` vit dans la clé `pinkha:` du `.base`, sous `order:`,
+comme celui d'une étagère vit dans son `.pinkha.yaml` (§ 2.1). Un livre
+jamais placé à la main n'a pas la clé (N7).
+
+- **Une donnée du fichier, pas de l'index seul.** L'ordre doit survivre à
+  une reconstruction de l'index et passer d'un appareil à l'autre par
+  iCloud ; un index seul le perdrait au premier `rebuild_index`.
+- **§ 17 tenu.** `set_manual_order` compare l'ordre voulu à celui de
+  l'index, puis à celui du fichier : un `.base` dont l'ordre ne change pas
+  n'est pas réécrit. Glisser un livre réécrit les `.base` des livres dont le
+  rang bouge, pas tous. La réécriture passe par la forme normalisée
+  d'Obsidian (§ 18.1), comme `pinkha.deleted`.
+- **Lecture** : un entier ; toute autre valeur se lit comme « pas d'ordre ».
+- **Index** : `BookRecord.manual_order`, relu du fichier à chaque lecture du
+  `.base` ; `#[serde(default)]` rend lisible un index d'avant ce champ, sans
+  hausse d'`INDEX_VERSION` (aucun `.base` antérieur ne portait la clé).
+
+Côté SQLite : colonne `books.manual_order` **et** champ `manual_order` du
+blob, écrits dans le même `UPDATE` (`json_set`) — la règle des colonnes
+dénormalisées de `CLAUDE.md`. Migration v19.
+
+### 22.2 « Publié », pour un livre — dérivé, jamais écrit
+
+Un livre n'a pas de date de publication à lui. Celle qu'on trie est **la
+plus récente date de publication de ses lignes vivantes**, lue comme le tri
+« Publié » du livre la lit (une ligne sans date suit sa création) ; un livre
+sans ligne suit **sa propre création**, comme une feuille sans date.
+`domain::book::latest_publication`. Les dates se comparent en **instants**
+(`…+01:00` contre `…Z`), pas en texte.
+
+- **Vault** : calculée à la lecture, depuis les lignes de l'index
+  (`published` / `created` de chaque note du dossier). Rien n'est écrit :
+  une donnée dérivée dans le `.base` serait fausse dès qu'on publie une
+  ligne dans Obsidian.
+- **SQLite** : colonne `books.published_at`, recalculée par `save()` depuis
+  le blob qu'il écrit — seul écrivain du blob, donc sans dérive possible ;
+  remplie par la migration v19 (en Rust : `MAX()` en SQL compare du texte).

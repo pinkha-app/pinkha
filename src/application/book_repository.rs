@@ -26,6 +26,14 @@ pub trait BookRepository: Send + Sync {
     /// Returns lightweight metadata for all books (no entries loaded).
     fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError>;
 
+    /// The live books that may bind `leaf_id` — a superset: callers still
+    /// load each one and look for the row. The default is every book; the
+    /// SQLite store narrows it to the books whose stored data mentions the
+    /// id, so opening a leaf does not decode the whole library.
+    fn candidate_books_for_leaf(&self, _leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
+        self.list_meta()
+    }
+
     /// Soft-deletes (or permanently removes) a book by ID.
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError>;
 
@@ -47,6 +55,15 @@ pub trait BookRepository: Send + Sync {
     fn purge(&self, _id: Uuid) -> Result<(), PinkhaError> {
         Err(PinkhaError::InvalidOperation(
             "purge not supported by this repository".into(),
+        ))
+    }
+
+    /// Rewrites the Books tab's manual order: the first id gets 0, the
+    /// second 1, and so on. Ids of missing or discarded books are skipped.
+    /// Parallel to [`crate::application::repository::LeafRepository::set_manual_order`].
+    fn set_manual_order(&self, _ordered_ids: &[Uuid]) -> Result<(), PinkhaError> {
+        Err(PinkhaError::InvalidOperation(
+            "set_manual_order not supported by this repository".into(),
         ))
     }
 }

@@ -57,7 +57,15 @@ dictionary BookMetaFfi {
     string? icon;
     string updated_at;
     string created_at;
+    /// The latest publish date among the book's rows; its creation date
+    /// while it has none.
+    string published_at;
+    /// Position in the Books tab's Manual sort; null until placed.
+    i32? manual_order;
 };
+
+/// What the Books tab sorts on. `Manual` ignores the direction.
+enum BookSortKeyFfi { "Manual", "Name", "Created", "Updated", "Published" };
 
 /// One hit from a block-content search — the leaf metadata plus a
 /// snippet of the matching block for a Notion-style preview.
@@ -100,6 +108,20 @@ dictionary DuplicateReportFfi {
 dictionary BulkOutcomeFfi {
     u32 affected;
     u32 skipped;
+};
+
+/// One leaf of a book, as the page turn announces it.
+dictionary LeafPageStopFfi {
+    string leaf_id;
+    string title;
+};
+
+/// The book a leaf pages through: its leaves in the default view's order,
+/// and the position of the asked leaf among them.
+dictionary LeafBookContextFfi {
+    string book_id;
+    sequence<LeafPageStopFfi> stops;
+    u32 index;
 };
 
 /// Everything the library screen renders, fetched in one FFI crossing.
@@ -731,6 +753,12 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     LeafMetaFfi get_leaf_meta(string id);
 
+    /// The book a leaf turns the pages of, wherever it was opened from:
+    /// its leaves in the default view's order. `null` for an unbound leaf.
+    /// A leaf in several books pages through the oldest one.
+    [Throws=PinkhaError]
+    LeafBookContextFfi? leaf_book_context(string leaf_id);
+
     /// Lists trashed leaves (soft-deleted), most recently deleted first.
     [Throws=PinkhaError]
     sequence<LeafMetaFfi> list_deleted_leaves();
@@ -872,6 +900,15 @@ interface PinkhaApi {
     /// Lists metadata for every active book.
     [Throws=PinkhaError]
     sequence<BookMetaFfi> list_books();
+
+    /// Every active book, sorted for the Books tab. Name sorting ignores
+    /// case and accents (#408); `ascending` is ignored by `Manual`.
+    [Throws=PinkhaError]
+    sequence<BookMetaFfi> list_books_sorted(BookSortKeyFfi key, boolean ascending);
+
+    /// Persists the Books tab's manual order: first id first.
+    [Throws=PinkhaError]
+    void set_books_manual_order(sequence<string> ordered_ids);
 
     /// Replaces the book's rich-text title.
     [Throws=PinkhaError]

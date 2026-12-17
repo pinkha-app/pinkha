@@ -134,7 +134,7 @@ public final class PinkhaStore {
     private static var isEphemeralRun: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--ui-test-data") || args.contains("--ui-test-clean")
-            || args.contains("--store-screenshots")
+            || args.contains("--store-screenshots") || args.contains("--ui-test-books")
     }
 
     /// Resolves and reads the vault off the main thread (bookmarks,
@@ -176,15 +176,29 @@ public final class PinkhaStore {
             // `--store-screenshots` too: the App Store screenshots run on an
             // ephemeral database filled with invented content, never on the
             // author's library (PRO-164, `utilities/scripts/captures.sh`).
+            // `--ui-test-books`: three seeded books on a library that outlives
+            // a relaunch (the Books tab's sort is checked across one);
+            // `--ui-test-books-reset` starts it, and the tab's sort, afresh.
+            let booksTest = args.contains("--ui-test-books")
             let isUITest = args.contains("--ui-test-data") || args.contains("--ui-test-clean")
-                || args.contains("--store-screenshots")
+                || args.contains("--store-screenshots") || booksTest
             // Application Support, not Documents — the database holds every
             // note in plaintext and Documents is exposed in the Files app by
             // `UIFileSharingEnabled`. `databasePath()` also relocates a
             // pre-existing database on the first launch after the move.
-            let path = isUITest
-                ? try DatabaseLocation.ephemeralDatabasePath()
-                : try DatabaseLocation.databasePath()
+            let path: String
+            if booksTest {
+                let reset = args.contains("--ui-test-books-reset")
+                if reset {
+                    UserDefaults.standard.removeObject(forKey: "books.sortKey")
+                    UserDefaults.standard.removeObject(forKey: "books.sortAsc")
+                }
+                path = try DatabaseLocation.uiTestBooksDatabasePath(reset: reset)
+            } else {
+                path = isUITest
+                    ? try DatabaseLocation.ephemeralDatabasePath()
+                    : try DatabaseLocation.databasePath()
+            }
             // Mesurer le disque AVANT d'ouvrir la base : l'ouverture recrée
             // un fichier vide et effacerait l'indice qu'on cherche (PRO-146).
             // Pas sous test d'interface : une base éphémère n'a pas d'histoire.
@@ -199,12 +213,40 @@ public final class PinkhaStore {
                 _ = try api?.createLeaf(title: "Seeded Leaf 2")
                 _ = try api?.createLeaf(title: "Seeded Leaf 1")
             }
+            if booksTest, let api, try api.listBooks().isEmpty {
+                for title in ["Zèbre", "Abricot", "Été"] {
+                    _ = try api.createBook(title: title)
+                }
+            }
+            // A book whose leaves also show on the Library home: the page
+            // turn from outside the book (issue #514).
+            if isUITest, args.contains("--ui-test-book"), let api {
+                try Self.seedUITestBook(api: api)
+            }
             if args.contains("--store-screenshots") {
                 demoLibrary = try api?.seedDemoLibrary()
             }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
         if api != nil { load() }
+    }
+
+    /// « Seeded Book » with three bound leaves, « Page One » to « Page
+    /// Three », shaped like a book made in the app: a Title column and the
+    /// hidden page-link column the book views read.
+    private static func seedUITestBook(api: PinkhaApi) throws {
+        let bookId = try api.createBook(title: "Seeded Book")
+        let columns = [("Name", "\"Title\""), ("__pinkha_page__", "\"Text\"")]
+        for (name, type) in columns {
+            let id = UUID().uuidString.lowercased()
+            try api.addProperty(
+                bookId: bookId,
+                propertyJson: "{\"id\":\"\(id)\",\"name\":\"\(name)\",\"type_\":\(type)}")
+        }
+        // In reading order: the book's default view, unsorted, keeps it.
+        for title in ["Page One", "Page Two", "Page Three"] {
+            _ = try api.createLeafInBook(bookId: bookId, title: title, valuesJson: "{}")
+        }
     }
 
     /// Opens a `.pinkha` file someone sent: imports it as a fresh copy at
@@ -443,6 +485,24 @@ public final class PinkhaStore {
     public func setShelvesManualOrder(orderedIds: [String]) {
         tryCatch(into: &errorMessage) {
             try api?.setShelvesManualOrder(orderedIds: orderedIds)
+        }
+        load()
+    }
+
+    /// The books in the Books tab's order, sorted by Rust. Reads `books`
+    /// first so a view calling this from `body` redraws after each `load()`.
+    /// A failed read falls back to the snapshot's order rather than to an
+    /// empty list, and sets nothing: this runs during a view update.
+    public func sortedBooks(by key: BookSortKeyFfi, ascending: Bool) -> [BookMetaFfi] {
+        let snapshot = books
+        guard let api, !snapshot.isEmpty else { return snapshot }
+        return (try? api.listBooksSorted(key: key, ascending: ascending)) ?? snapshot
+    }
+
+    /// Persists the Books tab's manual order — first id first — and reloads.
+    public func setBooksManualOrder(orderedIds: [String]) {
+        tryCatch(into: &errorMessage) {
+            try api?.setBooksManualOrder(orderedIds: orderedIds)
         }
         load()
     }

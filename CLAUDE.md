@@ -196,11 +196,11 @@ PinkhaFeatures              5 cibles avec DAG : LeafFeature ← BookFeature ← 
   │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, ExpandingBlockFAB
   │   ├─ Blocks/BlockRows, BlockRowsExtra, EmbedRowView, EmbedMetadata
   │   ├─ Sheets/BindLeafToBookSheet, LeafPublishDateSheet
-  │   ├─ Paging/LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
+  │   ├─ Paging/OpenedLeaf (seule porte d'entrée), LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
   │   └─ TabManager.swift   cache MRU des LeafViewModel ouverts (Safari-style tab switcher)
   │
   ├─ BookFeature            ← LeafFeature (NavigationLink → LeafView)
-  │   ├─ BookView, BookViewModel, BookHeader, BookToolbar, BookCascadeDialogs, BooksHomeView
+  │   ├─ BookView, BookViewModel, BookHeader, BookToolbar, BookCascadeDialogs, BooksHomeView, BooksSortKey
   │   ├─ Sheets/BookFilterSheet, BookPropertiesSheet
   │   └─ Views/{Board,Calendar,Gallery,List,Table}View + BookGroupHeader
   │
@@ -291,7 +291,7 @@ Moteur type Notion (défini dans pinkha, pas dans chaqaq) :
 - `ViewType` : Table, Kanban { group_by }, Calendar { property_id }, Gallery
 - `Filter { property_id, condition: FilterCondition }`, `Sort { property_id, order, source: SortSource }`
 - `SortSource` : Property | Creation | ManualThenCreation (pour journaux mixtes)
-- `Book { id, title, properties, entries, views }`, `BookMeta { id, title, updated_at }`
+- `Book { id, title, properties, entries, views, manual_order, … }`, `BookMeta { id, title, updated_at, created_at, published_at, manual_order }` — `published_at` d'un livre est **dérivé** : `latest_publication` (cf. « Onglet Livres » plus bas)
 
 ### `application/error.rs`
 `PinkhaError` : `NotFound(Uuid)`, `InvalidOperation(String)`, `Io(std::io::Error)`, `Json(serde_json::Error)`, `Db(String)`
@@ -328,11 +328,12 @@ Moteur type Notion (défini dans pinkha, pas dans chaqaq) :
 - `empty_trash()` — purge bulk docs + books + shelves (`use_cases/trash.rs`)
 - `delete_items` / `restore_items` / `purge_items(leaf_ids, book_ids, shelf_ids)` — sélection mixte en **un** appel, retourne `BulkOutcomeFfi { affected, skipped }` (`use_cases/trash.rs`). Les ids déjà disparus sont `skipped`, pas une erreur : une sélection est un snapshot pris avant la confirmation, elle peut légitimement périmer. Remplace les boucles Swift qui payaient 1 crossing FFI + 1 `load()` complet **par item**.
 - `list_child_shelves(parent_id)` — filtrage parent/enfant côté Rust (`shelf_use_cases.rs`)
+- `list_books_sorted(key, ascending)` / `set_books_manual_order(ids)` — l'ordre de l'onglet Livres (`book_use_cases/library_order.rs`, FFI `ffi/books_order.rs`)
 - `create_leaf_in_book(book_id, title, values)` — crée le doc, remplit la colonne `PAGE_LINK_PROPERTY` (`__pinkha_page__`) et la colonne Title, lie l'entry au doc (`book_leaf_sync.rs`)
 - `get_leaf_meta(id)` — méta légère sans l'arbre de blocs (icône/cover/titre)
 
 ### `infrastructure/migrations.rs`
-Migrations **écrites à la main** (le crate `rusqlite_migration` est déclaré dans Cargo.toml mais jamais importé). `apply_leaf_migrations` / `apply_book_migrations` délèguent toutes deux à `apply_migrations`, qui s'exécute en entier à chaque ouverture de store — donc 3× par démarrage à froid. Chaque évolution = un `add_column_if_missing` / `CREATE INDEX IF NOT EXISTS` de plus, suivi d'un bump de `PRAGMA user_version` (16 aujourd'hui). Tout doit donc rester idempotent.
+Migrations **écrites à la main** (le crate `rusqlite_migration` est déclaré dans Cargo.toml mais jamais importé). `apply_leaf_migrations` / `apply_book_migrations` délèguent toutes deux à `apply_migrations`, qui s'exécute en entier à chaque ouverture de store — donc 3× par démarrage à froid. Chaque évolution = un `add_column_if_missing` / `CREATE INDEX IF NOT EXISTS` de plus, suivi d'un bump de `PRAGMA user_version` (19 aujourd'hui). Tout doit donc rester idempotent.
 
 ### `infrastructure/sqlite_leaf_store.rs` + `sqlite_book_store.rs`
 Stockage SQLite local-first. Schéma : leaf-as-JSON dans une colonne `data`, avec colonnes indexées (`title_text`, `title_json`, `cover`) pour `list()` rapide sans désérialiser les blocs.
@@ -598,13 +599,40 @@ même délégué.
 
 ### Tourner les pages d'un Book (`LeafFeature/Paging/`)
 
-Une leaf ouverte depuis un Book (les cinq vues l'ouvrent par `LeafPager`, pas
-`LeafView`) passe à la précédente / suivante d'un balayage **depuis les bords**
-de l'écran (24 pt). Ailleurs (Library, Search, Shelf), `LeafView` nu : rien ne
-change. L'ordre est celui que le Book affiche (`BookViewModel.pageOrder`, tiré
-des rangées déjà triées par Rust), publié par `BookView` dans
-l'environnement `leafPageOrder` et lu **dans la rangée** (une destination
-poussée n'hérite pas de l'environnement du lien).
+Une leaf **reliée à un Book** passe à la précédente / suivante d'un balayage
+**depuis les bords** de l'écran (24 pt), **d'où qu'on l'ouvre** (#514) : vues
+du Book, accueil de la Library et ses récents, Shelf, Search (titre et
+extrait), lien de sous-page ou mention, lien `pinkha://leaf/`, sélecteur
+d'onglets. Une leaf volante s'ouvre comme avant : `LeafView` nu, aucun geste.
+
+**Une seule façon d'ouvrir une leaf : `OpenedLeaf`** (`Paging/OpenedLeaf.swift`).
+Aucun point d'entrée ne pousse `LeafView` ou `LeafPager` lui-même. La décision
+(`LeafOpening.decide`, fonction pure testée) :
+
+| ouverte depuis | ordre des pages |
+|---|---|
+| une vue du Book | celui que **cette vue** affiche — tri, filtre, recherche (`BookViewModel.pageOrder`, publié par `BookView` dans l'environnement `leafPageOrder` et lu **dans la rangée** : une destination poussée n'hérite pas de l'environnement du lien) |
+| partout ailleurs | celui de la **vue par défaut** du Book, lu en Rust en **un** appel : `leaf_book_context(leaf_id)` (`use_cases/page_turn.rs`) |
+| leaf volante, ou seule de son Book | aucune — `LeafView` nu |
+
+- **Vue par défaut** = la première vue List du Book, sinon sa première vue :
+  la règle de `BookViewModel` au chargement. Ses filtres et tris s'appliquent
+  (`book_use_cases::reading_order`) ; un regroupement par date se lit seau
+  après seau. Si le filtre exclut la leaf ouverte, on feuillette la même vue
+  **sans filtre** plutôt que de refuser de tourner.
+- **Leaf dans plusieurs Books** : le **plus ancien** Book (`created_at`, puis
+  l'id à égalité). Ni l'ordre de reliure ni une édition ne le déplacent.
+- Une rangée relie sa leaf par `Entry.leaf_id`, sinon par la cellule cachée
+  `__pinkha_page__` (que lisent les vues Swift). Le store SQLite ne charge que
+  les Books dont le blob mentionne l'id (`candidate_books_for_leaf`).
+- La décision est prise **une fois**, au premier `body`, et gardée
+  (`OpeningMemo`) : basculer ensuite entre `LeafView` et `LeafPager`
+  remonterait l'éditeur sous les doigts. `NavigationLink(destination:)`
+  construit la struct pour chaque rangée visible : l'appel Rust n'a lieu que
+  dans `body`, donc à l'ouverture.
+- Après un tour de page, c'est la `LeafView` arrivée qui s'inscrit
+  (`markOpened` dans son `onAppear`) : onglets, récents et contexte de
+  création suivent la leaf **à l'écran**, pas celle du chemin de navigation.
 
 Deux animations, réglage `AppSettings.bookPageTurn` :
 
@@ -628,6 +656,33 @@ Invariants :
   ONT) ; le bouton retour reste.
 - La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
   où son thème résolu est connu.
+- Ouverte depuis la Library, la leaf arrive par la transition **zoom** : le
+  balayage depuis le bord gauche tourne quand même la page, il ne dépile pas
+  (vérifié par XCUITest). Le pager ne touche ni à la minimisation de la barre
+  de navigation ni à la zone sûre : ce sont ceux de la `LeafView` intérieure,
+  avec leurs gardes (`.toolbarMinimizationSafeAreaAdjustment(.disabled)`).
+- Un résultat de recherche par extrait passe `scrollToBlockId` au pager, qui
+  ne l'applique qu'à la première leaf et l'oublie au premier tour.
+
+Tests : Rust `use_cases/page_turn.rs` (unitaires) + `tests/integration_page_turn.rs`
+(FFI) ; Swift `LeafOpeningTests` (décision), `LeafOpeningIntegrationTests`
+(ouverture depuis l'accueil, Search et une vue du Book, FFI réelle) ;
+XCUITest `PageTurnUITests`, sur un Book semé par `--ui-test-book` (« Page
+One » à « Page Three », visibles sur l'accueil) — slide, curl, et leaf volante
+qui ne tourne pas. Le réglage d'animation se force au lancement par
+`-pinkha.settings.bookPageTurn slide|curl`.
+
+> ⚠️ **Le curl ne démarre pas sous XCUITest** (simulateur, 2026-12-17), ni
+> depuis la Library ni depuis la vue du Book : le pan de
+> `UIPageViewController` passe à `.failed` juste après que
+> `gestureRecognizerShouldBegin` a dit oui (journal horodaté, pas une
+> hypothèse). Avant #514, l'overlay restait alors **collé** pour de bon — la
+> photo de la page quittée par-dessus la leaf vivante, et plus aucun tour
+> possible. `watchForAStillbornCurl` le rend désormais. Le test du curl est
+> marqué `XCTExpectFailure(strict: false)`. Une assertion « le titre arrivé
+> existe » ne prouve rien pour le curl : la leaf vivante change dès le début
+> du geste, sous l'overlay ; seul « le titre quitté a disparu, une fois posé »
+> prouve un tour (`assertSettled`). Reste à vérifier au doigt sur l'appareil.
 
 ### Sauvegarde : l'instantané se fait en Rust, jamais par copie de fichier
 
@@ -1417,6 +1472,14 @@ Lie une row de DB au leaf qui la sous-tend (Notion-style : row = page). Set par 
 ### `published_at` (Leaf + Entry)
 Tous deux exposent `published_at: String` user-éditable, distinct de `created_at` (immuable). Empty string = "follow `created_at`" (sentinel traité côté `SortSource::Published`). SQLite tient une colonne dédiée (backfill = `created_at` à la migration). UI : sheet `LeafPublishDateSheet` (overflow menu du leaf) + `PublishDatePickerSheet` (context menu d'une row de Book) + `SortSource::Published` dans le `sortMenu` côté Book + `SortKey.publishedAt` dans `LibraryView+Sort`. Use cases : `update_leaf_published_at`, `update_entry_published_at`. FFI tronque à 64 bytes (taille RFC 3339).
 
+### Onglet Livres : le tri (#515)
+Même menu que la Library, même place (barre du haut, à droite) : **Manuel, Nom, Créé, Modifié, Publié** + Croissant/Décroissant (masqué en Manuel, comme la section Épinglés). Le composant est partagé : `SortMenuSections` / `SortMenuOption` (`PinkhaDesignSystem/Controls/SortMenu.swift`), que `LibraryView+Sort` emploie aussi. Préférence à part : `@AppStorage("books.sortKey")` / `("books.sortAsc")`, défaut Modifié décroissant.
+- **Le tri est en Rust** : `PinkhaStore.sortedBooks(by:ascending:)` → `list_books_sorted`. Nom = `text_fold::reading_order` (#408, casse et accents ignorés) ; un livre sans titre reste en bas dans les deux sens. Dates comparées en instants (`domain::book::compare_dates`).
+- **Manuel** : glisser (`.onMove`, seulement sous cette clé) → `set_books_manual_order`. Les livres jamais placés viennent après, du plus ancien au plus récent — comme un nouvel épinglé. SQLite : colonne `books.manual_order` + `json_set` du blob dans le même `UPDATE`. Vault : `pinkha.order` du `.base`, écrit seulement pour les livres dont le rang change (VAULT-FORMAT § 22).
+- **« Publié » d'un livre** = la plus récente date de publication de ses lignes vivantes (une ligne sans date suit sa création) ; sans ligne, sa propre création. Dérivé, jamais saisi : colonne `books.published_at` recalculée par `save()` sur SQLite, calculé depuis l'index sur un vault. `WorkspaceItem.publishedAt` d'un livre l'emploie aussi, donc le tri « Publié » de la Library est d'accord.
+- **La date sous le titre suit la clé** (`BooksSortKey.displayDate`), comme `LibraryView.displayDate` : Créé → création, Publié → publication, Modifié / Nom / Manuel → dernière modification.
+- Test d'interface : `--ui-test-books` (trois livres, base qui survit à une relance) + `--ui-test-books-reset` ; `BooksSortUITests`.
+
 ### Import Notion — concurrence, annulation, link_to_page
 - **Concurrence** : `stream::buffered(3)` sur le fetch des pages (calé sur la rate limit ~3 req/s de Notion). `import_page` ne crée plus l'entry lui-même — il retourne les valeurs et le consommateur insère séquentiellement dans l'ordre Notion (le load-modify-write du blob book ne race jamais). Map notion→pinkha sous `Mutex`.
 - **Annulation** : `extractors::cancel` (AtomicBool process-wide), FFI `cancel_import()`. Le loop vérifie entre chaque page ; sur cancel → `purge_partial_import` (hard delete de tous les docs créés + la book, rien en corbeille) → `ExtractorError::Cancelled` → message calme côté Swift. Rollback par compensation — le vrai UoW transactionnel SQL reste en dette.
@@ -1565,6 +1628,7 @@ xcodebuild test -project app/Pinkha.xcodeproj -scheme Pinkha -destination 'id=<U
 **Launch arguments pour UI tests** (évitent `typeText`, flaky sur simulateur iOS 26) :
 - `--ui-test-data` : DB éphémère + 2 docs pré-seedés ("Seeded Note 1", "Seeded Note 2")
 - `--ui-test-clean` : DB éphémère vide (pour tester l'état vide)
+- `--ui-test-book` : en plus, un Book « Seeded Book » à trois leaves reliées, visibles sur l'accueil (tour de page hors du Book)
 - `--ui-test-backup` : ouvre la feuille « Backup » (celle du vault en mode vault) une fois la bibliothèque ouverte ; en DEBUG, `--ui-test-vault-restore` demande la restauration du plus récent instantané restaurable (la confirmation s'affiche) et `--ui-test-vault-restore-confirm` la confirme — vérifier ces écrans au simulateur sans toucher l'écran
 - **Règle** : toute fonctionnalité doit avoir des tests aux 3 niveaux, pas seulement les features critiques.
 

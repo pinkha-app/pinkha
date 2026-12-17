@@ -15,7 +15,6 @@ public struct SearchView: View {
     public init(store: PinkhaStore) { self.store = store }
     @Bindable public var store: PinkhaStore
     @Environment(AppSettings.self) private var settings
-    @Environment(TabManager.self) private var tabManager
     @State private var query = ""
     /// Cached search results.
     ///
@@ -56,8 +55,8 @@ public struct SearchView: View {
                         Section {
                             ForEach(results.leavesByTitle, id: \.id) { doc in
                                 NavigationLink(
-                                    destination: LeafView(vm: tabManager.open(leafId: doc.id, api: api),
-                                                              onDisappear: store.load)
+                                    destination: OpenedLeaf(leafId: doc.id, api: api,
+                                                            onDisappear: store.load)
                                 ) { LibraryRow(item: .leaf(doc), store: store) }
                                 .leafContextMenu(doc: doc, store: store,
                                                  onRename: { startRename(doc) },
@@ -71,8 +70,9 @@ public struct SearchView: View {
                             Section {
                                 ForEach(group.hits, id: \.blockId) { hit in
                                     NavigationLink(
-                                        destination: LeafView(
-                                            vm: tabManager.open(leafId: hit.doc.id, api: api),
+                                        destination: OpenedLeaf(
+                                            leafId: hit.doc.id,
+                                            api: api,
                                             onDisappear: store.load,
                                             scrollToBlockId: hit.blockId
                                         )

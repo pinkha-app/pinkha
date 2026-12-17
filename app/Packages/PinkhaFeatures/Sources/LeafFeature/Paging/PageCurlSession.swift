@@ -150,7 +150,27 @@ final class PageCurlSession: NSObject, UIPageViewControllerDataSource, UIPageVie
         transitionStarted = false
         actions.curlBegan(forward)
         photographDestination()
+        watchForAStillbornCurl(recognizer)
         return true
+    }
+
+    /// Saying yes in `gestureRecognizerShouldBegin` does not make a
+    /// recognizer begin: UIKit can still fail it afterwards, in favour of
+    /// another one. It then sends no action at all — no `.ended`, no
+    /// `.cancelled` — and the page view controller never starts a
+    /// transition, so neither of the two exits above ever runs: the overlay
+    /// stayed up for good, showing the leaving page over the live one, and
+    /// no other turn could start. Caught on the simulator under XCUITest
+    /// (issue #514): the pan reached `.failed` right after its yes, from the
+    /// book view as from the Library — instrumented, not guessed.
+    private func watchForAStillbornCurl(_ recognizer: UIGestureRecognizer) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self, weak recognizer] in
+            guard let self, self.isTurning, !self.transitionStarted else { return }
+            switch recognizer?.state {
+            case .began?, .changed?: return
+            default: self.finish(committed: false)
+            }
+        }
     }
 
     /// The leaf behind the overlay needs a frame or two to render; the page
