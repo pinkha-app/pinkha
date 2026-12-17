@@ -173,6 +173,72 @@ fn a_removed_row_unbinds_the_leaf() {
 }
 
 #[test]
+fn the_order_follows_the_view_the_book_was_left_on_and_its_live_sort() {
+    let a = api();
+    let journal = book(&a, "Journal");
+    leaf(&a, &journal, "Low", 1.0);
+    let middle = leaf(&a, &journal, "Middle", 2.0);
+    leaf(&a, &journal, "High", 3.0);
+    assert_eq!(titles(&context(&a, &middle)), ["Low", "Middle", "High"]);
+
+    // The reader switches the book to a Table sorted by rank, descending.
+    let table = json!({
+        "id": Uuid::new_v4().to_string(), "name": "Table", "type_": "Table",
+        "filters": [], "sorts": []
+    });
+    let table = a
+        .add_view(journal.id.clone(), table.to_string())
+        .expect("table");
+    a.set_view_sort(
+        journal.id.clone(),
+        table.clone(),
+        Some(journal.rank.clone()),
+        false,
+    )
+    .expect("sort");
+    a.set_active_view(journal.id.clone(), table.clone())
+        .expect("active view");
+    assert_eq!(titles(&context(&a, &middle)), ["High", "Middle", "Low"]);
+
+    // Re-sorted in the book: the next opening follows, nothing is cached.
+    a.set_view_sort(
+        journal.id.clone(),
+        table.clone(),
+        Some(journal.rank.clone()),
+        true,
+    )
+    .expect("resort");
+    assert_eq!(titles(&context(&a, &middle)), ["Low", "Middle", "High"]);
+
+    // The view deleted: back to the default List view.
+    a.set_view_sort(
+        journal.id.clone(),
+        journal.default_view.clone(),
+        Some(journal.rank.clone()),
+        false,
+    )
+    .expect("list sort");
+    a.delete_view(journal.id.clone(), table)
+        .expect("delete view");
+    assert_eq!(titles(&context(&a, &middle)), ["High", "Middle", "Low"]);
+}
+
+#[test]
+fn the_active_view_must_belong_to_the_book() {
+    let a = api();
+    let journal = book(&a, "Journal");
+    assert!(
+        a.set_active_view(journal.id.clone(), Uuid::new_v4().to_string())
+            .is_err()
+    );
+    a.set_active_view(journal.id.clone(), journal.default_view.clone())
+        .expect("its own view");
+    let book: Value =
+        serde_json::from_str(&a.get_book_json(journal.id).expect("json")).expect("parse");
+    assert_eq!(book["active_view_id"], journal.default_view.as_str());
+}
+
+#[test]
 fn a_malformed_id_is_refused() {
     assert!(api().leaf_book_context("not-a-uuid".into()).is_err());
 }

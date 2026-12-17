@@ -3,7 +3,7 @@ use crate::application::text_fold::reading_order as compare_text;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::book::{
     Book, DateGranularity, DateGrouping, DateGroupingSource, Entry, Filter, FilterCondition, Group,
-    Order, PropertyValue, SortSource, View,
+    Order, PropertyValue, SortSource, View, ViewType,
 };
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -40,15 +40,21 @@ pub(crate) fn view_entries(db: &Book, view: &View, filtered: bool) -> Vec<Entry>
 }
 
 /// The order a reader goes through `view` top to bottom: [`view_entries`],
-/// then, when the view groups by date, its rows bucket after bucket.
+/// then, when a List view groups by date, its rows bucket after bucket.
 ///
 /// Flattening the date tree is the same as a stable sort on the bucket's
 /// date: buckets are chronological in the view's direction, the "No date"
 /// bucket sinks last, and inside a bucket the view's own sort holds — what
-/// `BookViewModel.buildDateGroups` draws.
+/// `BookViewModel.buildDateGroups` draws. Only the List view draws that
+/// tree (`BookViewModel.displayOrder`); the other layouts ignore a grouping
+/// left on them.
 pub(crate) fn reading_order(db: &Book, view: &View, filtered: bool) -> Vec<Entry> {
     let mut entries = view_entries(db, view, filtered);
-    if let Some(grouping) = &view.date_grouping {
+    let grouping = match view.type_ {
+        ViewType::List => view.date_grouping.as_ref(),
+        _ => None,
+    };
+    if let Some(grouping) = grouping {
         entries.sort_by(|a, b| {
             match (
                 entry_ymd(a, &grouping.source, db),

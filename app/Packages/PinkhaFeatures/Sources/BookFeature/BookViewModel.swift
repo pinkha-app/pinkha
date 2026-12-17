@@ -180,14 +180,17 @@ public final class BookViewModel {
         }
 
         views = allViews
-        // Active view defaults to the List entry — that's the visual
-        // default the user expects on mobile, regardless of the order
-        // the DB shipped its views in.
+        // The book reopens on the view the reader left it on — the one its
+        // leaves page through from anywhere (`leaf_book_context`). Failing
+        // that, the List entry: the visual default the user expects on
+        // mobile, regardless of the order the DB shipped its views in. Same
+        // rule as Rust's `Book::reading_view`.
         if activeViewId == nil || !allViews.contains(where: { $0.id == activeViewId }) {
+            let remembered = db.activeViewId.flatMap { id in allViews.first { $0.id == id } }
             let listFirst = allViews.first(where: {
                 if case .list = $0.type { return true }; return false
             })
-            activeViewId = listFirst?.id ?? allViews.first?.id
+            activeViewId = remembered?.id ?? listFirst?.id ?? allViews.first?.id
         }
         // Hydrate date-grouping *and* sort from the now-active view, so a
         // freshly opened book picks up its persisted config without a
@@ -212,6 +215,7 @@ public final class BookViewModel {
     func activateView(id: String) {
         guard views.contains(where: { $0.id == id }) else { return }
         activeViewId = id
+        rememberActiveView(id)
         // Switching views also resets transient UI state.
         searchQuery = ""
         collapsedGroups = []
@@ -222,6 +226,10 @@ public final class BookViewModel {
         // ordered by Score, and the next `cycleSort` wrote that phantom sort
         // onto List for real.
         hydrateViewConfig(from: views)
+        // And the target view's rows, in its own sort and filter: `entries`
+        // still held the previous view's order, which the rows and the page
+        // turn then showed under the new view's name (#522).
+        refreshSortedEntries()
     }
 
     /// Mirrors a sort write into the cached `views` array.
@@ -296,9 +304,20 @@ public final class BookViewModel {
         let view = ViewFfi(id: id, name: name, type: type)
         views.append(view)
         activeViewId = id
+        rememberActiveView(id)
         // A brand-new view has no persisted sort — it must not silently
         // inherit the one still held in memory from the previous view.
         hydrateViewConfig(from: views)
+        refreshSortedEntries()
+    }
+
+    /// Persists the view the reader is on, so the book reopens on it and its
+    /// leaves page in its order from the Library, Search or a link (#522).
+    /// Rust skips the write when nothing changes.
+    private func rememberActiveView(_ id: String) {
+        tryCatch(into: &errorMessage) {
+            try api.setActiveView(bookId: bookId, viewId: id)
+        }
     }
 
     /// Builds the exact JSON shape Rust's `View` deserializer expects :

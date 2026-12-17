@@ -116,7 +116,7 @@ dictionary LeafPageStopFfi {
     string title;
 };
 
-/// The book a leaf pages through: its leaves in the default view's order,
+/// The book a leaf pages through: its leaves in its active view's order,
 /// and the position of the asked leaf among them.
 dictionary LeafBookContextFfi {
     string book_id;
@@ -754,7 +754,8 @@ interface PinkhaApi {
     LeafMetaFfi get_leaf_meta(string id);
 
     /// The book a leaf turns the pages of, wherever it was opened from:
-    /// its leaves in the default view's order. `null` for an unbound leaf.
+    /// its leaves in the order the book shows them now (its last active
+    /// view, with that view's sort and filters). `null` for an unbound leaf.
     /// A leaf in several books pages through the oldest one.
     [Throws=PinkhaError]
     LeafBookContextFfi? leaf_book_context(string leaf_id);
@@ -1037,6 +1038,11 @@ interface PinkhaApi {
 
     [Throws=PinkhaError]
     void delete_view(string book_id, string view_id);
+
+    /// Remembers the view the reader has open in the book: the book
+    /// reopens on it, and `leaf_book_context` pages in its order.
+    [Throws=PinkhaError]
+    void set_active_view(string book_id, string view_id);
 
     /// Returns the filtered/sorted entries as JSON.
     [Throws=PinkhaError]

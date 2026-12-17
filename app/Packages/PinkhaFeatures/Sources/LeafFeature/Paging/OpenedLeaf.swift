@@ -13,7 +13,7 @@ public enum LeafOpening: Equatable, Sendable {
     /// Opened from a book view, the leaf pages through what that view shows
     /// (`bookOrder`) — its sort and its filter, as the reader just saw them.
     /// Opened from anywhere else, it pages through the book it is bound to,
-    /// in that book's default view order (`boundBook`, asked to Rust only
+    /// in the order that book shows now (`boundBook`, asked to Rust only
     /// when the first answer does not settle it). With nowhere to go, it
     /// opens alone, exactly as a loose leaf.
     public static func decide(

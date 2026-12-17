@@ -6,16 +6,17 @@ import PinkhaCore
 @testable import LeafFeature
 @testable import Pinkha
 
-/// A leaf of a book opened from outside it (issue #514): the ids the Library
-/// home and Search hand to `OpenedLeaf` must give a pager over the book's
-/// default view, and a book view must keep its own order.
+/// A leaf of a book opened from outside it (issues #514, #522): the ids the
+/// Library home and Search hand to `OpenedLeaf` must give a pager in the
+/// order the book shows right now — the view it was left on, with its sort —
+/// exactly as the book view itself pages.
 @MainActor
 @Suite("Leaf opening — from the home, Search and a book view, via real FFI")
 struct LeafOpeningIntegrationTests {
 
     /// « Banana, Cherry, Apple » in a book whose default List view is left
-    /// unsorted, and whose Table view — active, as the reader left it — is
-    /// sorted by rank: Apple, Banana, Cherry.
+    /// unsorted, and whose Table view — active, as the reader left it, and
+    /// remembered as such — is sorted by rank: Apple, Banana, Cherry.
     private func makeBook() throws -> (BookViewModel, URL) {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("pinkha_opening_\(UUID().uuidString).db")
@@ -48,25 +49,50 @@ struct LeafOpeningIntegrationTests {
         return order.stops.map(\.title)
     }
 
-    @Test func fromTheHomeABoundLeafPagesInTheDefaultViewOrder() throws {
+    @Test func fromTheHomeABoundLeafPagesInTheBooksCurrentOrder() throws {
         let (vm, url) = try makeBook(); defer { cleanup(url) }
         let store = PinkhaStore(api: vm.api)
         store.load()
-        let cherry = try #require(store.leaves.first { $0.titlePlain == "Cherry" })
+        let banana = try #require(store.leaves.first { $0.titlePlain == "Banana" })
 
-        let opening = OpeningMemo().opening(leafId: cherry.id, bookOrder: nil, api: vm.api)
-        #expect(titles(opening) == ["Banana", "Cherry", "Apple"])
+        let opening = OpeningMemo().opening(leafId: banana.id, bookOrder: nil, api: vm.api)
+        #expect(titles(opening) == ["Apple", "Banana", "Cherry"])
+        #expect(opening == .paged(vm.pageOrder), "the same pages as from the book view")
         guard case .paged(let order) = opening else { return }
-        #expect(order.neighbour(of: cherry.id, forward: true)?.title == "Apple")
-        #expect(order.neighbour(of: cherry.id, forward: false)?.title == "Banana")
+        // Right edge → next, the row below; left edge → previous.
+        #expect(order.neighbour(of: banana.id, forward: true)?.title == "Cherry")
+        #expect(order.neighbour(of: banana.id, forward: false)?.title == "Apple")
     }
 
-    @Test func fromSearchABoundLeafPagesInTheDefaultViewOrder() throws {
+    @Test func fromSearchABoundLeafPagesInTheBooksCurrentOrder() throws {
         let (vm, url) = try makeBook(); defer { cleanup(url) }
         let hit = try #require(try vm.api.superSearch(query: "Apple").leavesByTitle.first)
 
         let opening = OpeningMemo().opening(leafId: hit.id, bookOrder: nil, api: vm.api)
-        #expect(titles(opening) == ["Banana", "Cherry", "Apple"])
+        #expect(titles(opening) == ["Apple", "Banana", "Cherry"])
+    }
+
+    @Test func theNextOpeningFollowsTheBooksNewSortAndView() throws {
+        let (vm, url) = try makeBook(); defer { cleanup(url) }
+        let rankId = try #require(vm.properties.first { $0.name == "Rank" }?.id)
+        let cherry = try #require(vm.pageOrder.stops.first { $0.title == "Cherry" })
+        func fromHome() -> [String] {
+            titles(OpeningMemo().opening(leafId: cherry.leafId, bookOrder: nil, api: vm.api))
+        }
+
+        vm.cycleSort(propertyId: rankId)  // the Table, now descending
+        #expect(fromHome() == ["Cherry", "Banana", "Apple"])
+
+        let list = try #require(vm.views.first { if case .list = $0.type { return true }; return false })
+        vm.activateView(id: list.id)  // back to the unsorted List
+        #expect(fromHome() == ["Banana", "Cherry", "Apple"])
+        #expect(vm.pageOrder.stops.map(\.title) == ["Banana", "Cherry", "Apple"],
+                "the book view shows the List's own rows after the switch")
+
+        // Reopening the book lands on the view it was left on.
+        let reopened = BookViewModel(bookId: vm.bookId, api: vm.api)
+        reopened.load()
+        #expect(reopened.activeViewId == list.id)
     }
 
     @Test func fromTheBookViewTheLeafPagesInThatViewOrder() throws {

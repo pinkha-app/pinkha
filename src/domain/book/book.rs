@@ -99,6 +99,33 @@ pub struct Book {
     /// in `pinkha.order` of the `.base` in a vault (VAULT-FORMAT § 9.4 bis).
     #[serde(default)]
     pub manual_order: Option<i32>,
+    /// The view the reader last had open in this book. The book reopens on
+    /// it, and a leaf of the book opened from anywhere pages in its order
+    /// (`use_cases::page_turn`). `None`, or an id no view has any more,
+    /// means the default view: the first List view, else the first view.
+    /// Stored in the JSON blob on SQLite, in `pinkha.active_view` of the
+    /// `.base` in a vault.
+    #[serde(default)]
+    pub active_view_id: Option<Uuid>,
+}
+
+impl Book {
+    /// The view the book shows when it opens: the last active one if it
+    /// still exists, else the default view.
+    pub fn reading_view(&self) -> Option<&View> {
+        self.active_view_id
+            .and_then(|id| self.views.iter().find(|v| v.id == id))
+            .or_else(|| self.default_view())
+    }
+
+    /// The first List view, else the first view — mobile-first, the rule the
+    /// book screen has always applied when nothing was remembered.
+    pub fn default_view(&self) -> Option<&View> {
+        self.views
+            .iter()
+            .find(|v| matches!(v.type_, ViewType::List))
+            .or_else(|| self.views.first())
+    }
 }
 
 /// When a book was last published: the latest publish date among its live
@@ -165,6 +192,7 @@ impl Book {
             created_at: None,
             notion_id: None,
             manual_order: None,
+            active_view_id: None,
         }
     }
 
