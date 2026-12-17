@@ -149,6 +149,38 @@ impl Book {
         }
     }
 
+    /// A row bound to a leaf has **the leaf's dates** (#528): its creation is
+    /// when the leaf was written, not when it was filed in the book, and its
+    /// publication is the leaf's own (empty = follows creation) — unless the
+    /// book's `published_at_source` column drives publication, as before.
+    /// Unbound, tabular rows keep their own dates.
+    ///
+    /// `leaf_dates(id)` gives `(created_at, published_at)` of a leaf, `None`
+    /// when it cannot be read (the row keeps its dates). Returns whether a
+    /// row changed.
+    pub fn adopt_leaf_dates(
+        &mut self,
+        mut leaf_dates: impl FnMut(Uuid) -> Option<(String, String)>,
+    ) -> bool {
+        let leaves: Vec<Option<Uuid>> = self.entries.iter().map(|e| self.row_leaf(e)).collect();
+        let source_drives_publication = self.published_at_source.is_some();
+        let mut changed = false;
+        for (entry, leaf) in self.entries.iter_mut().zip(leaves) {
+            let Some((created, published)) = leaf.and_then(&mut leaf_dates) else {
+                continue;
+            };
+            if !created.is_empty() && entry.created_at != created {
+                entry.created_at = created;
+                changed = true;
+            }
+            if !source_drives_publication && entry.published_at != published {
+                entry.published_at = published;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// The first List view, else the first view — mobile-first, the rule the
     /// book screen has always applied when nothing was remembered.
     pub fn default_view(&self) -> Option<&View> {

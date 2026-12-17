@@ -244,8 +244,42 @@ pub fn update_entry_published_at(
         .iter_mut()
         .find(|e| e.id == entry_id)
         .ok_or(PinkhaError::NotFound(entry_id))?;
-    entry.published_at = new_published_at;
-    repo.save(&db)
+    entry.published_at = new_published_at.clone();
+    let leaf = db
+        .entries
+        .iter()
+        .find(|e| e.id == entry_id)
+        .and_then(|e| db.row_leaf(e));
+    repo.save(&db)?;
+    // A bound row's publication is its leaf's (#528): write it there, or
+    // the next reading would put the leaf's date back. A book whose
+    // publish-date column drives publication keeps the date on the row.
+    if let (Some(leaf_id), None) = (leaf, db.published_at_source) {
+        let leaves = uow.leaves();
+        let mut doc = leaves.load(leaf_id)?;
+        doc.published_at = new_published_at;
+        leaves.save(&doc)?;
+    }
+    Ok(())
+}
+
+/// Loads a book the way it is read — by the book screen, the page turn, a
+/// search: each row names its leaf (`Book::row_leaf`), and a bound row
+/// carries its leaf's dates (`Book::adopt_leaf_dates`, #528). Derived at
+/// every reading, so the rows cannot drift from their leaves.
+pub fn load_book_for_reading(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<Book, PinkhaError> {
+    let mut db = uow.books().load(book_id)?;
+    db.resolve_row_leaves();
+    if db.entries.iter().any(|e| e.leaf_id.is_some()) {
+        let leaves = uow.leaves();
+        db.adopt_leaf_dates(|id| {
+            leaves
+                .load_meta(id)
+                .ok()
+                .map(|m| (m.created_at, m.published_at))
+        });
+    }
+    Ok(db)
 }
 
 /// Replaces all cell values for an existing entry and persists.
@@ -338,8 +372,7 @@ pub fn list_deleted_entries(
     uow: &dyn UnitOfWork,
     book_id: Uuid,
 ) -> Result<Vec<crate::domain::book::Entry>, PinkhaError> {
-    let mut db = uow.books().load(book_id)?;
-    db.resolve_row_leaves();
+    let db = load_book_for_reading(uow, book_id)?;
     let mut deleted: Vec<_> = db.entries.into_iter().filter(|e| e.is_deleted()).collect();
     deleted.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
     Ok(deleted)
