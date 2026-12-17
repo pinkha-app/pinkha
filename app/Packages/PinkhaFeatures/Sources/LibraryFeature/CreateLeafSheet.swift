@@ -181,6 +181,7 @@ public struct CreateLeafSheet: View {
                 Haptic.tap()
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Standalone style pickers ─────────────────────────────────────────

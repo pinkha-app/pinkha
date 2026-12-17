@@ -58,6 +58,7 @@ public struct CraftTextBundleImportView: View {
                 }
         }
         .presentationDetents([.large])
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Content ───────────────────────────────────────────────────────────────

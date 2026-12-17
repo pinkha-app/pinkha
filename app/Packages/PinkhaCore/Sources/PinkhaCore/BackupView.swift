@@ -106,6 +106,7 @@ public struct BackupView: View {
             }
         }
         .tint(.primary)
+        .pinkhaSoftScrollEdges()
     }
 
     // MARK: Export

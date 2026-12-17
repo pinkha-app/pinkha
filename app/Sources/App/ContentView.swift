@@ -84,6 +84,11 @@ struct ContentView: View {
         .statusBarHidden(readerMode.isActive && settings.readerHidesStatusBar)
         .environment(readerMode)
         .environment(ambientLight)
+        // Content dissolves under the bars on every tab and every pushed
+        // screen. Outermost, so nothing presented from here sits above it.
+        // Sheets do not inherit it: each scrolling sheet applies it at its
+        // own root (measured in SoftScrollEdgesTests).
+        .pinkhaSoftScrollEdges()
     }
 
     /// Wraps the existing tab-view + chrome stack. Extracted so the

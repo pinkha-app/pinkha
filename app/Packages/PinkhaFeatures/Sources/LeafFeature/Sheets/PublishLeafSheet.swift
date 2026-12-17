@@ -89,6 +89,7 @@ public struct PublishLeafSheet: View {
         }
         .tint(.primary)
         .interactiveDismissDisabled(isWorking)
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Sections ──────────────────────────────────────────────────────────

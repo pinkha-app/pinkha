@@ -50,6 +50,7 @@ public struct BookFilterSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     private var filterableProperties: [PropertyFfi] {

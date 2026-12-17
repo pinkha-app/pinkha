@@ -257,6 +257,7 @@ private struct DayDetailSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     private struct EntryRow: View {

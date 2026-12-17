@@ -67,6 +67,7 @@ public struct BearImportView: View {
                 }
         }
         .presentationDetents([.large])
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Content ───────────────────────────────────────────────────────────────

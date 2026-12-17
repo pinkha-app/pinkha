@@ -392,10 +392,6 @@ public struct LibraryView: View {
         .environment(\.editMode, $editMode)
         .navigationTitle(greeting)
         .navigationBarTitleDisplayMode(.large)
-        // iOS 26 : let the list edges fade under the large title and
-        // the bottom accessory bar so the chrome floats above the
-        // content instead of slamming a solid bar over it.
-        .scrollEdgeEffectStyle(.soft, for: .all)
         .databaseDeleteDialog(pending: $pendingBookDeletion, store: store)
         .shelfDeleteDialog(pending: $pendingShelfDeletion, store: store)
         .toolbar { toolbarContent }

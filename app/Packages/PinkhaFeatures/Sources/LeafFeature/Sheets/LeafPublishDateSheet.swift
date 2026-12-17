@@ -88,6 +88,7 @@ public struct LeafPublishDateSheet: View {
                 selected = date
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     private func parseDate(_ iso: String) -> Date? { parsePinkhaDate(iso) }

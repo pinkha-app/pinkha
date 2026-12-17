@@ -89,6 +89,7 @@ public struct VaultConflictSheet: View {
         .onDisappear {
             if !chose { resolve(.keepBoth, closing: true) }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     private enum Choice: Sendable {

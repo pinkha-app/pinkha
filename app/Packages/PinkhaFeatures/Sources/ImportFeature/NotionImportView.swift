@@ -130,6 +130,7 @@ public struct NotionImportView: View {
                 }
         }
         .presentationDetents([.large])
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Content ───────────────────────────────────────────────────────────────

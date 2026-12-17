@@ -267,6 +267,7 @@ private struct PublishDatePickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 

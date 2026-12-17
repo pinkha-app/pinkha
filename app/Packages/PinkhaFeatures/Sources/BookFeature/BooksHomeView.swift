@@ -94,9 +94,6 @@ public struct BooksHomeView: View {
                     if !store.books.isEmpty { sortMenuButton }
                 }
             }
-            // iOS 26 : soft edge fade under the large nav title and the tab
-            // accessory bar — matches the Library home and the system look.
-            .scrollEdgeEffectStyle(.soft, for: .all)
             .databaseDeleteDialog(pending: $pendingDeletion, store: store)
             .navigationDestination(item: $openedBookId) { id in
                 if let api = store.api {
