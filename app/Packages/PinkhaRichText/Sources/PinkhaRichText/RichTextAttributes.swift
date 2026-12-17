@@ -97,3 +97,33 @@ public func uiColorFromName(_ nom: String) -> UIColor {
     default:                         return .label
     }
 }
+
+// ── Word spacing ──────────────────────────────────────────────────────────────
+
+/// Widens the spaces of `text` by the `.pinkhaWordSpacing` carried in
+/// `extras`: each space gets the letter kern plus the word spacing, every
+/// other character the letter kern alone.
+///
+/// Sets the kern of every character rather than adding to it, so it can run
+/// again after each keystroke: a letter typed after a space inherits the
+/// space's attributes, its kern included, and would otherwise be widened
+/// like a space.
+public func applyWordSpacing(_ extras: [NSAttributedString.Key: Any],
+                             to text: NSMutableAttributedString) {
+    guard let wordSpacing = extras[.pinkhaWordSpacing] as? CGFloat else { return }
+    let letterKern = extras[.kern] as? CGFloat
+    let characters = text.string as NSString
+    text.beginEditing()
+    for index in 0..<characters.length {
+        let range = NSRange(location: index, length: 1)
+        let character = characters.character(at: index)
+        if character == 0x20 || character == 0xA0 {
+            text.addAttribute(.kern, value: (letterKern ?? 0) + wordSpacing, range: range)
+        } else if let letterKern {
+            text.addAttribute(.kern, value: letterKern, range: range)
+        } else {
+            text.removeAttribute(.kern, range: range)
+        }
+    }
+    text.endEditing()
+}

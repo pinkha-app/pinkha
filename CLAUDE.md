@@ -527,8 +527,38 @@ Deux bugs visuels distincts en sont déjà venus :
   derrière l'en-tête (couverture, icône, titre), hors du `ForEach`. Mesuré :
   `#423B30` en haut, `#1C1C1E` en dessous
 
+- `.listRowInsets(...)` — le troisième, resté dans la rangée jusqu'au
+  2026-12-17 : chaque bloc retombait sur les marges par défaut de la liste,
+  soit **+30 pt entre deux blocs** (un bloc vide prenait une ligne + 30 pt) et
+  une marge figée à 16 pt, le curseur MARGINS sans effet (#520)
+
 Règle : quand `.reorderable()` est là, **tout** modificateur `listRow*` se pose
-sur le `ForEach`, jamais dans `blockListRow`.
+sur le `ForEach`, jamais dans `blockListRow`. Ils sont regroupés dans
+`LeafBlockRowChrome`, posé sur le `ForEach` de `LeafView.blockRows`.
+
+### La leaf et l'aperçu « Customize Theme » : une seule mise en page
+
+`Editor/LeafBlockColumn.swift` porte tout ce qui place un bloc sur la page :
+`LeafBlockRow` (indentation + `BlockRowView`), `LeafBlockRowChrome`,
+`LeafBlockListStyle`, `ReaderRenderingEnvironment`. `LeafView.documentList` et
+`ReaderThemePreview` sont construits avec — l'aperçu montre les premiers blocs
+de la leaf (callouts, blocs vides compris, `ReaderPreviewContent`), avec des
+rappels en lecture seule. Ne pas redonner à l'aperçu son propre rendu : il
+avait réimplémenté le texte seul, et à réglages égaux un callout devenait un
+paragraphe, l'écart entre paragraphes un tiers de celui de la page.
+`PreviewParityUITests` mesure la leaf et l'aperçu dans l'app et exige
+l'égalité (± 1 pt) ; `ReaderOptionsGeometryTests` mesure chaque option sur les
+deux surfaces.
+
+Deux options n'étaient pas appliquées, corrigées à la racine :
+
+- **WORD SPACING** posait `.tracking`, qui est un interlettrage : il écartait
+  toutes les lettres. TextKit n'a pas d'attribut d'espace entre mots ; la
+  valeur voyage dans `.pinkhaWordSpacing` et `applyWordSpacing` la change en
+  kern sur les espaces (au rendu et à chaque frappe) ;
+- **Bold** ajoutait un trait de graisse au descripteur d'une fonte NOMMÉE
+  (Georgia, Charter, Newsreader…) : le nom l'emporte, la graisse restait 0.
+  `UIFont.withWeight` choisit la face de la famille la plus proche.
 
 ### Fond de page : calque à la racine, pas `.background` sur la liste
 

@@ -418,6 +418,7 @@ public struct RichTextEditor: UIViewRepresentable {
         guard let extras = extraAttrs, !extras.isEmpty else { return attr }
         let m = NSMutableAttributedString(attributedString: attr)
         m.addAttributes(extras, range: NSRange(location: 0, length: m.length))
+        applyWordSpacing(extras, to: m)
         return m
     }
 

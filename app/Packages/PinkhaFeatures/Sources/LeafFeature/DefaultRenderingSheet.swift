@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
 
 /// Settings → Rendering: the Customize Theme sheet with no leaf
 /// (`RenderingScope.appDefault`). Every change is the app-wide default,
@@ -33,8 +34,9 @@ public struct DefaultRenderingSheet: View {
             justify: editor.binding(\.justify),
             customLayoutEnabled: editor.binding(\.customLayoutEnabled),
             canReset: editor.canReset,
+            // The paper a leaf following this default is painted with.
             previewBackground: theme.effectiveBackgroundColor(darkVariant: dark)
-                ?? Color(uiColor: .systemBackground),
+                ?? Color.pinkhaSurface(dark: dark),
             previewForeground: theme.effectiveForegroundColor(darkVariant: dark)
                 ?? Color(uiColor: .label),
             themeFontFamily: theme.fontFamily,

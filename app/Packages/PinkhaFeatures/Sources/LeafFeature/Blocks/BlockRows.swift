@@ -633,14 +633,9 @@ private struct HeadingRowView: View {
         var typo = typography
         typo.bold = (heavier == .bold)
         let resolved = typo.resolvedFont(theme: theme, size: effectiveSize)
-        // resolvedFont uses .bold or .regular ; for semibold-only
-        // headings, re-apply the exact weight via the descriptor.
-        if heavier != .bold {
-            let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: heavier.rawValue]
-            let descriptor = resolved.fontDescriptor.addingAttributes([.traits: traits])
-            return UIFont(descriptor: descriptor, size: effectiveSize)
-        }
-        return resolved
+        // resolvedFont uses .bold or .regular ; a semibold-only heading
+        // takes its family's face nearest semibold.
+        return heavier == .bold ? resolved : resolved.withWeight(heavier)
     }
 
     public var body: some View {
