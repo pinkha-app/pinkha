@@ -674,9 +674,12 @@ l'accueil, le Book et Search (`PageTurnDirectionUITests`).
   feuillette la même vue **sans filtre** plutôt que de refuser de tourner.
 - **Leaf dans plusieurs Books** : le **plus ancien** Book (`created_at`, puis
   l'id à égalité). Ni l'ordre de reliure ni une édition ne le déplacent.
-- Une rangée relie sa leaf par `Entry.leaf_id`, sinon par la cellule cachée
-  `__pinkha_page__` (que lisent les vues Swift). Le store SQLite ne charge que
-  les Books dont le blob mentionne l'id (`candidate_books_for_leaf`).
+- Une rangée relie sa leaf selon **une seule règle**, `Book::row_leaf` :
+  `Entry.leaf_id`, sinon la cellule cachée `__pinkha_page__`. Rust l'écrit
+  dans `leaf_id` avant que les rangées ne traversent la FFI
+  (`get_book_json`, `query_book_json` et dérivés, recherche, corbeille), et
+  `BookViewModel.leafId(for:)` ne lit que `entry.leafId`. Le store SQLite ne
+  charge que les Books dont le blob mentionne l'id (`candidate_books_for_leaf`).
 - La décision est prise **une fois**, au premier `body`, et gardée
   (`OpeningMemo`) : basculer ensuite entre `LeafView` et `LeafPager`
   remonterait l'éditeur sous les doigts. `NavigationLink(destination:)`
@@ -1519,14 +1522,23 @@ Ce qui **reste** à construire :
 Quand une opération doit toucher plusieurs domaines (Leaf + Book), le module `book_leaf_sync` est le bon endroit — il dépend de `&dyn LeafRepository` ET `&dyn BookRepository` sans coupler les domaines entre eux. Exemple en place : `update_entry_propagating_title(docs, dbs, book_id, entry_id, values)` qui renomme un leaf quand on rename une row de DB (`Entry.leaf_id` est le lien).
 
 ### `Entry.leaf_id: Option<Uuid>`
+
+> ⚠️ **Deux liens rangée → leaf coexistent, et chaque chemin n'écrit pas le même** (#526) : un import écrit `leaf_id` **et** la cellule `__pinkha_page__` ; « New leaf in book » (`create_leaf_in_book`) écrit `leaf_id`, et la cellule seulement si le Book avait déjà la colonne ; « Bind to book » (`attach_leaf_to_book`) écrit `leaf_id` seul ; `BookViewModel.addEntry` écrit la cellule seule ; un vault n'a plus la colonne (retirée à la migration). L'écran du Book lisait **la cellule seule** : les rangées des Books créés dans l'app (leaves reliées, ou créées avant la première ouverture du Book) ne s'ouvraient pas, celles des imports Notion si. Règle unique désormais : `Book::row_leaf` (voir « Tourner les pages »). Ne jamais relire l'un des deux liens à la main.
+
 Lie une row de DB au leaf qui la sous-tend (Notion-style : row = page). Set par les imports (`add_entry_with_leaf`), `None` pour les rows tabulaires purs. Le FFI `update_entry` route désormais vers `update_entry_propagating_title` — la propagation du Title vers le doc est transparente côté Swift. Le FFI `attach_leaf_to_book(book_id, leaf_id, values_json)` expose le même use case à l'UI pour filer une note existante comme row d'une DB après coup (long-press All/Recents + overflow menu de l'éditeur).
 
 ### `published_at` (Leaf + Entry)
 Tous deux exposent `published_at: String` user-éditable, distinct de `created_at` (immuable). Empty string = "follow `created_at`" (sentinel traité côté `SortSource::Published`). SQLite tient une colonne dédiée (backfill = `created_at` à la migration). UI : sheet `LeafPublishDateSheet` (overflow menu du leaf) + `PublishDatePickerSheet` (context menu d'une row de Book) + `SortSource::Published` dans le `sortMenu` côté Book + `SortKey.publishedAt` dans `LibraryView+Sort`. Use cases : `update_leaf_published_at`, `update_entry_published_at`. FFI tronque à 64 bytes (taille RFC 3339).
 
+**Comparer des dates, départager les égalités (#526).** Une seule règle, en Rust, pour les tris d'un Book (`query` → vue du Book, `leaf_book_context` → tour de page), l'onglet Livres et la Library (`order_library_items`, appelé par `LibraryView+Sort` pour Nom / Créé / Modifié / Publié ; « Dernière ouverture » reste en Swift, c'est une liste MRU en mémoire) :
+
+- les dates se comparent comme des **instants** (`compare_dates`) ; **un jour nu (`2026-12-15`) vaut le début de ce jour dans le fuseau du lecteur** (`chrono::Local`, celui de l'appareil) : il passe avant toute heure du 15 vécue par le lecteur, après toute heure du 14. Avant, la comparaison était textuelle pour les rangées d'un Book (`"2026-12-15" < "2026-12-15T…"` par hasard de préfixe, et des fuseaux mêlés mal ordonnés) ;
+- **égalité** (un lot publié le même jour nu, cas typique d'un import ou d'une date saisie à la main) → l'**instant de création** (il porte toujours une heure), puis l'**ordre manuel** (leaves et Books ; une rangée de Book n'en a pas), puis l'**id**. **Le sens du tri s'applique au départage** : « oldest first » met bien la plus anciennement créée en tête parmi les rangées du même jour. Avant, les égalités gardaient l'ordre de stockage (Book) ou n'avaient aucun ordre (Library : le comparateur Swift répondait `!naturalOrder` sur une égalité, ce qui n'est pas un ordre strict) ;
+- une vue sans tri garde l'ordre de stockage.
+
 ### Onglet Livres : le tri (#515)
 Même menu que la Library, même place (barre du haut, à droite) : **Manuel, Nom, Créé, Modifié, Publié** + Croissant/Décroissant (masqué en Manuel, comme la section Épinglés). Le composant est partagé : `SortMenuSections` / `SortMenuOption` (`PinkhaDesignSystem/Controls/SortMenu.swift`), que `LibraryView+Sort` emploie aussi. Préférence à part : `@AppStorage("books.sortKey")` / `("books.sortAsc")`, défaut Modifié décroissant.
-- **Le tri est en Rust** : `PinkhaStore.sortedBooks(by:ascending:)` → `list_books_sorted`. Nom = `text_fold::reading_order` (#408, casse et accents ignorés) ; un livre sans titre reste en bas dans les deux sens. Dates comparées en instants (`domain::book::compare_dates`).
+- **Le tri est en Rust** : `PinkhaStore.sortedBooks(by:ascending:)` → `list_books_sorted`. Nom = `text_fold::reading_order` (#408, casse et accents ignorés) ; un livre sans titre reste en bas dans les deux sens. Dates comparées en instants (`domain::book::compare_dates`) ; égalités départagées par création, ordre manuel puis id, dans le sens du tri (`sort_items`, partagé avec la Library — voir « `published_at` »).
 - **Manuel** : glisser (`.onMove`, seulement sous cette clé) → `set_books_manual_order`. Les livres jamais placés viennent après, du plus ancien au plus récent — comme un nouvel épinglé. SQLite : colonne `books.manual_order` + `json_set` du blob dans le même `UPDATE`. Vault : `pinkha.order` du `.base`, écrit seulement pour les livres dont le rang change (VAULT-FORMAT § 22).
 - **« Publié » d'un livre** = la plus récente date de publication de ses lignes vivantes (une ligne sans date suit sa création) ; sans ligne, sa propre création. Dérivé, jamais saisi : colonne `books.published_at` recalculée par `save()` sur SQLite, calculé depuis l'index sur un vault. `WorkspaceItem.publishedAt` d'un livre l'emploie aussi, donc le tri « Publié » de la Library est d'accord.
 - **La date sous le titre suit la clé** (`BooksSortKey.displayDate`), comme `LibraryView.displayDate` : Créé → création, Publié → publication, Modifié / Nom / Manuel → dernière modification.

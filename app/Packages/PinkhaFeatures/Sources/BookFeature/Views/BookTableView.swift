@@ -313,6 +313,9 @@ private struct TitleCell: View {
                         .frame(width: 36, height: 44)
                 }
                 .buttonStyle(.plain)
+                // An image alone tells VoiceOver nothing.
+                .accessibilityLabel("Open leaf")
+                .accessibilityIdentifier("book-row-open")
             } else {
                 Spacer().frame(width: 36)
             }

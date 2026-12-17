@@ -33,4 +33,20 @@ public enum WorkspaceItem: Identifiable, Sendable {
         }
     }
     public var isBook: Bool { if case .book = self { return true }; return false }
+
+    /// Hand-made position: the leaf's in the Library, the book's in the
+    /// Books tab. Part of the sorts' tie-breaker (#526).
+    public var manualOrder: Int32? {
+        switch self {
+        case .leaf(let d): return d.manualOrder
+        case .book(let db): return db.manualOrder
+        }
+    }
+
+    /// What Rust's Library sort needs to know about this item.
+    public var orderItem: LibraryOrderItemFfi {
+        LibraryOrderItemFfi(
+            id: id, title: titlePlain, createdAt: createdAt, updatedAt: updatedAt,
+            publishedAt: publishedAt, manualOrder: manualOrder)
+    }
 }

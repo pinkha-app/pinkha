@@ -223,6 +223,10 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-book"), let api {
                 try Self.seedUITestBook(api: api)
             }
+            // Books made in the app, the way the author made his (#526).
+            if isUITest, args.contains("--ui-test-book-kinds"), let api {
+                try Self.seedUITestBookKinds(api: api)
+            }
             if args.contains("--store-screenshots") {
                 demoLibrary = try api?.seedDemoLibrary()
             }
@@ -266,6 +270,49 @@ public final class PinkhaStore {
                     BlockContentFfi.text([InlineTextFfi(content: text, styles: [])])), as: UTF8.self)
                 _ = try api.addBlock(leafId: id, blockContentJson: json)
             }
+        }
+    }
+
+    /// Two books made in the app rather than imported, with no page-link
+    /// column — their rows know their leaf through `leaf_id` only:
+    ///
+    /// - « Bound Book »: « Made Here » created in the book, « Filed Here »
+    ///   bound to it from the Library;
+    /// - « Same Day Book »: « Dawn », « Noon », « Dusk » created in that
+    ///   order, bound Dusk, Dawn, Noon, all published on the bare day
+    ///   2026-12-15 — the batch whose order the Published sort must settle.
+    private static func seedUITestBookKinds(api: PinkhaApi) throws {
+        /// Adds the Name column; returns its id.
+        func titleColumn(_ bookId: String) throws -> String {
+            let id = UUID().uuidString.lowercased()
+            try api.addProperty(
+                bookId: bookId, propertyJson: "{\"id\":\"\(id)\",\"name\":\"Name\",\"type_\":\"Title\"}")
+            return id
+        }
+        /// The Name cell « Bind to book » fills with the leaf's title.
+        func named(_ title: String, column: String) -> String {
+            "{\"\(column)\":{\"Title\":[{\"content\":\"\(title)\",\"styles\":[]}]}}"
+        }
+        let bound = try api.createBook(title: "Bound Book")
+        let boundName = try titleColumn(bound)
+        _ = try api.createLeafInBook(bookId: bound, title: "Made Here", valuesJson: "{}")
+        let filed = try api.createLeaf(title: "Filed Here")
+        _ = try api.attachLeafToBook(
+            bookId: bound, leafId: filed, valuesJson: named("Filed Here", column: boundName))
+
+        let sameDay = try api.createBook(title: "Same Day Book")
+        let sameDayName = try titleColumn(sameDay)
+        var leaves: [String: String] = [:]
+        for title in ["Dawn", "Noon", "Dusk"] {
+            leaves[title] = try api.createLeaf(title: title)
+            // Creation instants that cannot collide.
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        for title in ["Dusk", "Dawn", "Noon"] {
+            guard let leaf = leaves[title] else { continue }
+            let entry = try api.attachLeafToBook(
+                bookId: sameDay, leafId: leaf, valuesJson: named(title, column: sameDayName))
+            try api.updateEntryPublishedAt(bookId: sameDay, entryId: entry, newPublishedAt: "2026-12-15")
         }
     }
 

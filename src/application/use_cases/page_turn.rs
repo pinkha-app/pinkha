@@ -13,7 +13,7 @@
 use crate::application::book_use_cases;
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::book::{Book, BookMeta, Entry, PAGE_LINK_PROPERTY, PropertyType, PropertyValue};
+use crate::domain::book::{Book, BookMeta, Entry, PropertyType, PropertyValue};
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -68,9 +68,11 @@ pub fn leaf_book_context(
 /// The page context of `leaf_id` inside `book`, or `None` when no live row
 /// of the book is bound to it.
 pub fn context_in(book: &Book, leaf_id: Uuid) -> Option<LeafBookContext> {
-    let page_link = page_link_property(book);
-    let binds = |entry: &Entry| bound_leaf(entry, page_link) == Some(leaf_id);
-    if !book.entries.iter().any(|e| !e.is_deleted() && binds(e)) {
+    if !book
+        .entries
+        .iter()
+        .any(|e| !e.is_deleted() && book.row_leaf(e) == Some(leaf_id))
+    {
         return None;
     }
 
@@ -103,13 +105,13 @@ pub fn page_order(book: &Book, filtered: bool) -> Vec<PageStop> {
             .cloned()
             .collect(),
     };
-    let page_link = page_link_property(book);
     let title = title_property(book);
     let mut seen = HashSet::new();
     entries
         .iter()
         .filter_map(|entry| {
-            let leaf_id = bound_leaf(entry, page_link)?;
+            // One rule for every reader of a row: `Book::row_leaf`.
+            let leaf_id = book.row_leaf(entry)?;
             // A leaf bound twice would make "next" loop between its rows.
             seen.insert(leaf_id).then(|| PageStop {
                 leaf_id,
@@ -123,29 +125,11 @@ fn sort_oldest_first(books: &mut [BookMeta]) {
     books.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
 }
 
-fn page_link_property(book: &Book) -> Option<Uuid> {
-    book.properties
-        .iter()
-        .find(|p| p.name == PAGE_LINK_PROPERTY)
-        .map(|p| p.id)
-}
-
 fn title_property(book: &Book) -> Option<Uuid> {
     book.properties
         .iter()
         .find(|p| matches!(p.type_, PropertyType::Title))
         .map(|p| p.id)
-}
-
-/// The leaf a row stands for: its `leaf_id`, else the page-link cell the
-/// book views read (rows filed before `leaf_id` existed only have that).
-fn bound_leaf(entry: &Entry, page_link: Option<Uuid>) -> Option<Uuid> {
-    entry
-        .leaf_id
-        .or_else(|| match entry.values.get(&page_link?) {
-            Some(PropertyValue::Text(text)) => Uuid::parse_str(text.trim()).ok(),
-            _ => None,
-        })
 }
 
 fn cell_text(entry: &Entry, property_id: Uuid) -> String {
@@ -161,6 +145,7 @@ mod tests {
     use super::*;
     use crate::application::book_repository::BookRepository;
     use crate::application::unit_of_work::test_support::MockUnitOfWork;
+    use crate::domain::book::PAGE_LINK_PROPERTY;
     use crate::domain::book::{
         DateGranularity, DateGrouping, DateGroupingSource, Filter, FilterCondition, Order,
         Property, Sort, SortSource, View, ViewType,
