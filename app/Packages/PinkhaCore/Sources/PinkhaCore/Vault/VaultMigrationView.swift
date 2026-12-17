@@ -128,6 +128,7 @@ struct VaultMigrationSheet: View {
         }
         .tint(.primary)
         .interactiveDismissDisabled(model.isRunning)
+        .pinkhaSoftScrollEdges()
     }
 }
 

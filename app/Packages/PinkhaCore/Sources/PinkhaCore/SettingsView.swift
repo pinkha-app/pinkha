@@ -41,6 +41,7 @@ public struct SettingsView: View {
         // and finally lets `.system` follow the OS again. Cheap : the
         // sheet only re-instantiates when the user flips this picker.
         .id(settings.appearance)
+        .pinkhaSoftScrollEdges()
     }
 
     private var form: some View {

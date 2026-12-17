@@ -226,6 +226,11 @@ public final class PinkhaStore {
             if args.contains("--store-screenshots") {
                 demoLibrary = try api?.seedDemoLibrary()
             }
+            // Leaves long enough to scroll under the bars: the soft scroll
+            // edge, and the leaf editor's inset loop, only show there.
+            if isUITest, args.contains("--ui-test-long-leaves"), let api {
+                try Self.seedLongLeaves(api: api)
+            }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
         if api != nil { load() }
@@ -246,6 +251,21 @@ public final class PinkhaStore {
         // In reading order: the book's default view, unsorted, keeps it.
         for title in ["Page One", "Page Two", "Page Three"] {
             _ = try api.createLeafInBook(bookId: bookId, title: title, valuesJson: "{}")
+        }
+    }
+
+    /// « Long Leaf » and « Long Covered Leaf », forty paragraphs each, the
+    /// second under a cover — about three screens of text.
+    private static func seedLongLeaves(api: PinkhaApi) throws {
+        for (title, cover) in [("Long Leaf", nil), ("Long Covered Leaf", "cover.clay")] as [(String, String?)] {
+            let id = try api.createLeaf(title: title)
+            if let cover { try api.updateLeafCover(id: id, cover: cover) }
+            for n in 1...40 {
+                let text = "Paragraph \(n). The light moved slowly across the page while the words kept their place."
+                let json = String(decoding: try JSONEncoder().encode(
+                    BlockContentFfi.text([InlineTextFfi(content: text, styles: [])])), as: UTF8.self)
+                _ = try api.addBlock(leafId: id, blockContentJson: json)
+            }
         }
     }
 

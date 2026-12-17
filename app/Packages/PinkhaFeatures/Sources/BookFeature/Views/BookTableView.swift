@@ -569,6 +569,7 @@ private struct SelectionPickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 
@@ -610,6 +611,7 @@ private struct MultiSelectPickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 
@@ -647,6 +649,7 @@ private struct DatePickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 
@@ -803,6 +806,7 @@ public struct AddColumnSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .pinkhaSoftScrollEdges()
     }
 
     private func addOption() {

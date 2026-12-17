@@ -52,6 +52,7 @@ public struct VaultBackupView: View {
             await driveForChecks()
             #endif
         }
+        .pinkhaSoftScrollEdges()
     }
 
     #if DEBUG

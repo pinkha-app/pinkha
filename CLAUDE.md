@@ -465,6 +465,37 @@ applique `.pinkhaElevatedSurfaces()`, qui place la fenêtre au niveau
 l'écart tombe de 28 à 3 points de luminance, rendant les cartes moins
 lisibles. Mesuré. Cf. `ElevatedInterfaceLevel.swift`.
 
+### Bords de défilement doux : la vue défilante possède le bord
+
+Le contenu se **fond** sous les barres au lieu d'y être tranché (demande de
+l'auteur, 2026-12-17 : « je veux du flou, du fondu »). Depuis iOS 26, chaque
+vue défilante porte un *scroll edge effect* là où une barre flottante la
+recouvre. Son style `automatic` devient `hard` (coupure nette et trait) sur
+certains écrans, dont les listes à en-têtes de section collants.
+
+- **Un modificateur, deux sortes d'emplacements** : `.pinkhaSoftScrollEdges()`
+  (PinkhaCore, `SoftScrollEdges.swift`). Une fois à l'extérieur de tout le
+  `body` de `ContentView` : il descend dans les onglets et les écrans
+  poussés. Et une fois **à la racine de chaque feuille qui défile**, dans
+  son type : une feuille présentée **n'en hérite pas** (mesuré sur iOS 27.2,
+  `SoftScrollEdgesTests`). Une feuille neuve avec une liste le pose à son
+  tour. Exclues : les feuilles de thème du lecteur (`ReaderSettingsSheet`,
+  `ReaderThemeCustomizationSheet`), qui ont leur propre verre.
+- **Haut et bas** (`.vertical`) : le système dessine l'effet aux deux bouts
+  dans le sens du défilement — barre de navigation en haut, barre d'onglets
+  et bulles en bas. Les deux bouts s'accordent.
+- **La barre n'y peut rien.** `UINavigationBarAppearance` (fond transparent
+  ou par défaut) ne change pas le bord : mesuré à pixels égaux chez ONT. En
+  UIKit, c'est `scrollView.topEdgeEffect.style = .soft`.
+- **C'est un réglage de rendu** : aucune zone sûre, aucun inset ne bouge. Il
+  ne peut donc pas nourrir la boucle de `LeafNavBarMinimizationModifier`.
+  `ScrollEdgeSmokeUITests` le garde : il fait défiler chaque onglet et une
+  leaf, puis change d'onglet depuis une leaf défilée, le geste qui gelait.
+- `SoftScrollEdgesTests` relit `topEdgeEffect.style` sur la vue UIKit
+  derrière une `List` : c'est le seul endroit où le style se laisse relire.
+  Son test `aSheetDoesNotInheritItFromTheRoot` échouera le jour où iOS
+  propagera le style aux feuilles : les copies par feuille pourront partir.
+
 ### Minimisation de la barre de navigation : figer la zone sûre
 
 `LeafNavBarMinimizationModifier` applique

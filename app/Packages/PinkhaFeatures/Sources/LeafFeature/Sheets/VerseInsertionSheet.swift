@@ -59,6 +59,7 @@ struct VerseInsertionSheet: View {
             }
         }
         .task { await loadCatalog() }
+        .pinkhaSoftScrollEdges()
     }
 
     @ViewBuilder

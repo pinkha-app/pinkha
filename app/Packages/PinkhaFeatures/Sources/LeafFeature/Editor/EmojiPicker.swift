@@ -110,6 +110,7 @@ public struct EmojiPickerSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .pinkhaSoftScrollEdges()
     }
 
     private func validateInput() {
