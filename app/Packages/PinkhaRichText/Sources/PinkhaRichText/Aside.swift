@@ -18,8 +18,8 @@ enum Aside: CaseIterable {
 
     /// How strong the ink of a comment is, against the text's. Dimmed enough
     /// to be told apart, and still far above the least a text needs
-    /// (`AsideTests` holds it to 4.5 on every theme).
-    static let commentStrength: CGFloat = 0.75
+    /// (`AsideTests` holds it to 5 on every theme).
+    static let commentStrength: CGFloat = 0.85
 
     /// Behind a note. Marks the run too, as a highlight's band does.
     static let noteBand = UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 1 : 0, alpha: 0.22) }

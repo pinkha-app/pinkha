@@ -61,7 +61,7 @@ struct AsideTests {
                 .resolvedColor(with: traits)
             let shown = ink.resolvedColor(with: traits).withAlphaComponent(Aside.commentStrength)
             let ratio = contrast(shown, on: paper)
-            #expect(ratio >= 4.5, "\(theme) \(ratio)")
+            #expect(ratio >= 5, "\(theme) \(ratio)")
         }
     }
 

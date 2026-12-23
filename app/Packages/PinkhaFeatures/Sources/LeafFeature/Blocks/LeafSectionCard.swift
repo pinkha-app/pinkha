@@ -33,8 +33,8 @@ struct LeafSectionCard: View {
             if !isInsideSection, let section {
                 if section.blocks.isEmpty {
                     Text("This passage is not in the leaf any more.")
-                        .font(.subheadline)
-                        .foregroundStyle(ink.opacity(0.8))
+                        .font(.body)
+                        .foregroundStyle(ink)
                 } else {
                     passage(section.blocks)
                 }
@@ -54,12 +54,12 @@ struct LeafSectionCard: View {
         HStack(spacing: 8) {
             if let icon = section?.icon { IconView(icon: icon, textStyle: .subheadline) }
             Text(source)
-                .font(.subheadline.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             Image(systemName: "arrow.up.right.square")
-                .font(.subheadline)
+                .font(.body)
                 .foregroundStyle(ink.opacity(0.7))
         }
     }
@@ -84,7 +84,7 @@ struct LeafSectionCard: View {
             }
             if blocks.count > shown.count {
                 Text("Open the leaf to read the rest.")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(ink)
                     .padding(.top, 8)
             }

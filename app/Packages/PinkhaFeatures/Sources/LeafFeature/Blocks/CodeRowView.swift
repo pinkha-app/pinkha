@@ -47,7 +47,7 @@ struct CodeRowView: View {
                 Button { isSourceShown.toggle() } label: {
                     Label(isSourceShown ? LocalizedStringKey("Hide the source") : "Show the source",
                           systemImage: "chevron.left.forwardslash.chevron.right")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.body.weight(.semibold))
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -102,7 +102,7 @@ struct CodeRowView: View {
                 languageName.frame(minHeight: 44).opacity(language.isEmpty ? 0 : 1)
             }
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.body.weight(.semibold))
         .tint(cb.themeForegroundColor ?? .primary)
         .foregroundStyle(cb.themeForegroundColor ?? .primary)
         .padding(.leading, 12)

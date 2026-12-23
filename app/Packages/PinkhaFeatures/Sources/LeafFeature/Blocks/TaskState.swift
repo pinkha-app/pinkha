@@ -29,14 +29,24 @@ enum TaskState: String, CaseIterable {
 
 struct TaskBox: View {
     let state: String
+    /// The size of the text beside it. The box is larger: what tells one state
+    /// from another is a small sign inside it.
+    let textSize: CGFloat
+
+    private var side: CGFloat { textSize * 1.3 }
 
     var body: some View {
-        if let known = TaskState(rawValue: state) {
-            Image(systemName: known.symbol)
-        } else {
-            Image(systemName: "square").overlay {
-                Text(verbatim: state).font(.caption2.weight(.heavy)).minimumScaleFactor(0.5)
+        Group {
+            if let known = TaskState(rawValue: state) {
+                Image(systemName: known.symbol)
+            } else {
+                Image(systemName: "square").overlay {
+                    Text(verbatim: state).font(.system(size: side * 0.65, weight: .heavy)).minimumScaleFactor(0.5)
+                }
             }
         }
+        .font(.system(size: side))
+        // Its middle stays on the middle of the first line.
+        .padding(.vertical, (textSize - side) / 2)
     }
 }

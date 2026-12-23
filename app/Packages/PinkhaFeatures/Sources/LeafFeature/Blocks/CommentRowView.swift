@@ -19,7 +19,7 @@ struct CommentRowView: View {
         let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
         VStack(alignment: .leading, spacing: 0) {
             Label("Comment", systemImage: "eye.slash")
-                .font(.subheadline.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(ink)
                 .accessibilityHint(Text("Only you see it: it is never shared or published."))
             BlockTextEditor(

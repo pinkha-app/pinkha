@@ -161,8 +161,7 @@ public struct TodoRowView: View {
             Button {
                 cb.onToggleDone?()
             } label: {
-                TaskBox(state: block.taskState)
-                    .font(.body)
+                TaskBox(state: block.taskState, textSize: baseSize)
                     // Use the BlockCallbacks-supplied accent so a
                     // per-doc override (LeafView.effectiveAccentColor)
                     // wins over `settings.accentColor`. The callback's
