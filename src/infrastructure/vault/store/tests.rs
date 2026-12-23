@@ -849,3 +849,22 @@ fn reordering_books_rewrites_only_the_bases_whose_order_changes() {
         Some(2)
     );
 }
+
+#[test]
+fn a_vault_reads_the_tags_of_the_property_and_of_the_text() {
+    let (store, _fs) = vault_with(&[
+        (
+            "A.md",
+            "---\ntags:\n  - recipe\n  - Cooking/quick\n---\n\nText #idea.\n",
+        ),
+        (
+            "B.md",
+            "---\ntags: recipe, 2024\n---\n\n\\#typed-in-pinkha `#code`\n",
+        ),
+    ]);
+    let mut tags = LeafRepository::tags_by_leaf(&store).expect("tags");
+    tags.sort_by_key(|(_, tags)| tags[1] != "2024");
+    let tags: Vec<Vec<String>> = tags.into_iter().map(|(_, tags)| tags).collect();
+    assert_eq!(tags[0], ["recipe", "2024", "typed-in-pinkha"]);
+    assert_eq!(tags[1], ["recipe", "Cooking/quick", "idea"]);
+}

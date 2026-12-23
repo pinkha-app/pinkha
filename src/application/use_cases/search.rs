@@ -1,7 +1,9 @@
+use super::tags::{leaves_with_tag, list_tags};
 use crate::application::error::PinkhaError;
 use crate::application::text_fold::{Folded, Query, fold_query};
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::leaf::{Block, BlockContent, LeafMeta};
+use crate::domain::tag::{self, TagCount};
 
 /// Plain text of a rich title, all its runs joined: a word that spans a
 /// bold run and a plain one is still one word.
@@ -122,24 +124,11 @@ fn collect_block_snippets(blocks: &[Block], query: &Query, out: &mut Vec<(uuid::
 
 pub(crate) fn block_plain_text(content: &BlockContent) -> Option<String> {
     match content {
-        BlockContent::Text(inlines)
-        | BlockContent::Heading { text: inlines, .. }
-        | BlockContent::Quote { text: inlines, .. }
-        | BlockContent::Todo { text: inlines, .. }
-        | BlockContent::BulletedListItem(inlines)
-        | BlockContent::NumberedListItem(inlines)
-        | BlockContent::Image {
-            caption: inlines, ..
-        } => Some(
-            inlines
-                .iter()
-                .map(|i| i.content.as_str())
-                .collect::<Vec<_>>()
-                .join(""),
-        ),
-        BlockContent::Code { text, .. } | BlockContent::Raw { markdown: text } => {
-            Some(text.clone())
-        }
+        BlockContent::Table(table) => Some(table.plain_text()),
+        BlockContent::Code { text, .. }
+        | BlockContent::Math { tex: text }
+        | BlockContent::Comment { text }
+        | BlockContent::Raw { markdown: text } => Some(text.clone()),
         BlockContent::Verse {
             passage: Some(passage),
             ..
@@ -153,7 +142,10 @@ pub(crate) fn block_plain_text(content: &BlockContent) -> Option<String> {
                 passage.plain_text()
             ))
         }
-        _ => None,
+        other => other
+            .rich_texts()
+            .first()
+            .map(|runs| runs.iter().map(|run| run.content.as_str()).collect()),
     }
 }
 
@@ -213,12 +205,29 @@ pub struct SuperSearchResults {
     pub leaves_by_content: Vec<BlockSearchHit>,
     pub books: Vec<crate::domain::book::BookMeta>,
     pub shelves: Vec<crate::domain::shelf::ShelfMeta>,
+    /// The tags whose name holds the query.
+    pub tags: Vec<TagCount>,
 }
 
 /// Runs every search axis in a single call and deduplicates the leaf
 /// axis: a leaf matching by title is excluded from the content hits
 /// so it surfaces exactly once in the title section.
+///
+/// `#name` asks for a tag: the leaves that have it, or one nested in it.
 pub fn super_search(uow: &dyn UnitOfWork, query: &str) -> Result<SuperSearchResults, PinkhaError> {
+    let name = tag::canonical(query);
+    let wanted = fold_query(name);
+    let mut tags = list_tags(uow)?;
+    tags.retain(|tag| Folded::new(&tag.name).contains(&wanted));
+    if query.trim_start().starts_with('#') && !name.is_empty() {
+        return Ok(SuperSearchResults {
+            leaves_by_title: leaves_with_tag(uow, name)?,
+            leaves_by_content: Vec::new(),
+            books: Vec::new(),
+            shelves: Vec::new(),
+            tags,
+        });
+    }
     let leaves_by_title = search_leaves(uow, query)?;
     let block_hits = search_in_blocks_with_snippets(uow, query)?;
     let books = search_books(uow, query)?;
@@ -236,6 +245,7 @@ pub fn super_search(uow: &dyn UnitOfWork, query: &str) -> Result<SuperSearchResu
         leaves_by_content,
         books,
         shelves,
+        tags,
     })
 }
 

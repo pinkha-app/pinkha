@@ -978,6 +978,221 @@ public func FfiConverterTypeAppAttestProvider_lower(_ value: AppAttestProvider) 
 
 
 /**
+ * Draws a Mermaid source in the colours of a page (`#rrggbb`), or gives
+ * nothing: the page then shows the source. Called off the main thread;
+ * never calls back.
+ */
+public protocol DiagramDrawer: AnyObject, Sendable {
+    
+    func draw(source: String, paper: String, ink: String)  -> DiagramPictureFfi?
+    
+}
+/**
+ * Draws a Mermaid source in the colours of a page (`#rrggbb`), or gives
+ * nothing: the page then shows the source. Called off the main thread;
+ * never calls back.
+ */
+open class DiagramDrawerImpl: DiagramDrawer, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_diagramdrawer(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_diagramdrawer(handle, $0) }
+    }
+
+    
+
+    
+open func draw(source: String, paper: String, ink: String) -> DiagramPictureFfi?  {
+    return try!  FfiConverterOptionTypeDiagramPictureFfi.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_diagramdrawer_draw(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(paper),
+        FfiConverterString.lower(ink),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceDiagramDrawer {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceDiagramDrawer = UniffiVTableCallbackInterfaceDiagramDrawer(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeDiagramDrawer.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface DiagramDrawer: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeDiagramDrawer.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface DiagramDrawer: handle missing in uniffiClone")
+            }
+        },
+        draw: { (
+            uniffiHandle: UInt64,
+            source: RustBuffer,
+            paper: RustBuffer,
+            ink: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> DiagramPictureFfi? in
+                guard let uniffiObj = try? FfiConverterTypeDiagramDrawer.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.draw(
+                     source: try FfiConverterString.lift(source),
+                     paper: try FfiConverterString.lift(paper),
+                     ink: try FfiConverterString.lift(ink)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeDiagramPictureFfi.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceDiagramDrawer> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceDiagramDrawer>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitDiagramDrawer() {
+    uniffi_pinkha_fn_init_callback_vtable_diagramdrawer(UniffiCallbackInterfaceDiagramDrawer.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagramDrawer: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<DiagramDrawer>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = DiagramDrawer
+
+    public static func lift(_ handle: UInt64) throws -> DiagramDrawer {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return DiagramDrawerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: DiagramDrawer) -> UInt64 {
+         if let rustImpl = value as? DiagramDrawerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramDrawer {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: DiagramDrawer, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramDrawer_lift(_ handle: UInt64) throws -> DiagramDrawer {
+    return try FfiConverterTypeDiagramDrawer.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramDrawer_lower(_ value: DiagramDrawer) -> UInt64 {
+    return FfiConverterTypeDiagramDrawer.lower(value)
+}
+
+
+
+
+
+
+/**
  * Told of each step of a migration, on the thread that runs it (never the
  * main thread). An implementation never calls back into `PinkhaApi`.
  */
@@ -1406,6 +1621,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func followRecent(cardId: String, leafId: String) throws  -> RecentReadingFfi
     
     /**
+     * The label a new footnote of the leaf takes.
+     */
+    func freeFootnoteLabel(leafId: String) throws  -> String
+    
+    /**
      * Returns the full book serialized as JSON (with entries and views).
      */
     func getBookJson(id: String) throws  -> String
@@ -1538,6 +1758,17 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func leafContextInBook(leafId: String, bookId: String) throws  -> LeafBookContextFfi?
     
     /**
+     * The blocks a link's place holds (JSON of `[Block]`): a heading and all
+     * that is under it, or one block. Empty when there is no such place.
+     */
+    func leafSectionJson(leafId: String, place: String) throws  -> String
+    
+    /**
+     * The leaves that have a tag, or one nested in it.
+     */
+    func leavesWithTag(name: String) throws  -> [LeafMetaFfi]
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -1641,6 +1872,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func listSnapshots(dir: String) throws  -> [String]
     
     /**
+     * Every tag, parents of nested ones included, by name.
+     */
+    func listTags() throws  -> [TagFfi]
+    
+    /**
      * The vault snapshots in `dir`, newest first. Works on either backend.
      */
     func listVaultSnapshots(dir: String) throws  -> [String]
@@ -1719,6 +1955,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * block is already at the root.
      */
     func outdentBlock(leafId: String, blockId: String) throws 
+    
+    /**
+     * Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
+     * its place when it is an empty line, below it otherwise. Null when the
+     * text is only prose: the editor pastes it in the line.
+     */
+    func pasteMarkdown(leafId: String, blockId: String, text: String) throws  -> BlockSelectionOutcomeFfi?
     
     /**
      * What `attach_leaf_to_book` would do, without doing it.
@@ -1970,6 +2213,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func setLeavesManualOrder(orderedIds: [String]) throws 
     
     /**
+     * The number a numbered item's list starts at; null goes on with the
+     * list before it.
+     */
+    func setListStart(leafId: String, blockId: String, start: UInt32?) throws 
+    
+    /**
      * Sets (or clears with null) the Date column that drives every
      * row's published_at. Adopting backfills all rows and their backing
      * leaves; clearing resets them to "follow created_at". Returns
@@ -1982,6 +2231,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Powers drag-and-drop reorder in the SHELVES sections.
      */
     func setShelvesManualOrder(orderedIds: [String]) throws 
+    
+    /**
+     * What is in a task's box, as in Markdown: " ", "x", "/", "-"…
+     */
+    func setTaskState(leafId: String, blockId: String, state: String) throws 
     
     /**
      * Sets or clears the date-grouping config on a view. Empty string
@@ -2810,6 +3064,19 @@ open func followRecent(cardId: String, leafId: String)throws  -> RecentReadingFf
 }
     
     /**
+     * The label a new footnote of the leaf takes.
+     */
+open func freeFootnoteLabel(leafId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_free_footnote_label(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the full book serialized as JSON (with entries and views).
      */
 open func getBookJson(id: String)throws  -> String  {
@@ -3158,6 +3425,34 @@ open func leafContextInBook(leafId: String, bookId: String)throws  -> LeafBookCo
 }
     
     /**
+     * The blocks a link's place holds (JSON of `[Block]`): a heading and all
+     * that is under it, or one block. Empty when there is no such place.
+     */
+open func leafSectionJson(leafId: String, place: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_leaf_section_json(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(place),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The leaves that have a tag, or one nested in it.
+     */
+open func leavesWithTag(name: String)throws  -> [LeafMetaFfi]  {
+    return try  FfiConverterSequenceTypeLeafMetaFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_leaves_with_tag(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -3405,6 +3700,18 @@ open func listSnapshots(dir: String)throws  -> [String]  {
 }
     
     /**
+     * Every tag, parents of nested ones included, by name.
+     */
+open func listTags()throws  -> [TagFfi]  {
+    return try  FfiConverterSequenceTypeTagFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_list_tags(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * The vault snapshots in `dir`, newest first. Works on either backend.
      */
 open func listVaultSnapshots(dir: String)throws  -> [String]  {
@@ -3611,6 +3918,23 @@ open func outdentBlock(leafId: String, blockId: String)throws   {try rustCallWit
         FfiConverterString.lower(blockId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
+     * its place when it is an empty line, below it otherwise. Null when the
+     * text is only prose: the editor pastes it in the line.
+     */
+open func pasteMarkdown(leafId: String, blockId: String, text: String)throws  -> BlockSelectionOutcomeFfi?  {
+    return try  FfiConverterOptionTypeBlockSelectionOutcomeFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_paste_markdown(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blockId),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -4247,6 +4571,21 @@ open func setLeavesManualOrder(orderedIds: [String])throws   {try rustCallWithEr
 }
     
     /**
+     * The number a numbered item's list starts at; null goes on with the
+     * list before it.
+     */
+open func setListStart(leafId: String, blockId: String, start: UInt32?)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_list_start(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blockId),
+        FfiConverterOptionUInt32.lower(start),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Sets (or clears with null) the Date column that drives every
      * row's published_at. Adopting backfills all rows and their backing
      * leaves; clearing resets them to "follow created_at". Returns
@@ -4272,6 +4611,20 @@ open func setShelvesManualOrder(orderedIds: [String])throws   {try rustCallWithE
     uniffi_pinkha_fn_method_pinkhaapi_set_shelves_manual_order(
             self.uniffiCloneHandle(),
         FfiConverterSequenceString.lower(orderedIds),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * What is in a task's box, as in Markdown: " ", "x", "/", "-"…
+     */
+open func setTaskState(leafId: String, blockId: String, state: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_task_state(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blockId),
+        FfiConverterString.lower(state),uniffiCallStatus
     )
 }
 }
@@ -5474,7 +5827,7 @@ open class Publisher: PublisherProtocol, @unchecked Sendable {
     /**
      * `base_url`: the API's address; empty when this build has none.
      */
-public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: PublishKeychain, cleaner: PublishImageCleaner)throws  {
+public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: PublishKeychain, cleaner: PublishImageCleaner, diagrams: DiagramDrawer?)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypePublishError_lift) {
         uniffiCallStatus in
@@ -5482,7 +5835,8 @@ public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: Pu
         FfiConverterString.lower(baseUrl),
         FfiConverterTypeAppAttestProvider_lower(attest),
         FfiConverterTypePublishKeychain_lower(keychain),
-        FfiConverterTypePublishImageCleaner_lower(cleaner),uniffiCallStatus
+        FfiConverterTypePublishImageCleaner_lower(cleaner),
+        FfiConverterOptionTypeDiagramDrawer.lower(diagrams),uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -7029,6 +7383,86 @@ public func FfiConverterTypeDemoLibraryFfi_lower(_ value: DemoLibraryFfi) -> Rus
 }
 
 
+public struct DiagramPictureFfi: Equatable, Hashable {
+    /**
+     * PNG.
+     */
+    public var data: Data
+    /**
+     * In points.
+     */
+    public var width: UInt32
+    public var height: UInt32
+    /**
+     * What is written in it, read in its place.
+     */
+    public var words: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * PNG.
+         */data: Data, 
+        /**
+         * In points.
+         */width: UInt32, height: UInt32, 
+        /**
+         * What is written in it, read in its place.
+         */words: String) {
+        self.data = data
+        self.width = width
+        self.height = height
+        self.words = words
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DiagramPictureFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagramPictureFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramPictureFfi {
+        return
+            try DiagramPictureFfi(
+                data: FfiConverterData.read(from: &buf), 
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                words: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiagramPictureFfi, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.data, into: &buf)
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterString.write(value.words, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramPictureFfi_lift(_ buf: RustBuffer) throws -> DiagramPictureFfi {
+    return try FfiConverterTypeDiagramPictureFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramPictureFfi_lower(_ value: DiagramPictureFfi) -> RustBuffer {
+    return FfiConverterTypeDiagramPictureFfi.lower(value)
+}
+
+
 /**
  * Copies of one leaf or book, the one to keep by default first.
  */
@@ -7457,6 +7891,79 @@ public func FfiConverterTypeLeafBookContextFfi_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeLeafBookContextFfi_lower(_ value: LeafBookContextFfi) -> RustBuffer {
     return FfiConverterTypeLeafBookContextFfi.lower(value)
+}
+
+
+/**
+ * Where a tag is in a text, in UTF-16 units.
+ */
+public struct LeafLinkFfi: Equatable, Hashable {
+    /**
+     * Null for the leaf the link is in.
+     */
+    public var leafId: String?
+    public var place: String?
+    /**
+     * The place in words; null for a block, which has no name.
+     */
+    public var heading: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Null for the leaf the link is in.
+         */leafId: String?, place: String?, 
+        /**
+         * The place in words; null for a block, which has no name.
+         */heading: String?) {
+        self.leafId = leafId
+        self.place = place
+        self.heading = heading
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafLinkFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafLinkFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafLinkFfi {
+        return
+            try LeafLinkFfi(
+                leafId: FfiConverterOptionString.read(from: &buf), 
+                place: FfiConverterOptionString.read(from: &buf), 
+                heading: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafLinkFfi, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.leafId, into: &buf)
+        FfiConverterOptionString.write(value.place, into: &buf)
+        FfiConverterOptionString.write(value.heading, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafLinkFfi_lift(_ buf: RustBuffer) throws -> LeafLinkFfi {
+    return try FfiConverterTypeLeafLinkFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafLinkFfi_lower(_ value: LeafLinkFfi) -> RustBuffer {
+    return FfiConverterTypeLeafLinkFfi.lower(value)
 }
 
 
@@ -9589,14 +10096,16 @@ public struct SuperSearchResultsFfi: Equatable, Hashable {
     public var leavesByContent: [BlockSearchHitFfi]
     public var books: [BookMetaFfi]
     public var shelves: [ShelfMetaFfi]
+    public var tags: [TagFfi]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(leavesByTitle: [LeafMetaFfi], leavesByContent: [BlockSearchHitFfi], books: [BookMetaFfi], shelves: [ShelfMetaFfi]) {
+    public init(leavesByTitle: [LeafMetaFfi], leavesByContent: [BlockSearchHitFfi], books: [BookMetaFfi], shelves: [ShelfMetaFfi], tags: [TagFfi]) {
         self.leavesByTitle = leavesByTitle
         self.leavesByContent = leavesByContent
         self.books = books
         self.shelves = shelves
+        self.tags = tags
     }
 
     
@@ -9618,7 +10127,8 @@ public struct FfiConverterTypeSuperSearchResultsFfi: FfiConverterRustBuffer {
                 leavesByTitle: FfiConverterSequenceTypeLeafMetaFfi.read(from: &buf), 
                 leavesByContent: FfiConverterSequenceTypeBlockSearchHitFfi.read(from: &buf), 
                 books: FfiConverterSequenceTypeBookMetaFfi.read(from: &buf), 
-                shelves: FfiConverterSequenceTypeShelfMetaFfi.read(from: &buf)
+                shelves: FfiConverterSequenceTypeShelfMetaFfi.read(from: &buf), 
+                tags: FfiConverterSequenceTypeTagFfi.read(from: &buf)
         )
     }
 
@@ -9627,6 +10137,7 @@ public struct FfiConverterTypeSuperSearchResultsFfi: FfiConverterRustBuffer {
         FfiConverterSequenceTypeBlockSearchHitFfi.write(value.leavesByContent, into: &buf)
         FfiConverterSequenceTypeBookMetaFfi.write(value.books, into: &buf)
         FfiConverterSequenceTypeShelfMetaFfi.write(value.shelves, into: &buf)
+        FfiConverterSequenceTypeTagFfi.write(value.tags, into: &buf)
     }
 }
 
@@ -9643,6 +10154,121 @@ public func FfiConverterTypeSuperSearchResultsFfi_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeSuperSearchResultsFfi_lower(_ value: SuperSearchResultsFfi) -> RustBuffer {
     return FfiConverterTypeSuperSearchResultsFfi.lower(value)
+}
+
+
+/**
+ * A tag of the library and how many leaves have it.
+ */
+public struct TagFfi: Equatable, Hashable {
+    public var name: String
+    public var leaves: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, leaves: UInt32) {
+        self.name = name
+        self.leaves = leaves
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TagFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTagFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TagFfi {
+        return
+            try TagFfi(
+                name: FfiConverterString.read(from: &buf), 
+                leaves: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TagFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterUInt32.write(value.leaves, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagFfi_lift(_ buf: RustBuffer) throws -> TagFfi {
+    return try FfiConverterTypeTagFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagFfi_lower(_ value: TagFfi) -> RustBuffer {
+    return FfiConverterTypeTagFfi.lower(value)
+}
+
+
+public struct TagRangeFfi: Equatable, Hashable {
+    public var start: UInt32
+    public var length: UInt32
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt32, length: UInt32, name: String) {
+        self.start = start
+        self.length = length
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TagRangeFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTagRangeFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TagRangeFfi {
+        return
+            try TagRangeFfi(
+                start: FfiConverterUInt32.read(from: &buf), 
+                length: FfiConverterUInt32.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TagRangeFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.length, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagRangeFfi_lift(_ buf: RustBuffer) throws -> TagRangeFfi {
+    return try FfiConverterTypeTagRangeFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagRangeFfi_lower(_ value: TagRangeFfi) -> RustBuffer {
+    return FfiConverterTypeTagRangeFfi.lower(value)
 }
 
 
@@ -10251,11 +10877,15 @@ public enum BlockKindFfi: Equatable, Hashable {
     case heading1
     case heading2
     case heading3
+    case heading4
+    case heading5
+    case heading6
     case quote
     case callout
     case todo
     case bulleted
     case numbered
+    case code
 
 
 
@@ -10285,15 +10915,23 @@ public struct FfiConverterTypeBlockKindFfi: FfiConverterRustBuffer {
         
         case 4: return .heading3
         
-        case 5: return .quote
+        case 5: return .heading4
         
-        case 6: return .callout
+        case 6: return .heading5
         
-        case 7: return .todo
+        case 7: return .heading6
         
-        case 8: return .bulleted
+        case 8: return .quote
         
-        case 9: return .numbered
+        case 9: return .callout
+        
+        case 10: return .todo
+        
+        case 11: return .bulleted
+        
+        case 12: return .numbered
+        
+        case 13: return .code
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -10319,24 +10957,40 @@ public struct FfiConverterTypeBlockKindFfi: FfiConverterRustBuffer {
             writeInt(&buf, Int32(4))
         
         
-        case .quote:
+        case .heading4:
             writeInt(&buf, Int32(5))
         
         
-        case .callout:
+        case .heading5:
             writeInt(&buf, Int32(6))
         
         
-        case .todo:
+        case .heading6:
             writeInt(&buf, Int32(7))
         
         
-        case .bulleted:
+        case .quote:
             writeInt(&buf, Int32(8))
         
         
-        case .numbered:
+        case .callout:
             writeInt(&buf, Int32(9))
+        
+        
+        case .todo:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .bulleted:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .numbered:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .code:
+            writeInt(&buf, Int32(13))
         
         }
     }
@@ -10559,6 +11213,86 @@ public func FfiConverterTypeBookSortKeyFfi_lift(_ buf: RustBuffer) throws -> Boo
 #endif
 public func FfiConverterTypeBookSortKeyFfi_lower(_ value: BookSortKeyFfi) -> RustBuffer {
     return FfiConverterTypeBookSortKeyFfi.lower(value)
+}
+
+
+
+
+public enum ColumnAlignmentFfi: Equatable, Hashable {
+    
+    case natural
+    case left
+    case center
+    case right
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ColumnAlignmentFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColumnAlignmentFfi: FfiConverterRustBuffer {
+    typealias SwiftType = ColumnAlignmentFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColumnAlignmentFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .natural
+        
+        case 2: return .left
+        
+        case 3: return .center
+        
+        case 4: return .right
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ColumnAlignmentFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .natural:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .left:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .center:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .right:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnAlignmentFfi_lift(_ buf: RustBuffer) throws -> ColumnAlignmentFfi {
+    return try FfiConverterTypeColumnAlignmentFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnAlignmentFfi_lower(_ value: ColumnAlignmentFfi) -> RustBuffer {
+    return FfiConverterTypeColumnAlignmentFfi.lower(value)
 }
 
 
@@ -11692,6 +12426,134 @@ public func FfiConverterTypeRecentOrderFfi_lower(_ value: RecentOrderFfi) -> Rus
 
 
 /**
+ * A change of a table's shape. Row 0 is the header.
+ */
+
+public enum TableEditFfi: Equatable, Hashable {
+    
+    case insertRow(at: UInt32
+    )
+    case deleteRow(at: UInt32
+    )
+    case moveRow(from: UInt32, to: UInt32
+    )
+    case insertColumn(at: UInt32
+    )
+    case deleteColumn(at: UInt32
+    )
+    case moveColumn(from: UInt32, to: UInt32
+    )
+    case alignColumn(column: UInt32, alignment: ColumnAlignmentFfi
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TableEditFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTableEditFfi: FfiConverterRustBuffer {
+    typealias SwiftType = TableEditFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TableEditFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .insertRow(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 2: return .deleteRow(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .moveRow(from: try FfiConverterUInt32.read(from: &buf), to: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 4: return .insertColumn(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 5: return .deleteColumn(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 6: return .moveColumn(from: try FfiConverterUInt32.read(from: &buf), to: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 7: return .alignColumn(column: try FfiConverterUInt32.read(from: &buf), alignment: try FfiConverterTypeColumnAlignmentFfi.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TableEditFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .insertRow(at):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .deleteRow(at):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .moveRow(from,to):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(from, into: &buf)
+            FfiConverterUInt32.write(to, into: &buf)
+            
+        
+        case let .insertColumn(at):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .deleteColumn(at):
+            writeInt(&buf, Int32(5))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .moveColumn(from,to):
+            writeInt(&buf, Int32(6))
+            FfiConverterUInt32.write(from, into: &buf)
+            FfiConverterUInt32.write(to, into: &buf)
+            
+        
+        case let .alignColumn(column,alignment):
+            writeInt(&buf, Int32(7))
+            FfiConverterUInt32.write(column, into: &buf)
+            FfiConverterTypeColumnAlignmentFfi.write(alignment, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTableEditFfi_lift(_ buf: RustBuffer) throws -> TableEditFfi {
+    return try FfiConverterTypeTableEditFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTableEditFfi_lower(_ value: TableEditFfi) -> RustBuffer {
+    return FfiConverterTypeTableEditFfi.lower(value)
+}
+
+
+
+/**
  * Whether a file's bytes are on this device (`ubiquitousItemDownloadingStatus`).
  */
 
@@ -12238,6 +13100,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDiagramDrawer: FfiConverterRustBuffer {
+    typealias SwiftType = DiagramDrawer?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDiagramDrawer.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDiagramDrawer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverterRustBuffer {
     typealias SwiftType = MigrationProgressListener?
 
@@ -12278,6 +13164,30 @@ fileprivate struct FfiConverterOptionTypeBlockPlaceFfi: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeBlockPlaceFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeBlockSelectionOutcomeFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BlockSelectionOutcomeFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBlockSelectionOutcomeFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBlockSelectionOutcomeFfi.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -12334,6 +13244,30 @@ fileprivate struct FfiConverterOptionTypeBookMetaFfi: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDiagramPictureFfi: FfiConverterRustBuffer {
+    typealias SwiftType = DiagramPictureFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDiagramPictureFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDiagramPictureFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeLeafBookContextFfi: FfiConverterRustBuffer {
     typealias SwiftType = LeafBookContextFfi?
 
@@ -12350,6 +13284,30 @@ fileprivate struct FfiConverterOptionTypeLeafBookContextFfi: FfiConverterRustBuf
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeLeafBookContextFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeLeafLinkFfi: FfiConverterRustBuffer {
+    typealias SwiftType = LeafLinkFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLeafLinkFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLeafLinkFfi.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -13101,6 +14059,56 @@ fileprivate struct FfiConverterSequenceTypeStoredPublication: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTagFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [TagFfi]
+
+    public static func write(_ value: [TagFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTagFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TagFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TagFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTagFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTagRangeFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [TagRangeFfi]
+
+    public static func write(_ value: [TagRangeFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTagRangeFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TagRangeFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TagRangeFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTagRangeFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeVaultRead: FfiConverterRustBuffer {
     typealias SwiftType = [VaultRead]
 
@@ -13196,6 +14204,42 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
+ * The type a callout is shown as: `tldr` is an `abstract`, a name of the
+ * user's own a `note`.
+ */
+public func calloutShownAs(kind: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_callout_shown_as(
+        FfiConverterString.lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * A block's content as Markdown, to copy it.
+ */
+public func contentMarkdown(contentJson: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_content_markdown(
+        FfiConverterString.lower(contentJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * The table (JSON of `Table`) after `edit`; null when it does not fit
+ * it. Free: the editor's table may be ahead of the one saved.
+ */
+public func editTable(tableJson: String, edit: TableEditFfi)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_edit_table(
+        FfiConverterString.lower(tableJson),
+        FfiConverterTypeTableEditFfi_lower(edit),uniffiCallStatus
+    )
+})
+}
+/**
  * Compares this launch of a vault with its previous one (none: the
  * first). Free: an unreachable vault has no `PinkhaApi` to ask.
  */
@@ -13205,6 +14249,109 @@ public func evaluateVaultLaunch(previous: VaultLaunchRecordFfi?, current: VaultL
     uniffi_pinkha_fn_func_evaluate_vault_launch(
         FfiConverterOptionTypeVaultLaunchRecordFfi.lower(previous),
         FfiConverterTypeVaultLaunchRecordFfi_lower(current),uniffiCallStatus
+    )
+})
+}
+/**
+ * A formula written by hand, without the dollars around it.
+ */
+public func formulaFromTyped(source: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_formula_from_typed(
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a formula may be given to what draws it: not nested so deep
+ * that reading it would run out of stack.
+ */
+public func formulaIsReadable(tex: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_formula_is_readable(
+        FfiConverterString.lower(tex),uniffiCallStatus
+    )
+})
+}
+/**
+ * The file name a PDF is kept under, from the one it came with.
+ */
+public func freshPdfName(original: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_fresh_pdf_name(
+        FfiConverterString.lower(original),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where a link to a leaf leads; null for any other URL.
+ */
+public func leafLink(url: String) -> LeafLinkFfi?  {
+    return try!  FfiConverterOptionTypeLeafLinkFfi.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_leaf_link(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The URL of a link to the heading that reads `words`.
+ */
+public func linkToHeading(leafId: String, words: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_link_to_heading(
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(words),uniffiCallStatus
+    )
+})
+}
+/**
+ * The name a PDF is shown under, from its file's.
+ */
+public func pdfTitle(file: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_pdf_title(
+        FfiConverterString.lower(file),uniffiCallStatus
+    )
+})
+}
+/**
+ * A formula (TeX) in words, for VoiceOver.
+ */
+public func spokenFormula(tex: String, inFrench: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_spoken_formula(
+        FfiConverterString.lower(tex),
+        FfiConverterBool.lower(inFrench),uniffiCallStatus
+    )
+})
+}
+/**
+ * The table a line typed as `| a | b |` starts, with a blank row below
+ * its header; null for any other line.
+ */
+public func tableFromHeader(line: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_table_from_header(
+        FfiConverterString.lower(line),uniffiCallStatus
+    )
+})
+}
+/**
+ * The tags of a text.
+ */
+public func tagsInText(text: String) -> [TagRangeFfi]  {
+    return try!  FfiConverterSequenceTypeTagRangeFfi.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_tags_in_text(
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 })
 }
@@ -13224,7 +14371,43 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_pinkha_checksum_func_callout_shown_as() != 48605) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_content_markdown() != 17429) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_edit_table() != 51591) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_func_evaluate_vault_launch() != 3274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_formula_from_typed() != 30195) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_formula_is_readable() != 1223) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_fresh_pdf_name() != 42515) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_leaf_link() != 24518) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_link_to_heading() != 18188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_pdf_title() != 3441) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_spoken_formula() != 35568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_table_from_header() != 18316) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_tags_in_text() != 31722) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_appattestprovider_attest_key() != 43430) {
@@ -13237,6 +14420,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_appattestprovider_is_supported() != 1960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_diagramdrawer_draw() != 58023) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_migrationprogresslistener_on_progress() != 21169) {
@@ -13368,6 +14554,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_follow_recent() != 31337) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_free_footnote_label() != 24056) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_get_book_json() != 33136) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13434,6 +14623,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book() != 40222) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_section_json() != 41283) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_leaves_with_tag() != 39199) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_library_census() != 57563) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13491,6 +14686,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_snapshots() != 45455) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_list_tags() != 58627) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_vault_snapshots() != 53279) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13534,6 +14732,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_paste_markdown() != 63042) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_preview_leaf_binding() != 18089) {
@@ -13677,10 +14878,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_leaves_manual_order() != 2270) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_list_start() != 64353) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_published_at_source() != 3810) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_shelves_manual_order() != 16485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_task_state() != 7327) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_view_date_grouping() != 54562) {
@@ -13872,11 +15079,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_constructor_pinkhaapi_open_vault() != 27781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_constructor_publisher_new() != 10643) {
+    if (uniffi_pinkha_checksum_constructor_publisher_new() != 4885) {
         return InitializationResult.apiChecksumMismatch
     }
 
     uniffiCallbackInitAppAttestProvider()
+    uniffiCallbackInitDiagramDrawer()
     uniffiCallbackInitMigrationProgressListener()
     uniffiCallbackInitPublishImageCleaner()
     uniffiCallbackInitPublishKeychain()

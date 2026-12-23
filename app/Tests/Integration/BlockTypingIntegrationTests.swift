@@ -12,7 +12,7 @@ import PinkhaFFI
 // have their unit tests; this is the wiring between them.
 
 @MainActor
-private final class TypingHarness {
+final class TypingHarness {
     let vm: LeafViewModel
     let blockId: String
     private let editor: RichTextEditorCoordinator
@@ -32,7 +32,9 @@ private final class TypingHarness {
             spans: .constant(spans), isFocused: .constant(true),
             onSaveSpans: { vm.saveBlock(id: id, spans: $0) },
             onNewBlock: { vm.addBlock(type: .text, initialSpans: $0, afterId: id) },
-            onConvert: { vm.convertWhileTyping(id: id, $0) },
+            onConvert: type == .code ? nil : { vm.convertWhileTyping(id: id, $0) },
+            isCode: type == .code,
+            onSettleTyping: type == .code ? nil : { vm.settleTyping(id: id, typed: $0) },
             slashCommands: NewBlockType.slashCommands,
             onSlashCommand: { pick in
                 guard let type = NewBlockType(rawValue: pick.command.id) else { return }
@@ -100,6 +102,10 @@ struct MarkdownTypingTests {
         ("# ", .heading(level: 1, text: [])),
         ("## ", .heading(level: 2, text: [])),
         ("### ", .heading(level: 3, text: [])),
+        ("#### ", .heading(level: 4, text: [])),
+        ("##### ", .heading(level: 5, text: [])),
+        ("###### ", .heading(level: 6, text: [])),
+        ("```", .code(language: "", text: "")),
         ("> ", .quote(icon: "", text: [])),
         ("!! ", .quote(icon: "💡", text: [])),
         ("[ ] ", .todo(done: false, text: [])),

@@ -34,7 +34,9 @@ Chaque bloc de Pinkha, dans la syntaxe recommandée par VAULT-FORMAT.md. Ce para
 
 ### Titre de niveau 3
 
-Du **gras**, de l'*italique*, du ~~barré~~, du <u>souligné</u>, du <span style="color: var(--color-purple)">violet</span>, un [lien externe](https://obsidian.md) et un lien vers [[Références de blocs]].
+#### Titre de niveau 4
+
+Du **gras**, de l'*italique*, du ~~barré~~, du <u>souligné</u>, du <span style="color: var(--color-purple)">violet</span>, un [lien externe](https://obsidian.md) et un lien vers [[Références de blocs]], et du `code`.
 Ce retour à la ligne simple est un saut de ligne dans le même bloc.
 
 &nbsp;
@@ -66,6 +68,11 @@ fn main() {
     println!("Un bloc de code");
 }
 ```
+
+| Plante | Hauteur | Notes |
+| --- | --: | :-: |
+| *Basilic* | 40 cm | au soleil<br>`a\|b` |
+| Menthe | | envahit **tout** |
 
 ---
 

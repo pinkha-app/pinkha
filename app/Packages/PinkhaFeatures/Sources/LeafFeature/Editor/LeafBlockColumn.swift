@@ -23,6 +23,8 @@ struct LeafBlockRow<Accessory: View>: View {
     let cb: BlockCallbacks
     /// The block's number when it is a numbered item (`numberedListOrdinal`).
     var ordinal: Int? = nil
+    /// `enclosingBars`: the bar of a quote or a callout runs along what it holds.
+    var bars: [ContainerBar] = []
     /// False renders the block as a locked leaf does: no placeholder in an
     /// empty block, nothing editable.
     let editable: Bool
@@ -56,6 +58,15 @@ struct LeafBlockRow<Accessory: View>: View {
                 // spacer here counted the stack's own spacing once more, for
                 // the first level only.
                 .padding(.leading, CGFloat(block.depth) * LeafBlockMetrics.indentStep)
+                .background(alignment: .leading) {
+                    ForEach(bars, id: \.self) { bar in
+                        Rectangle()
+                            .fill(bar.calloutKind.map { CalloutLook(kind: $0).color } ?? Color.secondary.opacity(0.4))
+                            .frame(width: 3)
+                            .padding(.leading, CGFloat(bar.depth) * LeafBlockMetrics.indentStep)
+                    }
+                    .accessibilityHidden(true)
+                }
         }
     }
 }
@@ -127,6 +138,7 @@ extension BlockCallbacks {
         copy.keyboardAppearance = keyboardAppearance
         copy.effectiveTextDirection = effectiveTextDirection
         copy.resolveChildLeaf = resolveChildLeaf
+        copy.loadSection = loadSection
         return copy
     }
 

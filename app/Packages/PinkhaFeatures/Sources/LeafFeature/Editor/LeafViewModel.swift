@@ -156,6 +156,8 @@ public final class LeafViewModel {
     /// Last known stable state per block (updated at each flush or
     /// non-burst mutation). Serves as the anchor for the next burst.
     @ObservationIgnored var blockSnapshots: [String: BlockSnapshot] = [:]
+    /// Callouts folded or opened by a tap since the leaf was opened.
+    var tappedFolds: [String: Bool] = [:]
     /// Pre-burst state captured at the first `saveBlock` of a burst.
     /// This is what undo will restore.
     @ObservationIgnored var blockBurstAnchor: [String: BlockSnapshot] = [:]

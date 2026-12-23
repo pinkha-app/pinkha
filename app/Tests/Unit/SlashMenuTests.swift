@@ -61,7 +61,8 @@ struct SlashMenuTests {
     }
 
     @Test(arguments: [
-        ("titre", ["Title 1", "Title 2", "Title 3"]),
+        ("titre", ["Title 1", "Title 2", "Title 3", "Title 4", "Title 5", "Title 6"]),
+        ("code", ["Code block"]), ("bloc", ["Code block"]),
         ("TITLE 2", ["Title 2"]),
         ("h3", ["Title 3"]),
         ("a faire", ["To do"]), ("À FAIRE", ["To do"]), ("todo", ["To do"]), ("to-do", ["To do"]),
@@ -69,7 +70,8 @@ struct SlashMenuTests {
         ("numerotee", ["Numbered list"]), ("numbered", ["Numbered list"]),
         ("liste", ["Bulleted list", "Numbered list"]),
         ("separateur", ["Divider"]), ("divider", ["Divider"]),
-        ("encadre", ["Callout"]), ("citation", ["Quote"]), ("verset", ["ONT Bible verse"]),
+        ("note", ["Footnote"]), ("bas de page", ["Footnote"]), ("footnote", ["Footnote"]),
+        ("encadre", ["Callout", "Titled callout"]), ("attention", ["Titled callout"]), ("citation", ["Quote"]), ("verset", ["ONT Bible verse"]),
     ])
     func findsBothLanguagesWithoutAccents(query: String, ids: [String]) {
         #expect(found(query) == ids)
@@ -83,7 +85,7 @@ struct SlashMenuTests {
 
     @Test func aNameStartingWithTheQueryComesBeforeALaterWord() {
         // « Photo » starts with it, « Liste à puces » only has a word that does.
-        #expect(found("p") == ["Text", "Image", "Bulleted list"])
+        #expect(found("p") == ["Text", "Image", "PDF", "Bulleted list", "Footnote"])
     }
 
     // MARK: - Removing

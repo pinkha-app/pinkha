@@ -66,7 +66,7 @@ fn bullet(text: &str, children: Vec<Value>) -> Value {
     )
 }
 
-/// `Fruit [Apple, Pear]`, `Vegetables`, a picture, a table Pinkha keeps as
+/// `Fruit [Apple, Pear]`, `Vegetables`, a picture, a source Pinkha keeps as
 /// it is, a paragraph with a bold word.
 fn seed(library: &Library) -> String {
     let leaf = library.api.create_leaf("List".into()).expect("leaf");
@@ -81,7 +81,7 @@ fn seed(library: &Library) -> String {
             vec![],
         ),
         block(
-            json!({ "Raw": { "markdown": "| a | b |\n|---|---|\n| 1 | 2 |" } }),
+            json!({ "Raw": { "markdown": "<div>\nkept as it is\n</div>" } }),
             vec![],
         ),
         block(
@@ -174,7 +174,7 @@ fn blocks_of(outcome: &BlockSelectionOutcomeFfi) -> Value {
 }
 
 const PICTURE: &str = "0b1c.jpg";
-const TABLE: &str = "| a | b |\n|---|---|\n| 1 | 2 |";
+const SOURCE: &str = "<div>\nkept as it is\n</div>";
 
 #[test]
 fn every_action_returns_the_leaf_as_saved_and_undoes_exactly() {
@@ -184,6 +184,12 @@ fn every_action_returns_the_leaf_as_saved_and_undoes_exactly() {
         },
         Action::ChangeKind {
             kind: BlockKindFfi::Callout,
+        },
+        Action::ChangeKind {
+            kind: BlockKindFfi::Heading6,
+        },
+        Action::ChangeKind {
+            kind: BlockKindFfi::Code,
         },
         Action::SetTextColor {
             color: Some("red".into()),
@@ -201,7 +207,7 @@ fn every_action_returns_the_leaf_as_saved_and_undoes_exactly() {
             let context = format!("{action:?} on {}", library.name);
             let leaf = seed(&library);
             let before = read(&library, &leaf);
-            let selected = ids(&before, &["Pear", "Vegetables", PICTURE, TABLE]);
+            let selected = ids(&before, &["Pear", "Vegetables", PICTURE, SOURCE]);
 
             let edited = library
                 .api
@@ -230,7 +236,7 @@ fn every_action_returns_the_leaf_as_saved_and_undoes_exactly() {
 }
 
 #[test]
-fn a_change_of_type_skips_the_picture_and_the_table() {
+fn a_change_of_type_skips_the_picture_and_the_source() {
     for library in libraries() {
         let leaf = seed(&library);
         let before = read(&library, &leaf);

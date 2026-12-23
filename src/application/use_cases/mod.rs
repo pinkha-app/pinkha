@@ -7,6 +7,7 @@ mod leaf_binding;
 mod page_turn;
 mod search;
 mod share;
+mod tags;
 mod trash;
 mod verses;
 
@@ -19,5 +20,6 @@ pub use leaf_binding::*;
 pub use page_turn::*;
 pub use search::*;
 pub use share::*;
+pub use tags::*;
 pub use trash::*;
 pub use verses::*;

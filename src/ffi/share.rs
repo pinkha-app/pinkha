@@ -16,6 +16,7 @@ use super::validation::{parse_uuid, validate_string};
 use super::{PinkhaApi, PinkhaError};
 use crate::application::error::PinkhaError as CoreError;
 use crate::application::use_cases::{self, LeafBundle, is_local_cover};
+use crate::domain::pdf;
 
 /// A shared leaf carries its images as originals (author's choice): a few
 /// phone photos weigh tens of MB once in base 64. Above this, the file is
@@ -117,7 +118,12 @@ impl PinkhaApi {
             let Ok(image) = STANDARD.decode(data) else {
                 continue;
             };
-            let fresh = format!("{}.{}", Uuid::new_v4(), cover_extension(name));
+            let extension = cover_extension(name);
+            let fresh = if extension.eq_ignore_ascii_case("pdf") {
+                pdf::fresh_name(name)
+            } else {
+                format!("{}.{extension}", Uuid::new_v4())
+            };
             fs::write(Path::new(&images_dir).join(&fresh), image).map_err(CoreError::from)?;
             saved_images.insert(name.clone(), fresh);
         }

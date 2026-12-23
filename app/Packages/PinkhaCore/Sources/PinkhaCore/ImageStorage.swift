@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import PinkhaFFI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -33,6 +34,14 @@ public enum ImageStorage {
     public static func save(_ data: Data, fileExtension: String) throws -> String {
         let name = UUID().uuidString.lowercased() + "." + sanitized(fileExtension)
         try data.write(to: try directory().appendingPathComponent(name), options: .atomic)
+        return name
+    }
+
+    /// Copies a PDF beside the pictures and returns its new name, which keeps
+    /// the one it came with.
+    public static func savePDF(from source: URL) throws -> String {
+        let name = freshPdfName(original: source.lastPathComponent)
+        try FileManager.default.copyItem(at: source, to: try directory().appendingPathComponent(name))
         return name
     }
 

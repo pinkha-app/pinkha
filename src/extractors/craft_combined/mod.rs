@@ -25,7 +25,8 @@ use std::path::{Path, PathBuf};
 use crate::application::book_repository::BookRepository;
 use crate::application::repository::LeafRepository;
 use crate::application::shelf_repository::ShelfRepository;
-use crate::extractors::bear::mapper::{ParsedBlock, parse_note_blocks};
+use crate::domain::leaf::Block;
+use crate::extractors::bear::mapper::parse_note_blocks;
 use crate::extractors::craft::{flush_leaf, map_block, title_candidate};
 use crate::extractors::craft_textbundle::{
     find_textbundles, relative_shelf_components, textbundle_title,
@@ -135,8 +136,7 @@ impl CraftCombinedExtractor {
             .ok_or_else(|| ExtractorError::Parse("lastSyncedBlockIds column missing".into()))?;
 
         // leaf_id → (title_opt, content_blocks, skipped_count)
-        let mut leaf_map: HashMap<String, (Option<String>, Vec<ParsedBlock>, usize)> =
-            HashMap::new();
+        let mut leaf_map: HashMap<String, (Option<String>, Vec<Block>, usize)> = HashMap::new();
 
         for row in &block_table.rows {
             let leaf_id = row.get(lsb_idx).as_str().to_lowercase();
@@ -158,11 +158,7 @@ impl CraftCombinedExtractor {
                 // colour fidelity here is a future iteration once textbundle
                 // parsing also exposes block colours. See `craft::run` for
                 // the per-block colour probing pattern.
-                Some(bc) => entry.1.push(ParsedBlock {
-                    content: bc,
-                    children: vec![],
-                    color: None,
-                }),
+                Some(bc) => entry.1.push(Block::new(bc)),
                 None => entry.2 += 1,
             }
         }

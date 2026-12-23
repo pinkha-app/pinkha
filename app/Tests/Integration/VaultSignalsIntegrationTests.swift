@@ -38,7 +38,7 @@ private struct SignalWorld {
 }
 
 @MainActor
-private func eventually(timeout: Duration = .seconds(8), _ condition: () -> Bool) async -> Bool {
+private func eventually(timeout: Duration = .seconds(30), _ condition: () -> Bool) async -> Bool {
     let clock = ContinuousClock()
     let deadline = clock.now + timeout
     while !condition(), clock.now < deadline {

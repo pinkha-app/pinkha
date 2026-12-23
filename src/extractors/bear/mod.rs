@@ -20,7 +20,6 @@ use crate::application::book_repository::BookRepository;
 use crate::application::repository::LeafRepository;
 use crate::application::shelf_repository::ShelfRepository;
 use crate::application::use_cases;
-use crate::domain::leaf::Block;
 use crate::extractors::traits::Extractor;
 use crate::extractors::{ExtractorError, ImportResult};
 use crate::infrastructure::no_op_unit_of_work::NoOpUnitOfWork;
@@ -90,16 +89,10 @@ impl Extractor for BearExtractor {
             // save below so it's persisted in one write rather than a
             // round-trip via `update_leaf_locked`.
             doc.locked = true;
-            let parsed_blocks = parse_note_blocks(&note.text);
-            let block_count = parsed_blocks.len();
+            let blocks = parse_note_blocks(&note.text);
+            let block_count = blocks.len();
 
-            for parsed in parsed_blocks {
-                let mut block = Block::new(parsed.content);
-                for child_content in parsed.children {
-                    block.children.push(Block::new(child_content));
-                }
-                doc.blocks.push(block);
-            }
+            doc.blocks = blocks;
             docs.save(&doc)?;
 
             total_blocks += block_count;
