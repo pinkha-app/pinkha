@@ -42,6 +42,7 @@ public struct LeafView: View {
     @Environment(\.dismiss) var dismiss
     /// Drives the flush-on-background below.
     @Environment(\.scenePhase) var scenePhase
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State var showingBlockPicker = false
     /// The image sources dialog (Photos, camera, Files, paste).
     @State var showingImageInsertion = false
@@ -239,6 +240,8 @@ public struct LeafView: View {
                     overlayButtons
                 }
             }
+
+            SteadyScrollEdges().ignoresSafeArea()
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
@@ -559,16 +562,17 @@ public struct LeafView: View {
 
         blockRows
 
-        if !vm.locked && !readerMode.isActive {
-            AddBlockButton { showingBlockPicker = true }
-                // Its row stays: it is the room under the last block.
-                .opacity(isSelecting ? 0 : 1)
-                .disabled(isSelecting)
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
-                .moveDisabled(true).deleteDisabled(true)
-        }
+        AddBlockButton { showingBlockPicker = true }
+            // Its row stays: it is the room under the last block, and the
+            // text at the end of a leaf would move without it.
+            .opacity(offersNewBlock ? 1 : 0)
+            .disabled(!offersNewBlock)
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
+            .moveDisabled(true).deleteDisabled(true)
     }
+
+    private var offersNewBlock: Bool { !vm.locked && !readerMode.isActive && !isSelecting }
 
     var documentList: some View {
         blockList
@@ -632,41 +636,27 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
-        .toolbar { if isSelecting { selectionToolbar } else { documentToolbar } }
-        // Reader mode : when active, hide every chrome surface so the
-        // leaf content fills the screen edge-to-edge. The tab bar
-        // disappears too because LeafView's NavigationStack lives
-        // inside the root TabView — `.toolbar(.hidden, for: .tabBar)`
-        // applied here propagates up. The floating exit button at the
-        // root (ContentView) remains visible as the always-discoverable
-        // escape hatch ; the multi-finger long-press still toggles back.
-        .toolbar(readerMode.isActive ? .hidden : .visible, for: .navigationBar)
-        .toolbar(readerMode.isActive ? .hidden : .visible, for: .tabBar)
-        // iOS 27 opt-in: outside reader mode, the nav bar auto-minimises
-        // when the user scrolls down through a long doc (Safari-style)
-        // and restores when they reverse direction. In reader mode the
-        // bar is fully hidden by the modifiers above so minimisation is
-        // irrelevant. iOS 26 falls back to the fixed nav bar (no-op).
-        .modifier(LeafNavBarMinimizationModifier(active: !readerMode.isActive,
-                                                 staysExpanded: isSelecting))
-        // `.persistentSystemOverlays(.hidden)` is the iOS 16+ way to
-        // collapse the home-indicator gloss + any system-reserved
-        // bottom slot. Without it, the `.tabViewBottomAccessory` slot
-        // keeps a thin shadow band reserved at the bottom of the screen
-        // even when the accessory content is empty.
-        .persistentSystemOverlays(readerMode.isActive ? .hidden : .automatic)
-        // When `.toolbar(.hidden, for: .navigationBar)` fires, iOS not
-        // only hides the chrome — it also reclaims the bar's ~44 pt of
-        // safe-area inset, so the list content jumps upward to fill
-        // the gap. Reader mode wants the chrome gone but the layout to
-        // stay put (otherwise the cover/title shift annoyingly each
-        // time the user toggles). Re-injecting an equivalent invisible
-        // top inset keeps the document anchored exactly where it was.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if readerMode.isActive {
-                Color.clear.frame(height: 54)
-            }
+        .toolbar {
+            if readerMode.isActive { readerToolbar }
+            else if isSelecting { selectionToolbar }
+            else { documentToolbar }
         }
+        .navigationBarBackButtonHidden(readerMode.isActive)
+        // Reader mode : the tab bar and the create bubble fade out where they
+        // stand, and the navigation bar gives up its items but one
+        // (`readerToolbar`). Never `.toolbar(.hidden)`: it takes the bars out
+        // of the layout, so the text moves, the blur they cast on both edges
+        // goes with them, and nothing can animate it.
+        .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
+        // iOS 27 opt-in: the nav bar auto-minimises when the user scrolls
+        // down through a long doc (Safari-style) and restores when they
+        // reverse direction. iOS 26 falls back to the fixed nav bar (no-op).
+        // Never taken off, not even in reader mode: that rebuilt the list
+        // and sent the reader back to the top of the leaf. The bar stays open
+        // there: it holds the way out.
+        .modifier(LeafNavBarMinimizationModifier(staysExpanded: isSelecting || readerMode.isActive))
+        // Dims the home indicator while reading.
+        .persistentSystemOverlays(readerMode.isActive ? .hidden : .automatic)
         // Per-doc accent overrides the global setting for the whole
         // editor — toolbar buttons, swipe action buttons, the cursor
         // (UIKit reads the env tint), etc. all repaint when

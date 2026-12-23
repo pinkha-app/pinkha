@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import PinkhaCore
 import PinkhaDesignSystem
 
 /// Displays the leaf cover and emoji icon, with associated action menus.
@@ -47,18 +48,21 @@ public struct LeafDecorView: View {
                     .padding(.top, 14)
             }
 
-            if !verrouille {
-                HStack(spacing: 10) {
-                    coverMenu
-                    iconMenu
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.top, cover == nil && icone == nil ? 12 : 50)
-            } else if cover != nil {
-                Color.clear.frame(height: 50)
+            // A locked leaf keeps the room of the row it hides: the lock opens
+            // and closes while the leaf is being read, and the text under it
+            // must not move.
+            HStack(spacing: 10) {
+                coverMenu
+                iconMenu
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 20)
+            .padding(.top, cover == nil && icone == nil ? 12 : 50)
+            .opacity(verrouille ? 0 : 1)
+            .animation(ReaderMode.leaving, value: verrouille)
+            .disabled(verrouille)
+            .accessibilityHidden(verrouille)
         }
         .containerRelativeFrame(.horizontal, alignment: .leading)
         .photosPicker(isPresented: $photosPickerOuvert, selection: $photoSelection, matching: .images)

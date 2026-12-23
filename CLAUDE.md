@@ -736,12 +736,55 @@ Ce qui est établi et ce qui ne l'est pas :
   une feuille déjà verrouillée et n'entre pas dans la pile d'annulation. Côté
   Rust, `update_leaf_locked` ne fait rien quand l'état est déjà le bon.
 - **Plein texte une fois verrouillée** (`readsLockedLeavesInFullText`) : le mode
-  lecture (`ReaderMode`), 250 ms après. `automaticLeafId` retient la feuille qui
+  lecture (`ReaderMode`), 500 ms après. `automaticLeafId` retient la feuille qui
   l'a allumé : il s'éteint avec elle, alors que celui que l'utilisateur a choisi
   reste.
+- **Éteindre un plein texte venu tout seul déverrouille la feuille** (#568), par
+  le bouton lunettes comme par l'appui à plusieurs doigts : `ReaderMode.exit()`.
+  Quitter la feuille, tourner la page ou changer d'onglet ne déverrouille rien,
+  et un mode lecture demandé à la main ne touche pas au cadenas. Entre deux
+  pages verrouillées, `lockedLeafArrived` passe aussitôt la main à la page
+  affichée : c'est elle qu'on déverrouille, jamais celle qu'on vient de quitter.
 - Le feuilletage en *curl* monte la page suivante dès le début du geste.
   `PageGlimpse` dit qu'elle n'est qu'entrevue : rien ne se verrouille ni ne passe
   en plein texte tant que la page n'est pas tournée.
+
+### Mode lecture : les barres s'effacent sur place, elles ne partent pas (#568)
+
+**Ne pas revenir à `.toolbar(.hidden)`** : la barre quitte la mise en page d'un
+coup, sans animation, la zone sûre bouge et le texte avec, et le flou des bords
+disparaît. Comme aucune zone sûre ne change, la boucle du gel décrite plus haut
+n'a rien à se mettre sous la dent.
+
+- **En haut**, la barre de navigation reste et ne garde qu'un bouton,
+  `readerToolbar`, là où se tenait « … ». C'est un élément de la barre, pas un
+  bouton flottant : le système le place sur tout appareil, et rétrécit le groupe
+  en lui puis l'en fait ressortir. Elle ne se minimise pas en plein texte :
+  c'est la sortie.
+- **En bas**, `ReaderChromeFade` fond la barre d'onglets et la bulle de création.
+  Opacité **0,011, pas 0** : sous 0,01, la liste perd son flou (mesuré sur
+  iOS 27.3). Personne ne la voit, mais le doigt et VoiceOver l'atteindraient
+  encore : l'interaction et l'accessibilité se coupent explicitement. Le
+  glissement de 10 pt passe par `sublayerTransform`, car déplacer la barre
+  déplacerait la zone sûre ; rien ne glisse avec Mouvement réduit.
+- **Le rythme vit dans `ReaderMode`**, posé par `withAnimation`. Déverrouiller et
+  sortir se font dans **une seule** modification : un déverrouillage à part
+  atteint la barre le premier et lui enlève son animation.
+- `LeafNavBarMinimizationModifier` ne se retire **jamais** : son ancien
+  `active: false` changeait de branche, reconstruisait la liste et renvoyait le
+  lecteur en haut de la feuille. Même raison pour les rangées « Ajouter un
+  bloc » et « Ajouter une couverture / une icône », qui deviennent invisibles au
+  lieu de partir.
+- Limite connue, **iPad seulement** : avec « masquer la barre d'état »
+  (éteint par défaut), iPadOS retire la hauteur de cette barre de la zone sûre et
+  le texte bouge d'autant. Rien de tel sur iPhone.
+
+**Le flou du haut est là tout le temps** (`SteadyScrollEdges`), feuille ordinaire
+comprise. Il suivait la barre : 156 pt sous la barre ouverte, 102 une fois
+qu'elle s'est rétractée. Une `UIScrollEdgeElementContainerInteraction` se tient à
+la place de la barre ouverte et ne part jamais. Il lui faut le cadre de la barre
+**et du verre** à plus de 0,01 d'opacité : une étiquette, une image ou un bouton
+ne suffisent pas (douze configurations mesurées). Elle ne touche aucun inset.
 
 ### Quand deux hypothèses tombent, instrumenter
 

@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Exit reader mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter le mode lecture"
+          }
+        }
+      }
+    },
+    "Exit reader mode and unlock the leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter le mode lecture et déverrouiller la feuille"
+          }
+        }
+      }
+    },
     "Locked leaves": {
       "extractionState": "manual",
       "localizations": {
@@ -34,13 +56,13 @@
         }
       }
     },
-    "Leaving is going back, turning the page, switching tab or putting the app in the background. Full text turns reader mode on by itself as soon as a leaf is locked, or opened locked. The glasses button at the top right brings the controls back, and with them the lock.": {
+    "Leaving is going back, turning the page, switching tab or putting the app in the background. Full text turns reader mode on by itself as soon as a leaf is locked, or opened locked. The glasses button at the top right brings the controls back and unlocks the leaf.": {
       "extractionState": "manual",
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitter, c’est revenir en arrière, tourner la page, changer d’onglet ou mettre l’app en arrière-plan. Le plein texte active de lui-même le mode lecture dès qu’une feuille est verrouillée, ou ouverte verrouillée. Le bouton lunettes, en haut à droite, ramène les commandes, et avec elles le cadenas."
+            "value": "Quitter, c’est revenir en arrière, tourner la page, changer d’onglet ou mettre l’app en arrière-plan. Le plein texte active de lui-même le mode lecture dès qu’une feuille est verrouillée, ou ouverte verrouillée. Le bouton lunettes, en haut à droite, ramène les commandes et déverrouille la feuille."
           }
         }
       }

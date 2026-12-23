@@ -48,7 +48,7 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
 - **Locked leaves**: lock a leaf to read it safely. Two settings, off by
   default, lock a leaf by itself when you leave it and show locked leaves in
-  full text, without any controls.
+  full text, without any controls; leaving that full text unlocks the leaf.
 - **Images**: from Photos, the camera, Files or the pasteboard, kept at full
   resolution; resized by dragging their edge, a caption, full screen with zoom. HEIC photos are
   stored as JPEG, which Obsidian can show. No image or cover keeps where it

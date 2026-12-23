@@ -243,7 +243,7 @@ public struct SettingsView: View {
                 } header: {
                     Text("Locked leaves")
                 } footer: {
-                    Text("Leaving is going back, turning the page, switching tab or putting the app in the background. Full text turns reader mode on by itself as soon as a leaf is locked, or opened locked. The glasses button at the top right brings the controls back, and with them the lock.")
+                    Text("Leaving is going back, turning the page, switching tab or putting the app in the background. Full text turns reader mode on by itself as soon as a leaf is locked, or opened locked. The glasses button at the top right brings the controls back and unlocks the leaf.")
                 }
 
                 // Vault mode, phase 2 (PHASE-2-VAULT-APP § 6.1): opt-in,
