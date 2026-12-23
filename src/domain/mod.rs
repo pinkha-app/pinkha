@@ -1,6 +1,7 @@
 pub mod book;
 pub mod callout;
 pub mod commands;
+pub mod diagram;
 pub mod editor;
 pub mod highlight;
 pub mod leaf;

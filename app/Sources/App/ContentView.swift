@@ -21,7 +21,7 @@ struct ContentView: View {
     @State private var tabManager = TabManager()
     @State private var readerMode = ReaderMode()
     /// Publishing leaves to the web (PUBLISH-API): App Attest, Keychain.
-    @State private var publishing = PublishCenter.live()
+    @State private var publishing = PublishCenter.live(diagrams: PageDiagrams())
     /// App-wide ambient-light monitor — drives `ReaderAppearance.ambient`
     /// ("Match Surroundings"). One instance for the whole app, injected
     /// via `@Environment` so any leaf can read its `isDark` derived

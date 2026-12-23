@@ -7,7 +7,9 @@ mod vault_support;
 
 use std::collections::HashMap;
 
-use pinkha::application::page::{Language, PageResources, RenderError, render_page};
+use pinkha::application::page::{
+    DiagramPicture, Language, PageResources, RenderError, render_page,
+};
 use pinkha::domain::callout::CalloutFold;
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
@@ -629,6 +631,48 @@ fn a_highlight_is_a_mark_with_its_colour() {
         "<p dir=\"auto\"><mark class=\"m-yellow\"><strong>lu</strong></mark>\
 <mark class=\"m-green\">fait</mark></p>\n"
     );
+}
+
+/// A picture for each scheme, the words in its place, the source under it.
+/// What could not be drawn, or was drawn as anything but a PNG, is its source.
+#[test]
+fn a_diagram_is_a_picture_with_its_source() {
+    let source = "graph TD; A[\"<b>\"] --> B";
+    let leaf = leaf_with(vec![block(BlockContent::Code {
+        language: "mermaid".into(),
+        text: source.into(),
+    })]);
+    let as_code = "<pre dir=\"ltr\"><code class=\"language-mermaid\">graph TD; A[\"&lt;b&gt;\"] --&gt; B</code></pre>";
+    assert_eq!(body(&render(&leaf, &resources())), format!("{as_code}\n"));
+
+    let mut drawn = resources();
+    let picture = |bytes: Vec<u8>| DiagramPicture {
+        bytes,
+        width: 400,
+        height: 300,
+        words: "\"<b>\", B".into(),
+    };
+    let png = gradient_png(8, 6, [0, 0, 0], [255, 255, 255]);
+    drawn.diagrams.insert(source.into(), picture(png));
+    let page =
+        render_page(&leaf, &drawn.context(PAGE_ID, Language::French, None)).expect("renders");
+    audit(&page.html, PAGE_ID).unwrap_or_else(|e| panic!("{e}\n{}", page.html));
+    assert_eq!(page.assets.len(), 1, "the same picture is sent once");
+    let html = body(&page.html);
+    let name = &page.assets[0].name;
+    for part in [
+        format!("<source media=\"(prefers-color-scheme: dark)\" srcset=\"/{PAGE_ID}/{name}\">"),
+        format!("<img style=\"max-width:max(100%,300px)\" src=\"/{PAGE_ID}/{name}\""),
+        "alt=\"Diagramme: &quot;&lt;b&gt;&quot;, B\" width=\"400\" height=\"300\"".into(),
+        "<summary>Source du diagramme</summary>".into(),
+    ] {
+        assert!(html.contains(&part), "{part}\n{html}");
+    }
+
+    let mut svg = resources();
+    svg.diagrams
+        .insert(source.into(), picture(b"<svg onload='x'/>".to_vec()));
+    assert!(!render(&leaf, &svg).contains("onload"));
 }
 
 /// Typeset by the browser itself; what it could not be given shows its source.

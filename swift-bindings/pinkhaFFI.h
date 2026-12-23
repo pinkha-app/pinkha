@@ -271,6 +271,13 @@ typedef void (*UniffiCallbackInterfaceAppAttestProviderMethod3)(uint64_t, int8_t
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_DIAGRAM_DRAWER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_DIAGRAM_DRAWER_METHOD0
+typedef void (*UniffiCallbackInterfaceDiagramDrawerMethod0)(uint64_t, RustBuffer, RustBuffer, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER_METHOD0
 typedef void (*UniffiCallbackInterfaceMigrationProgressListenerMethod0)(uint64_t, RustBuffer, uint32_t, uint32_t, void* _Nonnull, 
@@ -402,6 +409,15 @@ typedef struct UniffiVTableCallbackInterfaceAppAttestProvider {
 } UniffiVTableCallbackInterfaceAppAttestProvider;
 
 #endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_DIAGRAM_DRAWER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_DIAGRAM_DRAWER
+typedef struct UniffiVTableCallbackInterfaceDiagramDrawer {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceDiagramDrawerMethod0 _Nonnull draw;
+} UniffiVTableCallbackInterfaceDiagramDrawer;
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MIGRATION_PROGRESS_LISTENER
 typedef struct UniffiVTableCallbackInterfaceMigrationProgressListener {
@@ -484,6 +500,26 @@ RustBuffer uniffi_pinkha_fn_method_appattestprovider_generate_key(uint64_t ptr, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
 int8_t uniffi_pinkha_fn_method_appattestprovider_is_supported(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_DIAGRAMDRAWER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_DIAGRAMDRAWER
+uint64_t uniffi_pinkha_fn_clone_diagramdrawer(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_DIAGRAMDRAWER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FREE_DIAGRAMDRAWER
+void uniffi_pinkha_fn_free_diagramdrawer(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_DIAGRAMDRAWER
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_INIT_CALLBACK_VTABLE_DIAGRAMDRAWER
+void uniffi_pinkha_fn_init_callback_vtable_diagramdrawer(const UniffiVTableCallbackInterfaceDiagramDrawer* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_DIAGRAMDRAWER_DRAW
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_DIAGRAMDRAWER_DRAW
+RustBuffer uniffi_pinkha_fn_method_diagramdrawer_draw(uint64_t ptr, RustBuffer source, RustBuffer paper, RustBuffer ink, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CLONE_MIGRATIONPROGRESSLISTENER
@@ -1473,7 +1509,7 @@ void uniffi_pinkha_fn_free_publisher(uint64_t handle, RustCallStatus *_Nonnull o
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CONSTRUCTOR_PUBLISHER_NEW
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_CONSTRUCTOR_PUBLISHER_NEW
-uint64_t uniffi_pinkha_fn_constructor_publisher_new(RustBuffer base_url, uint64_t attest, uint64_t keychain, uint64_t cleaner, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_pinkha_fn_constructor_publisher_new(RustBuffer base_url, uint64_t attest, uint64_t keychain, uint64_t cleaner, RustBuffer diagrams, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PUBLISHER_FORGET_PUBLICATION
@@ -1976,6 +2012,12 @@ uint16_t uniffi_pinkha_checksum_method_appattestprovider_generate_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_APPATTESTPROVIDER_IS_SUPPORTED
 uint16_t uniffi_pinkha_checksum_method_appattestprovider_is_supported(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_DIAGRAMDRAWER_DRAW
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_DIAGRAMDRAWER_DRAW
+uint16_t uniffi_pinkha_checksum_method_diagramdrawer_draw(void
     
 );
 #endif

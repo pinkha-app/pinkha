@@ -244,13 +244,19 @@ public enum BlockContentFfi: Codable, Equatable {
     public var isTodo: Bool { if case .todo = self { return true }; return false }
     /// `true` if this is a `.todo` block with `done == true`.
     public var isTodoDone: Bool { if case .todo(let d, _) = self { return d }; return false }
-    /// `true` for a table or a formula: wider than the page, it scrolls to be
-    /// read, on a locked leaf too.
+    /// `true` for a table, a formula or a diagram: wider than the page, it
+    /// scrolls to be read, on a locked leaf too.
     public var scrollsSideways: Bool {
         switch self {
         case .table, .math: return true
-        default:            return false
+        default:            return isDiagram
         }
+    }
+
+    /// Code in Mermaid. The rule of Rust's `domain::diagram`.
+    public var isDiagram: Bool {
+        guard case .code(let language, _) = self else { return false }
+        return language.split(whereSeparator: \.isWhitespace).first?.lowercased() == "mermaid"
     }
     /// `true` for blocks that exist purely to be tapped — child-leaf
     /// references and embed cards. The editor keeps these interactive

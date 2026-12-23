@@ -68,6 +68,25 @@ pub trait VerseCache {
     fn passage(&self, reference: &str) -> Option<VersePassage>;
 }
 
+/// Draws the diagrams of a leaf: a page runs no script and carries no SVG, so
+/// it shows their pictures.
+pub trait DiagramSource {
+    /// The Mermaid source in the colours of the page (`#rrggbb`), or `None`
+    /// when it cannot be drawn: the page shows the source.
+    fn diagram(&self, source: &str, paper: &str, ink: &str) -> Option<DiagramPicture>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagramPicture {
+    /// PNG, usually with more pixels than points.
+    pub bytes: Vec<u8>,
+    /// In points.
+    pub width: u32,
+    pub height: u32,
+    /// What is written in it, read in its place.
+    pub words: String,
+}
+
 /// The language of the page: its `lang`, and the few words the page writes
 /// by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +121,7 @@ pub struct PageContext<'a> {
     pub images: &'a dyn ImageSource,
     pub leaves: &'a dyn LeafPages,
     pub verses: &'a dyn VerseCache,
+    pub diagrams: &'a dyn DiagramSource,
     pub language: Language,
     /// Shown in the tab title and the footer, when the writer gave one.
     pub site_title: Option<&'a str>,
@@ -118,6 +138,14 @@ pub struct PageResources {
     pub pages: HashMap<Uuid, String>,
     pub titles: HashMap<Uuid, String>,
     pub passages: HashMap<String, VersePassage>,
+    /// Pictures of the diagrams, by source.
+    pub diagrams: HashMap<String, DiagramPicture>,
+}
+
+impl DiagramSource for PageResources {
+    fn diagram(&self, source: &str, _paper: &str, _ink: &str) -> Option<DiagramPicture> {
+        self.diagrams.get(source).cloned()
+    }
 }
 
 impl ImageSource for PageResources {
@@ -154,6 +182,7 @@ impl PageResources {
             images: self,
             leaves: self,
             verses: self,
+            diagrams: self,
             language,
             site_title,
             limits: Limits::default(),

@@ -79,8 +79,8 @@ struct NewBlockTypeTests {
 
     @Test func enumHasExpectedCount() {
         // text, title1 to title6, quote, callout, todo, bulleted,
-        // numbered, code, formula, table, footnote, titled callout, divider, image, verse = 20
-        #expect(NewBlockType.allCases.count == 20)
+        // numbered, code, formula, diagram, table, footnote, titled callout, divider, image, verse = 21
+        #expect(NewBlockType.allCases.count == 21)
         // An image needs a file and a verse a passage, and a divider would
         // drop the text: never offered as a conversion target.
         #expect(NewBlockType.convertible.count == 13)

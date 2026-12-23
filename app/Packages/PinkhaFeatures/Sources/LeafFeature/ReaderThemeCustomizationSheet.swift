@@ -173,6 +173,7 @@ public struct ReaderThemeCustomizationSheet: View {
                         .frame(height: ReaderThemePreview.height(inSheetOfHeight: proxy.size.height))
                 }
                 .background(previewBackground.ignoresSafeArea(edges: .top))
+                .environment(\.leafPaper, previewBackground)
                 Divider()
                 controls
             }

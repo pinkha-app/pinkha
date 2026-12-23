@@ -9,10 +9,13 @@ import PinkhaCore
 enum UITestBlockKindsSeed {
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-every-block")
-            || isMarkdownRequested || areQuotesRequested || areFormulasRequested
+            || isMarkdownRequested || areQuotesRequested || areFormulasRequested || areDiagramsRequested
     }
     private static var areQuotesRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-quotes")
+    }
+    private static var areDiagramsRequested: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-diagrams")
     }
     private static var areFormulasRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-formulas")
@@ -75,6 +78,19 @@ enum UITestBlockKindsSeed {
         ]
     }
 
+    /// `--ui-test-diagrams`: one with a colour of its own, one wider than the
+    /// page, one that is not a diagram.
+    private static func diagramBlocks() -> [BlockFfi] {
+        func diagram(_ source: String) -> BlockFfi { block(.code(language: "mermaid", text: source)) }
+        return [
+            diagram("flowchart TD\n A[Start] --> B{Good?}\n B -->|Yes| C[Keep]\n B -->|No| A\n style C fill:#ffff99"),
+            block(.text(spans("Between two diagrams."))),
+            diagram("sequenceDiagram\n Alice->>John: Hello John, how are you?\n John-->>Mary: She asks how I am\n Mary-->>Alice: He is well"),
+            diagram("flowchart TD\n A -->"),
+            block(.text(spans("The last paragraph."))),
+        ]
+    }
+
     /// `--ui-test-quotes`: a quote holding a list, a heading and a quote, and
     /// a list that starts at 5.
     private static func quoteBlocks() -> [BlockFfi] {
@@ -96,6 +112,7 @@ enum UITestBlockKindsSeed {
         if isMarkdownRequested { return markdownBlocks() }
         if areQuotesRequested { return quoteBlocks() }
         if areFormulasRequested { return formulaBlocks() }
+        if areDiagramsRequested { return diagramBlocks() }
         let verse = VersePassageFfi(
             bookTitle: "Sample", bookFrench: nil, unitNumber: 1,
             verses: [PassageVerseFfi(n: 1, runs: [

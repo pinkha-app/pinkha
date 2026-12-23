@@ -1591,6 +1591,24 @@ interface PublishImageCleaner {
     CleanImage clean(bytes data, string file_extension);
 };
 
+dictionary DiagramPictureFfi {
+    /// PNG.
+    bytes data;
+    /// In points.
+    u32 width;
+    u32 height;
+    /// What is written in it, read in its place.
+    string words;
+};
+
+/// Draws a Mermaid source in the colours of a page (`#rrggbb`), or gives
+/// nothing: the page then shows the source. Called off the main thread;
+/// never calls back.
+[Trait, WithForeign]
+interface DiagramDrawer {
+    DiagramPictureFfi? draw(string source, string paper, string ink);
+};
+
 dictionary PreviewAssetFfi {
     string name;
     bytes data;
@@ -1635,7 +1653,7 @@ dictionary RepublishReportFfi {
 interface Publisher {
     /// `base_url`: the API's address; empty when this build has none.
     [Throws=PublishError]
-    constructor(string base_url, AppAttestProvider attest, PublishKeychain keychain, PublishImageCleaner cleaner);
+    constructor(string base_url, AppAttestProvider attest, PublishKeychain keychain, PublishImageCleaner cleaner, DiagramDrawer? diagrams);
 
     boolean is_configured();
 

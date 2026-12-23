@@ -147,7 +147,9 @@ th{{background:var(--surface);font-weight:{strong_weight}}}\
 .left{{text-align:left}}.center{{text-align:center}}.right{{text-align:right}}\
 math{{font-family:\"STIX Two Math\",\"Cambria Math\",\"Latin Modern Math\",math;font-size:1.12em}}\
 .formula{{overflow-x:auto;margin:0 0 var(--gap);padding:.4em 0;text-align:center}}.formula math{{font-size:1.4em}}\
-.formula:focus-visible{{outline:3px solid var(--link);outline-offset:2px}}mtd{{padding:.5ex .5em}}\
+.diagram .frame{{overflow-x:auto}}.diagram img{{display:block;height:auto;margin-inline:auto}}\
+.diagram summary{{display:block;cursor:pointer;padding:.5em 0;font-weight:600}}.diagram summary::before{{content:\"▸ \"}}.diagram [open]>summary::before{{content:\"▾ \"}}\
+.diagram .frame:focus-visible,.formula:focus-visible{{outline:3px solid var(--link);outline-offset:2px}}mtd{{padding:.5ex .5em}}\
 mark{{background:var(--m-yellow);border-radius:.2em;padding:.05em .15em}}mark,mark *{{color:var(--m-text)}}\
 footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;color:var(--muted);font-size:.85em}}",
         font = font_stack(theme, s.font_family.as_deref()),

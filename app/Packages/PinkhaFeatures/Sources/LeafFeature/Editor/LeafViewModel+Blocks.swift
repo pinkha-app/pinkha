@@ -29,6 +29,7 @@ public extension LeafViewModel {
             case .numbered: content = .numberedListItem([])
             case .code:     content = .code(language: "", text: "")
             case .formula:  content = .math(tex: "")
+            case .diagram:  content = .code(language: "mermaid", text: firstDiagram)
             case .table:    content = .table(.blank())
             // A note comes with its mark: `addFootnote(in:)`.
             case .footnote: return nil
@@ -38,7 +39,8 @@ public extension LeafViewModel {
             // Verses come with a passage: `addVerse(_:afterId:)`.
             case .verse:    return nil
             }
-            let newId = try insertNewBlock(content, spans: initialSpans, afterId: afterId, atStart: atStart)
+            let newId = try insertNewBlock(
+                content, spans: initialSpans.isEmpty ? content.spansOrEmpty : initialSpans, afterId: afterId, atStart: atStart)
             autoFocusOffset = 0
             autoFocusId = newId
             return newId

@@ -22,7 +22,8 @@ use super::extractors::tokio_runtime;
 use super::validation::{parse_uuid, validate_string};
 use super::{Backend, PinkhaApi};
 use crate::application::page::{
-    self, ImageSource, Language, PageContext, RenderError, VerseCache, linked_leaves, render_page,
+    self, DiagramPicture, DiagramSource, ImageSource, Language, PageContext, RenderError,
+    VerseCache, linked_leaves, render_page,
 };
 use crate::application::publish::{
     self as flow, AppAttest, AttestFailure, PageSource, Publication, PublicationStore,
@@ -429,6 +430,37 @@ pub trait PublishImageCleaner: Send + Sync + std::fmt::Debug {
     fn clean(&self, data: Vec<u8>, file_extension: String) -> Result<CleanImage, ImageCleanError>;
 }
 
+/// A diagram drawn by the host for a page. See `pinkha.udl`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagramPictureFfi {
+    pub data: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub words: String,
+}
+
+/// Draws the Mermaid diagrams of a page, implemented by the host: it has the
+/// web engine they need. See `pinkha.udl`.
+#[uniffi::trait_interface]
+pub trait DiagramDrawer: Send + Sync + std::fmt::Debug {
+    fn draw(&self, source: String, paper: String, ink: String) -> Option<DiagramPictureFfi>;
+}
+
+/// Without a host that draws, a page shows the source of its diagrams.
+struct HostDiagrams<'a>(Option<&'a dyn DiagramDrawer>);
+
+impl DiagramSource for HostDiagrams<'_> {
+    fn diagram(&self, source: &str, paper: &str, ink: &str) -> Option<DiagramPicture> {
+        let drawn = self.0?.draw(source.into(), paper.into(), ink.into())?;
+        Some(DiagramPicture {
+            bytes: drawn.data,
+            width: drawn.width,
+            height: drawn.height,
+            words: drawn.words,
+        })
+    }
+}
+
 // ── The page of a leaf ────────────────────────────────────────────────────
 
 /// The id a preview renders under: images point at `/<this>/<name>`.
@@ -444,6 +476,7 @@ struct LeafPages<'a> {
     images_dir: PathBuf,
     covers_dir: PathBuf,
     cleaner: &'a dyn PublishImageCleaner,
+    diagrams: Option<&'a dyn DiagramDrawer>,
     language: Language,
 }
 
@@ -566,6 +599,7 @@ impl LeafPages<'_> {
             images: &images,
             leaves: &leaves,
             verses: &StoredVerses,
+            diagrams: &HostDiagrams(self.diagrams),
             language: self.language,
             site_title: None,
             limits: Limits::default(),
@@ -619,6 +653,7 @@ pub struct RepublishReportFfi {
 pub struct Publisher {
     client: PublishClient<ReqwestTransport>,
     cleaner: Arc<dyn PublishImageCleaner>,
+    diagrams: Option<Arc<dyn DiagramDrawer>>,
 }
 
 impl Publisher {
@@ -629,6 +664,7 @@ impl Publisher {
         attest: Arc<dyn AppAttestProvider>,
         keychain: Arc<dyn PublishKeychain>,
         cleaner: Arc<dyn PublishImageCleaner>,
+        diagrams: Option<Arc<dyn DiagramDrawer>>,
     ) -> Result<Self, PublishError> {
         validate_string(&base_url, "base_url").map_err(PublishError::from)?;
         let transport =
@@ -640,7 +676,11 @@ impl Publisher {
             Arc::new(ForeignKeychain(keychain)),
         )
         .with_signing_lock(shared_signing_lock());
-        Ok(Self { client, cleaner })
+        Ok(Self {
+            client,
+            cleaner,
+            diagrams,
+        })
     }
 
     pub fn is_configured(&self) -> bool {
@@ -662,6 +702,7 @@ impl Publisher {
             images_dir: PathBuf::from(images_dir),
             covers_dir: PathBuf::from(covers_dir),
             cleaner: self.cleaner.as_ref(),
+            diagrams: self.diagrams.as_deref(),
             language: Language::from_tag(language),
         })
     }
@@ -983,6 +1024,7 @@ mod tests {
             images_dir: dir.clone(),
             covers_dir: covers.clone(),
             cleaner,
+            diagrams: None,
             language: Language::English,
         };
         static FAILS: Refusing = Refusing(true);

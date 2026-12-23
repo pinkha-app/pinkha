@@ -261,6 +261,9 @@ func blockContent(for type: NewBlockType,
     case .numbered: return .numberedListItem(spans)
     case .code:     return .code(language: "", text: spans.sourceText)
     case .formula:  return .math(tex: formulaFromTyped(source: spans.sourceText))
+    case .diagram:
+        let source = spans.sourceText
+        return .code(language: "mermaid", text: source.isEmpty ? firstDiagram : source)
     case .table:
         var table = TableFfi.blank()
         table[0, 0] = spans
@@ -275,6 +278,14 @@ func blockContent(for type: NewBlockType,
     case .verse:    return .text(spans)
     }
 }
+
+/// What a new diagram starts from: something to see, and to change.
+let firstDiagram = """
+    flowchart TD
+        A[Idea] --> B{Good?}
+        B -->|Yes| C[Do it]
+        B -->|No| A
+    """
 
 /// The URL a block is made of, which an `.embed` card can stand for: a link
 /// that covers all of its text, or a bare URL. `nil` when the card would

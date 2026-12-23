@@ -52,8 +52,10 @@ public final class PublishCenter {
     }
 
     /// The app's center: real App Attest and Keychain, the address from
-    /// `Info.plist`. UI-test runs keep their tokens in memory.
+    /// `Info.plist`. UI-test runs keep their tokens in memory. `diagrams`
+    /// draws those of a page; without it, their source is published.
     public static func live(
+        diagrams: DiagramDrawer? = nil,
         bundle: Bundle = .main,
         arguments: [String] = ProcessInfo.processInfo.arguments
     ) -> PublishCenter {
@@ -64,7 +66,7 @@ public final class PublishCenter {
         let url = PublishConfiguration.apiURL(bundle: bundle, arguments: arguments)
         return PublishCenter(
             publisher: try? Publisher(
-                baseUrl: url, attest: attest, keychain: keychain, cleaner: LocationStrippingCleaner()
+                baseUrl: url, attest: attest, keychain: keychain, cleaner: LocationStrippingCleaner(), diagrams: diagrams
             ),
             attestSupported: attest.isSupported(),
             uiTestKeychain: memory

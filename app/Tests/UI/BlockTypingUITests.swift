@@ -249,6 +249,40 @@ final class BlockTypingUITests: XCTestCase {
         attach(app, "formula-text-sheet")
     }
 
+    func testDiagramsAreDrawnZoomedAndTheirSourceShown() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-diagrams"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let diagram = app.buttons["diagram"].firstMatch
+        XCTAssertTrue(diagram.waitForExistence(timeout: 20))
+        XCTAssertTrue(diagram.label.contains("Start, No, Good?, Yes, Keep"), "read aloud: \(diagram.label)")
+        attach(app, "diagrams")
+        diagram.tap()
+        let close = app.buttons.byLabel("Close").firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        sleep(1)
+        attach(app, "diagram-full")
+        app.windows.firstMatch.doubleTap()
+        sleep(2)
+        attach(app, "diagram-zoomed")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        // Under the floating bar until the page is scrolled.
+        app.swipeUp(velocity: .slow)
+        let sources = app.buttons.matching(identifier: "diagram-source").allElementsBoundByIndex
+        try? XCTUnwrap(sources.first(where: \.isHittable)).tap()
+        XCTAssertTrue(app.buttons["code-language"].firstMatch.waitForExistence(timeout: 5))
+        attach(app, "diagram-source")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts.byLabel("This diagram cannot be drawn.").exists
+                      || app.otherElements["diagram-failure"].waitForExistence(timeout: 5)
+                      || app.staticTexts["diagram-failure"].exists)
+        attach(app, "diagram-failure")
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")

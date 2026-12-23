@@ -20,10 +20,53 @@ struct CodeRowView: View {
     @State private var isNamingLanguage = false
     @State private var typedLanguage = ""
     @State private var justCopied = false
+    @State private var isSourceShown = false
+    @State private var isUnreadable = false
+
+    /// Told to be read-only rather than disabled when it is a diagram, which
+    /// opens full screen on a locked leaf too.
+    private var canWrite: Bool { isEnabled && !cb.isReadOnly }
 
     var body: some View {
+        if block.content.isDiagram {
+            diagram
+        } else {
+            code
+        }
+    }
+
+    /// The picture, and the source under it when it is asked for, when the
+    /// caret comes in, or when the picture cannot be drawn.
+    private var diagram: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            DiagramView(source: block.plainText, ink: cb.themeForegroundColor ?? .primary, isUnreadable: $isUnreadable)
+            if isUnreadable || isSourceShown {
+                code.disabled(!canWrite)
+            }
+            if !isUnreadable {
+                Button { isSourceShown.toggle() } label: {
+                    Label(isSourceShown ? LocalizedStringKey("Hide the source") : "Show the source",
+                          systemImage: "chevron.left.forwardslash.chevron.right")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(cb.themeForegroundColor ?? .primary)
+                .accessibilityIdentifier("diagram-source")
+            }
+        }
+        .onAppear(perform: showSourceForTheCaret)
+        .onChange(of: autoFocusId) { showSourceForTheCaret() }
+    }
+
+    private func showSourceForTheCaret() {
+        if autoFocusId == block.id, canWrite { isSourceShown = true }
+    }
+
+    private var code: some View {
         let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             header
             BlockTextEditor(
                 block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
@@ -53,7 +96,7 @@ struct CodeRowView: View {
     /// dimmed text.
     private var header: some View {
         Group {
-            if isEnabled {
+            if canWrite {
                 tools
             } else {
                 languageName.frame(minHeight: 44).opacity(language.isEmpty ? 0 : 1)
@@ -153,6 +196,7 @@ struct CodeLanguage: Identifiable {
         .init(id: "json", name: "JSON"),
         .init(id: "kotlin", name: "Kotlin", aliases: ["kt"]),
         .init(id: "markdown", name: "Markdown", aliases: ["md"]),
+        .init(id: "mermaid", name: "Mermaid"),
         .init(id: "python", name: "Python", aliases: ["py"]),
         .init(id: "ruby", name: "Ruby", aliases: ["rb"]),
         .init(id: "rust", name: "Rust", aliases: ["rs"]),

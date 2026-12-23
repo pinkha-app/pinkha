@@ -51,9 +51,10 @@ pub use migration::{
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
 };
 pub use publish::{
-    AppAttestProvider, AttestError, CleanImage, ImageCleanError, KeychainError, PagePreviewFfi,
-    PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode, PublishImageCleaner,
-    PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi, StoredPublication,
+    AppAttestProvider, AttestError, CleanImage, DiagramDrawer, DiagramPictureFfi, ImageCleanError,
+    KeychainError, PagePreviewFfi, PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode,
+    PublishImageCleaner, PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi,
+    StoredPublication,
 };
 pub use tables::{
     ColumnAlignmentFfi, TableEditFfi, callout_shown_as, content_markdown, edit_table,

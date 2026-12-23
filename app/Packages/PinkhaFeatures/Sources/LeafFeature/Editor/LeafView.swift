@@ -245,6 +245,7 @@ public struct LeafView: View {
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
+        .environment(\.leafPaper, leafPaper)
         .sheet(item: $editedFormula) { FormulaSheet(edit: $0) }
         .sheet(item: $openedTag) { tag in
             TagLeavesSheet(tag: tag.name, api: vm.api) { leafId in

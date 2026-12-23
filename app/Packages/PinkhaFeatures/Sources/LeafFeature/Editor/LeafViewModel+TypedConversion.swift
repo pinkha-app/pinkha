@@ -48,7 +48,7 @@ public extension LeafViewModel {
             removeSlashQuery(from: id, pick: pick)
             guard let dividerId = addBlock(type: .divider, afterId: id) else { return }
             keyboardHandoverId = addBlock(type: .text, afterId: dividerId)
-        case .table where keepsText, .formula where keepsText:
+        case .table where keepsText, .formula where keepsText, .diagram where keepsText:
             removeSlashQuery(from: id, pick: pick)
             keyboardHandoverId = addBlock(type: type, afterId: id)
         default:

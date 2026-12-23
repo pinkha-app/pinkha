@@ -79,6 +79,7 @@ Georgia, Iowan Old Style, Palatino…) ; un nom inconnu est ignoré.
 | Encadré (Quote + icône) | `<div class="callout">` + emoji | icône `sf:` → encadré sans icône |
 | Code | `<pre dir="ltr"><code class="language-x">` | langue réduite à `[a-z0-9+#._-]` |
 | Formule | `<div class="formula" role="region" tabindex="0">` + MathML | plus large que la colonne, elle défile ; § 5 bis |
+| Diagramme (code `mermaid`) | `<figure class="diagram">` : `<picture>` et sa source dans `<details>` | § 5 ter ; non dessiné → bloc de code |
 | Divider | `<hr>` | |
 | Image | `<figure class="image w-small|w-medium|w-full|w-free">` + `<figcaption>` | 1/3, 2/3, pleine colonne, ou la largeur libre en `style="width:…%"` ; jamais plus haute que 80 % de l'écran ; `alt` = légende en texte |
 | Verset | `<figure class="verse">` | § 5 |
@@ -155,6 +156,18 @@ passent pas. La formule montre alors sa source, `<code>$…$</code>`.
 Elle entre dans le texte **après** l'assainisseur, à la place d'un caractère que
 personne ne peut taper (U+FDD0), et jamais dans une balise : le `<math>` d'un
 HTML brut reste refusé (§ 7).
+
+## 5 ter. Diagrammes
+
+Une page n'exécute rien et refuse le SVG : elle porte **deux PNG**, un par
+schéma, choisis par `<source media="(prefers-color-scheme: dark)">`,
+le tout sans script. C'est l'app qui les dessine, à la demande du rendu
+(`DiagramSource` ; côté hôte, `DiagramDrawer` et `PageDiagrams`), aux couleurs
+exactes du thème de la page. Ce qui y est écrit devient l'`alt`, et la source
+reste lisible dessous, repliée. Sans hôte, ou si Mermaid ne comprend pas la
+source, la page montre le bloc de code.
+
+Ils comptent dans les cent images d'une page.
 
 ## 6. Images
 

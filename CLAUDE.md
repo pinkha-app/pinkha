@@ -700,6 +700,12 @@ section, et ne peut que monter.
   se copie avec `sourceText`, car deux formules ont le même `string`. SwiftMath
   et `math-core` sont épinglés à une version exacte : changer l'un, c'est
   repasser `no_formula_breaks_the_page` et `FormulaTests`.
+- **Un diagramme est un bloc de code `mermaid`**, dessiné par
+  `DiagramRenderer.shared` : une seule vue web pour toute l'app, jamais montrée,
+  dont la page interdit tout script (la bibliothèque y entre en *user script*).
+  Monter de version : recompresser `dist/mermaid.min.js` par `xz -9e`, changer
+  l'empreinte dans `DiagramIntegrationTests`, regarder un diagramme de chaque
+  sorte en sombre.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

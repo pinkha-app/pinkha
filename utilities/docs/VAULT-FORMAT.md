@@ -2434,8 +2434,8 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
 comme source : commentaires `%%…%%`,
 statuts de tâche d'extension
-(`- [/]`), intégrations d'un titre ou d'un PDF. Mermaid et Dataview sont des
-blocs de code : modifiables, sans rendu.
+(`- [/]`), intégrations d'un titre ou d'un PDF. Dataview est un bloc de code :
+modifiable, sans rendu.
 
 Le **HTML** (bloc et en ligne) fait partie de CommonMark, mais Pinkha ne
 l'interprète pas : brut aussi, sauf ce que Pinkha écrit lui-même (`<u>`,
@@ -2636,3 +2636,20 @@ $$
   ce que l'un ne sait pas dessiner montre sa source, sans rien perdre. Au-delà de
   soixante-quatre groupes l'un dans l'autre, aucun n'essaie (`is_readable`).
 - VoiceOver la lit en mots (`domain::math::spoken`), en français ou en anglais.
+
+### 25.5 Diagrammes (#582)
+
+- **Rien de neuf dans le fichier** : un bloc de code dont la langue est
+  `mermaid` (`domain::diagram`), comme dans Obsidian. N'importe quel éditeur le
+  relit ; Pinkha le dessine.
+- **Mermaid 12.4.1** (MIT) voyage dans l'app, compressé (1,3 Mo au lieu de 5,8),
+  et une épreuve compare son empreinte à celle du fichier publié. La 13.0.0
+  avait une semaine le jour du choix.
+- Le dessin se fait dans une vue web **jamais montrée, sans réseau et sans
+  script à elle** (`default-src 'none'`), qui rend un PDF : net à tout
+  agrandissement. Elle s'arrête après trente secondes sans rien à dessiner, et
+  un diagramme qui n'aboutit pas en quinze secondes est abandonné.
+- Les couleurs sont celles du thème de la feuille. Un texte posé sur une couleur
+  choisie dans le diagramme devient noir ou blanc dès que leur contraste passe
+  sous 4,5 : ces couleurs sont presque toujours pensées pour une page claire.
+- Ce que Mermaid ne comprend pas montre sa source et son message.

@@ -962,6 +962,221 @@ public func FfiConverterTypeAppAttestProvider_lower(_ value: AppAttestProvider) 
 
 
 /**
+ * Draws a Mermaid source in the colours of a page (`#rrggbb`), or gives
+ * nothing: the page then shows the source. Called off the main thread;
+ * never calls back.
+ */
+public protocol DiagramDrawer: AnyObject, Sendable {
+    
+    func draw(source: String, paper: String, ink: String)  -> DiagramPictureFfi?
+    
+}
+/**
+ * Draws a Mermaid source in the colours of a page (`#rrggbb`), or gives
+ * nothing: the page then shows the source. Called off the main thread;
+ * never calls back.
+ */
+open class DiagramDrawerImpl: DiagramDrawer, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pinkha_fn_clone_diagramdrawer(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pinkha_fn_free_diagramdrawer(handle, $0) }
+    }
+
+    
+
+    
+open func draw(source: String, paper: String, ink: String) -> DiagramPictureFfi?  {
+    return try!  FfiConverterOptionTypeDiagramPictureFfi.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_diagramdrawer_draw(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(paper),
+        FfiConverterString.lower(ink),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceDiagramDrawer {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceDiagramDrawer = UniffiVTableCallbackInterfaceDiagramDrawer(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeDiagramDrawer.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface DiagramDrawer: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeDiagramDrawer.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface DiagramDrawer: handle missing in uniffiClone")
+            }
+        },
+        draw: { (
+            uniffiHandle: UInt64,
+            source: RustBuffer,
+            paper: RustBuffer,
+            ink: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> DiagramPictureFfi? in
+                guard let uniffiObj = try? FfiConverterTypeDiagramDrawer.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.draw(
+                     source: try FfiConverterString.lift(source),
+                     paper: try FfiConverterString.lift(paper),
+                     ink: try FfiConverterString.lift(ink)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeDiagramPictureFfi.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceDiagramDrawer> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceDiagramDrawer>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitDiagramDrawer() {
+    uniffi_pinkha_fn_init_callback_vtable_diagramdrawer(UniffiCallbackInterfaceDiagramDrawer.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagramDrawer: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<DiagramDrawer>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = DiagramDrawer
+
+    public static func lift(_ handle: UInt64) throws -> DiagramDrawer {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return DiagramDrawerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: DiagramDrawer) -> UInt64 {
+         if let rustImpl = value as? DiagramDrawerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramDrawer {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: DiagramDrawer, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramDrawer_lift(_ handle: UInt64) throws -> DiagramDrawer {
+    return try FfiConverterTypeDiagramDrawer.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramDrawer_lower(_ value: DiagramDrawer) -> UInt64 {
+    return FfiConverterTypeDiagramDrawer.lower(value)
+}
+
+
+
+
+
+
+/**
  * Told of each step of a migration, on the thread that runs it (never the
  * main thread). An implementation never calls back into `PinkhaApi`.
  */
@@ -5346,7 +5561,7 @@ open class Publisher: PublisherProtocol, @unchecked Sendable {
     /**
      * `base_url`: the API's address; empty when this build has none.
      */
-public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: PublishKeychain, cleaner: PublishImageCleaner)throws  {
+public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: PublishKeychain, cleaner: PublishImageCleaner, diagrams: DiagramDrawer?)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypePublishError_lift) {
         uniffiCallStatus in
@@ -5354,7 +5569,8 @@ public convenience init(baseUrl: String, attest: AppAttestProvider, keychain: Pu
         FfiConverterString.lower(baseUrl),
         FfiConverterTypeAppAttestProvider_lower(attest),
         FfiConverterTypePublishKeychain_lower(keychain),
-        FfiConverterTypePublishImageCleaner_lower(cleaner),uniffiCallStatus
+        FfiConverterTypePublishImageCleaner_lower(cleaner),
+        FfiConverterOptionTypeDiagramDrawer.lower(diagrams),uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -6828,6 +7044,86 @@ public func FfiConverterTypeDemoLibraryFfi_lift(_ buf: RustBuffer) throws -> Dem
 #endif
 public func FfiConverterTypeDemoLibraryFfi_lower(_ value: DemoLibraryFfi) -> RustBuffer {
     return FfiConverterTypeDemoLibraryFfi.lower(value)
+}
+
+
+public struct DiagramPictureFfi: Equatable, Hashable {
+    /**
+     * PNG.
+     */
+    public var data: Data
+    /**
+     * In points.
+     */
+    public var width: UInt32
+    public var height: UInt32
+    /**
+     * What is written in it, read in its place.
+     */
+    public var words: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * PNG.
+         */data: Data, 
+        /**
+         * In points.
+         */width: UInt32, height: UInt32, 
+        /**
+         * What is written in it, read in its place.
+         */words: String) {
+        self.data = data
+        self.width = width
+        self.height = height
+        self.words = words
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DiagramPictureFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagramPictureFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramPictureFfi {
+        return
+            try DiagramPictureFfi(
+                data: FfiConverterData.read(from: &buf), 
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                words: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiagramPictureFfi, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.data, into: &buf)
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterString.write(value.words, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramPictureFfi_lift(_ buf: RustBuffer) throws -> DiagramPictureFfi {
+    return try FfiConverterTypeDiagramPictureFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramPictureFfi_lower(_ value: DiagramPictureFfi) -> RustBuffer {
+    return FfiConverterTypeDiagramPictureFfi.lower(value)
 }
 
 
@@ -11681,6 +11977,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDiagramDrawer: FfiConverterRustBuffer {
+    typealias SwiftType = DiagramDrawer?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDiagramDrawer.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDiagramDrawer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverterRustBuffer {
     typealias SwiftType = MigrationProgressListener?
 
@@ -11769,6 +12089,30 @@ fileprivate struct FfiConverterOptionTypeBookMetaFfi: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeBookMetaFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeDiagramPictureFfi: FfiConverterRustBuffer {
+    typealias SwiftType = DiagramPictureFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDiagramPictureFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDiagramPictureFfi.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -12727,6 +13071,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_appattestprovider_is_supported() != 1960) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_diagramdrawer_draw() != 58023) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_migrationprogresslistener_on_progress() != 21169) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13342,11 +13689,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_constructor_pinkhaapi_open_vault() != 27781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_constructor_publisher_new() != 10643) {
+    if (uniffi_pinkha_checksum_constructor_publisher_new() != 4885) {
         return InitializationResult.apiChecksumMismatch
     }
 
     uniffiCallbackInitAppAttestProvider()
+    uniffiCallbackInitDiagramDrawer()
     uniffiCallbackInitMigrationProgressListener()
     uniffiCallbackInitPublishImageCleaner()
     uniffiCallbackInitPublishKeychain()

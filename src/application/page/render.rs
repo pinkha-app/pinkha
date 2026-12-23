@@ -1,10 +1,11 @@
 //! The document itself: header, blocks, inline runs, verses.
 
 use math_core::MathDisplay;
-use publish_api::{AssetEntry, HtmlEntry, Manifest, is_page_id};
+use publish_api::{AssetEntry, AssetKind, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
 
 use crate::domain::callout::{self, CalloutFold};
+use crate::domain::diagram::is_diagram;
 use crate::domain::highlight;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, footnote_labels,
@@ -14,7 +15,7 @@ use crate::domain::table::{Cell, ColumnAlignment, Table};
 use crate::domain::text_colour;
 use crate::domain::verse::{ONT_ATTRIBUTION, PassageRun, RunTone, VersePassage, VerseReference};
 
-use super::assets::{AssetCollector, sha256_hex};
+use super::assets::{AssetCollector, sha256_hex, sniff};
 use super::html::{attr, push_text, push_text_with_breaks, text};
 use super::math::formula;
 use super::palette::Theme;
@@ -35,6 +36,8 @@ struct Strings {
     not_done: &'static str,
     table: &'static str,
     formula: &'static str,
+    diagram: &'static str,
+    source: &'static str,
     gloss: &'static str,
     published_with: &'static str,
 }
@@ -49,6 +52,8 @@ const FRENCH: Strings = Strings {
     not_done: "À faire",
     table: "Tableau",
     formula: "Formule",
+    diagram: "Diagramme",
+    source: "Source du diagramme",
     gloss: "Note du traducteur",
     published_with: "Publié avec Pinkha",
 };
@@ -63,9 +68,14 @@ const ENGLISH: Strings = Strings {
     not_done: "To do",
     table: "Table",
     formula: "Formula",
+    diagram: "Diagram",
+    source: "Source of the diagram",
     gloss: "Translator’s note",
     published_with: "Published with Pinkha",
 };
+
+/// Of the words of a diagram, read aloud in its place.
+const LONGEST_ALT: usize = 500;
 
 /// Stands for a formula while the text around it is sanitised: a character
 /// Unicode keeps out of every text.
@@ -148,6 +158,7 @@ struct Renderer<'a, 'c> {
     /// when not, each text block guesses its own (`dir="auto"`), as the app's
     /// natural alignment does.
     leaf_direction: Option<&'static str>,
+    theme: Theme,
     /// The footnotes' labels, in the order the page numbers them.
     note_order: Vec<String>,
     notes: Vec<Note>,
@@ -168,6 +179,7 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
         strings,
         assets: AssetCollector::new(context.images, context.page_id),
         leaf_direction: direction(leaf.text_direction.as_deref()),
+        theme: Theme::from_name(leaf.theme.as_deref()),
         note_order: footnote_labels(&leaf.blocks),
         notes: Vec::new(),
     };
@@ -175,8 +187,7 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
     renderer.header(leaf, &mut main)?;
     renderer.blocks(&leaf.blocks, &mut main)?;
     main.push_str(&renderer.footnotes());
-    let theme = Theme::from_name(leaf.theme.as_deref());
-    let html = renderer.document(leaf, theme, &main);
+    let html = renderer.document(leaf, renderer.theme, &main);
     let assets = renderer.assets.finish();
     let manifest = Manifest {
         html: HtmlEntry {
@@ -486,6 +497,9 @@ impl Renderer<'_, '_> {
                 language,
                 text: code,
             } => {
+                if is_diagram(language) && self.diagram(block, code, out)? {
+                    return self.children(block, out);
+                }
                 let language: String = language
                     .trim()
                     .to_ascii_lowercase()
@@ -591,12 +605,69 @@ impl Renderer<'_, '_> {
                 return Ok(());
             }
         }
+        self.children(block, out)
+    }
+
+    fn children(&mut self, block: &Block, out: &mut String) -> Result<(), RenderError> {
         if !block.children.is_empty() {
             out.push_str("<div class=\"children\">\n");
             self.blocks(&block.children, out)?;
             out.push_str("</div>\n");
         }
         Ok(())
+    }
+
+    /// A diagram: its picture in the colours of each scheme, and its source
+    /// under it. `false` when it could not be drawn, and nothing was written.
+    fn diagram(
+        &mut self,
+        block: &Block,
+        source: &str,
+        out: &mut String,
+    ) -> Result<bool, RenderError> {
+        let schemes = self.theme.schemes();
+        let mut pictures = Vec::new();
+        for scheme in schemes {
+            let drawn =
+                self.context
+                    .diagrams
+                    .diagram(source, &scheme.page.css(), &scheme.text.css());
+            let Some(picture) = drawn.filter(|it| sniff(&it.bytes) == Ok(AssetKind::Png)) else {
+                return Ok(false);
+            };
+            pictures.push(picture);
+        }
+        let mut addresses = Vec::new();
+        for picture in &pictures {
+            addresses.push(
+                self.assets
+                    .add_bytes(self.strings.diagram, picture.bytes.clone())?,
+            );
+        }
+        let words: String = pictures[0].words.chars().take(LONGEST_ALT).collect();
+        let alt = if words.trim().is_empty() {
+            self.strings.diagram.to_string()
+        } else {
+            format!("{}: {}", self.strings.diagram, words.trim())
+        };
+        // Down to three quarters of its size to fit the page, then it scrolls:
+        // smaller, its words cannot be read.
+        let (width, height) = (pictures[0].width, pictures[0].height);
+        out.push_str(&format!(
+            "<figure{}><div class=\"frame\" role=\"region\" aria-label=\"{}\" tabindex=\"0\"><picture>\
+             <source media=\"(prefers-color-scheme: dark)\" srcset=\"{}\">\
+             <img style=\"max-width:max(100%,{}px)\" src=\"{}\" alt=\"{}\" width=\"{width}\" height=\"{height}\" loading=\"lazy\" decoding=\"async\"></picture></div>\
+             <details><summary>{}</summary><pre dir=\"ltr\"><code class=\"language-mermaid\">{}</code></pre></details></figure>\n",
+            self.attributes(block, &["diagram"], false),
+            attr(self.strings.diagram),
+            attr(&addresses[1]),
+            width * 3 / 4,
+            attr(&addresses[0]),
+            attr(&alt),
+            text(self.strings.source),
+            text(source)
+        ));
+        Ok(true)
     }
 
     /// A wide table scrolls inside its own frame, which takes the keyboard's
