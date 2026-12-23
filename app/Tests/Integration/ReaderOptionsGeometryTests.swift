@@ -85,18 +85,20 @@ final class RenderedBlocks {
     private let window: UIWindow
 
     init(_ surface: RenderSurface, blocks: [EditableBlock], settings: LeafReaderSettings,
-         theme: AppSettings.Theme = .original, width: CGFloat = 402, height: CGFloat = 1400) {
+         theme: AppSettings.Theme = .original, width: CGFloat = 402, height: CGFloat = 1400,
+         editable: Bool = true) {
         let typography = ReaderTypographyOverrides(settings)
         let root: AnyView
         switch surface {
         case .leaf:
             root = AnyView(LeafColumnUnderTest(blocks: blocks, typography: typography,
-                                               fontScale: settings.fontScale, theme: theme))
+                                               fontScale: settings.fontScale, theme: theme,
+                                               editable: editable))
         case .preview:
             root = AnyView(ReaderThemePreview(
                 typography: typography, fontScale: settings.fontScale, theme: theme,
                 foreground: .primary,
-                content: ReaderPreviewContent(blocks: blocks, editable: true,
+                content: ReaderPreviewContent(blocks: blocks, editable: editable,
                                               callbacks: { _ in .inert })))
         }
         host = UIHostingController(rootView: root.environment(AppSettings()))
@@ -141,6 +143,7 @@ struct LeafColumnUnderTest: View {
     let typography: ReaderTypographyOverrides
     let fontScale: Double
     let theme: AppSettings.Theme
+    var editable = true
 
     var body: some View {
         List {
@@ -167,7 +170,7 @@ struct LeafColumnUnderTest: View {
     private func row(_ block: EditableBlock) -> some View {
         LeafBlockRow(block: .constant(block), autoFocusId: .constant(nil),
                      autoFocusOffset: .constant(nil), cb: .inert,
-                     editable: true, interactive: true) { EmptyView() }
+                     editable: editable, interactive: true) { EmptyView() }
     }
 }
 
@@ -187,7 +190,7 @@ func textBlock(_ text: String, id: String = UUID().uuidString) -> EditableBlock 
 }
 
 func calloutBlock(_ text: String, icon: String = "💡") -> EditableBlock {
-    let spans = [InlineTextFfi(content: text, styles: [])]
+    let spans = text.isEmpty ? [] : [InlineTextFfi(content: text, styles: [])]
     return EditableBlock(id: UUID().uuidString, content: .quote(icon: icon, text: spans),
                          spans: spans, done: false)
 }
