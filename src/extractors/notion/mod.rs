@@ -1065,6 +1065,7 @@ async fn fetch_blocks_recursive(
                     background_color: None,
                     text_direction: None,
                     list_start: None,
+                    task_mark: None,
                 });
                 continue;
             }
@@ -1110,6 +1111,7 @@ async fn fetch_blocks_recursive(
                         background_color: None,
                         text_direction: None,
                         list_start: None,
+                        task_mark: None,
                     });
                 }
                 None => {

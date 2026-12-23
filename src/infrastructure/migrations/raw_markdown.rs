@@ -17,7 +17,7 @@ use crate::infrastructure::vault::leaf_format::{
 
 /// The `user_version` of the last release that taught the codec a construct.
 /// Raise it, and the libraries are read again once.
-pub(super) const READER_VERSION: i32 = 31;
+pub(super) const READER_VERSION: i32 = 32;
 
 /// The leaf's `updated_at` stays: this is not an edit. A blob that does not
 /// parse is left alone rather than failing the opening of the whole library.
@@ -63,6 +63,7 @@ fn interpret_blocks(blocks: &mut [Block]) {
             && let Some(understood) = as_one_block(markdown)
         {
             block.content = understood.content;
+            block.task_mark = understood.task_mark;
             block.children = understood.children;
         } else {
             for runs in block.content.rich_texts_mut() {
@@ -149,7 +150,7 @@ mod tests {
         interpret_runs(&mut runs);
         assert_eq!(runs, [raw("``x``", &[])]);
 
-        let source = "%%\na comment\n%%";
+        let source = "%% a comment\n%%";
         let mut blocks = vec![Block::new(BlockContent::Raw {
             markdown: source.into(),
         })];

@@ -139,8 +139,11 @@ pub enum BlockContent {
     },
     /// A formula on lines of its own, in TeX, without the `$$` around it.
     Math { tex: String },
-    /// Markdown that Pinkha cannot interpret (a comment, an embedded
-    /// heading…), read from a vault file. `markdown` is the exact source
+    /// What only the author reads, without the `%%` around it: on no page, in
+    /// nothing that is shared (`domain::aside`).
+    Comment { text: String },
+    /// Markdown that Pinkha cannot interpret (HTML, a link to a missing
+    /// leaf…), read from a vault file. `markdown` is the exact source
     /// text, shown as plain text and written back byte for byte.
     Raw { markdown: String },
 }
@@ -165,6 +168,7 @@ impl BlockContent {
             | Self::Book { .. }
             | Self::Code { .. }
             | Self::Math { .. }
+            | Self::Comment { .. }
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Verse { .. }
@@ -190,6 +194,7 @@ impl BlockContent {
             | Self::Book { .. }
             | Self::Code { .. }
             | Self::Math { .. }
+            | Self::Comment { .. }
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Verse { .. }
@@ -343,6 +348,10 @@ pub struct Block {
     /// one is stored as it always was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_start: Option<u32>,
+    /// For a task, the character in its box when it is neither ` ` nor `x`
+    /// (`domain::task`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_mark: Option<char>,
 }
 
 /// Whether two labels name the same footnote: Markdown ignores their case.
@@ -429,6 +438,7 @@ impl Block {
             background_color: None,
             text_direction: None,
             list_start: None,
+            task_mark: None,
         }
     }
 }

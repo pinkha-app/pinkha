@@ -33,6 +33,7 @@ extension NewBlockType {
         case .code:     return ["Code block", "Bloc de code", "Source"]
         case .formula:  return ["Formula", "Formule", "Math", "Maths", "Equation", "Équation", "TeX", "LaTeX"]
         case .diagram:  return ["Diagram", "Diagramme", "Schéma", "Mermaid", "Flowchart", "Organigramme"]
+        case .comment:  return ["Comment", "Commentaire", "Hidden", "Caché"]
         case .table:    return ["Table", "Tableau", "Grid", "Grille"]
         case .footnote: return ["Footnote", "Note de bas de page", "Reference", "Référence"]
         case .divider:  return ["Divider", "Séparateur", "Line", "Ligne"]

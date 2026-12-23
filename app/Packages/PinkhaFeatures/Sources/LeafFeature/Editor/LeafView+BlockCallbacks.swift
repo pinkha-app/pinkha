@@ -183,7 +183,7 @@ public extension LeafView {
                 // Code leaves the same way.
                 let isListRow: Bool = {
                     switch block.content {
-                    case .todo, .bulletedListItem, .numberedListItem, .code: return true
+                    case .todo, .bulletedListItem, .numberedListItem, .code, .comment: return true
                     default: return false
                     }
                 }()
@@ -194,6 +194,7 @@ public extension LeafView {
                     return
                 }
                 if afterSpans.isEmpty, vm.startTableFromTypedHeader(id: block.id) { return }
+                if afterSpans.isEmpty, vm.startCommentFromTypedMark(id: block.id) { return }
                 let nextType: NewBlockType
                 switch block.content {
                 case .todo:              nextType = .todo
@@ -247,6 +248,7 @@ public extension LeafView {
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
             onChangeKind: { kind in vm.editBlocks([block.id], .changeKind(kind: kind)) },
             onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
+            onSetTaskState: { state in vm.setTaskState(id: block.id, state) },
             onSetListStart: { start in vm.setListStart(id: block.id, start) },
             onSaveTable: { table in vm.saveTable(id: block.id, table) },
             onEndUndoStep: { vm.endUndoStep() },

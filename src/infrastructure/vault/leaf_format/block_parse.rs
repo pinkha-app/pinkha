@@ -11,9 +11,11 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use crate::domain::aside;
 use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText, is_web_address};
 use crate::domain::math;
+use crate::domain::task;
 use crate::domain::verse::SITE_PASSAGE_ROOT;
 
 use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
@@ -57,6 +59,8 @@ struct Node {
     /// For a numbered item, its delimiter (`.` or `)`) and its number.
     number: Option<(char, u32)>,
     list_start: Option<u32>,
+    /// What is in the box of a task.
+    task_state: Option<char>,
 }
 
 impl Node {
@@ -82,6 +86,7 @@ impl Node {
             is_open: false,
             number: None,
             list_start: None,
+            task_state: None,
         }
     }
 
@@ -187,7 +192,7 @@ fn into_block(
             into_block(child, leaf_id, &child_path, refs)
         })
         .collect();
-    Block {
+    let mut block = Block {
         id,
         content: node.content,
         children,
@@ -195,7 +200,12 @@ fn into_block(
         background_color: background,
         text_direction: direction,
         list_start: node.list_start,
+        task_mark: None,
+    };
+    if let Some(state) = node.task_state {
+        block.set_task_state(state);
     }
+    block
 }
 
 struct Scanner<'a> {
@@ -391,6 +401,20 @@ fn starts_block(lines: &[&str], at: usize) -> bool {
         || list_marker(line).is_some()
         || looks_like_marker(line)
         || starts_table(lines, at)
+        || starts_comment(lines, at)
+}
+
+/// Whether `%%` opens a comment at this line, and does not end one that the
+/// text above it opened.
+fn starts_comment(lines: &[&str], at: usize) -> bool {
+    aside::opens_comment(lines[at])
+        && lines[..at]
+            .iter()
+            .rev()
+            .take_while(|line| !is_blank(line))
+            .map(|line| line.matches("%%").count())
+            .sum::<usize>()
+            .is_multiple_of(2)
 }
 
 /// What opens a block on the very line of a list marker or of a quote,
@@ -406,6 +430,7 @@ fn opens_inner_block(lines: &[&str]) -> bool {
             || is_indented_code(line)
             || footnote_definition(line).is_some()
             || opens_formula(line)
+            || aside::opens_comment(line)
             || starts_table(lines, 0)
             || definition_at(lines, 0).is_some()
     })
@@ -697,7 +722,9 @@ impl Scanner<'_> {
         {
             return (Node::new(BlockContent::Math { tex }, i, end), end + 1);
         }
-        if let Some((source, next)) = table_at(lines, i, interrupts_paragraph) {
+        if let Some((source, next)) = table_at(lines, i, |line| {
+            interrupts_paragraph(line) || aside::opens_comment(line)
+        }) {
             let mut links = Vec::new();
             let table = source.read(|cell| self.inline(cell, &mut links));
             let mut node = Node::new(BlockContent::Table(table), i, next - 1);
@@ -714,17 +741,14 @@ impl Scanner<'_> {
                 .unwrap_or(i);
             return (Node::raw(lines, i, end), end + 1);
         }
-        if let Some(opened) = trimmed.strip_prefix("%%") {
-            let delimiter = "%%";
-            let closes_itself = opened.trim_end_matches(BLANKS).ends_with(delimiter);
-            let end = if closes_itself {
-                i
-            } else {
-                (i + 1..lines.len())
-                    .find(|&k| lines[k].trim_end_matches(BLANKS).ends_with(delimiter))
-                    .unwrap_or(lines.len() - 1)
+        if aside::opens_comment(line)
+            && let Some(opened) = trimmed.strip_prefix("%%")
+        {
+            let end = aside::comment_end(lines, i);
+            return match comment(opened, &lines[i + 1..=end]) {
+                Some(text) => (Node::new(BlockContent::Comment { text }, i, end), end + 1),
+                None => (Node::raw(lines, i, end), end + 1),
             };
-            return (Node::raw(lines, i, end), end + 1);
         }
         if is_indented_code(line) {
             let end = (i..lines.len())
@@ -1046,10 +1070,8 @@ impl Scanner<'_> {
         };
         let (todo, text_first) = match item.kind {
             ListKind::Bullet => match todo_box(body[0]) {
-                TodoBox::None => (None, body[0]),
-                TodoBox::Done(rest) => (Some(true), rest),
-                TodoBox::Open(rest) => (Some(false), rest),
-                TodoBox::Other => return (Node::raw(lines, i, last), j),
+                None => (None, body[0]),
+                Some((state, rest)) => (Some(state), rest),
             },
             ListKind::Ordered { .. } => (None, body[0]),
         };
@@ -1086,7 +1108,7 @@ impl Scanner<'_> {
         };
         let has_text = !text.is_empty();
         let content = match (item.kind, todo) {
-            (_, Some(done)) => BlockContent::Todo { text, done },
+            (_, Some(_)) => BlockContent::Todo { text, done: false },
             (ListKind::Bullet, None) => BlockContent::BulletedListItem(text),
             (ListKind::Ordered { .. }, None) => BlockContent::NumberedListItem(text),
         };
@@ -1095,6 +1117,7 @@ impl Scanner<'_> {
         node.attributes = attributes;
         node.links = links;
         node.number = item.number;
+        node.task_state = todo;
         node.children = self.blocks(&body[text_len..]);
         node.is_open = match node.children.last() {
             Some(child) => child.is_open,
@@ -1129,7 +1152,10 @@ impl Scanner<'_> {
                 node.links = links;
                 return (node, end + 2);
             }
-            if interrupts_paragraph(next) || looks_like_marker(next) || starts_table(lines, end + 1)
+            if interrupts_paragraph(next)
+                || looks_like_marker(next)
+                || starts_table(lines, end + 1)
+                || starts_comment(lines, end + 1)
             {
                 break;
             }
@@ -1319,12 +1345,23 @@ fn formula(lines: &[&str], at: usize) -> Option<(String, usize)> {
     Some((tex.join("\n"), end))
 }
 
-enum TodoBox<'a> {
-    None,
-    Open(&'a str),
-    Done(&'a str),
-    /// `- [/]`, `- [-]`…: a status from a plugin, kept raw.
-    Other,
+/// The text of a comment: what follows its `%%` on the first line, and its
+/// other lines up to the closing one. `None` when a text goes on after it.
+fn comment(opened: &str, others: &[&str]) -> Option<String> {
+    let mut text: Vec<&str> = Vec::new();
+    text.extend(Some(opened.trim()).filter(|line| !line.is_empty()));
+    if let Some((last, between)) = others.split_last() {
+        text.extend(between);
+        match last.split_once("%%") {
+            Some((_, after)) if !after.trim().is_empty() => return None,
+            Some((before, _)) => {
+                text.extend(Some(before.trim_end()).filter(|line| !line.is_empty()));
+            }
+            // Nothing ends it: all of it is hidden.
+            None => text.push(last),
+        }
+    }
+    Some(text.join("\n"))
 }
 
 /// Whether what follows `text` is escaped: an even number of backslashes is
@@ -1334,22 +1371,23 @@ fn ends_with_escape(text: &str) -> bool {
     !backslashes.is_multiple_of(2)
 }
 
-fn todo_box(content: &str) -> TodoBox<'_> {
+/// The character in the box that opens an item, and the text after it.
+fn todo_box(content: &str) -> Option<(char, &str)> {
     let mut chars = content.chars();
     let (Some('['), Some(mark), Some(']')) = (chars.next(), chars.next(), chars.next()) else {
-        return TodoBox::None;
+        return None;
     };
     let after = chars.as_str();
     let rest = match after.strip_prefix([' ', '\t']) {
         Some(rest) => rest,
         None if after.is_empty() => "",
-        None => return TodoBox::None,
+        None => return None,
     };
-    match mark {
-        ' ' => TodoBox::Open(rest),
-        'x' | 'X' => TodoBox::Done(rest),
-        _ => TodoBox::Other,
-    }
+    let state = match mark {
+        'X' => task::DONE,
+        mark => mark,
+    };
+    (matches!(state, task::OPEN | task::DONE) || task::is_mark(state)).then_some((state, rest))
 }
 
 /// A `pinkha:block` marker at the end of an item's text, or as its whole text.

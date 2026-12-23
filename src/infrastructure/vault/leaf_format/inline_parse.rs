@@ -5,11 +5,12 @@
 //! `<u>`, `<code>` or colour opens a frame that ends at its own closer; one
 //! that never finds it gives its opener back, and is remembered as failed.
 //!
-//! What Pinkha cannot interpret — `%%…%%`, `^[…]`, unknown HTML, links to headings — becomes a **raw** run that
+//! What Pinkha cannot interpret — unknown HTML, links to headings — becomes a **raw** run that
 //! keeps its exact source.
 
 use std::collections::{HashMap, HashSet};
 
+use crate::domain::aside;
 use crate::domain::highlight;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
 use crate::domain::math;
@@ -141,6 +142,11 @@ impl Definitions {
             {
                 may_start = true;
                 at = end + 1;
+                continue;
+            }
+            if fence.is_none() && aside::opens_comment(line) {
+                may_start = true;
+                at = aside::comment_end(&inside, at) + 1;
                 continue;
             }
             match fence {
@@ -282,6 +288,11 @@ impl Frame {
         self.flush();
         let styles = self.styles.iter().cloned().chain(own).collect();
         self.items.push(Item::Run(InlineText { content, styles }));
+    }
+
+    fn ends_with(&self, style: &InlineStyle) -> bool {
+        self.buffer.is_empty()
+            && matches!(self.items.last(), Some(Item::Run(run)) if run.styles.contains(style))
     }
 
     fn raw(&mut self, source: String) {
@@ -428,14 +439,9 @@ impl<'a, 'b> Reader<'a, 'b> {
             '[' => self.bracket(frame),
             '!' => self.bang(frame),
             '=' => self.highlight(frame),
-            '%' => self.delimited_raw(frame, "%%"),
+            '%' => self.comment(frame),
             '$' => self.math(frame),
-            '^' => {
-                self.starts_with(self.pos, "^[")
-                    && self
-                        .matching_bracket(self.pos + 1)
-                        .is_some_and(|end| self.take_raw(frame, end + 1))
-            }
+            '^' => self.note(frame),
             '&' => self.entity(frame),
             _ => false,
         };
@@ -1033,16 +1039,54 @@ impl<'a, 'b> Reader<'a, 'b> {
         true
     }
 
-    fn delimited_raw(&mut self, frame: &mut Frame, delimiter: &str) -> bool {
-        let pos = self.pos;
-        if !self.starts_with(pos, delimiter) {
+    /// `%%…%%`, literal inside.
+    fn comment(&mut self, frame: &mut Frame) -> bool {
+        let start = self.pos + 2;
+        if !self.starts_with(self.pos, "%%") {
             return false;
         }
-        let len = delimiter.len();
-        match self.find(pos + len, delimiter) {
-            Some(end) if end > pos + len => self.take_raw(frame, end + len),
-            _ => false,
+        let Some(end) = self.find(start, "%%").filter(|end| *end > start) else {
+            return false;
+        };
+        let text = aside::inline_source(&self.slice(start, end));
+        // Two that touch are one, their words apart.
+        let separator = if frame.ends_with(&InlineStyle::Comment) {
+            " "
+        } else {
+            ""
+        };
+        frame.push(format!("{separator}{text}"), [InlineStyle::Comment]);
+        self.pos = end + 2;
+        true
+    }
+
+    /// `^[…]`, a note in the text. What it holds is read like any text.
+    fn note(&mut self, frame: &mut Frame) -> bool {
+        let pos = self.pos;
+        if !self.starts_with(pos, "^[") {
+            return false;
         }
+        let Some(end) = self.matching_bracket(pos + 1) else {
+            return false;
+        };
+        let text = self.slice(pos + 2, end);
+        let mut styles = frame.styles.clone();
+        styles.push(InlineStyle::Note);
+        let mut inner = Reader {
+            in_label: self.in_label,
+            ..Reader::new(&text, self.links, self.definitions, &mut *self.seen)
+        };
+        let runs = inner.frame(&styles, None).unwrap_or_default();
+        if runs.is_empty() {
+            return false;
+        }
+        // Two that touch are one, their words apart.
+        if frame.ends_with(&InlineStyle::Note) {
+            frame.push("; ".to_string(), [InlineStyle::Note]);
+        }
+        frame.extend(runs);
+        self.pos = end + 1;
+        true
     }
 
     fn entity(&mut self, frame: &mut Frame) -> bool {
@@ -1311,8 +1355,6 @@ mod tests {
     #[test]
     fn obsidian_syntax_stays_raw() {
         for (source, raw) in [
-            ("x ^[inline note] y", "^[inline note]"),
-            ("x %%hidden%% y", "%%hidden%%"),
             ("x <!-- c --> y", "<!-- c -->"),
             ("x <kbd> y", "<kbd>"),
             ("x ![[img.png]] y", "![[img.png]]"),

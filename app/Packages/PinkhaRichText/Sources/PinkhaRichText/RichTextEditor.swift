@@ -61,6 +61,9 @@ public struct RichTextEditor: UIViewRepresentable {
     /// The text is a code block's: monospaced by its base font, with no
     /// style, no shortcut, and Return as an ordinary character.
     var isCode = false
+    /// With `isCode`: the text has no styles, and is words the keyboard helps
+    /// to write all the same.
+    var isProse = false
     /// The text is one cell of a table: Return hands over to this instead of
     /// splitting the block.
     var onReturn: (() -> Void)? = nil
@@ -175,6 +178,7 @@ public struct RichTextEditor: UIViewRepresentable {
         onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
         onConvert: ((TypedConversion) -> Void)? = nil,
         isCode: Bool = false,
+        isProse: Bool = false,
         onReturn: (() -> Void)? = nil,
         alignment: NSTextAlignment? = nil,
         onPasteText: ((String) -> Bool)? = nil,
@@ -220,6 +224,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onMergeAvecPrecedent = onMergeAvecPrecedent
         self.onConvert = onConvert
         self.isCode = isCode
+        self.isProse = isProse
         self.onReturn = onReturn
         self.alignment = alignment
         self.onPasteText = onPasteText
@@ -264,7 +269,7 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.isSelectable = isEnabled
         tv.typingAttributes = [.font: baseFont, .foregroundColor: UIColor.label]
         tv.allowsEditingTextAttributes = true
-        if isCode { tv.takeTextLiterally() }
+        if isCode, !isProse { tv.takeTextLiterally() }
         tv.isScrollEnabled = false
         tv.textContainer.lineFragmentPadding = 0
         tv.textContainerInset = paragraphInsets

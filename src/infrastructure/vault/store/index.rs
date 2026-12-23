@@ -36,6 +36,7 @@ use super::fs::{Download, EntryKind, FileStat};
 /// rebuilt from the files at opening (PHASE-2-VAULT-APP § 7.1).
 ///
 /// 12: a formula is its TeX, without its dollars.
+/// 13: a comment and a note are their text.
 /// 11: callouts are read.
 /// 10: tags are indexed.
 /// 9: a highlight is its text, without its signs.
@@ -47,7 +48,7 @@ use super::fs::{Download, EntryKind, FileStat};
 /// search texts indexed before hold its backticks.
 /// 3: `BookRecord.next_book_id`. An older Pinkha may have indexed a `.base`
 /// whose link another device wrote, and the file has not changed since.
-pub const INDEX_VERSION: i32 = 12;
+pub const INDEX_VERSION: i32 = 13;
 
 /// Where an item is: in the library, or in the compost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

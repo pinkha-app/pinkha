@@ -30,11 +30,17 @@ public func spansToAttributed(
                 attributes: footnoteMarkAttributes(label, base: police, foreground: defaultForeground)))
             continue
         }
+        if span.styles.contains(.comment) {
+            result.append(NSAttributedString(string: span.content,
+                                             attributes: Aside.comment([:], font: police, ink: defaultForeground)))
+            continue
+        }
         var isBold   = false
         var isItalic = false
         var isRaw    = false
         var isCode   = false
         var isFormula = false
+        var isNote = false
         var highlight: HighlightColor?
         var unknownStyles: [JSONValueFfi] = []
         var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: defaultForeground]
@@ -51,10 +57,15 @@ public func spansToAttributed(
             case .math:              isFormula = true
             case .image(let url):    attrs[.pinkhaImage] = url
             case .title(let title):  attrs[.pinkhaTitle] = title
-            case .footnote:          break // Drawn above, whole.
+            case .footnote, .comment: break // Drawn above, whole.
+            case .note:              isNote = true
             case .highlight(let name): highlight = HighlightColor(name: name)
             case .unknown(let json): unknownStyles.append(json)
             }
+        }
+        if isNote {
+            attrs[.pinkhaNote] = true
+            attrs[.backgroundColor] = Aside.noteBand
         }
         if isRaw || isCode {
             attrs[.font] = monospacedRunFont(police, bold: isBold)
@@ -131,6 +142,10 @@ private func displayedWords(_ spans: [InlineTextFfi], font: UIFont, foreground: 
                 : (attrs[.pinkhaColor] as? String).map { Color(uiColor: uiColorFromName($0)) } ?? foreground
             piece.backgroundColor = (attrs[.backgroundColor] as? UIColor).map { Color(uiColor: $0) }
             if attrs[.underlineStyle] != nil { piece.underlineStyle = .single }
+            if Aside.of(attrs) == .comment {
+                piece.underlineStyle = Text.LineStyle(pattern: .dash)
+                piece.foregroundColor = foreground.opacity(Aside.commentStrength)
+            }
             if attrs[.strikethroughStyle] != nil { piece.strikethroughStyle = .single }
             if let offset = attrs[.baselineOffset] as? CGFloat { piece.baselineOffset = offset }
             if let url = attrs[.link] as? URL {
@@ -165,6 +180,12 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
             spans.append(InlineTextFfi(content: text, styles: [.footnote(label)]))
             return
         }
+        let aside = Aside.of(attrs)
+        if aside == .comment {
+            let before = spans.last?.styles == [.comment] ? spans.removeLast().content : ""
+            spans.append(InlineTextFfi(content: before + (formula.map { "$\($0.tex)$" } ?? text), styles: [.comment]))
+            return
+        }
         var styles: [InlineStyleFfi] = []
         let fontTraits = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
         let boldCustom = (attrs[.pinkhaBold] as? Bool) == true
@@ -175,7 +196,7 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
 
         if boldCustom || boldFromFont { styles.append(.bold) }
         if italicCustom || italicFromFont || italicFromObliqueness { styles.append(.italic) }
-        if (attrs[.underlineStyle]     as? Int) != nil { styles.append(.underline) }
+        if isUnderlined(attrs)                         { styles.append(.underline) }
         if (attrs[.strikethroughStyle] as? Int) != nil { styles.append(.strikethrough) }
         if let nom = attrs[.pinkhaColor] as? String    { styles.append(.color(nom)) }
         if let highlight = HighlightColor.of(attrs)    { styles.append(.highlight(highlight.rawValue)) }
@@ -188,6 +209,7 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if (attrs[.pinkhaRaw] as? Bool) == true         { styles.append(.raw) }
         if attributesAreCode(attrs, baseFont: police)   { styles.append(.code) }
         if formula != nil                               { styles.append(.math) }
+        if aside == .note                               { styles.append(.note) }
         if let json = attrs[.pinkhaUnknownStyles] as? String {
             styles.append(contentsOf: decodeUnknownStyles(json).map(InlineStyleFfi.unknown))
         }

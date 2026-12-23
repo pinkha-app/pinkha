@@ -1272,6 +1272,11 @@ uint32_t uniffi_pinkha_fn_method_pinkhaapi_set_published_at_source(uint64_t ptr,
 void uniffi_pinkha_fn_method_pinkhaapi_set_shelves_manual_order(uint64_t ptr, RustBuffer ordered_ids, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_TASK_STATE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_TASK_STATE
+void uniffi_pinkha_fn_method_pinkhaapi_set_task_state(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer state, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_VIEW_DATE_GROUPING
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_VIEW_DATE_GROUPING
 void uniffi_pinkha_fn_method_pinkhaapi_set_view_date_grouping(uint64_t ptr, RustBuffer book_id, RustBuffer view_id, RustBuffer grouping_json, RustCallStatus *_Nonnull out_status
@@ -2876,6 +2881,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_published_at_source(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_SHELVES_MANUAL_ORDER
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_SHELVES_MANUAL_ORDER
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_shelves_manual_order(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_TASK_STATE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_TASK_STATE
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_task_state(void
     
 );
 #endif

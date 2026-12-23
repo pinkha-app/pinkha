@@ -43,6 +43,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     // so we re-inject the color just before each insertion.
     var pendingColor: String? = nil
     var pendingHighlight: HighlightColor? = nil
+    var pendingAside: Aside? = nil
     var toolbarActionInProgress = false
     var selectionGeneration = 0
     weak var btnTextStyle: UIButton?
@@ -297,6 +298,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         if !text.isEmpty, text != "\n", let pendingHighlight {
             tv.typingAttributes = withHighlight(tv.typingAttributes, pendingHighlight)
         }
+        if !text.isEmpty, text != "\n", let pendingAside {
+            tv.typingAttributes = withAside(tv.typingAttributes, pendingAside)
+        }
         return true
     }
 
@@ -472,6 +476,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         if convertTypedInlineCode(tv, previousText: previousText) || convertTypedLink(tv, previousText: previousText)
             || convertTypedFootnoteMark(tv, previousText: previousText)
             || convertTypedHighlight(tv, previousText: previousText)
+            || convertTypedAside(tv, previousText: previousText)
             || convertTypedFormula(tv, previousText: previousText)
             || linkifyWordEndingAtCursor(tv) {
             currentSpans = spans(of: tv.attributedText)

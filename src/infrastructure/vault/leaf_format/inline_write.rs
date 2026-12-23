@@ -8,6 +8,7 @@
 //! A wikilink is the exception: its alias cannot hold Markdown, so its
 //! styles surround it (`**[[Cible]]**`, § 5.3).
 
+use crate::domain::aside;
 use crate::domain::highlight;
 use crate::domain::leaf::{InlineStyle, InlineText};
 use crate::domain::math;
@@ -38,6 +39,8 @@ pub(crate) struct Style {
     pub footnote: Option<String>,
     pub title: Option<String>,
     pub raw: bool,
+    pub comment: bool,
+    pub note: bool,
 }
 
 impl Style {
@@ -66,6 +69,8 @@ impl Style {
                         .get_or_insert_with(|| highlight::canonical(name).to_string());
                 }
                 InlineStyle::Raw => style.raw = true,
+                InlineStyle::Comment => style.comment = true,
+                InlineStyle::Note => style.note = true,
                 InlineStyle::Link(url) => {
                     style.link.get_or_insert_with(|| url.clone());
                 }
@@ -73,6 +78,13 @@ impl Style {
                     style.color.get_or_insert_with(|| colors::canonical(name));
                 }
             }
+        }
+        // No style shows on what is not to be shown.
+        if style.comment {
+            return Self {
+                comment: true,
+                ..Self::default()
+            };
         }
         // Source text is already Markdown: a fence around it would hide it.
         style.math &= !style.raw && style.image.is_none();
@@ -117,6 +129,7 @@ pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
             && style.image.is_none()
             && style.footnote.is_none()
             && !style.raw
+            && !style.comment
             && !style.math
             && !style.code;
         if !is_text {
@@ -146,11 +159,17 @@ pub(crate) fn normalize_styles(runs: &[InlineText]) -> Vec<(String, Style)> {
     for run in runs {
         let mut style = Style::of(&run.styles);
         let content = run.content.replace("\r\n", "\n").replace('\r', "\n");
+        if style.comment {
+            push_piece(&mut pieces, &aside::inline_source(&content), style);
+            continue;
+        }
+        style.note &= !style.raw || has_balanced_brackets(&content);
         if style.math {
             if let Some(formula) = math::inline_formula(&content) {
-                let formula = match style.link {
-                    Some(_) => math::in_a_label(&formula),
-                    None => formula,
+                let formula = if style.link.is_some() || style.note {
+                    math::in_a_label(&formula)
+                } else {
+                    formula
                 };
                 push_piece(&mut pieces, &formula, style);
                 continue;
@@ -196,6 +215,17 @@ pub(crate) fn normalize_styles(runs: &[InlineText]) -> Vec<(String, Style)> {
         }
     }
     trim_highlights(pieces)
+}
+
+/// Whether source text can stand between the brackets of a note.
+fn has_balanced_brackets(source: &str) -> bool {
+    let depth = source.chars().try_fold(0_usize, |depth, c| match c {
+        '[' => Some(depth + 1),
+        ']' => depth.checked_sub(1),
+        '`' | '\\' => None,
+        _ => Some(depth),
+    });
+    depth == Some(0)
 }
 
 /// A band stops at its first and last characters that are not blank; inside,
@@ -296,7 +326,10 @@ pub(crate) fn in_a_title(runs: &[InlineText]) -> Vec<InlineText> {
     let mut runs = runs.to_vec();
     for run in runs.iter_mut().filter(|run| !run.content.is_empty()) {
         let is_formula = run.styles.contains(&InlineStyle::Math);
-        let is_linked = run.styles.iter().any(|s| matches!(s, InlineStyle::Link(_)));
+        let is_linked = run
+            .styles
+            .iter()
+            .any(|s| matches!(s, InlineStyle::Link(_) | InlineStyle::Note));
         let is_kept = !follows_a_formula
             && math::inline_formula(&run.content).as_ref() == Some(&run.content)
             && (!is_linked || math::in_a_label(&run.content) == run.content);
@@ -304,6 +337,9 @@ pub(crate) fn in_a_title(runs: &[InlineText]) -> Vec<InlineText> {
             run.styles.retain(|style| *style != InlineStyle::Math);
         }
         follows_a_formula = is_formula && is_kept;
+        if aside::inline_source(&run.content) != run.content {
+            run.styles.retain(|style| *style != InlineStyle::Comment);
+        }
     }
     runs
 }
@@ -359,6 +395,9 @@ pub(crate) fn in_a_cell(runs: &[InlineText]) -> Vec<InlineText> {
         if run.styles.contains(&InlineStyle::Math) {
             run.content = math::without_escaped_bars(&run.content);
         }
+        if run.styles.contains(&InlineStyle::Comment) {
+            run.content = run.content.replace("\\|", "\\ |");
+        }
     }
     runs
 }
@@ -373,12 +412,14 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
         let start = chars.len();
         chars.extend(text.chars());
         let count = text.chars().count();
-        let is_verbatim = style.raw || style.code || style.math || style.footnote.is_some();
+        let is_verbatim =
+            style.raw || style.comment || style.code || style.math || style.footnote.is_some();
         raw.extend(std::iter::repeat_n(is_verbatim, count));
         piece_end.extend((0..count).map(|k| k + 1 == count));
         let link = classify_link(&text, &style, links);
         let is_address = matches!(&link, LinkMode::Markdown { url, title: None } if is_address_of(&text, url))
             && !is_verbatim
+            && !(style.note && text.contains(['[', ']']))
             && style.image.is_none();
         pieces.push(Piece {
             text,
@@ -392,6 +433,7 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
     escape_label_starts(&pieces, &chars, &mut plan);
     escape_highlight_starts(&pieces, &chars, &mut plan);
     escape_digits_after_formulas(&pieces, &chars, &mut plan);
+    escape_percents_before_comments(&pieces, &mut plan);
     let refs: Vec<&Piece> = pieces.iter().collect();
     let mut emitter = Emitter {
         plan: &plan,
@@ -402,7 +444,13 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
     loop {
         let mut out = String::new();
         emitter.light.clear();
-        emit(&refs, 0, &mut emitter, &mut out);
+        // A note is outside everything: no style goes on past its brackets.
+        for group in refs.chunk_by(|a, b| a.style.note == b.style.note) {
+            let is_note = group[0].style.note;
+            out.push_str(if is_note { "^[" } else { "" });
+            emit(group, 0, &mut emitter, &mut out);
+            out.push_str(if is_note { "]" } else { "" });
+        }
         let Some(misread) = first_misread(&out, &pieces, &emitter.light, links) else {
             return out;
         };
@@ -498,13 +546,14 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
     };
     let is_words = !style.raw && !style.code && !style.math && style.image.is_none();
     if is_words && title.is_none() {
-        if text == target.title {
+        let is_unsafe = |text: &str| style.note && text.contains(BRACKET_TROUBLE);
+        if text == target.title && !is_unsafe(&target.path) {
             return LinkMode::Wiki {
                 path: target.path,
                 alias: None,
             };
         }
-        if alias_is_safe(text) {
+        if alias_is_safe(text) && !is_unsafe(text) && !is_unsafe(&target.path) {
             return LinkMode::Wiki {
                 path: target.path,
                 alias: Some(text.to_string()),
@@ -516,6 +565,10 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
         title,
     }
 }
+
+/// What a wikilink cannot spell otherwise, and that would hide or move the
+/// bracket that ends the note it is in.
+const BRACKET_TROUBLE: [char; 5] = ['[', ']', '`', '<', '\\'];
 
 /// An alias can hold any text but `]]`, `|`, a line break, a `]` at its end
 /// or blanks at its edges (Obsidian trims them).
@@ -693,6 +746,17 @@ fn escape_digits_after_formulas(pieces: &[Piece], chars: &[char], plan: &mut [Es
     }
 }
 
+/// `%` right before a comment would open it one character too soon.
+fn escape_percents_before_comments(pieces: &[Piece], plan: &mut [Escape]) {
+    for pair in pieces.windows(2) {
+        let before = &pair[0];
+        let is_text = !before.style.raw && !before.style.code && !before.style.math;
+        if pair[1].style.comment && is_text && before.text.ends_with('%') {
+            plan[pair[1].start - 1] = Escape::Backslash;
+        }
+    }
+}
+
 struct Emitter<'a> {
     plan: &'a [Escape],
     place: Place,
@@ -776,7 +840,12 @@ fn emit(pieces: &[&Piece], level: usize, emitter: &mut Emitter<'_>, out: &mut St
                 out.push('[');
                 emit(group, level + 1, emitter, out);
                 out.push(']');
-                out.push_str(&target(&url, title.as_deref()));
+                let target = target(&url, title.as_deref());
+                if group[0].style.note {
+                    out.push_str(&inside_brackets(&target));
+                } else {
+                    out.push_str(&target);
+                }
             }
             LevelKey::Color(name) => {
                 match colors::css_for(&name) {
@@ -882,6 +951,10 @@ fn emit_text(piece: &Piece, emitter: &mut Emitter<'_>, out: &mut String) {
         out.push_str(&format!("${}$", piece.text));
         return;
     }
+    if piece.style.comment {
+        out.push_str(&format!("%%{}%%", piece.text));
+        return;
+    }
     if let Some(label) = &piece.style.footnote {
         out.push_str(&format!("[^{label}]"));
         return;
@@ -916,13 +989,19 @@ fn emit_text(piece: &Piece, emitter: &mut Emitter<'_>, out: &mut String) {
         out.push(']');
         // It may stand in the label of a link, which ends at a `]` and where a
         // backtick would open a code span.
-        for c in target(url, piece.style.title.as_deref()).chars() {
-            if matches!(c, '[' | ']' | '`') {
-                out.push('\\');
-            }
-            out.push(c);
-        }
+        out.push_str(&inside_brackets(&target(url, piece.style.title.as_deref())));
     }
+}
+
+fn inside_brackets(target: &str) -> String {
+    let mut out = String::with_capacity(target.len());
+    for c in target.chars() {
+        if matches!(c, '[' | ']' | '`') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// `(url "title")`, what follows the label of a link or of an image.

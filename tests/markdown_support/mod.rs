@@ -504,6 +504,8 @@ fn inline(runs: &[InlineText], shape: &mut Shape) {
                 InlineStyle::Color(name) => format!("color {name}"),
                 InlineStyle::Code => "code".to_string(),
                 InlineStyle::Math => "math".to_string(),
+                InlineStyle::Comment => "comment".to_string(),
+                InlineStyle::Note => "inline note".to_string(),
                 InlineStyle::Raw => "raw".to_string(),
             });
         }

@@ -633,6 +633,121 @@ fn a_highlight_is_a_mark_with_its_colour() {
     );
 }
 
+fn piece(content: &str, styles: Vec<InlineStyle>) -> InlineText {
+    InlineText {
+        content: content.into(),
+        styles,
+    }
+}
+
+/// Whatever holds a comment, a page says nothing of it.
+#[test]
+fn a_page_never_shows_a_comment() {
+    let comment = || piece("SECRET", vec![InlineStyle::Comment]);
+    let table = Table::new(
+        vec![ColumnAlignment::Natural],
+        vec![
+            vec![vec![piece("a", vec![]), comment()]],
+            vec![vec![comment()]],
+        ],
+    );
+    let mut hidden = block(BlockContent::Comment {
+        text: "SECRET".into(),
+    });
+    hidden.children = vec![block(BlockContent::Text(vec![piece("Under it", vec![])]))];
+    let mut leaf = leaf_with(vec![
+        block(BlockContent::Text(vec![
+            piece("Before ", vec![]),
+            comment(),
+        ])),
+        hidden,
+        block(BlockContent::Heading {
+            text: vec![piece("Title", vec![]), comment()],
+            level: 1,
+        }),
+        block(BlockContent::Todo {
+            text: vec![comment(), piece("task", vec![])],
+            done: false,
+        }),
+        block(BlockContent::Callout {
+            kind: "note".into(),
+            title: vec![comment()],
+            fold: CalloutFold::Fixed,
+        }),
+        block(BlockContent::Image {
+            file: "photo.png".into(),
+            caption: vec![piece("Sunset", vec![]), comment()],
+            width: ImageWidth::Full,
+        }),
+        block(BlockContent::Footnote {
+            label: "1".into(),
+            text: vec![piece("note", vec![]), comment()],
+        }),
+        block(BlockContent::Table(table)),
+        block(BlockContent::Raw {
+            markdown: "<div>%%SECRET%% <!-- SECRET --></div>".into(),
+        }),
+        block(BlockContent::Raw {
+            markdown: "%%SECRET\n\nSECRET".into(),
+        }),
+        block(BlockContent::Text(vec![
+            piece("%%SECRET%%", vec![InlineStyle::Raw]),
+            piece("after", vec![]),
+        ])),
+    ]);
+    leaf.title = vec![piece("Page", vec![]), comment()];
+    let html = render(&leaf, &resources());
+    assert!(!html.contains("SECRET"), "{html}");
+    assert!(html.contains("Under it"), "only the comment goes");
+}
+
+/// A note in the text is a footnote like any other, numbered with them.
+#[test]
+fn a_note_in_the_text_is_a_footnote() {
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![
+        piece("Word", vec![]),
+        piece("see ", vec![InlineStyle::Note]),
+        piece("this", vec![InlineStyle::Note, InlineStyle::Bold]),
+        piece(".", vec![]),
+    ]))]);
+    let html = render(&leaf, &resources());
+    assert!(
+        body(&html)
+            .contains("Word<sup><a href=\"#note-1\" rel=\"noopener noreferrer\">1</a></sup>."),
+        "{html}"
+    );
+    assert!(
+        body(&html).contains("see <strong>this</strong></li>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_task_shows_its_state() {
+    let task = |state: char| {
+        let mut task = block(BlockContent::Todo {
+            text: vec![piece("t", vec![])],
+            done: false,
+        });
+        assert!(task.set_task_state(state));
+        task
+    };
+    let html = render(
+        &leaf_with("/-<x ".chars().map(task).collect()),
+        &resources(),
+    );
+    for (label, shown) in [
+        ("En cours", "/"),
+        ("Annulé", "–"),
+        ("&lt;", "&lt;"),
+        ("Fait", "✓"),
+        ("À faire", ""),
+    ] {
+        let part = format!("aria-label=\"{label}\">{shown}</span>");
+        assert!(html.contains(&part), "{part}\n{html}");
+    }
+}
+
 /// A picture for each scheme, the words in its place, the source under it.
 /// What could not be drawn, or was drawn as anything but a PNG, is its source.
 #[test]
@@ -1247,6 +1362,7 @@ fn arbitrary_block() -> impl Strategy<Value = Block> {
         prop::option::of(prop_oneof![Just("rtl".to_string()), arbitrary_text()]),
     )
         .prop_map(|(content, color, background_color, text_direction)| Block {
+            task_mark: None,
             id: Uuid::nil(),
             content,
             children: vec![],

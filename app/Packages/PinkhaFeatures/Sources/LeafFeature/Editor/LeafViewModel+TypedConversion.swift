@@ -92,6 +92,14 @@ public extension LeafViewModel {
         return true
     }
 
+    /// Return after `%%`: a comment starts, on lines of its own.
+    func startCommentFromTypedMark(id: String) -> Bool {
+        guard let block = blocks.first(where: { $0.id == id }), case .text = block.content,
+              block.plainText == "%%" else { return false }
+        convertWhileTyping(id: id, TypedConversion(typed: block.spans, content: .comment(text: ""), caret: 0))
+        return true
+    }
+
     /// Splits the undo group of the current run-loop turn. `UndoManager` puts
     /// everything registered in one turn in one group: without this, a single
     /// undo would remove the typed characters along with the conversion.

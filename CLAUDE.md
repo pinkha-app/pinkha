@@ -706,6 +706,13 @@ section, et ne peut que monter.
   Monter de version : recompresser `dist/mermaid.min.js` par `xz -9e`, changer
   l'empreinte dans `DiagramIntegrationTests`, regarder un diagramme de chaque
   sorte en sombre.
+- **Un commentaire ne sort jamais** : toute sortie nouvelle (page, partage,
+  export pour quelqu'un d'autre) part de `domain::aside::without_comments` ou
+  `for_a_reader`, jamais de la feuille elle-même. Dans l'éditeur, sa marque est
+  son soulignement en tirets, celle d'une note la couleur de sa bande
+  (`Aside`) : comme pour le surlignage, ce qu'UIKit garde à la frappe.
+- **L'état d'une tâche** se change par `set_task_state`, qui tient `done` et
+  `task_mark` d'accord. `update_block` efface la marque quand `done` change.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

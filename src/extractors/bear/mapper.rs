@@ -59,7 +59,7 @@ fn without_underlined_headings(text: &str) -> String {
 }
 
 /// What only a vault gives a meaning to is ordinary text here: a `#tag`, a
-/// `[[name]]`, a picture whose file did not come with the note.
+/// `[[name]]`, a `%%comment%%` that Bear always showed, a picture whose file did not come with the note.
 fn settle(block: &mut Block) {
     let source = match &block.content {
         BlockContent::Raw { markdown } if markdown.trim_start_matches('!').starts_with("[[") => {
@@ -68,6 +68,7 @@ fn settle(block: &mut Block) {
         BlockContent::Image { file, caption, .. } if !is_web_address(file) => {
             Some(picture_source(&text_of(caption), file))
         }
+        BlockContent::Comment { text } => Some(format!("%%\n{text}\n%%")),
         _ => None,
     };
     if let Some(source) = source {
@@ -80,6 +81,9 @@ fn settle(block: &mut Block) {
         });
         if let Some(file) = missing {
             *run = plain(picture_source(&run.content, &file));
+        }
+        if run.styles.contains(&InlineStyle::Comment) {
+            *run = plain(format!("%%{}%%", run.content));
         }
         run.styles.retain(|style| *style != InlineStyle::Raw);
     }

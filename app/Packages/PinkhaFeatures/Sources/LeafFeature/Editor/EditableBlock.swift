@@ -23,6 +23,11 @@ public struct EditableBlock: Identifiable, Equatable {
     /// For a numbered item, the number its list starts at. Matches
     /// `Block.list_start`.
     public var listStart: UInt32? = nil
+    /// What is in a task's box beside empty and checked. Matches
+    /// `Block.task_mark`.
+    public var taskMark: String? = nil
+    /// The character in a task's box, as in Markdown.
+    var taskState: String { taskMark ?? (done ? "x" : " ") }
     /// Nesting depth (0 = top-level). The Rust domain models nesting as a
     /// recursive `Block.children` tree, but the editor UI renders a flat
     /// list — we flatten the tree at load time and use this depth to apply a
@@ -44,6 +49,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     case code = "Code block"
     case formula = "Formula"
     case diagram = "Diagram"
+    case comment = "Comment"
     case table = "Table"
     case footnote = "Footnote"
     case divider = "Divider"
@@ -73,6 +79,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .code:     return "Code block"
         case .formula:  return "Formula"
         case .diagram:  return "Diagram"
+        case .comment:  return "Comment"
         case .table:    return "Table"
         case .footnote: return "Footnote"
         case .divider:  return "Divider"
@@ -98,6 +105,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .code:     return "chevron.left.forwardslash.chevron.right"
         case .formula:  return "function"
         case .diagram:  return "flowchart"
+        case .comment:  return "eye.slash"
         case .table:    return "tablecells"
         case .footnote: return "textformat.superscript"
         case .divider:  return "minus"
@@ -123,7 +131,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return .bulleted
         case .numbered: return .numbered
         case .code:     return .code
-        case .divider, .image, .verse, .table, .footnote, .titledCallout, .formula, .diagram: return nil
+        case .divider, .image, .verse, .table, .footnote, .titledCallout, .formula, .diagram, .comment: return nil
         }
     }
 

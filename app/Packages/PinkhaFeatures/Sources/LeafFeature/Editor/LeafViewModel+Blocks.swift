@@ -30,6 +30,7 @@ public extension LeafViewModel {
             case .code:     content = .code(language: "", text: "")
             case .formula:  content = .math(tex: "")
             case .diagram:  content = .code(language: "mermaid", text: firstDiagram)
+            case .comment:  content = .comment(text: "")
             case .table:    content = .table(.blank())
             // A note comes with its mark: `addFootnote(in:)`.
             case .footnote: return nil
@@ -185,7 +186,8 @@ public extension LeafViewModel {
             color: root.color,
             backgroundColor: root.backgroundColor,
             textDirection: root.textDirection,
-            listStart: root.listStart
+            listStart: root.listStart,
+            taskMark: root.taskMark
         )
     }
 
@@ -327,9 +329,24 @@ public extension LeafViewModel {
     /// Toggles the "done" state of a todo block. Undo toggles it back (auto-re-registration).
     func toggleBlockDone(id: String) {
         guard let idx = blocks.firstIndex(where: { $0.id == id }) else { return }
-        blocks[idx].done.toggle()
-        persistBlock(blocks[idx])
-        undoMgr.registerUndo(withTarget: self) { vm in vm.toggleBlockDone(id: id) }
+        setTaskState(id: id, blocks[idx].done ? " " : "x")
+    }
+
+    /// Puts a character in a task's box: `/` in progress, `-` cancelled…
+    func setTaskState(id: String, _ state: String) {
+        guard let idx = blocks.firstIndex(where: { $0.id == id }), blocks[idx].taskState != state else { return }
+        flushBurst(blockId: id)
+        let previous = blocks[idx].taskState
+        do {
+            try api.setTaskState(leafId: leafId, blockId: id, state: state)
+        } catch {
+            report(error)
+            return
+        }
+        blocks[idx].done = TaskState.isOver(state)
+        blocks[idx].taskMark = [" ", "x"].contains(state) ? nil : state
+        blockSnapshots[id] = snapshotOf(blocks[idx])
+        undoMgr.registerUndo(withTarget: self) { vm in vm.setTaskState(id: id, previous) }
     }
 
     /// Updates the emoji icon of a callout block. Undo restores the previous icon.
@@ -350,6 +367,7 @@ public extension LeafViewModel {
         let oldContent = blocks[idx].content
         let oldSpans = blocks[idx].spans
         let oldDone = blocks[idx].done
+        let oldMark = blocks[idx].taskMark
         blocks[idx].content = newContent
         // Carry over the spans embedded in `newContent` so a "Change
         // to" conversion from the context menu keeps the user's text.
@@ -358,6 +376,7 @@ public extension LeafViewModel {
         // matches both call sites.
         blocks[idx].spans = newContent.spansOrEmpty
         blocks[idx].done = false
+        blocks[idx].taskMark = nil
         persistBlock(blocks[idx])
         undoMgr.registerUndo(withTarget: self) { vm in
             guard let i = vm.blocks.firstIndex(where: { $0.id == id }) else { return }
@@ -365,6 +384,12 @@ public extension LeafViewModel {
             vm.blocks[i].spans = oldSpans
             vm.blocks[i].done = oldDone
             vm.persistBlock(vm.blocks[i])
+            if let oldMark {
+                do {
+                    try vm.api.setTaskState(leafId: vm.leafId, blockId: id, state: oldMark)
+                    vm.blocks[i].taskMark = oldMark
+                } catch { vm.report(error) }
+            }
             vm.undoMgr.registerUndo(withTarget: vm) { vm in
                 vm.convertBlockContent(id: id, to: newContent)
             }

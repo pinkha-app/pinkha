@@ -163,6 +163,47 @@ final class BlockTypingUITests: XCTestCase {
         attach(app, "highlight")
     }
 
+    func testACommentAndANoteAreTyped() {
+        let app = openEmptyBlock()
+        app.typeText("Seen %%not seen%% again^[at the end] after")
+        XCTAssertTrue(blockText(app, is: "Seen  (Comment: not seen)  again (Inline note: at the end)  after"),
+                      "\(app.textViews.allElementsBoundByIndex.last?.value ?? "")")
+        attach(app, "asides-typed")
+        app.typeText("\n")
+        XCTAssertTrue(blockText(app, is: ""), "the next block has the keyboard")
+        app.typeText("%%")
+        XCTAssertTrue(blockText(app, is: "%%"))
+        app.typeText("\n")
+        XCTAssertTrue(app.staticTexts.byLabel("Comment").waitForExistence(timeout: 5), "the sign became a comment")
+        XCTAssertTrue(blockText(app, is: ""))
+        app.typeText("First line\nand the second")
+        XCTAssertTrue(blockText(app, is: "First line\nand the second"))
+        attach(app, "comment-typed")
+    }
+
+    func testATaskTakesEveryState() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-asides"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let boxes = app.buttons.matching(NSPredicate(format: "label == 'Task'"))
+        XCTAssertTrue(boxes.firstMatch.waitForExistence(timeout: 10))
+        func states() -> [String] { boxes.allElementsBoundByIndex.compactMap { $0.value as? String } }
+        XCTAssertEqual(states(), ["To do", "In progress", "Done", "Cancelled", "?"])
+        attach(app, "asides")
+        boxes.element(boundBy: 1).tap()
+        XCTAssertEqual(states()[1], "Done")
+        app.textViews.matching(NSPredicate(format: "value == 'Water'")).firstMatch.press(forDuration: 1.2)
+        let cancelled = app.buttons.byLabel("Cancelled").firstMatch
+        XCTAssertTrue(cancelled.waitForExistence(timeout: 5))
+        attach(app, "task-menu")
+        cancelled.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Task' AND value == 'Cancelled'"))
+            .element(boundBy: 1).waitForExistence(timeout: 5))
+    }
+
     func testATagIsSuggestedAndLeadsToItsLeaves() {
         let app = openEmptyBlock()
         app.typeText("First #garden/roses done")

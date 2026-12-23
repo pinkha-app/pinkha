@@ -30,6 +30,7 @@ use crate::application::publish::{
     PublishClient, RenderedPage, shared_signing_lock, subpages_children_first,
 };
 use crate::application::use_cases;
+use crate::domain::aside::plain_for_a_reader;
 use crate::domain::verse::VersePassage;
 use crate::infrastructure::publish_http::ReqwestTransport;
 
@@ -556,7 +557,7 @@ impl page::LeafPages for KnownLeaves<'_> {
     }
     fn title(&self, leaf: Uuid) -> Option<String> {
         let meta = use_cases::get_leaf_meta(&self.api.uow(), leaf).ok()?;
-        Some(meta.title.iter().map(|run| run.content.as_str()).collect())
+        Some(plain_for_a_reader(&meta.title))
     }
 }
 

@@ -151,3 +151,30 @@ fn a_list_starts_where_it_is_told_to() {
         "a paragraph has no number"
     );
 }
+
+/// What is in a task's box goes to the library, and to what is shared.
+#[test]
+fn a_task_takes_every_state() {
+    let api = PinkhaApi::new(":memory:".to_string()).expect("library");
+    let leaf = api.create_leaf("Tasks".into()).expect("leaf");
+    let task = r#"{"Todo": {"done": false, "text": [{"content": "a", "styles": []}]}}"#;
+    let id = api.add_block(leaf.clone(), task.into()).expect("block");
+    for (state, written) in [
+        ("/", "- [/] a"),
+        ("-", "- [-] a"),
+        ("x", "- [x] a"),
+        (" ", "- [ ] a"),
+    ] {
+        api.set_task_state(leaf.clone(), id.clone(), state.into())
+            .expect("state");
+        let markdown = api.export_leaf_markdown(leaf.clone()).expect("markdown");
+        assert!(markdown.contains(written), "{markdown}");
+    }
+    for state in ["", "ab", "]"] {
+        assert!(
+            api.set_task_state(leaf.clone(), id.clone(), state.into())
+                .is_err(),
+            "{state:?}"
+        );
+    }
+}

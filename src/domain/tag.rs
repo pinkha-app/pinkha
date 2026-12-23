@@ -109,6 +109,7 @@ fn text_with_tags(runs: &[InlineText]) -> String {
                     style,
                     InlineStyle::Code
                         | InlineStyle::Raw
+                        | InlineStyle::Comment
                         | InlineStyle::Link(_)
                         | InlineStyle::Image(_)
                         | InlineStyle::Footnote(_)

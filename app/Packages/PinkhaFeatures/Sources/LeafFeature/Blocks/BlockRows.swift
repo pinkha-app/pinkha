@@ -67,6 +67,7 @@ public struct BlockCallbacks {
     public var onConvertTyped: ((TypedConversion) -> Void)? = nil
     /// The number a numbered item starts its list at; `nil` goes on with the
     /// list before it.
+    public var onSetTaskState: ((String) -> Void)? = nil
     public var onSetListStart: ((UInt32?) -> Void)? = nil
     /// A cell of a table being typed in, with the whole table.
     public var onSaveTable: ((TableFfi) -> Void)? = nil
@@ -198,6 +199,7 @@ public struct BlockTextEditor: View {
             onMergeAvecPrecedent: cb.onMerge,
             onConvert: convertible ? cb.onConvertTyped : nil,
             isCode: isCode,
+            isProse: isCode && !block.content.isCode,
             onPasteText: convertible ? cb.onPasteText : nil,
             onOpenFootnote: cb.onOpenFootnote,
             onTypeFootnoteMark: isCode ? nil : cb.onTypeFootnoteMark,
@@ -222,7 +224,7 @@ public struct BlockTextEditor: View {
             onSetBlockColor: cb.onSetBlockColor,
             blockBackgroundColor: block.backgroundColor,
             onSetBlockBackgroundColor: cb.onSetBlockBackgroundColor,
-            textDirection: isCode ? "ltr" : cb.effectiveTextDirection,
+            textDirection: block.content.isCode ? "ltr" : cb.effectiveTextDirection,
             themeForegroundColor: cb.themeForegroundColor.map(UIColor.init),
             keyboardAppearance: cb.keyboardAppearance,
             onMentionLookup: isCode ? nil : cb.onMentionLookup,
@@ -264,6 +266,7 @@ func blockContent(for type: NewBlockType,
     case .diagram:
         let source = spans.sourceText
         return .code(language: "mermaid", text: source.isEmpty ? firstDiagram : source)
+    case .comment:  return .comment(text: spans.sourceText)
     case .table:
         var table = TableFfi.blank()
         table[0, 0] = spans
@@ -292,7 +295,7 @@ let firstDiagram = """
 /// replace anything else — a sentence around the link, a captioned picture.
 func extractEmbedURL(from block: EditableBlock) -> String? {
     // An address in code is an example, not a page to show.
-    guard block.content.canChangeKind, !block.content.isCode,
+    guard block.content.canChangeKind, !block.content.isCode, !block.content.isComment,
           !block.spans.contains(where: \.isQuotedAddress) else { return nil }
     let words = block.spans.filter { !$0.content.allSatisfy(\.isWhitespace) }
     let links = Set(words.map(\.linkURL))
@@ -326,7 +329,7 @@ private extension InlineTextFfi {
 /// Which editable row `BlockRowView` builds. A block going from one to another
 /// gets a new view; within one (heading 1 to 2) it keeps the same.
 enum BlockRowKind: Equatable {
-    case text, heading, quote, callout, calloutBox, todo, bulleted, numbered, code, formula, table, footnote, other
+    case text, heading, quote, callout, calloutBox, todo, bulleted, numbered, code, formula, comment, table, footnote, other
 
     init(_ content: BlockContentFfi) {
         switch content {
@@ -339,6 +342,7 @@ enum BlockRowKind: Equatable {
         case .numberedListItem:   self = .numbered
         case .code:               self = .code
         case .math:               self = .formula
+        case .comment:            self = .comment
         case .table:              self = .table
         case .footnote:           self = .footnote
         default:                  self = .other
@@ -398,6 +402,8 @@ public struct BlockRowView: View {
                             language: language, cb: cb)
             case .math(let tex):
                 FormulaRowView(blockId: block.id, tex: tex, blockColor: block.color, autoFocusId: $autoFocusId, cb: cb)
+            case .comment:
+                CommentRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
             case .table(let table):
                 TableRowView(blockId: block.id, table: table, blockColor: block.color,
                              autoFocusId: $autoFocusId, cb: cb)
@@ -660,6 +666,19 @@ public struct BlockRowView: View {
                 }
             }
             Divider()
+        }
+        if block.content.isTodo, let onSet = cb.onSetTaskState {
+            Section("Task") {
+                ForEach(TaskState.allCases, id: \.self) { state in
+                    Button { onSet(state.rawValue) } label: {
+                        Label {
+                            Text(state.label)
+                        } icon: {
+                            Image(uiImage: Self.neutralIcon(state.rawValue == block.taskState ? "checkmark" : state.symbol))
+                        }
+                    }
+                }
+            }
         }
         if case .numberedListItem = block.content, cb.onSetListStart != nil {
             Button {

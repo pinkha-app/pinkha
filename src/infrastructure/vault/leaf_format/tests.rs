@@ -914,3 +914,84 @@ fn a_formula_in_a_cell_keeps_its_bars() {
     assert_eq!(cell.styles, [InlineStyle::Math]);
     assert_eq!(write_fragment(&read_fragment(source)), source);
 }
+
+#[test]
+fn a_comment_has_its_lines_or_its_place_in_a_text() {
+    let source = "Text %%here%% goes on.\n\n%%\n# Not a title\n\n- [ ] nor a task\n%%\n\nAfter";
+    let blocks = read_fragment(source);
+    assert_eq!(write_fragment(&blocks), source);
+    assert_eq!(blocks.len(), 3, "{blocks:?}");
+    assert_eq!(
+        blocks[1].content,
+        BlockContent::Comment {
+            text: "# Not a title\n\n- [ ] nor a task".into()
+        }
+    );
+    let BlockContent::Text(runs) = &blocks[0].content else {
+        panic!("a text");
+    };
+    assert_eq!(runs[1].content, "here");
+    assert_eq!(runs[1].styles, [InlineStyle::Comment]);
+
+    let text_of = |source: &str| match &read_fragment(source)[0].content {
+        BlockContent::Comment { text } => text.clone(),
+        other => panic!("{source}: {other:?}"),
+    };
+    assert_eq!(text_of("%% a\nb %%"), "a\nb");
+    assert_eq!(text_of("%%\n%%"), "");
+    assert_eq!(
+        text_of("%% never closed\n\n# Hidden"),
+        "never closed\n\n# Hidden"
+    );
+
+    // The second `%%` ends the comment of the line above it.
+    let blocks = read_fragment("Text %%a\n%% on\n\nAfter");
+    assert_eq!(blocks.len(), 2, "{blocks:?}");
+    assert_eq!(read_fragment("Text\n%%\na\n%%\nAfter").len(), 3);
+    assert_eq!(read_fragment("| a |\n| --- |\n%%\nsecret\n%%").len(), 2);
+    for (at, source) in ["- %%\n  a\n  %%", "> %%\n> a\n> %%"].iter().enumerate() {
+        let inside = &read_fragment(source)[0].children[0].content;
+        assert_eq!(*inside, BlockContent::Comment { text: "a".into() }, "{at}");
+    }
+    let mut code = read_fragment("`%%a%%` and \\%%b\\%%");
+    let BlockContent::Text(runs) = &mut code[0].content else {
+        panic!("a text");
+    };
+    assert!(
+        runs.iter()
+            .all(|run| !run.styles.contains(&InlineStyle::Comment))
+    );
+}
+
+#[test]
+fn a_note_in_the_text_holds_text() {
+    let source = "Word^[See [**here**](https://a.b), or \\[there\\].] and on.";
+    let blocks = read_fragment(source);
+    assert_eq!(write_fragment(&blocks), source);
+    let BlockContent::Text(runs) = &blocks[0].content else {
+        panic!("a text");
+    };
+    let note: String = runs
+        .iter()
+        .filter(|run| run.styles.contains(&InlineStyle::Note))
+        .map(|run| run.content.as_str())
+        .collect();
+    assert_eq!(note, "See here, or [there].");
+    let two = write_fragment(&read_fragment("a^[b]^[c]"));
+    assert_eq!(two, "a^[b; c]");
+    assert_eq!(write_fragment(&read_fragment("x^[]")), "x^\\[\\]");
+}
+
+#[test]
+fn a_task_keeps_what_is_in_its_box() {
+    let source = "- [/] going\n- [-] dropped\n- [?] why\n- [x] done\n- [ ] to do\n- [🔥] now";
+    let blocks = read_fragment(source);
+    assert_eq!(write_fragment(&blocks), source);
+    let states: String = blocks.iter().filter_map(Block::task_state).collect();
+    assert_eq!(states, "/-?x 🔥");
+    let done: Vec<bool> = blocks
+        .iter()
+        .map(|b| matches!(b.content, BlockContent::Todo { done: true, .. }))
+        .collect();
+    assert_eq!(done, [false, true, false, true, false, false]);
+}

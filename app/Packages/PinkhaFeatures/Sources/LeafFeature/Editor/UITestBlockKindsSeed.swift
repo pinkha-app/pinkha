@@ -9,10 +9,13 @@ import PinkhaCore
 enum UITestBlockKindsSeed {
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-every-block")
-            || isMarkdownRequested || areQuotesRequested || areFormulasRequested || areDiagramsRequested
+            || isMarkdownRequested || areQuotesRequested || areFormulasRequested || areDiagramsRequested || areAsidesRequested
     }
     private static var areQuotesRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-quotes")
+    }
+    private static var areAsidesRequested: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-asides")
     }
     private static var areDiagramsRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-diagrams")
@@ -91,6 +94,30 @@ enum UITestBlockKindsSeed {
         ]
     }
 
+    /// `--ui-test-asides`: comments, a note in a text, and every state of a
+    /// task.
+    private static func asideBlocks() -> [BlockFfi] {
+        func run(_ text: String, _ styles: InlineStyleFfi...) -> [InlineTextFfi] {
+            [InlineTextFfi(content: text, styles: styles)]
+        }
+        func task(_ mark: String?, done: Bool = false, _ text: String) -> BlockFfi {
+            BlockFfi(id: UUID().uuidString.lowercased(), content: .todo(done: done, text: spans(text)), taskMark: mark)
+        }
+        var table = TableFfi.blank(columns: 2, rows: 1)
+        table[0, 0] = spans("Cell ") + run("hidden", .comment)
+        table[0, 1] = spans("Cell") + run("a note", .note)
+        return [
+            block(.text(spans("The roses bloom in June") + run("not before the 10th", .note)
+                        + spans(". ") + run("check the date", .comment) + spans(" Then they rest, with ")
+                        + run("code", .code) + spans(" beside."))),
+            block(.comment(text: "To rewrite before sending.\n\nAsk Alice.")),
+            task(nil, "Water"), task("/", "Prune"), task(nil, done: true, "Weed"),
+            task("-", done: true, "Mow"), task("?", "Compost"),
+            block(.table(table)),
+            block(.text(spans("The last paragraph."))),
+        ]
+    }
+
     /// `--ui-test-quotes`: a quote holding a list, a heading and a quote, and
     /// a list that starts at 5.
     private static func quoteBlocks() -> [BlockFfi] {
@@ -112,6 +139,7 @@ enum UITestBlockKindsSeed {
         if isMarkdownRequested { return markdownBlocks() }
         if areQuotesRequested { return quoteBlocks() }
         if areFormulasRequested { return formulaBlocks() }
+        if areAsidesRequested { return asideBlocks() }
         if areDiagramsRequested { return diagramBlocks() }
         let verse = VersePassageFfi(
             bookTitle: "Sample", bookFrench: nil, unitNumber: 1,

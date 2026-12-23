@@ -86,6 +86,8 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N17 | **`\#mot`** ≡ `#mot` quand le mot fait un tag | un tag est du texte (§ 25.2), et Pinkha a longtemps échappé ceux qu'on y tapait |
 | N18 | **`[!note] 💡`** est l'encadré à icône de Pinkha ; un encadré `note` *titré* 💡 s'écrit `[!NOTE] 💡` ; la casse d'un type ne compte pas | les deux ont la même écriture |
 | N19 | deux **formules** qui se touchent n'en font qu'une, un blanc entre les deux ; dans une cellule, `\|` s'écrit `\Vert` ; dans le nom d'un lien, un crochet seul, `<` et l'accent grave s'écrivent `\lbrack`, `\rbrack`, `\lt`, `\lq` ; `$$x$$` au milieu d'un texte est `$x$` | `$a$$b$` ne se relit pas, et la barre, le crochet et le `<` appartiennent d'abord à Markdown (§ 25.4) |
+| N20 | un **commentaire** ne contient pas `%%` : il s'y écrit `% %` ; dans un texte il tient sur une ligne et perd tout autre style ; dans une cellule, `\|` y devient `\ |` | rien ne s'échappe dans `%%…%%` (§ 25.6) |
+| N21 | deux **notes** ou deux **commentaires** qui se touchent n'en font qu'un, séparés par « ; » ou une espace | dans le modèle, deux segments de même style qui se touchent n'en font qu'un (§ 25.7) |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -523,7 +525,7 @@ son `id`.
 | `Quote { icon: None }` | `> texte` | |
 | `Quote { icon: Some(i) }` (encadré) | **O3** | |
 | `Divider` | `---` | toujours précédé d'une ligne vide (sinon `texte` + `---` serait un titre) |
-| `Todo { done }` | `- [ ] texte` · `- [x] texte` | lecture : `[X]` = fait ; `- [/]`, `- [-]`… (statuts d'extensions) → bloc brut |
+| `Todo { done }` | `- [ ] texte` · `- [x] texte` | lecture : `[X]` = fait ; `- [/]`, `- [-]`… → `Block.task_mark` (§ 25.8) |
 | `BulletedListItem` | `- texte` | lecture : `*` et `+` aussi |
 | `NumberedListItem` | `1. texte`, `2. texte`… | l'écrivain numérote la série, et réécrit un élément recopié dont la place a changé ; le lecteur ignore les numéros |
 | `Code { language, text }` | ` ```langage ` … ` ``` ` | clôture plus longue que la plus longue suite de `` ` `` du code ; langage vide = ` ``` ` seul ; les langages `pinkha-*` sont réservés |
@@ -533,6 +535,7 @@ son `id`.
 | `Embed { url }` | **O5** | |
 | `Image { file, caption, width }` | **O6** | |
 | `Verse { reference, passage }` | **O4** | |
+| `Comment { text }` | `%%` … `%%`, chacun sur sa ligne | § 25.6 |
 | *(inconnu)* | bloc brut | § 6.8 |
 
 ### 6.3 Sous-page contre paragraphe-lien
@@ -2432,9 +2435,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 ### 24.3 Ce qui reste brut, et c'est voulu
 
 Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
-comme source : commentaires `%%…%%`,
-statuts de tâche d'extension
-(`- [/]`), intégrations d'un titre ou d'un PDF. Dataview est un bloc de code :
+comme source : intégrations d'un titre, d'un bloc ou d'un PDF. Dataview est un bloc de code :
 modifiable, sans rendu.
 
 Le **HTML** (bloc et en ligne) fait partie de CommonMark, mais Pinkha ne
@@ -2513,7 +2514,7 @@ Une affirmation[^1] et une autre[^source].
 - **Sur une page publiée**, les notes sont rassemblées à la fin et numérotées
   dans l'ordre des appels, comme sur GitHub ; dans la feuille, elles restent où
   elles sont écrites, avec leur étiquette.
-- **Reste brut** : `^[note écrite dans le texte]`, propre à Obsidian.
+- La note écrite dans le texte, `^[…]`, est propre à Obsidian : § 25.7.
 
 ### 24.7 Emphase, références, adresses (2026-12-23, #566)
 
@@ -2653,3 +2654,43 @@ $$
   choisie dans le diagramme devient noir ou blanc dès que leur contraste passe
   sous 4,5 : ces couleurs sont presque toujours pensées pour une page claire.
 - Ce que Mermaid ne comprend pas montre sa source et son message.
+
+### 25.6 Commentaires (#583)
+
+```markdown
+Un texte %%et ce que je suis seul à voir%% qui continue.
+
+%%
+Tout un passage,
+sur plusieurs lignes.
+%%
+```
+
+- Dans un texte : style `Comment`, sans aucun autre. Sur ses lignes : bloc
+  `Comment { text }`, dont le contenu est gardé tel quel.
+- **Un `%%` jamais refermé cache toute la suite**, comme dans Obsidian : la
+  laisser voir publierait ce que l'auteur croit caché.
+- **Un commentaire ne sort pas de la bibliothèque.** Page, texte partagé et
+  fichier `.pinkha` passent tous par `domain::aside::without_comments`, qui
+  retire aussi ceux d'un bloc brut (`%%…%%` et `<!-- … -->`). Une épreuve par
+  sortie cherche le mot caché dans tout ce qui est produit. Un diagramme garde
+  ses lignes `%%` : ce sont celles de Mermaid, dans sa source.
+- La recherche de l'app les trouve ; un `#tag` écrit dedans n'en est pas un.
+- Bear n'a pas de commentaires : un `%%…%%` venu de lui reste du texte visible.
+
+### 25.7 Notes dans le texte (#583)
+
+- `^[texte]` est un style, `Note`, qui se combine aux autres : le crochet
+  entoure tout le groupe. Un crochet seul s'y échappe.
+- Sur une page et dans un texte partagé, c'est une **note de bas de page**, au
+  premier numéro libre (`for_a_reader`). Un `.pinkha` qui en porte une demande
+  la version 10 ; les autres restent lisibles par les versions d'avant.
+
+### 25.8 États d'une tâche (#583)
+
+- `Block.task_mark` : le caractère de la case quand ce n'est ni une espace ni
+  `x`. **Tout caractère est gardé** ; Pinkha en propose quatre : à faire, `/` en
+  cours, `x` fait, `-` annulé.
+- `x` et `-` comptent comme finis (`done`), les autres comme à faire : une
+  version d'avant, qui ignore `task_mark`, montre donc la bonne case.
+- Cocher une case marquée la fait passer à `x`, et la décocher à vide.

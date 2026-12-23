@@ -38,6 +38,9 @@ public enum BlockContentFfi: Codable, Equatable {
     /// A formula on lines of its own, in TeX. Mirrors Rust
     /// `BlockContent::Math`.
     case math(tex: String)
+    /// Lines only the editor shows (`%%…%%`). Mirrors Rust
+    /// `BlockContent::Comment`.
+    case comment(text: String)
     /// Markdown Pinkha does not interpret, read from a vault file. Mirrors Rust
     /// `BlockContent::Raw`. Shown read-only: its bytes go back to the file
     /// unchanged, so nothing in the editor may rewrite them.
@@ -48,7 +51,7 @@ public enum BlockContentFfi: Codable, Equatable {
     case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Callout, Math, Raw
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Callout, Math, Comment, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -68,6 +71,7 @@ public enum BlockContentFfi: Codable, Equatable {
     private struct PayloadFootnote: Codable { let label: String; let text: [InlineTextFfi] }
     private struct PayloadCallout: Codable { let kind: String; let title: [InlineTextFfi]; let fold: CalloutFoldFfi? }
     private struct PayloadMath:    Codable { let tex: String }
+    private struct PayloadComment: Codable { let text: String }
     private struct PayloadRaw:     Codable { let markdown: String }
 
     public init(from decoder: Decoder) throws {
@@ -104,6 +108,7 @@ public enum BlockContentFfi: Codable, Equatable {
             self = .callout(kind: v.kind, title: v.title, fold: v.fold ?? .fixed); return
         }
         if let v = try? c.decode(PayloadMath.self,     forKey: .Math)             { self = .math(tex: v.tex); return }
+        if let v = try? c.decode(PayloadComment.self,  forKey: .Comment)          { self = .comment(text: v.text); return }
         if let v = try? c.decode(PayloadRaw.self,      forKey: .Raw)              { self = .raw(markdown: v.markdown); return }
         // A newer variant, or a known one whose payload changed shape: keep
         // the JSON rather than make the whole leaf unreadable.
@@ -161,6 +166,9 @@ public enum BlockContentFfi: Codable, Equatable {
         case .math(let tex):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadMath(tex: tex), forKey: .Math)
+        case .comment(let text):
+            var c = encoder.container(keyedBy: K.self)
+            try c.encode(PayloadComment(text: text), forKey: .Comment)
         case .raw(let markdown):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadRaw(markdown: markdown), forKey: .Raw)
@@ -179,7 +187,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .todo(_, let s):           return s.map(\.content).joined()
         case .bulletedListItem(let s):  return s.map(\.content).joined()
         case .numberedListItem(let s):  return s.map(\.content).joined()
-        case .code(_, let t):           return t
+        case .code(_, let t), .comment(let t): return t
         case .math(let tex):            return tex
         case .image(_, let s, _):       return s.map(\.content).joined()
         case .footnote(_, let s):       return s.map(\.content).joined()
@@ -205,7 +213,8 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem(let s):  return s
         case .image(_, let s, _):       return s
         case .footnote(_, let s):       return s
-        case .code(_, let text):        return text.isEmpty ? [] : [InlineTextFfi(content: text, styles: [])]
+        case .code(_, let text), .comment(let text):
+            return text.isEmpty ? [] : [InlineTextFfi(content: text, styles: [])]
         default:                        return []
         }
     }
@@ -215,7 +224,7 @@ public enum BlockContentFfi: Codable, Equatable {
     /// other block as it is.
     public var canChangeKind: Bool {
         switch self {
-        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .code, .math:
+        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .code, .math, .comment:
             return true
         case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .table, .footnote, .raw, .unknown:
             return false
@@ -238,6 +247,8 @@ public enum BlockContentFfi: Codable, Equatable {
     public var isImage: Bool { if case .image = self { return true }; return false }
     /// `true` for a code block, whose text takes no style and no shortcut.
     public var isCode: Bool { if case .code = self { return true }; return false }
+    /// `true` for lines only the editor shows.
+    public var isComment: Bool { if case .comment = self { return true }; return false }
     /// `true` for an item of a numbered list.
     public var isNumberedListItem: Bool { if case .numberedListItem = self { return true }; return false }
     /// `true` if this variant is a `.todo` block.
@@ -284,6 +295,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem:         return .numberedListItem(spans)
         case .image(let f, _, let w):   return .image(file: f, caption: spans, width: w)
         case .code(let language, _):    return .code(language: language, text: newText)
+        case .comment:                  return .comment(text: newText)
         case .footnote(let label, _):   return .footnote(label: label, text: spans)
         default:                        return self
         }
@@ -303,6 +315,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .footnote(let label, _):   return .footnote(label: label, text: spans)
         case .code(let language, _):
             return .code(language: language, text: spans.sourceText)
+        case .comment:                  return .comment(text: spans.sourceText)
         default:                        return self
         }
     }

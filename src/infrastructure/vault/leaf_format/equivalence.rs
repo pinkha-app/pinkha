@@ -11,6 +11,7 @@ use std::collections::HashSet;
 
 use uuid::Uuid;
 
+use crate::domain::aside;
 use crate::domain::leaf::{Block, BlockContent, InlineText, Leaf};
 use crate::domain::math;
 use crate::infrastructure::vault::dates::same_date as same_instant;
@@ -206,6 +207,9 @@ fn block_difference(
     if colour(&expected.background_color) != colour(&actual.background_color) {
         return Some(format!("{path}: background_color"));
     }
+    if expected.task_state() != actual.task_state() {
+        return Some(format!("{path}: task state"));
+    }
     if expected.list_start != actual.list_start {
         return Some(format!("{path}: list_start"));
     }
@@ -241,6 +245,7 @@ pub fn content_kind(content: &BlockContent) -> &'static str {
         BlockContent::Table(_) => "Table",
         BlockContent::Footnote { .. } => "Footnote",
         BlockContent::Math { .. } => "Math",
+        BlockContent::Comment { .. } => "Comment",
         BlockContent::Raw { .. } => "Raw",
     }
 }
@@ -269,9 +274,8 @@ fn content_equivalent(a: &BlockContent, b: &BlockContent) -> bool {
         (C::Quote { icon: i, text: x }, C::Quote { icon: j, text: y }) => {
             same_optional(i, j) && inline_equivalent(x, y)
         }
-        (C::Todo { text: x, done: d }, C::Todo { text: y, done: e }) => {
-            d == e && inline_equivalent(x, y)
-        }
+        // Its box is compared with its block (`Block::task_state`).
+        (C::Todo { text: x, .. }, C::Todo { text: y, .. }) => inline_equivalent(x, y),
         (
             C::Image {
                 file: f,
@@ -293,6 +297,9 @@ fn content_equivalent(a: &BlockContent, b: &BlockContent) -> bool {
                 && x.cells()
                     .zip(y.cells())
                     .all(|(a, b)| inline_equivalent(&in_a_cell(a), &in_a_cell(b)))
+        }
+        (C::Comment { text: x }, C::Comment { text: y }) => {
+            aside::block_source(x) == aside::block_source(y)
         }
         (C::Math { tex: x }, C::Math { tex: y }) => math::block_source(x) == math::block_source(y),
         (C::Divider, C::Divider) | (C::Breadcrumb, C::Breadcrumb) => true,

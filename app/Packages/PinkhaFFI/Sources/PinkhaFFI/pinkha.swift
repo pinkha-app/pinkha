@@ -2156,6 +2156,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func setShelvesManualOrder(orderedIds: [String]) throws 
     
     /**
+     * What is in a task's box, as in Markdown: " ", "x", "/", "-"…
+     */
+    func setTaskState(leafId: String, blockId: String, state: String) throws 
+    
+    /**
      * Sets or clears the date-grouping config on a view. Empty string
      * for `grouping_json` clears it.
      */
@@ -4372,6 +4377,20 @@ open func setShelvesManualOrder(orderedIds: [String])throws   {try rustCallWithE
     uniffi_pinkha_fn_method_pinkhaapi_set_shelves_manual_order(
             self.uniffiCloneHandle(),
         FfiConverterSequenceString.lower(orderedIds),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * What is in a task's box, as in Markdown: " ", "x", "/", "-"…
+     */
+open func setTaskState(leafId: String, blockId: String, state: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_task_state(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blockId),
+        FfiConverterString.lower(state),uniffiCallStatus
     )
 }
 }
@@ -13501,6 +13520,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_shelves_manual_order() != 16485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_task_state() != 7327) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_view_date_grouping() != 54562) {

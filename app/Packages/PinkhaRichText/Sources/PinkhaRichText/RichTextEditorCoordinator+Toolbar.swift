@@ -113,7 +113,7 @@ extension RichTextEditorCoordinator {
             // Closing: `onMenuWillEnd` restores it (covers dismiss by tapping outside the menu).
             let bTextStyle = MenuButton(type: .custom)
             bTextStyle.showsMenuAsPrimaryAction = true
-            bTextStyle.menu = textStyleMenu(bold: false, italic: false, underline: false, strike: false, code: false)
+            bTextStyle.menu = textStyleMenu(bold: false, italic: false, underline: false, strike: false, code: false, aside: nil)
             bTextStyle.onMenuWillEnd = { [weak self] in
                 self?.menuPresentingUntil = nil
                 self?.setToolbarHidden(false)

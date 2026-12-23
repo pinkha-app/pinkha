@@ -78,13 +78,12 @@ public final class ExpandingTextView: UITextView {
         return true
     }
 
-    /// VoiceOver reads the formulas in words.
+    /// VoiceOver reads the formulas in words, and says what is an aside.
     public override var accessibilityValue: String? {
         get {
-            guard let text = attributedText, text.sourceText != text.string, let runsToCopy else {
-                return super.accessibilityValue
-            }
-            return spokenText(runsToCopy(text))
+            guard let text = attributedText, let runsToCopy else { return super.accessibilityValue }
+            let spoken = spokenText(runsToCopy(text))
+            return spoken == text.string ? super.accessibilityValue : spoken
         }
         set { super.accessibilityValue = newValue }
     }

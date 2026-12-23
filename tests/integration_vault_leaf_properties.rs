@@ -152,11 +152,9 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             },
         );
     let raw = prop::sample::select(vec![
-        "%%note%%",
         "<kbd>",
         "[[Missing note]]",
         "![[img.png]]",
-        "^[inline]",
         "<!-- c -->",
     ])
     .prop_map(|raw| {
@@ -199,7 +197,22 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             },
         ]
     });
-    prop_oneof![8 => styled, 1 => raw, 1 => mark, 2 => formula]
+    let comment = tex().prop_map(|content| {
+        vec![InlineText {
+            content,
+            styles: vec![InlineStyle::Comment, InlineStyle::Bold],
+        }]
+    });
+    let anything = prop_oneof![8 => styled, 1 => raw, 1 => mark, 2 => formula, 1 => comment];
+    // One text in eight is a note.
+    (anything, prop::bool::weighted(0.12)).prop_map(|(mut runs, is_note)| {
+        if is_note {
+            for run in &mut runs {
+                run.styles.push(InlineStyle::Note);
+            }
+        }
+        runs
+    })
 }
 
 /// TeX with everything Markdown could take for its own.
@@ -436,6 +449,7 @@ fn content() -> impl Strategy<Value = BlockContent> {
         ),
         2 => grid().prop_map(BlockContent::Table),
         2 => tex().prop_map(|tex| BlockContent::Math { tex }),
+        2 => tex().prop_map(|text| BlockContent::Comment { text }),
         1 => Just(BlockContent::Breadcrumb),
         1 => prop::sample::select(vec![BOOK, UNKNOWN]).prop_map(|id| BlockContent::Book { id }),
         1 => prop::sample::select(vec![SUBPAGE, KNOWN, UNKNOWN])
@@ -476,8 +490,7 @@ fn content() -> impl Strategy<Value = BlockContent> {
             passage,
         }),
         1 => prop::sample::select(vec![
-            "- [/] a plugin status",
-            "%% a comment %%",
+            "%% a comment\n%% and text",
             "<div>\nhi\n</div>",
         ])
         .prop_map(|markdown| BlockContent::Raw {
@@ -499,10 +512,15 @@ fn block() -> impl Strategy<Value = Block> {
             0.2,
             prop::sample::select(vec![0_u32, 1, 2, 7, 10, 100, 999_999_999]),
         ),
+        prop::option::weighted(
+            0.3,
+            prop::sample::select(vec!['/', '-', '>', '?', '🔥', '<', '`', '|', 'x', ']', ' ']),
+        ),
     )
         .prop_map(
-            |(content, color, background, direction, referenced, list_start)| Block {
+            |(content, color, background, direction, referenced, list_start, task_mark)| Block {
                 list_start,
+                task_mark,
                 id: Uuid::from_u128(u128::from(referenced)),
                 content,
                 children: vec![],

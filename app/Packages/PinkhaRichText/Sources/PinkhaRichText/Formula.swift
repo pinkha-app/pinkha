@@ -141,5 +141,10 @@ extension NSAttributedString {
 
 /// A text as VoiceOver says it.
 public func spokenText(_ spans: [InlineTextFfi]) -> String {
-    spans.map { $0.isFormula ? " \(Formula.spoken($0.content)) " : $0.content }.joined()
+    spans.map { span in
+        if span.isFormula { return " \(Formula.spoken(span.content)) " }
+        if span.styles.contains(.comment) { return " (\(String(localized: "Comment")): \(span.content)) " }
+        if span.styles.contains(.note) { return " (\(String(localized: "Inline note")): \(span.content)) " }
+        return span.content
+    }.joined()
 }

@@ -268,9 +268,13 @@ public struct BlockFfi: Codable, Identifiable {
     /// For a numbered item, the number its list starts at. `nil`: 1, or the
     /// one after the item before it.
     public let listStart: UInt32?
+    /// What is in a task's box when it is neither empty nor checked: `/`, `-`…
+    /// Mirrors Rust `Block.task_mark`.
+    public let taskMark: String?
 
     enum CodingKeys: String, CodingKey {
         case id, content, children, color
+        case taskMark = "task_mark"
         case listStart = "list_start"
         case backgroundColor = "background_color"
         case textDirection = "text_direction"
@@ -283,7 +287,8 @@ public struct BlockFfi: Codable, Identifiable {
         color: String? = nil,
         backgroundColor: String? = nil,
         textDirection: String? = nil,
-        listStart: UInt32? = nil
+        listStart: UInt32? = nil,
+        taskMark: String? = nil
     ) {
         self.id = id
         self.content = content
@@ -292,6 +297,7 @@ public struct BlockFfi: Codable, Identifiable {
         self.backgroundColor = backgroundColor
         self.textDirection = textDirection
         self.listStart = listStart
+        self.taskMark = taskMark
     }
 }
 
@@ -328,6 +334,11 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
     case highlight(String)
     /// A formula: the run's `content` is its TeX, without the dollars.
     case math
+    /// `%%A comment%%`: shown by the editor alone, and never with another
+    /// style.
+    case comment
+    /// `^[A note]` in the text, for the bottom of the page.
+    case note
     /// A style this build does not know, kept as the JSON it arrived in so
     /// that saving the run writes it back unchanged.
     case unknown(JSONValueFfi)
@@ -345,6 +356,8 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
             case "Raw":          self = .raw;          return
             case "Code":         self = .code;         return
             case "Math":         self = .math;         return
+            case "Comment":      self = .comment;      return
+            case "Note":         self = .note;         return
             default: break
             }
         }
@@ -376,6 +389,8 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
         case .raw:          var c = encoder.singleValueContainer(); try c.encode("Raw")
         case .code:         var c = encoder.singleValueContainer(); try c.encode("Code")
         case .math:         var c = encoder.singleValueContainer(); try c.encode("Math")
+        case .comment:      var c = encoder.singleValueContainer(); try c.encode("Comment")
+        case .note:         var c = encoder.singleValueContainer(); try c.encode("Note")
         case .unknown(let json): var c = encoder.singleValueContainer(); try c.encode(json)
         }
     }

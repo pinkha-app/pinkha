@@ -403,3 +403,50 @@ fn a_skin_toned_icon_survives_storage_and_sharing() {
         assert_eq!(leaf(&recipient, &copy)["icon"], json!(icon), ".pinkha");
     }
 }
+
+#[test]
+fn a_comment_never_leaves_the_library() {
+    let sender_api = api();
+    let note = sender_api.create_leaf("Notes".into()).expect("leaf");
+    for content in [
+        json!({"Text": [
+            {"content": "Said", "styles": []},
+            {"content": "SECRET", "styles": ["Comment"]},
+            {"content": "aside", "styles": ["Note"]},
+        ]}),
+        json!({"Comment": {"text": "SECRET"}}),
+        json!({"Raw": {"markdown": "<div>%%SECRET%%<!--SECRET--></div>"}}),
+    ] {
+        sender_api
+            .add_block(note.clone(), content.to_string())
+            .expect("block");
+    }
+    let file = scratch().join("Notes.pinkha");
+    sender_api
+        .export_leaf_bundle(
+            note.clone(),
+            path(&file),
+            path(&scratch()),
+            path(&scratch()),
+        )
+        .expect("export");
+    let written = fs::read_to_string(&file).expect("read");
+    assert!(!written.contains("SECRET"), "{written}");
+    let bundle: Value = serde_json::from_str(&written).expect("json");
+    assert_eq!(
+        bundle["version"], 10,
+        "the note asks for an app that reads it"
+    );
+
+    let markdown = sender_api
+        .export_leaf_markdown(note.clone())
+        .expect("markdown");
+    assert_eq!(
+        markdown,
+        "# Notes\n\nSaid[^1]\n\n<div></div>\n\n[^1]: aside\n"
+    );
+    let hits = sender_api
+        .search_in_blocks("SECRET".into())
+        .expect("search");
+    assert_eq!(hits.len(), 1, "their author still finds them");
+}

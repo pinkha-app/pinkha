@@ -4,6 +4,7 @@ use math_core::MathDisplay;
 use publish_api::{AssetEntry, AssetKind, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
 
+use crate::domain::aside::for_a_reader;
 use crate::domain::callout::{self, CalloutFold};
 use crate::domain::diagram::is_diagram;
 use crate::domain::highlight;
@@ -12,6 +13,7 @@ use crate::domain::leaf::{
     is_symbol_icon, is_web_address, same_footnote,
 };
 use crate::domain::table::{Cell, ColumnAlignment, Table};
+use crate::domain::task;
 use crate::domain::text_colour;
 use crate::domain::verse::{ONT_ATTRIBUTION, PassageRun, RunTone, VersePassage, VerseReference};
 
@@ -34,6 +36,8 @@ struct Strings {
     read_on_ont: &'static str,
     done: &'static str,
     not_done: &'static str,
+    in_progress: &'static str,
+    cancelled: &'static str,
     table: &'static str,
     formula: &'static str,
     diagram: &'static str,
@@ -50,6 +54,8 @@ const FRENCH: Strings = Strings {
     read_on_ont: "Lire sur ontbible.com",
     done: "Fait",
     not_done: "À faire",
+    in_progress: "En cours",
+    cancelled: "Annulé",
     table: "Tableau",
     formula: "Formule",
     diagram: "Diagramme",
@@ -66,6 +72,8 @@ const ENGLISH: Strings = Strings {
     read_on_ont: "Read on ontbible.com",
     done: "Done",
     not_done: "To do",
+    in_progress: "In progress",
+    cancelled: "Cancelled",
     table: "Table",
     formula: "Formula",
     diagram: "Diagram",
@@ -174,6 +182,7 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
         Language::French => &FRENCH,
         Language::English => &ENGLISH,
     };
+    let leaf = &for_a_reader(leaf);
     let mut renderer = Renderer {
         context,
         strings,
@@ -369,17 +378,20 @@ impl Renderer<'_, '_> {
         for item in items {
             match &item.content {
                 BlockContent::Todo { text: runs, done } => {
+                    let mark = item.task_state().unwrap_or(task::OPEN);
                     let state = if *done { "done" } else { "open" };
                     out.push_str(&format!("<li{}>", self.attributes(item, &[state], true)));
-                    let (mark, label) = if *done {
-                        ("✓", self.strings.done)
-                    } else {
-                        ("", self.strings.not_done)
+                    let (shown, label) = match mark {
+                        task::OPEN => (String::new(), self.strings.not_done.to_string()),
+                        task::DONE => ("✓".into(), self.strings.done.to_string()),
+                        task::IN_PROGRESS => ("/".into(), self.strings.in_progress.to_string()),
+                        task::CANCELLED => ("–".into(), self.strings.cancelled.to_string()),
+                        other => (text(&other.to_string()), other.to_string()),
                     };
                     out.push_str(&format!(
-                        "<span class=\"box\" role=\"img\" aria-label=\"{}\">{mark}</span>\
+                        "<span class=\"box\" role=\"img\" aria-label=\"{}\">{shown}</span>\
 <div class=\"todo-body\"><span class=\"todo-text\">{}</span>",
-                        attr(label),
+                        attr(&label),
                         self.inline(runs)
                     ));
                     if !item.children.is_empty() {
@@ -589,6 +601,8 @@ impl Renderer<'_, '_> {
                 attr(self.strings.formula),
                 formula(tex, MathDisplay::Block)
             )),
+            // Gone since `for_a_reader`, and never written if it were not.
+            BlockContent::Comment { .. } => {}
             BlockContent::Raw { markdown } => out.push_str(&format!(
                 "<div{}>{}</div>\n",
                 self.attributes(block, &["raw"], true),
@@ -804,6 +818,9 @@ impl Renderer<'_, '_> {
                     "<sup><a href=\"#{}\">{number}</a></sup>",
                     note_anchor(number)
                 ));
+                continue;
+            }
+            if run.styles.contains(&InlineStyle::Comment) {
                 continue;
             }
             if run.styles.contains(&InlineStyle::Raw) {

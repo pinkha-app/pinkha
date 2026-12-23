@@ -808,6 +808,9 @@ interface PinkhaApi {
     /// list before it.
     [Throws=PinkhaError]
     void set_list_start(string leaf_id, string block_id, u32? start);
+    /// What is in a task's box, as in Markdown: " ", "x", "/", "-"…
+    [Throws=PinkhaError]
+    void set_task_state(string leaf_id, string block_id, string state);
 
     /// Sets or clears the leaf's default writing direction.
     /// `null` = system locale. Every block can override.

@@ -85,16 +85,19 @@ fn the_note_written_by_obsidian_gets_no_id_on_read() {
     assert_eq!(vault.write(path, &parsed, true), vault.file(path).text);
     assert!(!vault.write(path, &parsed, true).contains("\nid:"));
 
-    let raws: Vec<&str> = parsed
-        .leaf
-        .blocks
-        .iter()
-        .filter_map(|b| match &b.content {
-            BlockContent::Raw { markdown } => Some(markdown.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(raws.len(), 2, "comment, plugin task");
+    let blocks = &parsed.leaf.blocks;
+    assert!(
+        blocks
+            .iter()
+            .any(|b| matches!(&b.content, BlockContent::Text(runs)
+                if runs.iter().any(|run| run.styles == [InlineStyle::Comment])))
+    );
+    assert!(blocks.iter().any(|b| b.task_state() == Some('/')));
+    assert!(
+        !blocks
+            .iter()
+            .any(|b| matches!(&b.content, BlockContent::Raw { .. }))
+    );
     let first = &parsed.leaf.blocks[0];
     let BlockContent::Text(runs) = &first.content else {
         panic!("a paragraph first");
@@ -167,6 +170,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
             BlockContent::Table(_) => "table",
             BlockContent::Footnote { .. } => "footnote",
             BlockContent::Math { .. } => "math",
+            BlockContent::Comment { .. } => "comment",
             BlockContent::Raw { .. } => "raw",
         })
         .collect();

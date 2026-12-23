@@ -26,18 +26,20 @@ use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
+use crate::domain::aside::{for_a_reader, plain_for_a_reader, without_comments};
 use crate::domain::callout;
 use crate::domain::leaf::{
     Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
     list_numbers,
 };
 use crate::domain::table::{ColumnAlignment, Table};
+use crate::domain::task;
 use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 9;
+pub const BUNDLE_VERSION: u32 = 10;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -53,7 +55,9 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
     let holds = |wanted: fn(&BlockContent) -> bool| {
         leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
     };
-    if has_style(|style| *style == InlineStyle::Math)
+    if has_style(|style| *style == InlineStyle::Note) {
+        10
+    } else if has_style(|style| *style == InlineStyle::Math)
         || holds(|content| matches!(content, BlockContent::Math { .. }))
     {
         9
@@ -177,6 +181,7 @@ pub fn collect_bundle(uow: &dyn UnitOfWork, root: Uuid) -> Result<LeafBundle, Pi
         sub_pages(&leaf.blocks, &mut children);
         queue.extend(children);
         flatten_books(&mut leaf.blocks, &title_of_book);
+        let leaf = without_comments(&leaf);
         leaves.push(leaf);
     }
     Ok(LeafBundle {
@@ -302,6 +307,7 @@ fn remap_blocks_with_images(
             | BlockContent::Footnote { .. }
             | BlockContent::Code { .. }
             | BlockContent::Math { .. }
+            | BlockContent::Comment { .. }
             | BlockContent::Verse { .. }
             | BlockContent::Raw { .. } => {}
         }
@@ -391,6 +397,9 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
             _ => None,
         }) {
             out.push_str(&format!("[^{label}]"));
+            continue;
+        }
+        if run.styles.contains(&InlineStyle::Comment) {
             continue;
         }
         let mut text = run.content.clone();
@@ -505,12 +514,9 @@ fn blocks_to_markdown(
                 push_quoted(&inside, indent, out);
                 continue;
             }
-            BlockContent::Todo { text, done } => {
-                format!(
-                    "{indent}- [{}] {}",
-                    if *done { "x" } else { " " },
-                    runs_to_markdown(text)
-                )
+            BlockContent::Todo { text, .. } => {
+                let state = block.task_state().unwrap_or(task::OPEN);
+                format!("{indent}- [{state}] {}", runs_to_markdown(text))
             }
             BlockContent::BulletedListItem(runs) => format!("{indent}- {}", runs_to_markdown(runs)),
             BlockContent::NumberedListItem(runs) => {
@@ -551,7 +557,10 @@ fn blocks_to_markdown(
             }
             // Already Markdown: shared as it was written.
             BlockContent::Raw { markdown } => format!("{indent}{markdown}"),
-            BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
+            // A comment is gone by now (`for_a_reader`): never written here.
+            BlockContent::Book { .. } | BlockContent::Breadcrumb | BlockContent::Comment { .. } => {
+                continue;
+            }
         };
         out.push(line);
         blocks_to_markdown(&block.children, &child_indent, title_of_leaf, out);
@@ -611,6 +620,7 @@ fn verse_to_markdown(
 /// The leaf as Markdown, for any app that is not Pinkha. Sub-pages appear as
 /// their titles; Pinkha-internal links keep their words and lose their target.
 pub fn leaf_to_markdown(leaf: &Leaf, title_of_leaf: &dyn Fn(Uuid) -> Option<String>) -> String {
+    let leaf = for_a_reader(leaf);
     let mut lines = Vec::new();
     let title = plain(&leaf.title);
     if !title.trim().is_empty() {
@@ -625,7 +635,12 @@ pub fn leaf_to_markdown(leaf: &Leaf, title_of_leaf: &dyn Fn(Uuid) -> Option<Stri
 /// Markdown of a stored leaf, sub-page titles looked up in the library.
 pub fn export_leaf_markdown(uow: &dyn UnitOfWork, leaf_id: Uuid) -> Result<String, PinkhaError> {
     let leaf = uow.leaves().load(leaf_id)?;
-    let title_of = |id: Uuid| uow.leaves().load(id).ok().map(|l| plain(&l.title));
+    let title_of = |id: Uuid| {
+        uow.leaves()
+            .load(id)
+            .ok()
+            .map(|l| plain_for_a_reader(&l.title))
+    };
     Ok(leaf_to_markdown(&leaf, &title_of))
 }
 

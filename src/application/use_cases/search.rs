@@ -127,6 +127,7 @@ fn block_plain_text(content: &BlockContent) -> Option<String> {
         BlockContent::Table(table) => Some(table.plain_text()),
         BlockContent::Code { text, .. }
         | BlockContent::Math { tex: text }
+        | BlockContent::Comment { text }
         | BlockContent::Raw { markdown: text } => Some(text.clone()),
         BlockContent::Verse {
             passage: Some(passage),

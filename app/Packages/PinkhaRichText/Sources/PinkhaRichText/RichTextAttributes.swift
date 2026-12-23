@@ -41,6 +41,8 @@ public extension NSAttributedString.Key {
     static let pinkhaTitle = NSAttributedString.Key("com.pinkha.title")
     /// The label of the footnote a run is the mark of.
     static let pinkhaFootnote = NSAttributedString.Key("com.pinkha.footnote")
+    /// Marks a run as `InlineStyleFfi.note`.
+    static let pinkhaNote = NSAttributedString.Key("com.pinkha.note")
     /// Styles this build does not know, as a JSON array string. A string
     /// (not a Swift array) so that UIKit compares runs by value and keeps
     /// equal neighbours together.
@@ -61,6 +63,11 @@ func attributesAreCode(_ attrs: [NSAttributedString.Key: Any], baseFont: UIFont)
     guard attrs[.pinkhaRaw] == nil, let font = attrs[.font] as? UIFont else { return false }
     return font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace)
         && !baseFont.fontDescriptor.symbolicTraits.contains(.traitMonoSpace)
+}
+
+/// Whether a run is underlined by the user: the dashes under a comment are not.
+func isUnderlined(_ attrs: [NSAttributedString.Key: Any]) -> Bool {
+    attrs[.underlineStyle] is Int && Aside.of(attrs) != .comment
 }
 
 /// The face of a run with these attributes: monospaced for code and source

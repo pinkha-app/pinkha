@@ -27,7 +27,15 @@ pub fn update_block(
     let repo = uow.leaves();
     let mut doc = repo.load(leaf_id)?;
     let block = find_block_mut(&mut doc.blocks, block_id).ok_or(PinkhaError::NotFound(block_id))?;
-    block.content = new_content;
+    let before = std::mem::replace(&mut block.content, new_content);
+    // Its text was edited, not its box.
+    let is_same_task = match (&before, &block.content) {
+        (BlockContent::Todo { done: a, .. }, BlockContent::Todo { done: b, .. }) => a == b,
+        _ => false,
+    };
+    if !is_same_task {
+        block.task_mark = None;
+    }
     repo.save(&doc)
 }
 
@@ -109,6 +117,25 @@ pub fn set_list_start(
     repo.save(&leaf)
 }
 
+/// Sets what is in a task's box: ` `, `x`, or a mark such as `/` or `-`.
+pub fn set_task_state(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    block_id: Uuid,
+    state: char,
+) -> Result<(), PinkhaError> {
+    let repo = uow.leaves();
+    let mut leaf = repo.load(leaf_id)?;
+    let block =
+        find_block_mut(&mut leaf.blocks, block_id).ok_or(PinkhaError::NotFound(block_id))?;
+    if !block.set_task_state(state) {
+        return Err(PinkhaError::InvalidOperation(
+            "only a task has a state, of one character".to_string(),
+        ));
+    }
+    repo.save(&leaf)
+}
+
 /// Duplicates a block (with all its descendants) and inserts the copy
 /// directly after the original, at the same level in the tree. Every
 /// block (and child block) in the clone receives a fresh UUID so the
@@ -160,6 +187,7 @@ fn clone_with_fresh_ids(block: &Block) -> Block {
         background_color: block.background_color.clone(),
         text_direction: block.text_direction.clone(),
         list_start: block.list_start,
+        task_mark: block.task_mark,
         children: block.children.iter().map(clone_with_fresh_ids).collect(),
     }
 }

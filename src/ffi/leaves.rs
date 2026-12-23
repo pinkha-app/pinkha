@@ -244,6 +244,26 @@ impl PinkhaApi {
         })
     }
 
+    /// What is in a task's box, as in Markdown: ` `, `x`, `/`, `-`…
+    pub fn set_task_state(
+        &self,
+        leaf_id: String,
+        block_id: String,
+        state: String,
+    ) -> Result<(), PinkhaError> {
+        let leaf = parse_uuid(&leaf_id)?;
+        let block = parse_uuid(&block_id)?;
+        let mut characters = state.chars();
+        let (Some(state), None) = (characters.next(), characters.next()) else {
+            return Err(PinkhaError::InvalidOperation {
+                detail: "a task's box holds one character".to_string(),
+            });
+        };
+        self.edit_leaf(leaf, |uow| {
+            use_cases::set_task_state(uow, leaf, block, state)
+        })
+    }
+
     /// The number a numbered item's list starts at; `None` goes on with the
     /// list before it.
     pub fn set_list_start(

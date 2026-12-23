@@ -23,7 +23,8 @@ extension RichTextEditorCoordinator {
             changed[.backgroundColor] = color.band
             changed[.foregroundColor] = HighlightColor.text
         } else {
-            changed[.backgroundColor] = attributesAreCode(attrs, baseFont: parent.baseFont) ? inlineCodeBackground : nil
+            changed[.backgroundColor] = attributesAreCode(attrs, baseFont: parent.baseFont) ? inlineCodeBackground
+                : attrs[.pinkhaNote] != nil ? Aside.noteBand : nil
             changed[.foregroundColor] = (attrs[.pinkhaColor] as? String ?? parent.blockColor).map(uiColorFromName)
                 ?? parent.themeForegroundColor ?? .label
         }
@@ -69,7 +70,7 @@ extension RichTextEditorCoordinator {
     func applyStyle(_ style: InlineStyleFfi) {
         defer { toolbarActionInProgress = false }
         guard let tv, let attr = tv.attributedText else { return }
-        let range = selectionForToolbar(currentSelection: tv.selectedRange, length: attr.length)
+        var range = selectionForToolbar(currentSelection: tv.selectedRange, length: attr.length)
 
         guard range.length > 0 else {
             applyStyleTyping(tv: tv, style: style)
@@ -105,7 +106,7 @@ extension RichTextEditorCoordinator {
             }
 
         case .underline:
-            let already = attr.attribute(.underlineStyle, at: range.location, effectiveRange: nil) != nil
+            let already = isUnderlined(attr.attributes(at: range.location, effectiveRange: nil))
             if already { m.removeAttribute(.underlineStyle, range: range) }
             else    { m.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
 
@@ -136,6 +137,12 @@ extension RichTextEditorCoordinator {
             attr.enumerateAttributes(in: range) { attrs, r, _ in
                 m.setAttributes(withHighlight(attrs, isAlready ? nil : color), range: r)
             }
+        case .comment, .note:
+            let aside: Aside = style == .comment ? .comment : .note
+            let isAlready = entireRange(in: attr, range: range) { Aside.of($0) == aside }
+            let changed = asAside(attr.attributedSubstring(from: range), isAlready ? nil : aside)
+            m.replaceCharacters(in: range, with: changed)
+            range.length = changed.length
         case .link(let url):
             // Empty URL = remove the link from the selection — same
             // shape as `clearColor` for inline colours. Valid URL =
@@ -151,9 +158,14 @@ extension RichTextEditorCoordinator {
             return
         }
 
+        // A comment takes no other style.
+        m.enumerateAttributes(in: range) { attrs, r, _ in
+            if Aside.of(attrs) == .comment { m.setAttributes(withAside(attrs, .comment), range: r) }
+        }
         tv.textStorage.beginEditing()
         tv.textStorage.setAttributedString(m)
         tv.textStorage.endEditing()
+        knownText = tv.text ?? ""
         tv.selectedRange  = range
         rememberSelection(range, length: m.length)
         save(spans(of: tv.attributedText))
@@ -170,7 +182,7 @@ extension RichTextEditorCoordinator {
         let italic = attrsContainItalic(attrs)
         var changed = attrs
         changed[.pinkhaCode] = on ? true : nil
-        if HighlightColor.of(attrs) == nil { changed[.backgroundColor] = on ? inlineCodeBackground : nil }
+        if HighlightColor.of(attrs) == nil { changed[.backgroundColor] = on ? inlineCodeBackground : attrs[.pinkhaNote] != nil ? Aside.noteBand : nil }
         changed[.font] = on ? monospacedRunFont(parent.baseFont, bold: bold)
                             : fontWithTraits(parent.baseFont, bold: bold, italic: italic)
         return changed
@@ -198,7 +210,7 @@ extension RichTextEditorCoordinator {
                 attrs.removeValue(forKey: .pinkhaObliqueness)
             }
         case .underline:
-            if attrs[.underlineStyle] != nil { attrs.removeValue(forKey: .underlineStyle) }
+            if isUnderlined(attrs) { attrs.removeValue(forKey: .underlineStyle) }
             else { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         case .strikethrough:
             if attrs[.strikethroughStyle] != nil { attrs.removeValue(forKey: .strikethroughStyle) }
@@ -223,6 +235,10 @@ extension RichTextEditorCoordinator {
             let color = HighlightColor(name: name)
             pendingHighlight = (pendingHighlight ?? HighlightColor.of(attrs)) == color ? nil : color
             attrs = withHighlight(attrs, pendingHighlight)
+        case .comment, .note:
+            let aside: Aside = style == .comment ? .comment : .note
+            pendingAside = (pendingAside ?? Aside.of(attrs)) == aside ? nil : aside
+            attrs = withAside(attrs, pendingAside)
         default: break
         }
         tv.typingAttributes = attrs

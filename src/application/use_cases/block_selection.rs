@@ -340,6 +340,12 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
                 styles: vec![],
             }],
         }),
+        BlockContent::Comment { text } if text.is_empty() => Some(vec![]),
+        // Whatever it becomes, it says nothing to others.
+        BlockContent::Comment { text } => Some(vec![InlineText {
+            content: text.clone(),
+            styles: vec![InlineStyle::Comment],
+        }]),
         BlockContent::Divider
         | BlockContent::Breadcrumb
         | BlockContent::Book { .. }
@@ -358,7 +364,7 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
 /// of an image and the cells of a table are such a text.
 fn shows_text_color(content: &BlockContent) -> bool {
     match content {
-        BlockContent::Code { .. } => false,
+        BlockContent::Code { .. } | BlockContent::Comment { .. } => false,
         BlockContent::Image { .. } | BlockContent::Table(_) | BlockContent::Footnote { .. } => true,
         other => own_text(other).is_some(),
     }

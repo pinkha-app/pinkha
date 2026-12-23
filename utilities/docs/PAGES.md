@@ -74,12 +74,14 @@ Georgia, Iowan Old Style, Palatino…) ; un nom inconnu est ignoré.
 | Text | `<p>` ; vide → `<p><br></p>` | retour à la ligne → `<br>` |
 | Heading 1/2/3 | `<h2>`/`<h3>`/`<h4>` | le titre de la feuille est le `<h1>` |
 | Puces, numéros | `<ul>` / `<ol>`, les blocs consécutifs regroupés | enfants imbriqués dans le `<li>` |
-| Todo | `<ul class="todo">`, case **dessinée** (`role="img"`, `aria-label` « Fait » / « À faire ») | jamais d'`<input>` |
+| Todo | `<ul class="todo">`, case **dessinée** (`role="img"`, `aria-label` « Fait », « À faire », « En cours », « Annulé », ou le caractère de la case) | jamais d'`<input>` |
 | Quote | `<blockquote>` | |
 | Encadré (Quote + icône) | `<div class="callout">` + emoji | icône `sf:` → encadré sans icône |
 | Code | `<pre dir="ltr"><code class="language-x">` | langue réduite à `[a-z0-9+#._-]` |
 | Formule | `<div class="formula" role="region" tabindex="0">` + MathML | plus large que la colonne, elle défile ; § 5 bis |
 | Diagramme (code `mermaid`) | `<figure class="diagram">` : `<picture>` et sa source dans `<details>` | § 5 ter ; non dessiné → bloc de code |
+| Commentaire (`%%…%%`, en bloc ou dans un texte) | **rien** | retiré avant le rendu, blocs bruts et titres compris (`for_a_reader`) ; `a_page_never_shows_a_comment` |
+| Note dans le texte (`^[…]`) | comme une note de bas de page | |
 | Divider | `<hr>` | |
 | Image | `<figure class="image w-small|w-medium|w-full|w-free">` + `<figcaption>` | 1/3, 2/3, pleine colonne, ou la largeur libre en `style="width:…%"` ; jamais plus haute que 80 % de l'écran ; `alt` = légende en texte |
 | Verset | `<figure class="verse">` | § 5 |

@@ -197,6 +197,7 @@ public extension LeafViewModel {
                 backgroundColor: node.backgroundColor,
                 textDirection: node.textDirection,
                 listStart: node.listStart,
+                taskMark: node.taskMark,
                 depth: depth
             ))
             if !node.children.isEmpty {

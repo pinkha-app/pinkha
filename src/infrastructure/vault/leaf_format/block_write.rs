@@ -8,11 +8,13 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use crate::domain::aside;
 use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, is_web_address, list_numbers,
 };
 use crate::domain::math;
+use crate::domain::task;
 use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
@@ -210,8 +212,9 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
             return lines;
         }
         BlockContent::Divider => lines.push("---".to_string()),
-        BlockContent::Todo { text, done } => {
-            let marker = format!("{} [{}]", mark.bullet, if *done { 'x' } else { ' ' });
+        BlockContent::Todo { text, .. } => {
+            let state = block.task_state().unwrap_or(task::OPEN);
+            let marker = format!("{} [{state}]", mark.bullet);
             return list_item(&marker, text, block, attributes, reference, env);
         }
         BlockContent::BulletedListItem(text) => {
@@ -294,6 +297,13 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
                 lines.extend(math::block_source(tex).split('\n').map(str::to_string));
             }
             lines.push("$$".to_string());
+        }
+        BlockContent::Comment { text } => {
+            lines.push("%%".to_string());
+            if !text.is_empty() {
+                lines.extend(aside::block_source(text).split('\n').map(str::to_string));
+            }
+            lines.push("%%".to_string());
         }
         BlockContent::Raw { markdown } => lines.extend(markdown.split('\n').map(str::to_string)),
     }
@@ -616,6 +626,7 @@ fn opens_on_its_own(block: &Block) -> bool {
                 | BlockContent::Code { .. }
                 | BlockContent::Table(_)
                 | BlockContent::Math { .. }
+                | BlockContent::Comment { .. }
                 | BlockContent::Footnote { .. }
         )
 }
