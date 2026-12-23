@@ -374,6 +374,85 @@ final class LockedLeafUITests: XCTestCase {
             withVelocity: .slow, thenHoldForDuration: holding)
     }
 
+    /// The group of buttons turns into the exit button, and back: same place,
+    /// same size, whatever the device, the orientation or the status bar.
+    func testTheExitButtonStandsWhereLeafOptionsStood() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        // iPadOS moves the whole bar up when the status bar hides: the button
+        // stays in its group, not at the same height (known limit, #568).
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        for hidesStatusBar in isPad ? ["NO"] : ["NO", "YES"] {
+            let app = launchLongLeaves(arguments: ["-pinkha.settings.readerHidesStatusBar", hidesStatusBar])
+            open("Long Leaf", in: app)
+            for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+                XCUIDevice.shared.orientation = orientation
+                XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+                let options = app.buttons["Leaf options"].firstMatch.frame
+                lock(app).tap()
+                XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+                let exit = exitFullText(app).frame
+                let place = "status bar hidden: \(hidesStatusBar), \(orientation.isLandscape ? "landscape" : "portrait")"
+                XCTAssertEqual(exit.midX, options.midX, accuracy: 1, place)
+                XCTAssertEqual(exit.midY, options.midY, accuracy: 1, place)
+                XCTAssertEqual(exit.width, options.width, accuracy: 1, place)
+                XCTAssertGreaterThanOrEqual(min(exit.width, exit.height), 44, place)
+                keep("exit-\(hidesStatusBar)-\(orientation.rawValue)")
+                exitFullText(app).tap()
+                XCTAssertTrue(lock(app).waitForExistence(timeout: 4))
+            }
+            app.terminate()
+        }
+    }
+
+    /// The text dissolves at the top whichever way it was last scrolled, on an
+    /// open leaf whose bar has retracted as in full text (#568).
+    func testTheTopStaysBlurredWhicheverWayTheLeafScrolls() throws {
+        let app = launchLongLeaves()
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        let bar = app.buttons["Leaf options"].firstMatch.frame
+        func assertBlurred(_ moment: String) throws {
+            Thread.sleep(forTimeInterval: 0.8)
+            let shot = XCUIScreen.main.screenshot().image
+            keep("blur-\(moment)")
+            let top = try sharpness(of: shot, from: bar.minY, to: bar.midY)
+            let middle = try sharpness(of: shot, from: 380, to: 460)
+            XCTAssertLessThan(Double(top), Double(middle) * 0.6, "\(moment): the text under the bar is sharp")
+        }
+        drag(app, from: 0.7, to: 0.3)
+        try assertBlurred("retracted")
+        drag(app, from: 0.4, to: 0.6)
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        try assertBlurred("full text at rest")
+        drag(app, from: 0.7, to: 0.3)
+        try assertBlurred("full text scrolled down")
+        drag(app, from: 0.4, to: 0.6)
+        try assertBlurred("full text scrolled up")
+    }
+
+    /// The strongest step in brightness between neighbouring pixels, over the
+    /// left of the screen, where no button stands. Sharp text has steep edges.
+    private func sharpness(of image: UIImage, from top: CGFloat, to bottom: CGFloat) throws -> Int {
+        let source = try XCTUnwrap(image.cgImage), scale = CGFloat(source.width) / image.size.width
+        let area = CGRect(x: 20 * scale, y: top * scale, width: 200 * scale, height: (bottom - top) * scale)
+        let strip = try XCTUnwrap(source.cropping(to: area.integral))
+        let width = strip.width, height = strip.height
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(strip, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var steepest = 0
+        for y in 0..<height {
+            for x in 1..<width {
+                let index = y * width + x
+                steepest = max(steepest, abs(Int(pixels[index]) - Int(pixels[index - 1])))
+            }
+        }
+        return steepest
+    }
+
     private func title(_ text: String, _ app: XCUIApplication) -> XCUIElement {
         app.textViews.matching(NSPredicate(format: "value == %@", text)).firstMatch
     }

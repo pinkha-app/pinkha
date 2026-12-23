@@ -40,38 +40,11 @@ struct ContentView: View {
     @State private var swipeUpHapticFired = false
 
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Keeps the exit button until it has faded out.
-    @State private var exitButtonLingers = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             tabsChrome
             vaultOverlay
-            // Floating exit button — only visible in reader mode. Sits
-            // in the top-right safe-area so it doesn't overlap the leaf
-            // content the user is reading. Glass capsule mirrors the
-            // CreateBubble's surface vocabulary.
-            //
-            // It stays for the length of its fade: a glass view that is
-            // removed goes in one frame, whatever its transition says (iOS
-            // 27.3). No longer than that, or VoiceOver would read it out.
-            if readerMode.isActive || exitButtonLingers {
-                readerExitButton
-                    .opacity(readerMode.isActive ? 1 : 0)
-                    .animation(ReaderMode.exitButtonDeparture, value: readerMode.isActive)
-                    .allowsHitTesting(readerMode.isActive)
-                    .padding(.trailing, 16)
-                    .padding(.top, 8)
-                    .transition(.asymmetric(
-                        insertion: exitButtonEntrance.animation(ReaderMode.exitButtonArrival),
-                        removal: .identity))
-            }
-        }
-        .task(id: readerMode.isActive) {
-            guard !readerMode.isActive else { return exitButtonLingers = true }
-            try? await Task.sleep(for: .milliseconds(200))
-            if !Task.isCancelled { exitButtonLingers = false }
         }
         // Multi-finger long-press gesture installed at the window
         // level — sees every touch without participating in hit-testing.
@@ -442,29 +415,6 @@ struct ContentView: View {
     private var shouldShowAccessory: Bool {
         guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
         return composer.currentContext == .root
-    }
-
-    /// The discoverable escape hatch — top-right floating capsule with
-    /// the `eyeglasses.slash` glyph. Tap = exit reader mode, and unlock the
-    /// leaf when its lock had brought reader mode on. Pairs with
-    /// the multi-finger long-press for users who forget the gesture.
-    private var readerExitButton: some View {
-        Button { readerMode.exit() } label: {
-            Image(systemName: "eyeglasses.slash")
-                .font(.title3.weight(.regular))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
-        .accessibilityLabel(readerMode.automaticLeafId == nil
-            ? "Exit reader mode"
-            : "Exit reader mode and unlock the leaf")
-    }
-
-    private var exitButtonEntrance: AnyTransition {
-        reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity)
     }
 
     // ── Root tabs ────────────────────────────────────────────────────────

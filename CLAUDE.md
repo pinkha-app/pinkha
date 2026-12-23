@@ -751,34 +751,40 @@ Ce qui est établi et ce qui ne l'est pas :
 
 ### Mode lecture : les barres s'effacent sur place, elles ne partent pas (#568)
 
-`ReaderChromeFade` fond la barre de navigation, la barre d'onglets et la bulle
-de création sans les retirer. **Ne pas revenir à `.toolbar(.hidden)`** : la barre
-quitte la mise en page d'un coup, sans animation, la zone sûre bouge et le texte
-avec, et le flou des deux bords — dessiné là où une barre recouvre la liste —
+**Ne pas revenir à `.toolbar(.hidden)`** : la barre quitte la mise en page d'un
+coup, sans animation, la zone sûre bouge et le texte avec, et le flou des bords
 disparaît. Comme aucune zone sûre ne change, la boucle du gel décrite plus haut
 n'a rien à se mettre sous la dent.
 
-- **On fond le contenu des barres, pas les barres.** Mesuré sur iOS 27.3 :
-  `navigationBar.alpha` à 0 sort la barre de la zone sûre (saut de 54 pt), et
-  UIKit la remet à 1 quand la barre d'état se cache.
-- **Opacité 0,011, pas 0.** Sous 0,01, la liste perd son flou. À 0,011 personne
-  ne voit la barre, mais le doigt et VoiceOver l'atteindraient encore :
-  l'interaction et l'accessibilité se coupent donc explicitement.
-- **Le glissement de 10 pt passe par `sublayerTransform`** : déplacer la barre
-  elle-même déplacerait la zone sûre. Rien ne glisse avec Mouvement réduit.
-- **Le rythme vit dans `ReaderMode`** (0,5 s à l'aller, 0,35 s au retour), posé
-  par `withAnimation` ; `context.animate` le porte jusqu'à UIKit.
+- **En haut**, la barre de navigation reste et ne garde qu'un bouton,
+  `readerToolbar`, là où se tenait « … ». C'est un élément de la barre, pas un
+  bouton flottant : le système le place sur tout appareil, et rétrécit le groupe
+  en lui puis l'en fait ressortir. Elle ne se minimise pas en plein texte :
+  c'est la sortie.
+- **En bas**, `ReaderChromeFade` fond la barre d'onglets et la bulle de création.
+  Opacité **0,011, pas 0** : sous 0,01, la liste perd son flou (mesuré sur
+  iOS 27.3). Personne ne la voit, mais le doigt et VoiceOver l'atteindraient
+  encore : l'interaction et l'accessibilité se coupent explicitement. Le
+  glissement de 10 pt passe par `sublayerTransform`, car déplacer la barre
+  déplacerait la zone sûre ; rien ne glisse avec Mouvement réduit.
+- **Le rythme vit dans `ReaderMode`**, posé par `withAnimation`. Déverrouiller et
+  sortir se font dans **une seule** modification : un déverrouillage à part
+  atteint la barre le premier et lui enlève son animation.
 - `LeafNavBarMinimizationModifier` ne se retire **jamais** : son ancien
   `active: false` changeait de branche, reconstruisait la liste et renvoyait le
   lecteur en haut de la feuille. Même raison pour les rangées « Ajouter un
   bloc » et « Ajouter une couverture / une icône », qui deviennent invisibles au
   lieu de partir.
-- Défiler en plein texte minimise la barre sans qu'on le voie :
-  `controlsReturning` la rouvre au retour des commandes, et seulement là (à
-  l'aller, elle réapparaîtrait d'un coup avant de fondre).
 - Limite connue, **iPad seulement** : avec « masquer la barre d'état »
   (éteint par défaut), iPadOS retire la hauteur de cette barre de la zone sûre et
   le texte bouge d'autant. Rien de tel sur iPhone.
+
+**Le flou du haut est là tout le temps** (`SteadyScrollEdges`), feuille ordinaire
+comprise. Il suivait la barre : 156 pt sous la barre ouverte, 102 une fois
+qu'elle s'est rétractée. Une `UIScrollEdgeElementContainerInteraction` se tient à
+la place de la barre ouverte et ne part jamais. Il lui faut le cadre de la barre
+**et du verre** à plus de 0,01 d'opacité : une étiquette, une image ou un bouton
+ne suffisent pas (douze configurations mesurées). Elle ne touche aucun inset.
 
 ### Quand deux hypothèses tombent, instrumenter
 

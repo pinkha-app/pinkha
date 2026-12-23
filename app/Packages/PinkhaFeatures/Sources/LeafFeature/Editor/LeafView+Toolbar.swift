@@ -211,6 +211,25 @@ public extension LeafView {
         }
     }
 
+    /// All that is left of the bar in reader mode: the way out, standing
+    /// where « … » stood. An item of the bar rather than a floating button, so
+    /// the system places it, and shrinks the group into it and grows it back.
+    @ToolbarContentBuilder
+    var readerToolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button { readerMode.exit() } label: {
+                Image(systemName: "eyeglasses.slash")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            // The size of « … », glass included.
+            .buttonStyle(.plain)
+            .accessibilityLabel(readerMode.automaticLeafId == nil
+                ? "Exit reader mode"
+                : "Exit reader mode and unlock the leaf")
+        }
+    }
+
     /// Generic SwiftUI `Binding` that reads / writes a single field
     /// of `vm.readerSettings` and persists through `saveReaderSettings`
     /// on every set. Used by `ReaderThemeCustomizationSheet` so each

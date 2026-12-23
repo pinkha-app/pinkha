@@ -240,6 +240,8 @@ public struct LeafView: View {
                     overlayButtons
                 }
             }
+
+            SteadyScrollEdges().ignoresSafeArea()
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
@@ -634,20 +636,25 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
-        .toolbar { if isSelecting { selectionToolbar } else { documentToolbar } }
-        // Reader mode : the navigation bar, the tab bar and the create bubble
-        // fade out where they stand. Never `.toolbar(.hidden)`: it takes the
-        // bars out of the layout, so the text moves, the blur they cast on
-        // both edges goes with them, and nothing can animate it. The floating
-        // exit button at the root (ContentView) is the visible way back ; the
-        // multi-finger long-press still toggles.
+        .toolbar {
+            if readerMode.isActive { readerToolbar }
+            else if isSelecting { selectionToolbar }
+            else { documentToolbar }
+        }
+        .navigationBarBackButtonHidden(readerMode.isActive)
+        // Reader mode : the tab bar and the create bubble fade out where they
+        // stand, and the navigation bar gives up its items but one
+        // (`readerToolbar`). Never `.toolbar(.hidden)`: it takes the bars out
+        // of the layout, so the text moves, the blur they cast on both edges
+        // goes with them, and nothing can animate it.
         .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
         // iOS 27 opt-in: the nav bar auto-minimises when the user scrolls
         // down through a long doc (Safari-style) and restores when they
         // reverse direction. iOS 26 falls back to the fixed nav bar (no-op).
         // Never taken off, not even in reader mode: that rebuilt the list
-        // and sent the reader back to the top of the leaf.
-        .modifier(LeafNavBarMinimizationModifier(staysExpanded: isSelecting))
+        // and sent the reader back to the top of the leaf. The bar stays open
+        // there: it holds the way out.
+        .modifier(LeafNavBarMinimizationModifier(staysExpanded: isSelecting || readerMode.isActive))
         // Dims the home indicator while reading.
         .persistentSystemOverlays(readerMode.isActive ? .hidden : .automatic)
         // Per-doc accent overrides the global setting for the whole

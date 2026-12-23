@@ -2,12 +2,13 @@ import SwiftUI
 import UIKit
 import PinkhaCore
 
-/// Fades the system bars around a leaf for reader mode, and brings them back.
+/// Fades the tab bar and the create bubble around a leaf for reader mode, and
+/// brings them back. (The navigation bar keeps one item, `readerToolbar`.)
 ///
 /// SwiftUI can only take a bar away (`.toolbar(.hidden)`): it leaves the
 /// layout at once, without animating, the safe area changes and the text with
 /// it, and the scroll edge effect — drawn where a bar overlaps the list —
-/// disappears. Here the bars keep their place and only stop being seen, so
+/// disappears. Here the bar keeps its place and only stops being seen, so
 /// nothing in the leaf is laid out again and the text still dissolves at both
 /// ends of the screen. No safe area moves, so this cannot feed the loop
 /// described in `LeafNavBarMinimizationModifier` either.
@@ -36,19 +37,17 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
         /// unmounts a leaf, then mounts the next one a run-loop turn later.
         private static let pageSwapGrace: Duration = .milliseconds(120)
 
-        /// The leaf that last came on screen in each navigation and tab
-        /// controller. It alone speaks for their bars: a leaf that has left
-        /// does not bring back what the next one hides.
-        private static let speakers = NSMapTable<UIViewController, Fader>.weakToWeakObjects()
+        /// The leaf that last came on screen in each tab controller. It alone
+        /// speaks for the bar: a leaf that has left does not bring back what
+        /// the next one hides.
+        private static let speakers = NSMapTable<UITabBarController, Fader>.weakToWeakObjects()
 
         var isHidden: Bool {
             didSet { if isOnScreen { settleBars() } }
         }
         private var isOnScreen = false
         /// Kept for the way out, when the leaf may already be detached.
-        private var containers: [WeakContainer] = []
-
-        private struct WeakContainer { weak var controller: UIViewController? }
+        private weak var tabs: UITabBarController?
 
         init(isHidden: Bool) {
             self.isHidden = isHidden
@@ -61,10 +60,8 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             isOnScreen = true
-            containers = [navigationController, tabBarController].map(WeakContainer.init)
-            for case let controller? in containers.map(\.controller) {
-                Self.speakers.setObject(self, forKey: controller)
-            }
+            tabs = tabBarController
+            if let tabs { Self.speakers.setObject(self, forKey: tabs) }
             settleBarsAlongsideTransition()
         }
 
@@ -87,37 +84,24 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
         }
 
         private func settleBars() {
-            for case let controller? in containers.map(\.controller) {
-                let speaker = Self.speakers.object(forKey: controller)
-                let hides = speaker.map { $0.isOnScreen && $0.isHidden } ?? false
-                let drifts = hides && !UIAccessibility.isReduceMotionEnabled
-                for bar in Self.bars(of: controller) {
-                    // The sublayers, not the bar: a bar that moves is a safe
-                    // area that moves.
-                    bar.view.layer.sublayerTransform = drifts
-                        ? CATransform3DMakeTranslation(0, bar.away * Self.drift, 0)
-                        : CATransform3DIdentity
-                    // Its contents, not the bar: UIKit sets a navigation
-                    // bar's own alpha back to 1 when the status bar hides.
-                    for part in bar.view.subviews { part.alpha = hides ? Self.unseen : 1 }
-                    bar.view.isUserInteractionEnabled = !hides
-                    bar.view.accessibilityElementsHidden = hides
-                }
-            }
-        }
-
-        /// What `controller` draws around its content, and which way it eases
-        /// off. A tab controller's bar and its accessory share one container,
-        /// beside the selected screen; on iPad that container holds the
-        /// floating bar at the top, which `tabBar` does not name.
-        private static func bars(of controller: UIViewController) -> [(view: UIView, away: CGFloat)] {
-            if let navigation = controller as? UINavigationController {
-                return [(navigation.navigationBar, -1)]
-            }
-            guard let tabs = controller as? UITabBarController, let screen = tabs.selectedViewController?.view
-            else { return [] }
+            guard let tabs, let screen = tabs.selectedViewController?.view else { return }
+            let hides = Self.speakers.object(forKey: tabs).map { $0.isOnScreen && $0.isHidden } ?? false
+            let drifts = hides && !UIAccessibility.isReduceMotionEnabled
+            // Towards the edge it stands at: the top on iPad.
             let away: CGFloat = tabs.traitCollection.userInterfaceIdiom == .pad ? -1 : 1
-            return tabs.view.subviews.filter { !screen.isDescendant(of: $0) }.map { ($0, away) }
+            // The bar and the create bubble share one container, beside the
+            // selected screen; on iPad it holds the floating bar at the top,
+            // which `tabBar` does not name.
+            for container in tabs.view.subviews where !screen.isDescendant(of: container) {
+                // The sublayers, not the container: a bar that moves is a
+                // safe area that moves.
+                container.layer.sublayerTransform = drifts
+                    ? CATransform3DMakeTranslation(0, away * Self.drift, 0)
+                    : CATransform3DIdentity
+                for part in container.subviews { part.alpha = hides ? Self.unseen : 1 }
+                container.isUserInteractionEnabled = !hides
+                container.accessibilityElementsHidden = hides
+            }
         }
     }
 }

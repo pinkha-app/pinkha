@@ -160,29 +160,10 @@ struct LeafNavBarMinimizationModifier: ViewModifier {
     /// rebuild the list and lose its position.
     var staysExpanded = false
 
-    @Environment(ReaderMode.self) private var readerMode
-    /// A reader who scrolled in full text minimised the bar without seeing
-    /// it: asking for the controls has to bring it back open. Only then, not
-    /// on the way in, where it would flash open before fading.
-    @State private var controlsReturning = false
-    /// Time for the bar to open; it then stays open until the next scroll.
-    private static let openingTime: Duration = .milliseconds(500)
-
     func body(content: Content) -> some View {
-        minimizing(content)
-            .onChange(of: readerMode.isActive) { _, isReading in controlsReturning = !isReading }
-            .task(id: controlsReturning) {
-                guard controlsReturning else { return }
-                try? await Task.sleep(for: Self.openingTime)
-                controlsReturning = false
-            }
-    }
-
-    @ViewBuilder
-    private func minimizing(_ content: Content) -> some View {
         if #available(iOS 27.0, *) {
             content
-                .toolbarMinimizationBehavior(staysExpanded || controlsReturning ? .never : .onScrollDown, for: .navigationBar)
+                .toolbarMinimizationBehavior(staysExpanded ? .never : .onScrollDown, for: .navigationBar)
                 // Coupe l'aller d'une boucle de mise en page qui gelait l'app
                 // au changement d'onglet depuis une note.
                 //

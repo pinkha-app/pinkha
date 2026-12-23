@@ -45,11 +45,6 @@ public final class ReaderMode {
     /// Quicker: the reader asked for the controls and is waiting for them.
     public static let leaving: Animation = .easeOut(duration: 0.35)
 
-    /// The exit button comes once the bars have mostly gone, and goes before
-    /// they are back: it stands where the leaf's own buttons are.
-    public static let exitButtonArrival: Animation = .easeOut(duration: 0.35).delay(0.35)
-    public static let exitButtonDeparture: Animation = .easeOut(duration: 0.15)
-
     private func setActive(_ active: Bool) {
         withAnimation(active ? Self.entering : Self.leaving) { isActive = active }
     }
@@ -71,10 +66,12 @@ public final class ReaderMode {
         guard isActive else { return }
         let unlock = automatic?.unlock
         automatic = nil
-        // Before the bars come back, and not animated: they come back with
-        // the lock already open.
-        unlock?()
-        setActive(false)
+        // One change, not two: an unlock on its own reaches the bar first and
+        // takes its animation away.
+        withAnimation(Self.leaving) {
+            unlock?()
+            isActive = false
+        }
         Haptic.soft()
     }
 
