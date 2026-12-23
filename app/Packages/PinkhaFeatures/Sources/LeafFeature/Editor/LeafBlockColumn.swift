@@ -10,6 +10,10 @@ import PinkhaFFI
 // Everything that places a block on the page now lives here, and both the
 // leaf's `documentList` and `ReaderThemePreview` are built from it.
 
+enum LeafBlockMetrics {
+    static let indentStep: CGFloat = 24
+}
+
 /// One block as the leaf lays it out: indentation by depth, then the block's
 /// own row view. `accessory` is the selection button in the leaf's edit mode.
 struct LeafBlockRow<Accessory: View>: View {
@@ -17,24 +21,41 @@ struct LeafBlockRow<Accessory: View>: View {
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
     let cb: BlockCallbacks
+    /// The block's number when it is a numbered item (`numberedListOrdinal`).
+    var ordinal: Int? = nil
     /// False renders the block as a locked leaf does: no placeholder in an
     /// empty block, nothing editable.
     let editable: Bool
     let interactive: Bool
+    /// Off in selection mode: the long press that opens the menu is the one
+    /// that lifts the block to move it.
+    var offersMenu = true
+    /// The surface drawn under the block in selection mode.
+    var card: Color?
     @ViewBuilder let accessory: Accessory
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             accessory
-            // The Rust domain nests blocks in `Block.children`; the editor
-            // flattens the tree and shifts each level 20 pt to the right.
-            if block.depth > 0 {
-                Spacer().frame(width: CGFloat(block.depth) * 20)
-            }
             BlockRowView(block: $block, autoFocusId: $autoFocusId,
-                         autoFocusOffset: $autoFocusOffset, cb: cb)
+                         autoFocusOffset: $autoFocusOffset, ordinal: ordinal, cb: cb,
+                         offersMenu: offersMenu)
                 .disabled(!editable)
                 .allowsHitTesting(interactive)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    if let card {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(card)
+                            .padding(.vertical, 1)
+                            .padding(.horizontal, -8)
+                    }
+                }
+                // The Rust domain nests blocks in `Block.children`; the editor
+                // flattens the tree and shifts each level by the same step. A
+                // spacer here counted the stack's own spacing once more, for
+                // the first level only.
+                .padding(.leading, CGFloat(block.depth) * LeafBlockMetrics.indentStep)
         }
     }
 }

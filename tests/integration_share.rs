@@ -261,7 +261,7 @@ fn an_image_travels_with_the_leaf_under_a_new_name() {
     fs::write(images.join("photo.heic"), b"HEIC-ORIGINAL").expect("image file");
     sender_api.add_block(
         trip.clone(),
-        json!({"Image": {"file": "photo.heic", "caption": [{"content": "Lisbon", "styles": []}], "width": "Small"}})
+        json!({"Image": {"file": "photo.heic", "caption": [{"content": "Lisbon", "styles": []}], "width": "Small", "pixels": 300}})
             .to_string(),
     )
     .expect("image block");
@@ -287,6 +287,7 @@ fn an_image_travels_with_the_leaf_under_a_new_name() {
         b"HEIC-ORIGINAL"
     );
     assert_eq!(block["width"], "Small");
+    assert_eq!(block["pixels"], 300, "a free width travels too");
     assert_eq!(block["caption"][0]["content"], "Lisbon");
 }
 

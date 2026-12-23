@@ -43,10 +43,14 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   verse. Blocks nest.
 - **Inline styles**: bold, italic, underline, strikethrough, links, nine
   colours, highlight. Block colour too.
-- **Markdown shortcuts while typing**: `# ` `## ` `### ` `> ` `!! ` `[ ] ` `---`.
+- **Markdown shortcuts while typing**: `# ` `## ` `### ` `> ` `!! ` `[ ] ` `- ` `* ` `1. ` `---`. Undo gives the typed characters back.
+- **Slash menu**: `/` at the start of a block or after a space changes the block's type; it filters as you type, in English or French, accents ignored.
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
+- **Locked leaves**: lock a leaf to read it safely. Two settings, off by
+  default, lock a leaf by itself when you leave it and show locked leaves in
+  full text, without any controls; leaving that full text unlocks the leaf.
 - **Images**: from Photos, the camera, Files or the pasteboard, kept at full
-  resolution; three widths, a caption, full screen with zoom. HEIC photos are
+  resolution; resized by dragging their edge, a caption, full screen with zoom. HEIC photos are
   stored as JPEG, which Obsidian can show. No image or cover keeps where it
   was taken: GPS and place names are removed, without recompressing a JPEG.
 - **Verses of La Bible ONT**: pick a passage from
@@ -64,7 +68,8 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   gallery, list), each with its own filters and sort. The Books tab sorts
   them like the Library: by hand, name, creation, last change, or the date
   their latest page was published.
-- **Turning pages**: inside a book, swipe to the previous or next leaf.
+- **Turning pages**: inside a book, swipe to the previous or next leaf. Give a
+  book a next book, and the swipe goes on into it.
 - **Shelves** nest. Leaves can be pinned, sorted by hand or by date.
 - **Search** across leaves, books and shelves at once. It forgives accents,
   apostrophes and transliteration.

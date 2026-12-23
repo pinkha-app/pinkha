@@ -11,77 +11,143 @@ use crate::application::book_use_cases;
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::application::use_cases as leaf_use_cases;
-use crate::domain::book::{PropertyType, PropertyValue};
+use crate::domain::book::{Book, PropertyType, PropertyValue};
+use crate::domain::leaf::InlineText;
+use crate::domain::parser::parse_inline;
 
-/// Updates a book entry's values and — when the row is backed by a
-/// leaf (`entry.leaf_id` is `Some`) and the supplied values touch the
-/// book's Title property — propagates the new title to the underlying
-/// leaf.
+/// Updates a row's cells. A row bound to a leaf has the leaf's title
+/// (`Book::adopt_leaf_titles`), so a new name typed in its Title cell renames
+/// the leaf, and the row stores the title the leaf ends up with.
 ///
-/// Fixes the long-standing UX bug where renaming a row in the book view
-/// left the corresponding note's name untouched. Idempotent: re-applying the
-/// same title is a no-op writer-side because `update_leaf_title` always
-/// re-parses and re-saves.
-///
-/// Truly cross-domain: touches both the book repository (for the entry
-/// update) and the leaf repository (for the title propagation). When the
-/// underlying `UnitOfWork` is transactional, both writes commit or roll back
-/// together.
+/// Cross-domain: it touches both the book repository (the row) and the leaf
+/// repository (the title, the publish date). When the underlying
+/// `UnitOfWork` is transactional, both commit or roll back together.
 pub fn update_entry_propagating_title(
     uow: &dyn UnitOfWork,
     book_id: Uuid,
     entry_id: Uuid,
-    values: HashMap<Uuid, PropertyValue>,
+    mut values: HashMap<Uuid, PropertyValue>,
 ) -> Result<(), PinkhaError> {
-    // Capture the entry's leaf link and the book's Title property
-    // before we mutate anything — the post-write reload would still give us
-    // the same data, but doing it upfront keeps the function easy to read.
     let db = uow.books().load(book_id)?;
-    let leaf_id = db
+    let entry = db
         .entries
         .iter()
         .find(|e| e.id == entry_id)
-        .ok_or(PinkhaError::NotFound(entry_id))?
-        .leaf_id;
-    let title_prop_id = db
-        .properties
-        .iter()
-        .find(|p| matches!(p.type_, PropertyType::Title))
-        .map(|p| p.id);
+        .ok_or(PinkhaError::NotFound(entry_id))?;
+    let leaf_id = db.row_leaf(entry);
 
-    // Perform the entry update.
-    book_use_cases::update_entry(uow, book_id, entry_id, values.clone())?;
-
-    // Propagate to the leaf title when applicable.
-    //
-    // `NotFound` is swallowed on both propagations below: `Entry.leaf_id`
-    // can dangle when the backing leaf was trashed or purged while its row
-    // stayed in the book. The entry write above is already committed, so
-    // propagating a `NotFound` upward would report the whole edit as failed
-    // while it actually persisted — the UI would then show a stale value
-    // that "comes back" on the next reload. Same treatment as
-    // `delete_book_cascade` / `restore_book_cascade` / `set_published_at_source`.
-    if let (Some(leaf_id), Some(title_id)) = (leaf_id, title_prop_id)
-        && let Some(PropertyValue::Title(spans)) = values.get(&title_id)
+    // A bound leaf can be missing: trashed or purged while its row stayed.
+    // The row is then edited on its own.
+    let leaf = match leaf_id.map(|id| uow.leaves().load(id)) {
+        Some(Ok(leaf)) => Some(leaf),
+        None | Some(Err(PinkhaError::NotFound(_))) => None,
+        Some(Err(e)) => return Err(e),
+    };
+    let mut renamed = None;
+    if let (Some(leaf), Some(column)) = (&leaf, db.title_property())
+        && let Some(PropertyValue::Title(typed)) = values.get(&column)
     {
-        let plain: String = spans.iter().map(|t| t.content.as_str()).collect();
-        match leaf_use_cases::update_leaf_title(uow, leaf_id, &plain) {
+        let title = title_after_edit(&leaf.title, typed);
+        if title != leaf.title {
+            renamed = Some(title.clone());
+        }
+        values.insert(column, PropertyValue::Title(title));
+    }
+
+    let published = db.source_publish_date(&values);
+    book_use_cases::update_entry(uow, book_id, entry_id, values)?;
+
+    if let (Some(leaf), Some(title)) = (&leaf, renamed) {
+        set_leaf_title_with_rows(uow, leaf.id, title)?;
+    }
+
+    // The publish date follows when the book has a source column:
+    // `update_entry` already synced the row's `published_at`, and the leaf
+    // agrees so that the Library's sorts match the book's.
+    if let (Some(leaf), Some(published)) = (&leaf, published) {
+        match leaf_use_cases::update_leaf_published_at(uow, leaf.id, published) {
             Ok(()) | Err(PinkhaError::NotFound(_)) => {}
             Err(e) => return Err(e),
         }
     }
-
-    // Propagate the publish date when the book has a source column —
-    // `update_entry` already synced the entry's `published_at`; the
-    // backing leaf follows so home-view sorts agree with the DB view.
-    if let (Some(leaf_id), Some(published)) = (leaf_id, db.source_publish_date(&values)) {
-        match leaf_use_cases::update_leaf_published_at(uow, leaf_id, published) {
-            Ok(()) | Err(PinkhaError::NotFound(_)) => {}
-            Err(e) => return Err(e),
-        }
-    }
-
     Ok(())
+}
+
+/// The leaf's title once its row's cell reads `typed`. The cell comes back
+/// with every edit of the row, whichever column changed: when it still reads
+/// as the leaf does, the leaf keeps its title and its styles. Plain text goes
+/// through the inline shorthands, as a title typed in the leaf does.
+fn title_after_edit(current: &[InlineText], typed: &[InlineText]) -> Vec<InlineText> {
+    if plain(typed) == plain(current) {
+        current.to_vec()
+    } else if typed.iter().all(|run| run.styles.is_empty()) {
+        parse_inline(&plain(typed))
+    } else {
+        typed.to_vec()
+    }
+}
+
+fn plain(runs: &[InlineText]) -> String {
+    runs.iter().map(|run| run.content.as_str()).collect()
+}
+
+/// Renames a leaf, and the rows bound to it (#542). The rows are read with
+/// their leaf's title anyway (`load_book_for_reading`); keeping the stored
+/// copy equal keeps every reader of the stored rows right too.
+pub fn update_leaf_title_with_rows(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    new_title: &str,
+) -> Result<(), PinkhaError> {
+    set_leaf_title_with_rows(uow, leaf_id, parse_inline(new_title))
+}
+
+fn set_leaf_title_with_rows(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    title: Vec<InlineText>,
+) -> Result<(), PinkhaError> {
+    let mut leaf = uow.leaves().load(leaf_id)?;
+    leaf.title = title.clone();
+    uow.leaves().save(&leaf)?;
+
+    for mut book in books_mentioning(uow, leaf_id)? {
+        let Some(column) = book.title_property() else {
+            continue;
+        };
+        let cell = PropertyValue::Title(title.clone());
+        let bound: Vec<Uuid> = book
+            .entries
+            .iter()
+            .filter(|e| book.row_leaf(e) == Some(leaf_id) && e.values.get(&column) != Some(&cell))
+            .map(|e| e.id)
+            .collect();
+        if bound.is_empty() {
+            continue;
+        }
+        for entry in book.entries.iter_mut().filter(|e| bound.contains(&e.id)) {
+            entry.values.insert(column, cell.clone());
+        }
+        uow.books().save(&book)?;
+    }
+    Ok(())
+}
+
+/// The live books that may bind `leaf_id`, loaded as stored.
+pub(super) fn books_mentioning(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+) -> Result<Vec<Book>, PinkhaError> {
+    let mut books = Vec::new();
+    for meta in uow.books().candidate_books_for_leaf(leaf_id)? {
+        match uow.books().load(meta.id) {
+            Ok(book) => books.push(book),
+            // Composted between the listing and the load.
+            Err(PinkhaError::NotFound(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(books)
 }
 
 /// Soft-deletes a shelf together with every leaf filed in it AND every
@@ -130,7 +196,7 @@ pub fn delete_shelf_cascade(uow: &dyn UnitOfWork, shelf_id: Uuid) -> Result<u32,
 pub fn delete_book_cascade(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<u32, PinkhaError> {
     // Load before deleting — `load` only sees active books.
     let db = uow.books().load(book_id)?;
-    let leaf_ids: Vec<Uuid> = db.entries.iter().filter_map(|e| e.leaf_id).collect();
+    let leaf_ids = leaves_of_live_rows(&db);
     book_use_cases::delete_book(uow, book_id)?;
 
     let mut deleted: u32 = 0;
@@ -155,7 +221,7 @@ pub fn restore_book_cascade(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<u32, 
     let db = uow.books().load(book_id)?;
 
     let mut restored: u32 = 0;
-    for leaf_id in db.entries.iter().filter_map(|e| e.leaf_id) {
+    for leaf_id in leaves_of_live_rows(&db) {
         match leaf_use_cases::restore_leaf(uow, leaf_id) {
             Ok(()) => restored += 1,
             // Active (nothing to restore) or purged (nothing left).
@@ -164,6 +230,16 @@ pub fn restore_book_cascade(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<u32, 
         }
     }
     Ok(restored)
+}
+
+/// A discarded row's leaf is not one of the book's pages any more: it may
+/// have moved to another book.
+fn leaves_of_live_rows(book: &Book) -> Vec<Uuid> {
+    book.entries
+        .iter()
+        .filter(|e| !e.is_deleted())
+        .filter_map(|e| book.row_leaf(e))
+        .collect()
 }
 
 /// Sets (or clears with `None`) the Date column that drives every row's
@@ -215,7 +291,7 @@ pub fn set_published_at_source(
             entry.published_at = new_published.clone();
             touched += 1;
         }
-        if let Some(leaf_id) = entry.leaf_id {
+        if let (Some(leaf_id), false) = (entry.leaf_id, entry.is_deleted()) {
             leaf_updates.push((leaf_id, new_published));
         }
     }
@@ -245,12 +321,7 @@ pub fn update_leaf_published_at_with_rows(
     new_published_at: String,
 ) -> Result<(), PinkhaError> {
     leaf_use_cases::update_leaf_published_at(uow, leaf_id, new_published_at.clone())?;
-    for meta in uow.books().candidate_books_for_leaf(leaf_id)? {
-        let mut book = match uow.books().load(meta.id) {
-            Ok(book) => book,
-            Err(PinkhaError::NotFound(_)) => continue,
-            Err(e) => return Err(e),
-        };
+    for mut book in books_mentioning(uow, leaf_id)? {
         if book.published_at_source.is_some() {
             continue;
         }
@@ -273,32 +344,6 @@ pub fn update_leaf_published_at_with_rows(
     Ok(())
 }
 
-/// Files an existing leaf as a row of a book **without changing its
-/// dates**. The row takes the leaf's creation and publish dates, not the
-/// moment it was filed: a leaf written in March and filed in December still
-/// sorts as March in the book.
-///
-/// It used to go through `add_entry_with_leaf`, which stamps the row with
-/// "now" — so every leaf filed after the fact jumped to the top of a book
-/// sorted by date (seen on device, 2026-12-16).
-pub fn attach_leaf_to_book(
-    uow: &dyn UnitOfWork,
-    book_id: Uuid,
-    leaf_id: Uuid,
-    values: HashMap<Uuid, PropertyValue>,
-) -> Result<crate::domain::book::Entry, PinkhaError> {
-    let leaf = uow.leaves().load_meta(leaf_id)?;
-    let created_at = Some(leaf.created_at).filter(|c| !c.is_empty());
-    book_use_cases::add_entry_with_leaf_dated(
-        uow,
-        book_id,
-        values,
-        leaf_id,
-        created_at,
-        leaf.published_at,
-    )
-}
-
 /// Creates a fresh leaf and files it as a new row of `book_id` in one
 /// operation — the book "+" button and the create-note-in-book
 /// sheet both go through here.
@@ -307,7 +352,7 @@ pub fn attach_leaf_to_book(
 /// automatically when the book defines them:
 /// - the hidden [`PAGE_LINK_PROPERTY`] Text column receives the new
 ///   leaf's UUID (Notion-style "row = page" back-link),
-/// - the Title column receives `title` as a single plain span.
+/// - the Title column receives the leaf's title.
 ///
 /// The entry also stores `leaf_id` so title edits propagate through
 /// [`update_entry_propagating_title`]. Returns `(leaf_id, entry_id)`.
@@ -318,7 +363,6 @@ pub fn create_leaf_in_book(
     extra_values: HashMap<Uuid, PropertyValue>,
 ) -> Result<(Uuid, Uuid), PinkhaError> {
     use crate::domain::book::PAGE_LINK_PROPERTY;
-    use crate::domain::leaf::InlineText;
 
     // Load the schema first so a bad `book_id` fails before any write.
     let db = uow.books().load(book_id)?;
@@ -329,20 +373,8 @@ pub fn create_leaf_in_book(
     if let Some(page_prop) = db.properties.iter().find(|p| p.name == PAGE_LINK_PROPERTY) {
         values.insert(page_prop.id, PropertyValue::Text(doc.id.to_string()));
     }
-    if let Some(title_prop) = db
-        .properties
-        .iter()
-        .find(|p| matches!(p.type_, PropertyType::Title))
-    {
-        let spans = if title.is_empty() {
-            vec![]
-        } else {
-            vec![InlineText {
-                content: title.to_string(),
-                styles: vec![],
-            }]
-        };
-        values.insert(title_prop.id, PropertyValue::Title(spans));
+    if let Some(column) = db.title_property() {
+        values.insert(column, PropertyValue::Title(doc.title.clone()));
     }
 
     let entry = book_use_cases::add_entry_with_leaf(uow, book_id, values, doc.id)?;

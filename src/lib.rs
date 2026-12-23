@@ -21,19 +21,22 @@ pub mod ffi;
 pub mod infrastructure;
 
 pub use ffi::{
-    AppAttestProvider, AttestError, BlockSearchHitFfi, BookMetaFfi, BookSortKeyFfi, BulkOutcomeFfi,
-    CleanImage, DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi,
-    ImageCleanError, ImportResultFfi, KeychainError, LeafBookContextFfi, LeafMetaFfi,
-    LeafPageStopFfi, LibraryCensusFfi, LibraryOrderItemFfi, LibrarySnapshotFfi, MigrationAssetsFfi,
-    MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi, MigrationMismatchFfi,
-    MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi,
-    MigrationSourcesFfi, MigrationStepFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,
-    PagePreviewFfi, PinkhaApi, PinkhaError, PreviewAssetFfi, PublicationFfi, PublishError,
-    PublishErrorCode, PublishImageCleaner, PublishKeychain, PublishOutcomeFfi, Publisher,
-    RepublishReportFfi, RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi,
-    VaultDownload, VaultEntryKind, VaultFiles, VaultIoError, VaultLaunchAssessmentFfi,
-    VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi,
-    VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, evaluate_vault_launch,
+    AppAttestProvider, AttestError, BlockKindFfi, BlockSearchHitFfi, BlockSelectionActionFfi,
+    BlockSelectionOutcomeFfi, BookCrossingFfi, BookCrossingsFfi, BookLinkEffectFfi, BookMetaFfi,
+    BookNeighboursFfi, BookSortKeyFfi, BulkOutcomeFfi, CleanImage, DemoLibraryFfi,
+    DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImageCleanError, ImportResultFfi,
+    KeychainError, LeafBindingPreviewFfi, LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi,
+    LeftBehindCellFfi, LibraryCensusFfi, LibraryOrderItemFfi, LibrarySnapshotFfi, LinkedBooksFfi,
+    MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
+    MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
+    MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi, NotionDatabaseSummaryFfi,
+    NotionPageSummaryFfi, PagePreviewFfi, PinkhaApi, PinkhaError, PreviewAssetFfi, PublicationFfi,
+    PublishError, PublishErrorCode, PublishImageCleaner, PublishKeychain, PublishOutcomeFfi,
+    Publisher, RepublishReportFfi, RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication,
+    SuperSearchResultsFfi, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
+    VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
+    VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry,
+    evaluate_vault_launch,
 };
 
 uniffi::include_scaffolding!("pinkha");

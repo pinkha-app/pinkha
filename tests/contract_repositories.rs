@@ -249,6 +249,7 @@ contract!(
     book_cascade_delete_and_restore,
     book_manual_order_survives_a_save_after_rename,
     book_meta_carries_its_publication_date,
+    book_link_survives_renames_and_the_compost,
 );
 
 // ---------------------------------------------------------------------------
@@ -1279,6 +1280,41 @@ fn book_manual_order_survives_a_save_after_rename(lib: &dyn Library) {
             .expect("sorted");
     let in_order: Vec<Uuid> = sorted.iter().map(|m| m.id).collect();
     assert_eq!(in_order, vec![b.id, a.id]);
+}
+
+/// The link to the next book is an id: neither book's new title breaks it.
+/// A composted book is still listed with its own link, and can be relinked
+/// where it is.
+fn book_link_survives_renames_and_the_compost(lib: &dyn Library) {
+    let (a, b, c) = (book("Tome 1"), book("Tome 2"), book("Tome 3"));
+    for db in [&a, &b, &c] {
+        lib.books().save(db).expect("save");
+    }
+    lib.books().set_next_book(a.id, Some(b.id)).expect("a → b");
+    lib.books().set_next_book(b.id, Some(c.id)).expect("b → c");
+    for id in [a.id, b.id] {
+        let mut db = lib.books().load(id).expect("load");
+        db.title = runs(&format!("Renommé {id}"));
+        lib.books().save(&db).expect("rename");
+    }
+    assert_eq!(
+        lib.books().load(a.id).expect("load").next_book_id,
+        Some(b.id)
+    );
+
+    lib.books().delete(b.id).expect("discard");
+    let link = |id: Uuid| {
+        let links = lib.books().book_links().expect("links");
+        let found = links.iter().find(|l| l.book_id == id).expect("listed");
+        (found.next, found.live)
+    };
+    assert_eq!(link(a.id), (Some(b.id), true));
+    assert_eq!(link(b.id), (Some(c.id), false));
+    assert_eq!(link(c.id), (None, true));
+
+    lib.books().set_next_book(b.id, None).expect("unlink");
+    assert_eq!(link(b.id), (None, false), "still in the compost");
+    assert!(not_found(lib.books().set_next_book(Uuid::new_v4(), None)));
 }
 
 /// A book was published when its latest row was; before it has any row,

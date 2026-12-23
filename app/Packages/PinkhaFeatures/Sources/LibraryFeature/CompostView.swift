@@ -202,7 +202,7 @@ public struct TrashView: View {
     private func rowShelf(_ shelf: ShelfMetaFfi) -> some View {
         TrashRow(
             title: shelf.name,
-            icon: "shelf",
+            icon: "books.vertical",
             onRestore: {
                 store.restoreShelf(id: shelf.id)
                 reload()
@@ -300,6 +300,7 @@ private struct TrashRow: View {
             } label: {
                 Label("Delete forever", systemImage: "trash")
             }
+            .tint(.red)
         }
         .confirmationDialog(
             "Delete forever?",

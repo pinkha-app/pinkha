@@ -511,6 +511,8 @@ fn read_book(tree: &Node, ctx: &BaseContext) -> Result<Book, VaultFormatError> {
         // last view, the book then opens on its default one.
         active_view_id: text_of(pinkha.get("active_view"))
             .and_then(|id| Uuid::parse_str(id.trim()).ok()),
+        // Lenient too: an unreadable link only ends the chain here (§ 23).
+        next_book_id: pinkha.get("next_book").and_then(uuid_of),
     })
 }
 
@@ -1103,6 +1105,12 @@ fn write_pinkha(
         .and_then(Node::as_map)
         .map(<[_]>::to_vec)
         .unwrap_or_default();
+    // A provisional id is not written, but one the file states is kept:
+    // another book's link to this one relies on it (§ 23).
+    let states_its_id = existing
+        .and_then(|p| p.get("id"))
+        .and_then(uuid_of)
+        .is_some_and(|id| id == book.id);
     let title = ctx.inline.markdown_of(&book.title);
     let description = ctx.inline.markdown_of(&book.description);
     let schema = write_schema(book, ctx, existing, columns, formulas);
@@ -1112,7 +1120,7 @@ fn write_pinkha(
             (
                 "id",
                 str_if(
-                    book.id != provisional_book_id(ctx.folder),
+                    states_its_id || book.id != provisional_book_id(ctx.folder),
                     book.id.to_string(),
                 )
                 .into(),
@@ -1142,6 +1150,10 @@ fn write_pinkha(
                 book.active_view_id
                     .map(|id| Node::str(id.to_string()))
                     .into(),
+            ),
+            (
+                "next_book",
+                book.next_book_id.map(|id| Node::str(id.to_string())).into(),
             ),
             (
                 "schema",

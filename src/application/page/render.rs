@@ -428,15 +428,19 @@ impl Renderer<'_, '_> {
                 width,
             } => {
                 let src = self.assets.add(file)?;
-                let width = match width {
-                    ImageWidth::Small => "w-small",
-                    ImageWidth::Medium => "w-medium",
-                    ImageWidth::Full => "w-full",
+                let (class, style) = match width {
+                    ImageWidth::Small => ("w-small", String::new()),
+                    ImageWidth::Medium => ("w-medium", String::new()),
+                    ImageWidth::Full => ("w-full", String::new()),
+                    ImageWidth::Pixels(pixels) => {
+                        let share = f64::from(*pixels) / f64::from(ImageWidth::COLUMN_PIXELS);
+                        ("w-free", format!(" style=\"width:{:.3}%\"", share * 100.0))
+                    }
                 };
                 let alt = plain_text(caption);
                 out.push_str(&format!(
-                    "<figure{}><img src=\"{}\" alt=\"{}\" loading=\"lazy\" decoding=\"async\">",
-                    self.attributes(block, &["image", width], false),
+                    "<figure{}><img{style} src=\"{}\" alt=\"{}\" loading=\"lazy\" decoding=\"async\">",
+                    self.attributes(block, &["image", class], false),
                     attr(&src),
                     attr(alt.trim())
                 ));

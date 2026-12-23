@@ -30,6 +30,25 @@ struct ImageBlockTests {
         #expect(edited.isImage)
     }
 
+    @Test func aFreeWidthTravelsBesideTheNearestStep() throws {
+        let original = BlockContentFfi.image(file: "a.png", caption: [], width: ImageWidthFfi(pixels: 300))
+        let data = try JSONEncoder().encode(original)
+        let json = String(decoding: data, as: UTF8.self)
+        #expect(json.contains(#""width":"Small""#) && json.contains(#""pixels":300"#))
+        #expect(try JSONDecoder().decode(BlockContentFfi.self, from: data) == original)
+
+        let step = try JSONEncoder().encode(BlockContentFfi.image(file: "a.png", caption: [], width: .medium))
+        #expect(!String(decoding: step, as: UTF8.self).contains("pixels"), "a step is stored as before")
+    }
+
+    @Test func aWidthThatIsAStepIsThatStep() {
+        #expect(ImageWidthFfi(pixels: 240) == .small)
+        #expect(ImageWidthFfi(pixels: 480) == .medium)
+        #expect(ImageWidthFfi(pixels: 720) == .full)
+        #expect(ImageWidthFfi(pixels: 9000) == .full)
+        #expect(ImageWidthFfi(pixels: 0) == .small)
+    }
+
     @Test func widthsAreFractionsOfTheColumn() {
         #expect(ImageWidthFfi.small.fraction < ImageWidthFfi.medium.fraction)
         #expect(ImageWidthFfi.full.fraction == 1)

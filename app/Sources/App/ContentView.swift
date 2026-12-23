@@ -42,21 +42,10 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             tabsChrome
             vaultOverlay
-            // Floating exit button — only visible in reader mode. Sits
-            // in the top-right safe-area so it doesn't overlap the leaf
-            // content the user is reading. Glass capsule mirrors the
-            // CreateBubble's surface vocabulary.
-            if readerMode.isActive {
-                readerExitButton
-                    .padding(.trailing, 16)
-                    .padding(.top, 8)
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
-            }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: readerMode.isActive)
         // Multi-finger long-press gesture installed at the window
         // level — sees every touch without participating in hit-testing.
         // Reader mode is a leaf-only affordance : entering it from the
@@ -75,7 +64,7 @@ struct ContentView: View {
                 // Exit gesture still works even when not "in" a leaf
                 // — if the user somehow ended up in reader mode and
                 // navigated away, they can always come out.
-                if readerMode.isActive { readerMode.deactivate() }
+                readerMode.exit()
             }
         }
         // Status bar hide is opt-in — most users want time/battery
@@ -222,8 +211,8 @@ struct ContentView: View {
             // entry points — new leaf, new book, new shelf and an
             // overflow menu (trash + imports). Stays visible across all tabs
             // so creation is always one tap away, à la Apple Music mini-player.
-            // Hidden in reader mode (PRO-59) and, per PRO-60, when the
-            // user is not at the library root. Toggleable in Settings →
+            // Fades with the tab bar in reader mode (`ReaderChromeFade`) and,
+            // per PRO-60, is absent when the user is not at the library root. Toggleable in Settings →
             // Create bubble.
             //
             // **Use the official `isEnabled:` overload, NOT a custom helper.**
@@ -237,7 +226,7 @@ struct ContentView: View {
             // branch swap as a view replacement — that tore down the
             // inner NavigationStack mid-push and dropped the user back
             // on the home view after every tap.
-            .tabViewBottomAccessory(isEnabled: !readerMode.isActive && shouldShowAccessory) {
+            .tabViewBottomAccessory(isEnabled: shouldShowAccessory) {
                 CreateBubble(
                     onNewLeaf: { composer.openNewLeaf() },
                     onNewBook: { composer.openNewBook() },
@@ -274,6 +263,13 @@ struct ContentView: View {
             .onAppear {
                 tabManager.switchLibrary(scope: Self.tabScope(for: settings.libraryBackend))
                 store.connect(backend: settings.libraryBackend)
+            }
+            // A leaf was renamed, from its page or from its row in a book:
+            // the Library, the recents, Search and an open book all read the
+            // name from the store.
+            .onReceive(NotificationCenter.default.publisher(
+                for: Composer.docTitleChangedNotification)) { _ in
+                store.load()
             }
             // Settings › Advanced › Library in files: close one library,
             // open the other (PHASE-2-VAULT-APP § 6.1).
@@ -419,22 +415,6 @@ struct ContentView: View {
     private var shouldShowAccessory: Bool {
         guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
         return composer.currentContext == .root
-    }
-
-    /// The discoverable escape hatch — top-right floating capsule with
-    /// the `eyeglasses.slash` glyph. Tap = exit reader mode. Pairs with
-    /// the multi-finger long-press for users who forget the gesture.
-    private var readerExitButton: some View {
-        Button { readerMode.deactivate() } label: {
-            Image(systemName: "eyeglasses.slash")
-                .font(.title3.weight(.regular))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
-        .accessibilityLabel("Exit reader mode")
     }
 
     // ── Root tabs ────────────────────────────────────────────────────────

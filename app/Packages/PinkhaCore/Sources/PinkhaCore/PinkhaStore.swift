@@ -223,6 +223,12 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-book"), let api {
                 try Self.seedUITestBook(api: api)
             }
+            if isUITest, args.contains("--ui-test-shelf"), let api {
+                try Self.seedUITestShelf(api: api)
+            }
+            if isUITest, args.contains("--ui-test-chained-books"), let api {
+                try Self.seedUITestVolumes(api: api)
+            }
             // Books made in the app, the way the author made his (#526).
             if isUITest, args.contains("--ui-test-book-kinds"), let api {
                 try Self.seedUITestBookKinds(api: api)
@@ -232,6 +238,9 @@ public final class PinkhaStore {
             }
             // Leaves long enough to scroll under the bars: the soft scroll
             // edge, and the leaf editor's inset loop, only show there.
+            if isUITest, args.contains("--ui-test-cover-menu") {
+                try UITestCoverSeed.plant()
+            }
             if isUITest, args.contains("--ui-test-long-leaves"), let api {
                 try Self.seedLongLeaves(api: api)
             }
@@ -244,7 +253,34 @@ public final class PinkhaStore {
     /// Three », shaped like a book made in the app: a Title column and the
     /// hidden page-link column the book views read.
     private static func seedUITestBook(api: PinkhaApi) throws {
-        let bookId = try api.createBook(title: "Seeded Book")
+        try seedBook("Seeded Book", leaves: ["Page One", "Page Two", "Page Three"], api: api)
+    }
+
+    /// « Seeded Shelf », holding a sub-shelf and three leaves.
+    private static func seedUITestShelf(api: PinkhaApi) throws {
+        let shelf = try api.createShelf(name: "Seeded Shelf", parentId: nil)
+        _ = try api.createShelf(name: "Inner Shelf", parentId: shelf.id)
+        for title in ["Shelved One", "Shelved Two", "Shelved Three"] {
+            let leaf = try api.createLeaf(title: title)
+            try api.moveLeafToShelf(leafId: leaf, shelfId: shelf.id)
+        }
+    }
+
+    /// Three books to link to one another, not linked yet: « Volume One »,
+    /// « Volume Two » and « Volume Three », two leaves each (#545).
+    /// `--ui-test-linked-books` makes the second follow the first.
+    private static func seedUITestVolumes(api: PinkhaApi) throws {
+        let ids = try ["One", "Two", "Three"].map { number in
+            try seedBook("Volume \(number)", leaves: ["\(number) Start", "\(number) End"], api: api)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-linked-books") {
+            try api.linkBooks(firstId: ids[0], secondId: ids[1])
+        }
+    }
+
+    @discardableResult
+    private static func seedBook(_ title: String, leaves: [String], api: PinkhaApi) throws -> String {
+        let bookId = try api.createBook(title: title)
         let columns = [("Name", "\"Title\""), ("__pinkha_page__", "\"Text\"")]
         for (name, type) in columns {
             let id = UUID().uuidString.lowercased()
@@ -253,9 +289,10 @@ public final class PinkhaStore {
                 propertyJson: "{\"id\":\"\(id)\",\"name\":\"\(name)\",\"type_\":\(type)}")
         }
         // In reading order: the book's default view, unsorted, keeps it.
-        for title in ["Page One", "Page Two", "Page Three"] {
+        for title in leaves {
             _ = try api.createLeafInBook(bookId: bookId, title: title, valuesJson: "{}")
         }
+        return bookId
     }
 
     /// « Long Leaf » and « Long Covered Leaf », forty paragraphs each, the
@@ -277,7 +314,8 @@ public final class PinkhaStore {
     /// column — their rows know their leaf through `leaf_id` only:
     ///
     /// - « Bound Book »: « Made Here » created in the book, « Filed Here »
-    ///   bound to it from the Library;
+    ///   bound to it from the Library, with a « Mood » cell no other book
+    ///   has a column for;
     /// - « Same Day Book »: « Dawn », « Noon », « Dusk » created in that
     ///   order, bound Dusk, Dawn, Noon, all published on the bare day
     ///   2026-12-15 — the batch whose order the Published sort must settle.
@@ -294,11 +332,14 @@ public final class PinkhaStore {
             "{\"\(column)\":{\"Title\":[{\"content\":\"\(title)\",\"styles\":[]}]}}"
         }
         let bound = try api.createBook(title: "Bound Book")
-        let boundName = try titleColumn(bound)
+        _ = try titleColumn(bound)
         _ = try api.createLeafInBook(bookId: bound, title: "Made Here", valuesJson: "{}")
         let filed = try api.createLeaf(title: "Filed Here")
+        let mood = UUID().uuidString.lowercased()
+        try api.addProperty(
+            bookId: bound, propertyJson: "{\"id\":\"\(mood)\",\"name\":\"Mood\",\"type_\":\"Text\"}")
         _ = try api.attachLeafToBook(
-            bookId: bound, leafId: filed, valuesJson: named("Filed Here", column: boundName))
+            bookId: bound, leafId: filed, valuesJson: "{\"\(mood)\":{\"Text\":\"Calm\"}}")
 
         let sameDay = try api.createBook(title: "Same Day Book")
         let sameDayName = try titleColumn(sameDay)

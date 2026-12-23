@@ -128,30 +128,8 @@ impl PinkhaApi {
         Ok(entry.id.to_string())
     }
 
-    /// Files an existing leaf as a row of an existing book.
-    /// The new entry stores `leaf_id` so the Title column stays
-    /// linked to the doc's title (the `update_entry_propagating_title`
-    /// path keeps them in sync going forward). Returns the new entry
-    /// UUID.
-    pub fn attach_leaf_to_book(
-        &self,
-        book_id: String,
-        leaf_id: String,
-        values_json: String,
-    ) -> Result<String, PinkhaError> {
-        let book_uuid = parse_uuid(&book_id)?;
-        let leaf_uuid = parse_uuid(&leaf_id)?;
-        let values: HashMap<Uuid, PropertyValue> = parse_json(&values_json)?;
-        // Through book_leaf_sync: the row keeps the leaf's own dates.
-        let entry = use_cases::attach_leaf_to_book(&self.uow(), book_uuid, leaf_uuid, values)
-            .map_err(PinkhaError::from)?;
-        Ok(entry.id.to_string())
-    }
-
-    /// Replaces all property values of an existing entry. When the entry is
-    /// linked to a leaf and the new values touch the Title property, the
-    /// leaf title is updated in lockstep — fixing the UX bug where
-    /// renaming a row in the DB view left the underlying note's title stale.
+    /// Replaces all property values of an existing entry. A new name in the
+    /// Title cell of a row bound to a leaf renames the leaf.
     pub fn update_entry(
         &self,
         book_id: String,

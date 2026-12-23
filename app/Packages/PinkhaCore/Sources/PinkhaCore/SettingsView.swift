@@ -233,6 +233,19 @@ public struct SettingsView: View {
                     Text("Hides every chrome element (tab bar, accessory bubble, toolbar) so you can just read. Trigger with a multi-finger long-press anywhere, or via the eyeglasses entry in the bubble's ⋯ menu. A floating ⊘ button always brings the chrome back.")
                 }
 
+                Section {
+                    Toggle("Lock a leaf when leaving it", isOn: $settings.locksLeafOnLeaving)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.locksLeafOnLeaving) { _, _ in Haptic.toggle() }
+                    Toggle("Full text when locked", isOn: $settings.readsLockedLeavesInFullText)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.readsLockedLeavesInFullText) { _, _ in Haptic.toggle() }
+                } header: {
+                    Text("Locked leaves")
+                } footer: {
+                    Text("Leaving is going back, turning the page, switching tab or putting the app in the background. Full text turns reader mode on by itself as soon as a leaf is locked, or opened locked. The glasses button at the top right brings the controls back and unlocks the leaf.")
+                }
+
                 // Vault mode, phase 2 (PHASE-2-VAULT-APP § 6.1): opt-in,
                 // off by default. The classic library stays the default
                 // and is never touched by it.

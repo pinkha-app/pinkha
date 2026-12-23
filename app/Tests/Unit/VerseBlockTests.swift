@@ -82,6 +82,13 @@ struct VerseBlockTests {
         #expect(blockContent(for: .verse, preserving: []) == .text([]))
     }
 
+    @Test func theGlossesOfAVerseAreCountedInReadingOrder() {
+        let text = PassageRunFfi.text("a", italic: false, strong: false, tone: .plain)
+        let verse = PassageVerseFfi(n: 4, runs: [text, .gloss([text]), text, .gloss([text])])
+        #expect(GlossKey.all(in: verse) == [GlossKey(verse: 4, index: 0), GlossKey(verse: 4, index: 1)])
+        #expect(GlossKey.all(in: PassageVerseFfi(n: 5, runs: [text])).isEmpty)
+    }
+
     @Test func aGlossMarkerCarriesItsVerseAndPosition() throws {
         let key = GlossKey(verse: 12, index: 3)
         let url = try #require(key.url)

@@ -20,6 +20,21 @@ public struct MentionCandidate {
     }
 }
 
+/// A block changing type because of what was just typed in it.
+public struct TypedConversion {
+    /// The block as typed (`- `, `# title`, a URL), given back by undo.
+    public let typed: [InlineTextFfi]
+    public let content: BlockContentFfi
+    /// Where the caret goes in the converted text (UTF-16).
+    public let caret: Int
+
+    public init(typed: [InlineTextFfi], content: BlockContentFfi, caret: Int) {
+        self.typed = typed
+        self.content = content
+        self.caret = caret
+    }
+}
+
 public struct RichTextEditor: UIViewRepresentable {
     public typealias Coordinator = RichTextEditorCoordinator
 
@@ -32,6 +47,9 @@ public struct RichTextEditor: UIViewRepresentable {
     @Environment(\.readerTypography) private var typography
     @Environment(\.readerFontScale) private var readerFontScale
     var placeholder: String = ""
+    /// Lays the placeholder out like written text (`extraAttrs`), for a block
+    /// that must not change height with its first character.
+    var placeholderTakesTextLayout = false
     var baseFont: UIFont = .preferredFont(forTextStyle: .body)
     var extraAttrs: [NSAttributedString.Key: Any]? = nil
     var focusCursorAt: Int? = nil
@@ -40,8 +58,17 @@ public struct RichTextEditor: UIViewRepresentable {
     var onNewBlock: (([InlineTextFfi]) -> Void)?
     var onDeleteBloc: (() -> Void)?
     var onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)?
-    var onConvert: ((BlockContentFfi) -> Void)?
-    var onLongPressSelection: (() -> Void)? = nil
+    /// `nil` where the text is not a block of its own (title, caption):
+    /// markdown shortcuts then stay literal.
+    var onConvert: ((TypedConversion) -> Void)?
+    /// Entries of the menu `/` opens. Empty: `/` is an ordinary character.
+    var slashCommands: [SlashCommand] = []
+    var onSlashCommand: ((SlashPick) -> Void)? = nil
+    /// Takes the keyboard the moment the view is on screen, instead of two
+    /// run-loop turns later through `isFocused`. For a row replacing the one
+    /// being typed in: in between, nobody holds the keyboard and letters are
+    /// lost.
+    var takesKeyboardOnEntry = false
     var onNavigatePrevious: (() -> Void)? = nil
     var onNavigateNext: (() -> Void)? = nil
     var onStopNavigationRepeat: (() -> Void)? = nil
@@ -117,6 +144,7 @@ public struct RichTextEditor: UIViewRepresentable {
         spans: Binding<[InlineTextFfi]>,
         isFocused: Binding<Bool>,
         placeholder: String = "",
+        placeholderTakesTextLayout: Bool = false,
         baseFont: UIFont = .preferredFont(forTextStyle: .body),
         extraAttrs: [NSAttributedString.Key: Any]? = nil,
         focusCursorAt: Int? = nil,
@@ -125,8 +153,10 @@ public struct RichTextEditor: UIViewRepresentable {
         onNewBlock: (([InlineTextFfi]) -> Void)? = nil,
         onDeleteBloc: (() -> Void)? = nil,
         onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
-        onConvert: ((BlockContentFfi) -> Void)? = nil,
-        onLongPressSelection: (() -> Void)? = nil,
+        onConvert: ((TypedConversion) -> Void)? = nil,
+        slashCommands: [SlashCommand] = [],
+        onSlashCommand: ((SlashPick) -> Void)? = nil,
+        takesKeyboardOnEntry: Bool = false,
         onNavigatePrevious: (() -> Void)? = nil,
         onNavigateNext: (() -> Void)? = nil,
         onStopNavigationRepeat: (() -> Void)? = nil,
@@ -150,6 +180,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self._spans = spans
         self._isFocused = isFocused
         self.placeholder = placeholder
+        self.placeholderTakesTextLayout = placeholderTakesTextLayout
         self.baseFont = baseFont
         self.extraAttrs = extraAttrs
         self.focusCursorAt = focusCursorAt
@@ -159,7 +190,9 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onDeleteBloc = onDeleteBloc
         self.onMergeAvecPrecedent = onMergeAvecPrecedent
         self.onConvert = onConvert
-        self.onLongPressSelection = onLongPressSelection
+        self.slashCommands = slashCommands
+        self.onSlashCommand = onSlashCommand
+        self.takesKeyboardOnEntry = takesKeyboardOnEntry
         self.onNavigatePrevious = onNavigatePrevious
         self.onNavigateNext = onNavigateNext
         self.onStopNavigationRepeat = onStopNavigationRepeat
@@ -208,14 +241,11 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.onToggleUnderline = { [weak coord] in coord?.toggleUnderline() }
         tv.onNavigatePrevious  = { [weak coord] in coord?.parent.onNavigatePrevious?() }
         tv.onNavigateNext      = { [weak coord] in coord?.parent.onNavigateNext?() }
+        tv.onMenuKey = { [weak coord] key in coord?.slashMenuHandles(key) ?? false }
         tv.onStopNavigationRepeat = { [weak coord] in coord?.parent.onStopNavigationRepeat?() }
-        let longPress = UILongPressGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(RichTextEditorCoordinator.handleLongPressSelection(_:)))
-        longPress.minimumPressDuration = 0.35
-        longPress.cancelsTouchesInView = false
-        longPress.delegate = context.coordinator
-        tv.addGestureRecognizer(longPress)
+        if takesKeyboardOnEntry {
+            tv.onEnterWindow = { [weak coord] in coord?.takeKeyboard() }
+        }
         if spans.isEmpty { tv.attributedText = context.coordinator.placeholder() }
         else { tv.attributedText = withExtras(spansToAttributed(spans, police: baseFont, blockColor: blockColor, themeForeground: themeForegroundColor)) }
         return tv
@@ -320,14 +350,18 @@ public struct RichTextEditor: UIViewRepresentable {
 
         synchronizeText(tv, coordinator: coord, isEnabled: isEnabled)
 
+        if isFocused { coord.awaitsFocusBinding = false }
         if isFocused && !tv.isFirstResponder && !coord.refocusSuppressed {
             let pos = focusCursorAt
             DispatchQueue.main.async {
                 _ = tv.becomeFirstResponder()
-                let loc = pos.map { min($0, tv.text.count) } ?? tv.text.count
+                // UTF-16: an emoji is one character and two units, so a
+                // character count would stop short of the end.
+                let end = tv.textStorage.length
+                let loc = pos.map { min($0, end) } ?? end
                 tv.selectedRange = NSRange(location: loc, length: 0)
             }
-        } else if !isFocused && tv.isFirstResponder {
+        } else if !isFocused && tv.isFirstResponder && !coord.awaitsFocusBinding {
             tv.resignFirstResponder()
         }
         // L'etat SwiftUI a rattrape l'intention : le drapeau a fait son
@@ -402,6 +436,11 @@ public struct RichTextEditor: UIViewRepresentable {
                     ? NSRange(location: editingText.length, length: 0)
                     : savedSelection
                 tv.typingAttributes = savedTyping
+                coord.storedSpans = attributedToSpans(tv.attributedText, police: baseFont)
+                if stringChanged {
+                    coord.knownText = tv.text ?? ""
+                    coord.endSlashSession()
+                }
             }
             coord.lastSyncedSpans = spans
             coord.lastSyncedBlockColor = blockColor

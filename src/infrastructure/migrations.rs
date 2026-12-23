@@ -349,6 +349,17 @@ pub fn apply_migrations(conn: &mut Connection) -> Result<(), PinkhaError> {
     conn.pragma_update(None, "user_version", 21)
         .map_err(|e| PinkhaError::Db(e.to_string()))?;
 
+    // ── v22 (#542) : a bound row has its leaf's title ────────────────────
+    //
+    // Renaming a leaf left its row's name behind. Rows are now *read* with
+    // their leaf's title and written with it; this one-off pass corrects the
+    // stored names. After v21, which reads the names it replaces.
+    if opened_at < 22 {
+        title_repair::copy_titles_to_rows(conn)?;
+    }
+    conn.pragma_update(None, "user_version", 22)
+        .map_err(|e| PinkhaError::Db(e.to_string()))?;
+
     Ok(())
 }
 
@@ -622,7 +633,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .expect("read user_version");
-        assert_eq!(version, 21);
+        assert_eq!(version, 22);
     }
 
     /// v20 (#528), on data shaped like « 7 Sha'el »: three leaves written

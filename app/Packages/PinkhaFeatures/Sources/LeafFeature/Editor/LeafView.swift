@@ -42,6 +42,7 @@ public struct LeafView: View {
     @Environment(\.dismiss) var dismiss
     /// Drives the flush-on-background below.
     @Environment(\.scenePhase) var scenePhase
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State var showingBlockPicker = false
     /// The image sources dialog (Photos, camera, Files, paste).
     @State var showingImageInsertion = false
@@ -54,6 +55,11 @@ public struct LeafView: View {
     @State var documentIcon: String?
     @State var recentEmojis: [String]
     @State var selectedBlocks: Set<String> = []
+    /// Selected blocks the last action could not apply to.
+    @State var skippedBlockCount = 0
+    /// The block held by the finger, and all those that move with it.
+    @State var draggedBlock: String?
+    @State var carriedBlocks: Set<String> = []
     @State var keyboardVisible = false
     /// Set when the user taps a `pinkha://leaf/{uuid}` link inside the
     /// editor. The `navigationDestination` below pushes a new
@@ -138,13 +144,16 @@ public struct LeafView: View {
     /// loading. Set by callers like the search view so a hit jumps
     /// straight to the matched block instead of the top of the doc.
     let scrollToBlockId: String?
+    /// Set by `LeafPager`: whether this page is only being glimpsed.
+    let glimpse: PageGlimpse?
 
     /// Build a LeafView around an existing VM (the typical path —
     /// callers fetch the VM from `TabManager.open(leafId:)` so the
     /// tab keeps its in-memory state).
     public init(vm: LeafViewModel,
          onDisappear: (() -> Void)? = nil,
-         scrollToBlockId: String? = nil) {
+         scrollToBlockId: String? = nil,
+         glimpse: PageGlimpse? = nil) {
         let leafId = vm.leafId
         let lockKey = Self.lockKeyFor(leafId: leafId)
         let iconKey = Self.iconKeyFor(leafId: leafId)
@@ -155,6 +164,7 @@ public struct LeafView: View {
         self.iconKey = iconKey
         self.onDisappear = onDisappear
         self.scrollToBlockId = scrollToBlockId
+        self.glimpse = glimpse
     }
 
     public var body: some View {
@@ -230,7 +240,11 @@ public struct LeafView: View {
                     overlayButtons
                 }
             }
+
+            SteadyScrollEdges(controlsShare: readerMode.isActive ? 0 : 1).ignoresSafeArea()
         }
+        .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
+        .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
         // Read by `LeafPager` to paint around the page it turns.
         .preference(key: LeafPageSurfaceKey.self, value: pageSurface)
     }
@@ -469,16 +483,23 @@ public struct LeafView: View {
                 .modifier(chrome)
         } else {
             ForEach($vm.blocks) { $block in blockListRow($block) }
-                .onMove(perform: vm.moveBlock)
+                .onMove(perform: moveOnIOS26)
                 .modifier(chrome)
         }
+    }
+
+    /// A locked leaf does not move.
+    private var moveOnIOS26: ((IndexSet, Int) -> Void)? {
+        guard !vm.locked else { return nil }
+        return { vm.moveBlock(from: $0, to: $1) }
     }
 
     /// The list itself, built like the preview's (`LeafBlockListStyle`).
     var blockList: some View {
         List { documentRows }
             .modifier(LeafBlockListStyle())
-            .modifier(BlockReorderContainerModifier(vm: vm))
+            .modifier(BlockReorderContainerModifier(
+                isEnabled: !vm.locked, onLift: lift, onDrop: drop, onEnd: endDrag))
     }
 
     /// Everything the leaf's list holds, top to bottom. Its own property so
@@ -541,16 +562,27 @@ public struct LeafView: View {
 
         blockRows
 
-        if !vm.locked && !readerMode.isActive {
-            AddBlockButton { showingBlockPicker = true }
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
-                .moveDisabled(true).deleteDisabled(true)
-        }
+        AddBlockButton { showingBlockPicker = true }
+            // Its row stays: it is the room under the last block, and the
+            // text at the end of a leaf would move without it.
+            .opacity(offersNewBlock ? 1 : 0)
+            .disabled(!offersNewBlock)
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
+            .moveDisabled(true).deleteDisabled(true)
     }
+
+    private var offersNewBlock: Bool { !vm.locked && !readerMode.isActive && !isSelecting }
+
+    /// About three lines of body text.
+    private static let roomUnderCaret: CGFloat = 72
 
     var documentList: some View {
         blockList
+        // UIKit scrolls the caret just inside the safe area, flush with the
+        // keyboard's bar. Raising that edge raises the caret; it ignores
+        // `contentMargins`, and a scroll of our own would fight UIKit's.
+        .safeAreaPadding(.bottom, keyboardVisible ? Self.roomUnderCaret : 0)
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
         .onScrollGeometryChange(for: CGFloat.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top
@@ -600,6 +632,9 @@ public struct LeafView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .environment(\.editMode, $editMode)
+        // « Lock a leaf when leaving it » can lock it from the background,
+        // with blocks still selected: their actions must not outlive it.
+        .onChange(of: vm.locked) { _, locked in if locked, isSelecting { leaveSelection() } }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // iOS 26 Liquid Glass : the toolbar background uses an adaptive
@@ -608,40 +643,27 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
-        .toolbar { documentToolbar }
-        // Reader mode : when active, hide every chrome surface so the
-        // leaf content fills the screen edge-to-edge. The tab bar
-        // disappears too because LeafView's NavigationStack lives
-        // inside the root TabView — `.toolbar(.hidden, for: .tabBar)`
-        // applied here propagates up. The floating exit button at the
-        // root (ContentView) remains visible as the always-discoverable
-        // escape hatch ; the multi-finger long-press still toggles back.
-        .toolbar(readerMode.isActive ? .hidden : .visible, for: .navigationBar)
-        .toolbar(readerMode.isActive ? .hidden : .visible, for: .tabBar)
-        // iOS 27 opt-in: outside reader mode, the nav bar auto-minimises
-        // when the user scrolls down through a long doc (Safari-style)
-        // and restores when they reverse direction. In reader mode the
-        // bar is fully hidden by the modifiers above so minimisation is
-        // irrelevant. iOS 26 falls back to the fixed nav bar (no-op).
-        .modifier(LeafNavBarMinimizationModifier(active: !readerMode.isActive))
-        // `.persistentSystemOverlays(.hidden)` is the iOS 16+ way to
-        // collapse the home-indicator gloss + any system-reserved
-        // bottom slot. Without it, the `.tabViewBottomAccessory` slot
-        // keeps a thin shadow band reserved at the bottom of the screen
-        // even when the accessory content is empty.
-        .persistentSystemOverlays(readerMode.isActive ? .hidden : .automatic)
-        // When `.toolbar(.hidden, for: .navigationBar)` fires, iOS not
-        // only hides the chrome — it also reclaims the bar's ~44 pt of
-        // safe-area inset, so the list content jumps upward to fill
-        // the gap. Reader mode wants the chrome gone but the layout to
-        // stay put (otherwise the cover/title shift annoyingly each
-        // time the user toggles). Re-injecting an equivalent invisible
-        // top inset keeps the document anchored exactly where it was.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if readerMode.isActive {
-                Color.clear.frame(height: 54)
-            }
+        .toolbar {
+            if readerMode.isActive { readerToolbar }
+            else if isSelecting { selectionToolbar }
+            else { documentToolbar }
         }
+        .navigationBarBackButtonHidden(readerMode.isActive)
+        // Reader mode : the tab bar and the create bubble fade out where they
+        // stand, and the navigation bar gives up its items but one
+        // (`readerToolbar`). Never `.toolbar(.hidden)`: it takes the bars out
+        // of the layout, so the text moves, the blur they cast on both edges
+        // goes with them, and nothing can animate it.
+        .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
+        // iOS 27 opt-in: the nav bar auto-minimises when the user scrolls
+        // down through a long doc (Safari-style) and restores when they
+        // reverse direction. iOS 26 falls back to the fixed nav bar (no-op).
+        // Never taken off, not even in reader mode: that rebuilt the list
+        // and sent the reader back to the top of the leaf. The bar stays open
+        // there: it holds the way out.
+        .modifier(LeafNavBarMinimizationModifier(staysExpanded: isSelecting || readerMode.isActive))
+        // Dims the home indicator while reading.
+        .persistentSystemOverlays(readerMode.isActive ? .hidden : .automatic)
         // Per-doc accent overrides the global setting for the whole
         // editor — toolbar buttons, swipe action buttons, the cursor
         // (UIKit reads the env tint), etc. all repaint when
@@ -816,10 +838,14 @@ public struct LeafView: View {
             guard phase != .active else { return }
             vm.flushAllBursts()
             vm.saveTitle()
+            // Not on `.inactive`: that is a glance at the control centre,
+            // or a call that is declined.
+            if phase == .background { lockIfLeft() }
         }
         .onDisappear {
             vm.flushAllBursts()
             vm.saveTitle()
+            lockIfLeft()
             // Only reset the creation context to `.root` if it still
             // points at this doc. When the user pushes a sub-page,
             // SwiftUI may fire B.onAppear (set `.leaf(B)`)
@@ -887,9 +913,16 @@ public struct LeafView: View {
             }
         }
         .task {
+            if UITestImageSeed.insertsScreenshot, let picture = UITestImageSeed.phoneScreenshot() {
+                await vm.addImage(picture, afterId: nil)
+            }
+            if UITestVerseSeed.isRequested { vm.addVerse(UITestVerseSeed.passage, afterId: nil) }
+        }
+        .task {
             if UITestParitySeed.isRequested {
                 vm.seedPreviewParity(paragraphSpacing: UITestParitySeed.paragraphSpacing)
             }
+            if UITestBlockKindsSeed.isRequested { await vm.seedEveryBlockKind() }
         }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
@@ -945,24 +978,7 @@ public struct LeafView: View {
         }
     }
 
-    // ── Selection / helpers ───────────────────────────────────────────────────
-
-    func selectionButton(_ id: String) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.15)) { toggleSelection(id) }
-        } label: {
-            Image(systemName: selectedBlocks.contains(id) ? "checkmark.circle.fill" : "circle")
-                .font(.title3)
-                .foregroundStyle(selectedBlocks.contains(id) ? effectiveAccentColor : .secondary)
-                .frame(width: 28, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    func toggleSelection(_ id: String) {
-        if selectedBlocks.contains(id) { selectedBlocks.remove(id) } else { selectedBlocks.insert(id) }
-    }
+    // ── Helpers ───────────────────────────────────────────────────
 
     /// Fades out the search-hit spotlight, restoring the rest of the doc
     /// Mirrors the doc's effective Books-theme `colorScheme` onto the
@@ -1027,19 +1043,6 @@ public struct LeafView: View {
             spotlightBlockId = nil
         }
         spotlightArmedAt = nil
-    }
-
-    func selectFromLongPress(_ id: String) {
-        guard !vm.locked else { return }
-        withAnimation(.easeInOut(duration: 0.18)) {
-            editMode = .active; selectedBlocks.insert(id)
-            focusTitle = false; vm.stopNavigationRepeat()
-        }
-    }
-
-    func deleteSelectedBlocks() {
-        let ids = selectedBlocks
-        withAnimation(.easeInOut(duration: 0.18)) { selectedBlocks.removeAll(); vm.deleteBlocks(ids: ids) }
     }
 
     static func lockKeyFor(leafId: String) -> String { "leaf.locked.\(leafId)" }

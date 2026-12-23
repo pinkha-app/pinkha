@@ -57,9 +57,13 @@ public struct BookPropertiesSheet: View {
                 } footer: {
                     Text("List, Board and Gallery views are split by this property.")
                 }
+
+                BookChainSection(vm: vm)
             }
             .scrollDismissesKeyboard(.interactively)
+            .onAppear(perform: vm.loadBookLinks)
             .navigationTitle("Properties")
+            .navigationSubtitle(vm.shownTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

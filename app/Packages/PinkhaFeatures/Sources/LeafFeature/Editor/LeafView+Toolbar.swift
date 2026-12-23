@@ -107,18 +107,6 @@ public extension LeafView {
                 // an extra body re-eval per scroll frame for nothing.
                 .transition(.opacity.combined(with: .offset(y: 8)))
         }
-        if editMode == .active && !selectedBlocks.isEmpty && !vm.locked {
-            ToolbarItem(placement: .primaryAction) {
-                Button(role: .destructive) { deleteSelectedBlocks() } label: {
-                    Image(systemName: "trash")
-                }
-                .accessibilityLabel("Delete selected blocks")
-            }
-            // iOS 26 : isolates the destructive contextual action into its
-            // own glass capsule so it doesn't visually fuse with the doc
-            // chrome (lock + edit + overflow). Matches Mail / Photos.
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-        }
         ToolbarItem(placement: .primaryAction) {
             LockToolbarButton(
                 locked: vm.locked,
@@ -131,7 +119,6 @@ public extension LeafView {
                     // round-trip — they only depend on `newLocked` and would
                     // race the observation re-render otherwise.
                     if newLocked {
-                        editMode = .inactive; selectedBlocks.removeAll()
                         focusTitle = false; showingBlockPicker = false
                         vm.stopNavigationRepeat()
                     }
@@ -144,13 +131,12 @@ public extension LeafView {
         ToolbarItem(placement: .primaryAction) {
             Button {
                 Haptic.toggle()
-                withAnimation {
-                    editMode = editMode == .active ? .inactive : .active
-                    if editMode != .active { selectedBlocks.removeAll() }
-                }
+                enterSelection()
             } label: {
-                Image(systemName: editMode == .active ? "checkmark" : "arrow.up.arrow.down")
+                Image(systemName: "arrow.up.arrow.down")
             }
+            .accessibilityLabel("Select and move blocks")
+            .accessibilityIdentifier("select-blocks")
             // Neutral chrome — override the TabView's accent that
             // propagates through the env.
             .tint(.primary)
@@ -222,6 +208,27 @@ public extension LeafView {
             )
             .frame(width: 44, height: 44)
             .accessibilityLabel("Leaf options")
+        }
+    }
+
+    /// All that is left of the bar in reader mode: the way out, standing
+    /// where « … » stood. An item of the bar rather than a floating button, so
+    /// the system places it, and shrinks the group into it and grows it back.
+    @ToolbarContentBuilder
+    var readerToolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button { readerMode.exit() } label: {
+                // The bar draws its glass 8 pt wider than the item: 36 makes
+                // a circle of 44, and all of it answers to touch.
+                Image(systemName: "eyeglasses.slash")
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle().inset(by: -4))
+                    .contentShape(.accessibility, Circle().inset(by: -4))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(readerMode.automaticLeafId == nil
+                ? "Exit reader mode"
+                : "Exit reader mode and unlock the leaf")
         }
     }
 
@@ -453,6 +460,10 @@ public extension LeafView {
         }
     }
 
+    private var floatingButtonTransition: AnyTransition {
+        reduceMotion ? .opacity : .offset(y: ReaderChromeMotion.rise).combined(with: .opacity)
+    }
+
     @ViewBuilder
     var overlayButtons: some View {
         // Reader mode hides every chrome surface — the floating block
@@ -469,6 +480,17 @@ public extension LeafView {
         // UndoRedoPill while the overflow popover is on screen, which
         // is exactly when the dim would happen. The overlays restore
         // immediately on dismissal — short-lived flicker is invisible.
+        if isSelecting && !readerMode.isActive {
+            BlockSelectionBar(selectedCount: selectedBlocks.count,
+                              skippedCount: skippedBlockCount,
+                              onAction: applyToSelection)
+                // Out of the way of the finger: a drop needs the list under it.
+                .opacity(draggedBlock == nil ? 1 : 0)
+                .allowsHitTesting(draggedBlock == nil)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
+                .transition(.opacity)
+        }
         if !readerMode.isActive && !isOverflowMenuOpen {
             if !vm.locked && editMode == .inactive && !keyboardVisible {
                 ExpandingBlockFAB(
@@ -478,7 +500,7 @@ public extension LeafView {
                 )
                 .padding(.trailing, 24)
                 .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                .transition(.scale.combined(with: .opacity))
+                .transition(floatingButtonTransition)
             }
             // UndoRedoPill steps aside while the right FAB is morphed
             // into its expanded capsule, so the two floating chunks
@@ -489,7 +511,7 @@ public extension LeafView {
                     .padding(.leading, 24)
                     .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(floatingButtonTransition)
             }
         }
     }

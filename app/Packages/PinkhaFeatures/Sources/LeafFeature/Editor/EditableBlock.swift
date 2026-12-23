@@ -44,7 +44,9 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     /// User-facing label resolved through `Localizable.xcstrings`.
     /// `rawValue` is a `String` which SwiftUI never localizes, so call
     /// sites must use this key — see [[localizedstringkey-trap]].
-    public var displayName: LocalizedStringKey {
+    public var displayName: LocalizedStringKey { LocalizedStringKey(displayKey) }
+    /// Key of the label in `Localizable.xcstrings`.
+    var displayKey: String {
         switch self {
         case .text:     return "Text"
         case .title1:   return "Title 1"
@@ -77,10 +79,25 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Types a text block can be turned into. An image needs a file and a
-    /// verse a passage, so both are inserted through their own sheet, never
-    /// converted to.
+    /// The type for Rust's `edit_blocks`; `nil` for a type that holds no
+    /// text, which would drop the text of the block it replaces.
+    var blockKind: BlockKindFfi? {
+        switch self {
+        case .text:     return .text
+        case .title1:   return .heading1
+        case .title2:   return .heading2
+        case .title3:   return .heading3
+        case .quote:    return .quote
+        case .callout:  return .callout
+        case .todo:     return .todo
+        case .bulleted: return .bulleted
+        case .numbered: return .numbered
+        case .divider, .image, .verse: return nil
+        }
+    }
+
+    /// What "Change to" offers, for one block or for a selection.
     public static var convertible: [NewBlockType] {
-        allCases.filter { $0 != .image && $0 != .verse }
+        allCases.filter { $0.blockKind != nil }
     }
 }

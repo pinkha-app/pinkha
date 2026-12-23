@@ -675,6 +675,8 @@ public final class AppSettings {
     private let readerLongPressEnabledKey  = "pinkha.settings.readerLongPressEnabled"
     private let readerFingerCountKey       = "pinkha.settings.readerLongPressFingerCount"
     private let readerHidesStatusBarKey    = "pinkha.settings.readerHidesStatusBar"
+    private let locksLeafOnLeavingKey      = "pinkha.settings.locksLeafOnLeaving"
+    private let readsLockedLeavesKey       = "pinkha.settings.readsLockedLeavesInFullText"
     private let defaultReaderSettingsKey   = "pinkha.settings.defaultReaderSettings"
     private let hidesAccessoryOffRootKey   = "pinkha.settings.hidesAccessoryOutsideLibraryRoot"
     /// Public so `Haptic` can read the flag without an
@@ -812,6 +814,22 @@ public final class AppSettings {
     public var readerHidesStatusBar: Bool {
         didSet {
             UserDefaults.standard.set(readerHidesStatusBar, forKey: readerHidesStatusBarKey)
+        }
+    }
+
+    /// A leaf locks itself once it is left — back, page turn, another tab,
+    /// the app in the background. Default off.
+    public var locksLeafOnLeaving: Bool {
+        didSet {
+            UserDefaults.standard.set(locksLeafOnLeaving, forKey: locksLeafOnLeavingKey)
+        }
+    }
+
+    /// Reader mode comes on by itself shortly after a leaf is locked, or is
+    /// opened locked. Default off.
+    public var readsLockedLeavesInFullText: Bool {
+        didSet {
+            UserDefaults.standard.set(readsLockedLeavesInFullText, forKey: readsLockedLeavesKey)
         }
     }
 
@@ -976,6 +994,8 @@ public final class AppSettings {
         let storedFingers = UserDefaults.standard.integer(forKey: readerFingerCountKey)
         self.readerLongPressFingerCount = (2...3).contains(storedFingers) ? storedFingers : 2
         self.readerHidesStatusBar = UserDefaults.standard.bool(forKey: readerHidesStatusBarKey)
+        self.locksLeafOnLeaving = UserDefaults.standard.bool(forKey: locksLeafOnLeavingKey)
+        self.readsLockedLeavesInFullText = UserDefaults.standard.bool(forKey: readsLockedLeavesKey)
         self.defaultReaderSettings = UserDefaults.standard.data(forKey: defaultReaderSettingsKey)
             .flatMap { try? JSONDecoder().decode(LeafReaderSettings.self, from: $0) }
             ?? LeafReaderSettings()
@@ -1008,6 +1028,8 @@ public final class AppSettings {
         readerLongPressEnabled    = true
         readerLongPressFingerCount = 2
         readerHidesStatusBar      = false
+        locksLeafOnLeaving        = false
+        readsLockedLeavesInFullText = false
         hidesAccessoryOutsideLibraryRoot = false
         bookPageTurn              = .slide
     }

@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaCore
 import PinkhaDesignSystem
+import PinkhaRichText
 
 // ── Quote ─────────────────────────────────────────────────────────────────────
 
@@ -68,7 +69,7 @@ public struct CalloutRowView: View {
                 IconView(icon: icon, size: 24)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.icon)
             // Reserve a fixed width so the text wrapping doesn't
             // jitter when the emoji glyph changes width (emojis vary
             // ~20-36 pt).
@@ -113,11 +114,43 @@ private struct CalloutText: View {
 
     var body: some View {
         let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let font = typography.resolvedFont(theme: theme, size: size)
+        let attributes = typography.attributedAttributes(baseFontSize: size)
         BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                        placeholder: "Callout…",
-                       baseFont: typography.resolvedFont(theme: theme, size: size),
-                       extraAttrs: typography.attributedAttributes(baseFontSize: size),
+                       placeholderTakesTextLayout: true,
+                       baseFont: font,
+                       extraAttrs: attributes,
                        cb: cb)
+            .modifier(EmptyLineLayout(
+                isEmpty: block.spans.allSatisfy(\.content.isEmpty),
+                font: font,
+                lineHeightMultiple: (attributes[.paragraphStyle] as? NSParagraphStyle)?.lineHeightMultiple ?? 0,
+                inset: RichTextEditor.paragraphInsets(typography: typography, fontScale: fontScale).top))
+    }
+}
+
+/// Gives an empty text the height and the baseline of one written line.
+///
+/// A text view without glyphs has no baseline of its own. The row aligns its
+/// icon on that baseline, and stretched to make up for the wrong one: 77 pt
+/// instead of 39, spilling over the title above.
+private struct EmptyLineLayout: ViewModifier {
+    let isEmpty: Bool
+    let font: UIFont
+    let lineHeightMultiple: CGFloat
+    let inset: CGFloat
+
+    private var lineHeight: CGFloat {
+        font.lineHeight * (lineHeightMultiple > 0 ? lineHeightMultiple : 1)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(minHeight: isEmpty ? lineHeight + 2 * inset : nil, alignment: .top)
+            .alignmentGuide(.firstTextBaseline) { text in
+                isEmpty ? inset + lineHeight + font.descender : text[.firstTextBaseline]
+            }
     }
 }
 
@@ -178,7 +211,7 @@ public struct TodoRowView: View {
                            placeholder: "To do…",
                            baseFont: typography.resolvedFont(theme: theme, size: baseSize),
                            extraAttrs: mergedAttrs,
-                           convertible: false, cb: cb)
+                           cb: cb)
         }
         .padding(.vertical, 2)
     }

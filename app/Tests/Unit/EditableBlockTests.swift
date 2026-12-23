@@ -46,7 +46,6 @@ struct BlockCallbacksTests {
         #expect(cb.onNavigatePrevious == nil)
         #expect(cb.onNavigateNext == nil)
         #expect(cb.onStopNavigationRepeat == nil)
-        #expect(cb.onLongPressSelection == nil)
         #expect(cb.onFocus == nil)
     }
 
@@ -82,10 +81,40 @@ struct NewBlockTypeTests {
         // text, title1, title2, title3, quote, callout, todo,
         // bulleted, numbered, divider, image, verse = 12
         #expect(NewBlockType.allCases.count == 12)
-        // An image needs a file and a verse a passage: never offered as a
-        // conversion target.
-        #expect(NewBlockType.convertible.count == 10)
+        // An image needs a file and a verse a passage, and a divider would
+        // drop the text: never offered as a conversion target.
+        #expect(NewBlockType.convertible.count == 9)
+        #expect(!NewBlockType.convertible.contains(.divider))
         #expect(!NewBlockType.convertible.contains(.image))
         #expect(!NewBlockType.convertible.contains(.verse))
+    }
+}
+
+@Suite("Convert to embed — only a block that is one link")
+struct ExtractEmbedURLTests {
+    private let site = InlineStyleFfi.link("https://example.com/a")
+
+    private func url(of spans: [InlineTextFfi], as content: BlockContentFfi = .text([])) -> String? {
+        extractEmbedURL(from: EditableBlock(id: "b", content: content, spans: spans, done: false))
+    }
+
+    @Test func aLinkThatIsTheWholeBlockCanBecomeACard() {
+        #expect(url(of: [InlineTextFfi(content: "An article", styles: [site])]) == "https://example.com/a")
+        #expect(url(of: [InlineTextFfi(content: "An ", styles: [site]),
+                         InlineTextFfi(content: "article", styles: [.bold, site]),
+                         InlineTextFfi(content: " ", styles: [])]) == "https://example.com/a")
+        #expect(url(of: [InlineTextFfi(content: " https://example.com/b ", styles: [])]) == "https://example.com/b")
+    }
+
+    /// The card used to replace the whole block, sentence or picture included.
+    @Test func nothingElseIsSwallowed() {
+        #expect(url(of: [InlineTextFfi(content: "Read ", styles: []),
+                         InlineTextFfi(content: "this", styles: [site])]) == nil)
+        #expect(url(of: [InlineTextFfi(content: "one", styles: [site]),
+                         InlineTextFfi(content: "two", styles: [.link("https://example.com/c")])]) == nil)
+        #expect(url(of: [InlineTextFfi(content: "Source", styles: [site])],
+                    as: .image(file: "p.jpg", caption: [], width: .full)) == nil)
+        #expect(url(of: [InlineTextFfi(content: "A leaf", styles: [.link("pinkha://leaf/1")])]) == nil)
+        #expect(url(of: []) == nil)
     }
 }

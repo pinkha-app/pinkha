@@ -85,9 +85,10 @@ public final class Composer {
 
     /// Posted whenever a leaf's title is persisted (FFI write
     /// succeeded). `userInfo["leafId"]` carries the doc that changed.
-    /// Used by every mounted LeafView to refresh its
-    /// `docMetaById` cache — otherwise a child's breadcrumb keeps
-    /// showing the old parent title until the user pops to root.
+    /// Every mounted LeafView refreshes its `docMetaById` cache —
+    /// otherwise a child's breadcrumb keeps showing the old parent title
+    /// until the user pops to root — and the store reloads, so that every
+    /// list shows the new name.
     public static let docTitleChangedNotification = Notification.Name("pinkha.docTitleChanged")
 
     /// Currently-selected pinkha tab. Bound to the root `TabView`

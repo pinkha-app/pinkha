@@ -52,6 +52,28 @@ public enum ImageStorage {
         return UIImage(cgImage: cg)
     }
 
+    /// The picture's size in pixels, the right way up, read from the file's
+    /// header alone. `nil` when the file is missing or not a picture.
+    @MainActor
+    public static func pixelSize(for file: String) -> CGSize? {
+        if let known = knownSizes[file] { return known }
+        guard let url = url(for: file),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat,
+              width > 0, height > 0 else { return nil }
+        // EXIF orientations 5 to 8 lie on their side.
+        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+        let size = orientation >= 5 ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+        knownSizes[file] = size
+        return size
+    }
+
+    /// A file never changes under its name (`<uuid>.<ext>`), so neither does
+    /// its size.
+    @MainActor private static var knownSizes: [String: CGSize] = [:]
+
     /// The extension to keep for bytes of a given type ("heic", "png"…).
     public static func fileExtension(for type: UTType?) -> String {
         sanitized(type?.preferredFilenameExtension ?? "jpg")

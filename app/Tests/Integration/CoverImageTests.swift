@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import UIKit
 import UniformTypeIdentifiers
 import PinkhaFFI
 import PinkhaCore
@@ -54,12 +55,31 @@ struct CoverImageTests {
         let cover = try #require(vm.cover)
         let file = try CoverImageStorage.directory().appendingPathComponent(cover)
         defer { try? FileManager.default.removeItem(at: file) }
-        #expect(cover == vm.leafId + ".jpg")
+        #expect(cover.hasSuffix(".jpg"))
         let stored = try Data(contentsOf: file)
         #expect(TestPicture.type(of: stored) == UTType.jpeg.identifier)
         #expect(!TestPicture.hasLocation(stored))
         vm.load()
         #expect(vm.cover == cover, "Rust stored the same name")
+    }
+
+    @Test func aSecondPhotoReplacesTheFirstAndUndoBringsItBack() async throws {
+        let (vm, url) = try makeVM(); defer { cleanup(url) }
+        vm.load()
+        let first = try #require(TestPicture.make(.jpeg, gps: false, city: false))
+        let second = try #require(UITestImageSeed.phoneScreenshot()).data
+        await vm.saveCoverImage(data: first)
+        let firstName = try #require(vm.cover)
+        // Same type, so the same extension: only the name can tell them apart.
+        await vm.saveCoverImage(data: try #require(UIImage(data: second)?.jpegData(compressionQuality: 0.5)))
+        let secondName = try #require(vm.cover)
+        let covers = try CoverImageStorage.directory()
+        defer { for name in [firstName, secondName] { try? FileManager.default.removeItem(at: covers.appendingPathComponent(name)) } }
+
+        #expect(secondName != firstName, "the header reloads a cover when its name changes")
+        vm.undo()
+        #expect(vm.cover == firstName)
+        #expect(try Data(contentsOf: covers.appendingPathComponent(firstName)) == first)
     }
 
     @Test func aBookCoverLosesItsLocationAndKeepsItsPixels() async throws {

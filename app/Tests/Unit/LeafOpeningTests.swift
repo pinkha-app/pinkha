@@ -55,7 +55,8 @@ struct LeafOpeningTests {
                 LeafPageStopFfi(leafId: "a", title: "One"),
                 LeafPageStopFfi(leafId: "b", title: "Two"),
             ],
-            index: 1)
+            index: 1,
+            crossings: BookCrossingsFfi(previous: nil, next: nil))
         let order = LeafPageOrder(context: context)
         #expect(order.stops.map(\.title) == ["One", "Two"])
         #expect(order.neighbour(of: "b", forward: false)?.leafId == "a")

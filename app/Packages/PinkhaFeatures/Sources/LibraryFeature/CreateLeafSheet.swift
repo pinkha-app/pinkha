@@ -186,6 +186,9 @@ public struct CreateLeafSheet: View {
 
     // ── Standalone style pickers ─────────────────────────────────────────
 
+    /// Large enough to recognise a cover, not only its colour.
+    private static let swatch = CGSize(width: 138, height: 92)
+
     @ViewBuilder
     private var coverPicker: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -209,18 +212,9 @@ public struct CreateLeafSheet: View {
                     // shows the picked thumbnail when bytes are
                     // queued, dashed-border placeholder otherwise.
                     Menu {
-                        Button {
-                            Haptic.tap()
-                            showingPhotoPicker = true
-                        } label: {
-                            Label("From Photos", systemImage: "photo.on.rectangle")
-                        }
-                        Button {
-                            Haptic.tap()
-                            showingFileImporter = true
-                        } label: {
-                            Label("From Files", systemImage: "shelf")
-                        }
+                        CoverSourceButtons(
+                            onPhotos: { Haptic.tap(); showingPhotoPicker = true },
+                            onFiles: { Haptic.tap(); showingFileImporter = true })
                         if standaloneStyle.customCoverData != nil {
                             Divider()
                             Button(role: .destructive) {
@@ -229,6 +223,7 @@ public struct CreateLeafSheet: View {
                             } label: {
                                 Label("Remove", systemImage: "trash")
                             }
+                            .tint(.red)
                         }
                     } label: {
                         VStack(spacing: 4) {
@@ -238,12 +233,12 @@ public struct CreateLeafSheet: View {
                                     Image(uiImage: ui)
                                         .resizable()
                                         .scaledToFill()
-                                        .frame(width: 56, height: 36)
+                                        .frame(width: Self.swatch.width, height: Self.swatch.height)
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(Color.secondary.opacity(0.08))
-                                        .frame(width: 56, height: 36)
+                                        .frame(width: Self.swatch.width, height: Self.swatch.height)
                                         .overlay(
                                             Image(systemName: "photo.badge.plus")
                                                 .foregroundStyle(.secondary))
@@ -260,7 +255,7 @@ public struct CreateLeafSheet: View {
                                             dash: standaloneStyle.customCoverData == nil ? [3, 3] : []
                                         )))
                             Text("Custom")
-                                .font(.caption2)
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -340,13 +335,13 @@ public struct CreateLeafSheet: View {
         } label: {
             VStack(spacing: 4) {
                 overlay()
-                    .frame(width: 56, height: 36)
+                    .frame(width: Self.swatch.width, height: Self.swatch.height)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(isSelected ? Color.accentColor : .secondary.opacity(0.3),
                                           lineWidth: isSelected ? 2 : 0.5))
                 Text(label)
-                    .font(.caption2)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

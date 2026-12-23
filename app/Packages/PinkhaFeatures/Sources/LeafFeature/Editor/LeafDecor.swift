@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import PinkhaCore
 import PinkhaDesignSystem
 
 /// Displays the leaf cover and emoji icon, with associated action menus.
@@ -17,6 +18,7 @@ public struct LeafDecorView: View {
     @State private var photosPickerOuvert = false
     @State private var fichierOuvert = false
     @State private var emojiPickerOuvert = false
+    @State private var coverPickerOpen = false
     /// Decoded UIImage for the local cover file, cached so the body
     /// stops re-reading it from disk on every re-eval. SwiftUI
     /// re-evaluates the body whenever an ancestor publishes (which
@@ -25,9 +27,6 @@ public struct LeafDecorView: View {
     /// killing the scroll frame rate on docs with a cover.
     /// Re-loaded only when `cover` changes (`.task(id: cover)`).
     @State private var coverCache: UIImage?
-
-    // UIMenu does not scroll: the inline menu only shows recents.
-    // "All emojis" opens the full sheet.
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -47,18 +46,21 @@ public struct LeafDecorView: View {
                     .padding(.top, 14)
             }
 
-            if !verrouille {
-                HStack(spacing: 10) {
-                    coverMenu
-                    iconMenu
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.top, cover == nil && icone == nil ? 12 : 50)
-            } else if cover != nil {
-                Color.clear.frame(height: 50)
+            // A locked leaf keeps the room of the row it hides: the lock opens
+            // and closes while the leaf is being read, and the text under it
+            // must not move.
+            HStack(spacing: 22) {
+                coverButton
+                iconButton
             }
+            .buttonStyle(.headerAction)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 20)
+            .padding(.top, cover == nil && icone == nil ? 12 : 50)
+            .opacity(verrouille ? 0 : 1)
+            .animation(ReaderMode.motion, value: verrouille)
+            .disabled(verrouille)
+            .accessibilityHidden(verrouille)
         }
         .containerRelativeFrame(.horizontal, alignment: .leading)
         .photosPicker(isPresented: $photosPickerOuvert, selection: $photoSelection, matching: .images)
@@ -78,86 +80,37 @@ public struct LeafDecorView: View {
                 }
             }
         }
+        .sheet(isPresented: $coverPickerOpen) {
+            CoverPickerSheet(cover: cover, onPhotos: { photosPickerOuvert = true },
+                             onFiles: { fichierOuvert = true }, onPick: onCouverture)
+        }
         .sheet(isPresented: $emojiPickerOuvert) {
-            EmojiPickerSheet(selection: icone, recents: recentEmojis) { emoji in
-                onIcone(emoji)
-            }
+            EmojiPickerSheet(selection: icone, recents: recentEmojis,
+                             onRemove: icone == nil ? nil : { onIcone(nil) }, onSelect: { onIcone($0) })
         }
     }
 
     private var iconeBouton: some View {
-        Menu {
-            iconMenuContenu
-        } label: {
+        Button { emojiPickerOuvert = true } label: {
             IconView(icon: icone ?? "📝", size: 58, platesSymbol: cover != nil)
                 .frame(width: 76, height: 76)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.icon)
         .disabled(verrouille)
         .accessibilityIdentifier("leaf-icon")
         .accessibilityValue(icone ?? "")
     }
 
-    private var coverMenu: some View {
-        Menu {
-            coverMenuContenu
-        } label: {
+    private var coverButton: some View {
+        Button { coverPickerOpen = true } label: {
             Label(cover == nil ? "Add cover" : "Change cover", systemImage: "photo")
         }
     }
 
-    private var iconMenu: some View {
-        Menu {
-            iconMenuContenu
-        } label: {
+    private var iconButton: some View {
+        Button { emojiPickerOuvert = true } label: {
             Label(icone == nil ? "Add icon" : "Change icon", systemImage: "face.smiling")
-        }
-    }
-
-    @ViewBuilder
-    private var coverMenuContenu: some View {
-        Button {
-            photosPickerOuvert = true
-        } label: {
-            Label("Choose from Photos", systemImage: "photo.on.rectangle")
-        }
-        Button {
-            fichierOuvert = true
-        } label: {
-            Label("Choose a file", systemImage: "shelf")
-        }
-        Divider()
-        ForEach(CoverPreset.all) { preset in
-            Button(preset.label) { onCouverture(preset.id) }
-        }
-        if cover != nil {
-            Divider()
-            Button(role: .destructive) { onCouverture(nil) } label: {
-                Label("Remove cover", systemImage: "trash")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var iconMenuContenu: some View {
-        Button {
-            emojiPickerOuvert = true
-        } label: {
-            Label("All emojis", systemImage: "face.smiling")
-        }
-        .tint(.primary)
-        if !recentEmojis.isEmpty {
-            Divider()
-            ForEach(recentEmojis.prefix(8), id: \.self) { emoji in
-                Button(emoji) { onIcone(emoji) }
-            }
-        }
-        if icone != nil {
-            Divider()
-            Button(role: .destructive) { onIcone(nil) } label: {
-                Label("Remove icon", systemImage: "trash")
-            }
         }
     }
 
