@@ -318,8 +318,9 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
         links: ctx.links,
         refs: ctx.block_refs,
     };
-    // The previous block written: its separation, its index in the source
-    // when it was written from there, and its number in a numbered run.
+    // The number each source block had in its list. A numbered item copied
+    // from the source after another number would show a stale one.
+    let source_ordinals = previous.map(source_ordinals).unwrap_or_default();
     // The previous block written: its separation, and its index in the
     // source when it was read from there with the same separation.
     let mut last: Option<(Separation, Option<usize>)> = None;
@@ -334,8 +335,10 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
             let index = *source_order.get(&block.id)?;
             (p.blocks[index].separation == separation).then_some((index, &p.blocks[index]))
         });
-        let kept = placed
-            .filter(|(_, source)| previous.is_some_and(|p| block_unchanged(block, source, p, ctx)));
+        let kept = placed.filter(|(index, source)| {
+            source_ordinals.get(*index) == Some(&ordinal)
+                && previous.is_some_and(|p| block_unchanged(block, source, p, ctx))
+        });
         let gap = match (last, placed) {
             (None, Some((0, _))) if previous.is_some_and(|p| p.frontmatter.is_some()) => {
                 previous.map_or("\n", |p| p.body_lead.as_str()).to_string()
@@ -456,6 +459,23 @@ fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -
             .blocks
             .iter()
             .all(|b| links_still_resolve(&b.links, ctx.links))
+}
+
+/// The place of every source block in its numbered list (0 outside one). By
+/// position, not by the digits in the file: `1. 1. 1.` is a valid list, kept
+/// as typed while its items keep their places.
+fn source_ordinals(previous: &LeafSource) -> Vec<usize> {
+    let mut last = None;
+    let mut ordinal = 0;
+    previous
+        .blocks
+        .iter()
+        .map(|b| {
+            ordinal = block_write::next_ordinal(last, ordinal, b.separation);
+            last = Some(b.separation);
+            ordinal
+        })
+        .collect()
 }
 
 fn block_unchanged(

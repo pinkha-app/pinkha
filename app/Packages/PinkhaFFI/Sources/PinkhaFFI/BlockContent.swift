@@ -173,6 +173,8 @@ public enum BlockContentFfi: Codable, Equatable {
     public var isVerse: Bool { if case .verse = self { return true }; return false }
     /// `true` for an image block, whose spans are its caption.
     public var isImage: Bool { if case .image = self { return true }; return false }
+    /// `true` for an item of a numbered list.
+    public var isNumberedListItem: Bool { if case .numberedListItem = self { return true }; return false }
     /// `true` if this variant is a `.todo` block.
     public var isTodo: Bool { if case .todo = self { return true }; return false }
     /// `true` if this is a `.todo` block with `done == true`.

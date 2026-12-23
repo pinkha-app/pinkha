@@ -31,6 +31,8 @@ public final class ExpandingTextView: UITextView {
     var onNavigatePrevious: (() -> Void)?
     var onNavigateNext: (() -> Void)?
     var onStopNavigationRepeat: (() -> Void)?
+    /// Offered every key first; `true` when an open menu took it.
+    var onMenuKey: ((UIKeyboardHIDUsage) -> Bool)?
 
     public override var keyCommands: [UIKeyCommand]? {
         let cmd = UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(handleShiftEnter))
@@ -38,6 +40,16 @@ public final class ExpandingTextView: UITextView {
         // `wantsPriorityOverSystemBehavior` is dead code — set it directly.
         cmd.wantsPriorityOverSystemBehavior = true
         return [cmd]
+    }
+
+    /// Run once, when the view first reaches the screen.
+    var onEnterWindow: (() -> Void)?
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, let action = onEnterWindow else { return }
+        onEnterWindow = nil
+        action()
     }
 
     @objc private func handleShiftEnter() { onShiftEnter?() }
@@ -73,6 +85,7 @@ public final class ExpandingTextView: UITextView {
         var unhandled = Set<UIPress>()
         for press in presses {
             guard let key = press.key else { unhandled.insert(press); continue }
+            if onMenuKey?(key.keyCode) == true { continue }
             switch key.keyCode {
             case .keyboardLeftArrow where selectedRange.location == 0 && selectedRange.length == 0:
                 onNavigatePrevious?()

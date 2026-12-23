@@ -76,6 +76,9 @@ public final class LeafViewModel {
     // dépend de la zone sûre du bas — la même que le clavier et le fond du
     // thème déplacent. Retiré ; UIKit révèle déjà le curseur seul.
     var activeBlockId: String? = nil
+    /// Block whose row is being replaced while it is typed in: the new row
+    /// takes the keyboard as it appears (`takesKeyboardOnEntry`).
+    @ObservationIgnored var keyboardHandoverId: String? = nil
     @ObservationIgnored var focusedBlockId: String? = nil
     @ObservationIgnored let repeater = ActionRepeater()
     var isNavigating: Bool { repeater.active }

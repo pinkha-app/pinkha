@@ -6,7 +6,11 @@ import PinkhaCore
 
 public extension LeafViewModel {
 
-    func addBlock(type: NewBlockType, initialSpans: [InlineTextFfi] = [], afterId: String? = nil, atStart: Bool = false) {
+    /// Adds a block right below `afterId`, at the same level — or as its first
+    /// child when it has some, since that is the line right below. Returns the
+    /// new block's id.
+    @discardableResult
+    func addBlock(type: NewBlockType, initialSpans: [InlineTextFfi] = [], afterId: String? = nil, atStart: Bool = false) -> String? {
         do {
             let content: BlockContentFfi
             switch type {
@@ -21,31 +25,48 @@ public extension LeafViewModel {
             case .numbered: content = .numberedListItem([])
             case .divider:  content = .divider
             // Images come with a file: `addImage(_:afterId:)`.
-            case .image:    return
+            case .image:    return nil
             // Verses come with a passage: `addVerse(_:afterId:)`.
-            case .verse:    return
+            case .verse:    return nil
             }
-            let data  = try JSONEncoder().encode(content)
-            let newId = try api.addBlock(leafId: leafId,
-                                         blockContentJson: String(decoding: data, as: UTF8.self))
-            let newBlock = EditableBlock(id: newId, content: content, spans: initialSpans, done: false)
-
-            if let afterId, let idx = blocks.firstIndex(where: { $0.id == afterId }) {
-                blocks.insert(newBlock, at: idx + 1)
-                try? api.reorderBlocks(leafId: leafId, order: blocks.map(\.id))
-            } else if atStart {
-                blocks.insert(newBlock, at: 0)
-                try? api.reorderBlocks(leafId: leafId, order: blocks.map(\.id))
-            } else {
-                blocks.append(newBlock)
-            }
-            if !initialSpans.isEmpty { persistBlockRaw(newBlock) }
+            let newId = UUID().uuidString.lowercased()
+            let slot = insertionSlot(afterId: afterId, atStart: atStart)
+            let newBlock = EditableBlock(id: newId, content: content, spans: initialSpans, done: false,
+                                         depth: slot.depth)
+            let data = try JSONEncoder().encode(Self.blockTree(from: [newBlock]))
+            try api.insertBlockTree(leafId: leafId, blockJson: String(decoding: data, as: UTF8.self),
+                                    parentId: slot.parentId, index: UInt32(slot.siblingIndex))
+            blocks.insert(newBlock, at: slot.row)
             blockSnapshots[newId] = snapshotOf(newBlock)
             autoFocusOffset = 0
             autoFocusId = newId
             // Undo: delete the just-created block. deleteBlock auto-registers the redo (reinsertion).
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
-        } catch { report(error) }
+            return newId
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
+    /// Where a new block goes, in the rows and in the tree Rust keeps.
+    private func insertionSlot(afterId: String?, atStart: Bool)
+        -> (row: Int, depth: Int, parentId: String?, siblingIndex: Int) {
+        if let afterId, let index = blocks.firstIndex(where: { $0.id == afterId }) {
+            if descendantRunLength(at: index) > 0 {
+                return (index + 1, blocks[index].depth + 1, afterId, 0)
+            }
+            return (index + 1, blocks[index].depth, parentId(of: index), siblingIndex(of: index) + 1)
+        }
+        let roots = blocks.filter { $0.depth == 0 }.count
+        return atStart ? (0, 0, nil, 0) : (blocks.count, 0, nil, roots)
+    }
+
+    /// The number `block` shows when it is a numbered item.
+    internal func numberedListOrdinal(of block: EditableBlock) -> Int? {
+        guard block.content.isNumberedListItem,
+              let index = blocks.firstIndex(where: { $0.id == block.id }) else { return nil }
+        return blocks.numberedListOrdinal(at: index)
     }
 
     /// Saves a picked image and inserts an image block for it after

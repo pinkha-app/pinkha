@@ -44,7 +44,9 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     /// User-facing label resolved through `Localizable.xcstrings`.
     /// `rawValue` is a `String` which SwiftUI never localizes, so call
     /// sites must use this key — see [[localizedstringkey-trap]].
-    public var displayName: LocalizedStringKey {
+    public var displayName: LocalizedStringKey { LocalizedStringKey(displayKey) }
+    /// Key of the label in `Localizable.xcstrings`.
+    var displayKey: String {
         switch self {
         case .text:     return "Text"
         case .title1:   return "Title 1"

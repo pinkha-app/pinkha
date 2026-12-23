@@ -48,6 +48,7 @@ public extension LeafView {
             autoFocusId: $vm.autoFocusId,
             autoFocusOffset: $vm.autoFocusOffset,
             cb: blockCallbacks(for: b),
+            ordinal: vm.numberedListOrdinal(of: b),
             editable: !((vm.locked || editMode == .active) && !b.content.isNavigationTarget),
             interactive: (!vm.locked && editMode != .active) || b.content.isNavigationTarget
         ) {
@@ -163,7 +164,8 @@ public extension LeafView {
                 }()
                 let blockIsEmpty = block.spans.allSatisfy { $0.content.isEmpty }
                 if isListRow && blockIsEmpty && afterSpans.isEmpty {
-                    vm.convertBlockContent(id: block.id, to: .text([]))
+                    vm.convertWhileTyping(id: block.id, TypedConversion(
+                        typed: [], content: .text([]), caret: 0))
                     return
                 }
                 let nextType: NewBlockType
@@ -215,6 +217,16 @@ public extension LeafView {
             onToggleDone: { vm.toggleBlockDone(id: block.id) },
             onChangeIcon: { icon in vm.updateBlockIcon(id: block.id, icon: icon) },
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
+            onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
+            takesKeyboardOnEntry: vm.keyboardHandoverId == block.id,
+            onSlashCommand: { pick in
+                guard let type = NewBlockType(rawValue: pick.command.id) else { return }
+                vm.applySlashCommand(type, to: block.id, pick: pick)
+                if type == .image || type == .verse {
+                    vm.activeBlockId = block.id
+                    insertBlock(type)
+                }
+            },
             onUndo: { vm.undo() },
             onRedo: { vm.redo() },
             canUndoProvider: { vm.canUndo },

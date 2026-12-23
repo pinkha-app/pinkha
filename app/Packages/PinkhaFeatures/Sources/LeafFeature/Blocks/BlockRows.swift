@@ -10,11 +10,16 @@ public extension View {
     /// Triggers focus and optionally positions the cursor at `autoFocusOffset` when
     /// `autoFocusId` matches `blockId`. Works both on `.onAppear` and on subsequent
     /// `onChange` updates (e.g. after reinsertion via undo).
+    ///
+    /// `isBeingReplaced` is asked before claiming the focus from `onChange`: a
+    /// block changing type swaps its row, and the outgoing one can hear the
+    /// request first. It would take it and leave, closing the keyboard.
     func autoFocusIfNeeded(blockId: String,
                               autoFocusId: Binding<String?>,
                               autoFocusOffset: Binding<Int?>,
                               cursorAt: Binding<Int?>,
-                              focused: Binding<Bool>) -> some View {
+                              focused: Binding<Bool>,
+                              isBeingReplaced: @escaping () -> Bool = { false }) -> some View {
         self
             .onAppear {
                 guard autoFocusId.wrappedValue == blockId else { return }
@@ -24,7 +29,7 @@ public extension View {
                 DispatchQueue.main.async { cursorAt.wrappedValue = off; focused.wrappedValue = true }
             }
             .onChange(of: autoFocusId.wrappedValue) { _, newId in
-                guard newId == blockId else { return }
+                guard newId == blockId, !isBeingReplaced() else { return }
                 autoFocusId.wrappedValue = nil
                 let off = autoFocusOffset.wrappedValue
                 autoFocusOffset.wrappedValue = nil
@@ -56,6 +61,13 @@ public struct BlockCallbacks {
     public var onToggleDone: (() -> Void)? = nil
     public var onChangeIcon: ((String) -> Void)? = nil
     public var onConvertContent: ((BlockContentFfi) -> Void)? = nil
+    /// A conversion triggered by typing in the block (markdown shortcut,
+    /// auto-embed): unlike `onConvertContent`, the caret must survive it.
+    public var onConvertTyped: ((TypedConversion) -> Void)? = nil
+    /// True for the row replacing the one being typed in.
+    public var takesKeyboardOnEntry = false
+    /// An entry picked in the `/` menu. `nil` disables the menu.
+    public var onSlashCommand: ((SlashPick) -> Void)? = nil
     // Undo/redo exposed in the keyboard pill. Live closures — the Coordinator
     // calls them in textViewDidChange/textViewDidChangeSelection + updateUIView,
     // covering typing, undo, redo and selection changes.
@@ -130,10 +142,16 @@ public struct BlockTextEditor: View {
     public let placeholder: String
     public let baseFont: UIFont
     public var extraAttrs: [NSAttributedString.Key: Any]? = nil
+    /// False when the text only belongs to the block (an image's caption):
+    /// typing in it must never change the block's type.
     public var convertible: Bool = true
     public let cb: BlockCallbacks
     @State private var focused = false
     @State private var cursorAt: Int?
+    /// The kind of row this editor was built for.
+    @State private var rowKind: BlockRowKind?
+
+    private var takesKeyboard: Bool { cb.takesKeyboardOnEntry && autoFocusId == block.id }
 
     public var body: some View {
         RichTextEditor(
@@ -142,13 +160,16 @@ public struct BlockTextEditor: View {
             placeholder: placeholder,
             baseFont: baseFont,
             extraAttrs: extraAttrs,
-            focusCursorAt: cursorAt,
+            focusCursorAt: takesKeyboard ? autoFocusOffset : cursorAt,
             onSave: cb.onSave,
             onSaveSpans: cb.onSaveSpans,
             onNewBlock: cb.onNewBlock,
             onDeleteBloc: cb.onDelete,
             onMergeAvecPrecedent: cb.onMerge,
-            onConvert: convertible ? { content in cb.onConvertContent?(content) } : nil,
+            onConvert: convertible ? cb.onConvertTyped : nil,
+            slashCommands: convertible && cb.onSlashCommand != nil ? NewBlockType.slashCommands : [],
+            onSlashCommand: cb.onSlashCommand,
+            takesKeyboardOnEntry: takesKeyboard,
             onLongPressSelection: cb.onLongPressSelection,
             onNavigatePrevious: cb.onNavigatePrevious,
             onNavigateNext: cb.onNavigateNext,
@@ -170,7 +191,9 @@ public struct BlockTextEditor: View {
             onMentionLookup: cb.onMentionLookup,
             onOpenInternalLeaf: cb.onOpenInternalLeaf)
         .autoFocusIfNeeded(blockId: block.id, autoFocusId: $autoFocusId,
-                              autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused)
+                              autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused,
+                              isBeingReplaced: { rowKind.map { $0 != BlockRowKind(block.content) } ?? false })
+        .onAppear { rowKind = BlockRowKind(block.content) }
         .onChange(of: focused) { _, f in if f { cb.onFocus?() } }
     }
 }
@@ -231,11 +254,30 @@ func extractEmbedURL(from block: EditableBlock) -> String? {
 
 // ── Block row dispatcher ──────────────────────────────────────────────────────
 
+/// Which editable row `BlockRowView` builds. A block going from one to another
+/// gets a new view; within one (heading 1 to 2) it keeps the same.
+enum BlockRowKind: Equatable {
+    case text, heading, quote, callout, todo, bulleted, numbered, other
+
+    init(_ content: BlockContentFfi) {
+        switch content {
+        case .text:               self = .text
+        case .heading:            self = .heading
+        case .quote(let icon, _): self = icon.isEmpty ? .quote : .callout
+        case .todo:               self = .todo
+        case .bulletedListItem:   self = .bulleted
+        case .numberedListItem:   self = .numbered
+        default:                  self = .other
+        }
+    }
+}
+
 /// Routes each block to its dedicated row view based on the content type.
 public struct BlockRowView: View {
     @Binding var block: EditableBlock
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
+    var ordinal: Int? = nil
     public let cb: BlockCallbacks
 
     public var body: some View {
@@ -266,7 +308,8 @@ public struct BlockRowView: View {
             case .bulletedListItem:
                 BulletedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
             case .numberedListItem:
-                NumberedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
+                NumberedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                                        ordinal: ordinal ?? 1, cb: cb)
             case .code(let language, let text):
                 CodeBlockEditorView(block: $block, language: language, text: text, cb: cb)
             case .leaf(let id):
@@ -687,6 +730,7 @@ private struct NumberedListItemRowView: View {
     @Binding var block: EditableBlock
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
+    let ordinal: Int
     public let cb: BlockCallbacks
     @Environment(\.readerTheme) private var theme
     @Environment(\.readerFontScale) private var fontScale
@@ -695,9 +739,10 @@ private struct NumberedListItemRowView: View {
     public var body: some View {
         let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
         HStack(alignment: .top, spacing: 10) {
-            Text("1.")
-                .font(theme.font(size: baseSize))
+            Text(verbatim: "\(ordinal).")
+                .font(theme.font(size: baseSize).monospacedDigit())
                 .foregroundStyle(.secondary)
+                .fixedSize()
                 .padding(.top, 8)
             BlockTextEditor(
                 block: $block,

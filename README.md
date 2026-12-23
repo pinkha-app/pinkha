@@ -43,7 +43,8 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   verse. Blocks nest.
 - **Inline styles**: bold, italic, underline, strikethrough, links, nine
   colours, highlight. Block colour too.
-- **Markdown shortcuts while typing**: `# ` `## ` `### ` `> ` `!! ` `[ ] ` `---`.
+- **Markdown shortcuts while typing**: `# ` `## ` `### ` `> ` `!! ` `[ ] ` `- ` `* ` `1. ` `---`. Undo gives the typed characters back.
+- **Slash menu**: `/` at the start of a block or after a space changes the block's type; it filters as you type, in English or French, accents ignored.
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
 - **Images**: from Photos, the camera, Files or the pasteboard, kept at full
   resolution; three widths, a caption, full screen with zoom. HEIC photos are
