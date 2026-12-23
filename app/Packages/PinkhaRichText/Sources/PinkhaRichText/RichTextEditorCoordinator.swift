@@ -29,6 +29,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// deviennent des selections de mots et la correction arriere emporte des
     /// lignes entieres. Teste, constate, reverti.
     var refocusSuppressed = false
+    /// The text as the model last had it, during an edit. Ending the edit
+    /// saves only what differs: a row being replaced (an undo turns a list item
+    /// back into text) would otherwise write its old text over the new one.
+    var storedSpans: [InlineTextFfi]?
     /// The text view took the keyboard before `isFocused` could say so
     /// (`takesKeyboardOnEntry`): a refresh in between must not take it back.
     var awaitsFocusBinding = false
@@ -195,6 +199,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         tv.typingAttributes = [.font: parent.baseFont, .foregroundColor: defaultForeground]
         tv.typingAttributes.merge(parent.extraAttrs ?? [:]) { _, new in new }
         knownText = tv.text ?? ""
+        storedSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
         updateToolbar()
     }
 
@@ -297,7 +302,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // placeholder restore in that case; the new view that replaces this
         // one will render the correct content from the fresh array.
         guard tv.window != nil else { return }
-        save(attributedToSpans(tv.attributedText, police: parent.baseFont))
+        let current = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        if current != storedSpans { save(current) }
         // Use the UITextView's own state instead of reading `parent.spans` —
         // the latter accesses an indexed Binding that may also be stale even
         // when the window check above let us through (e.g. SwiftUI between
@@ -733,6 +739,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     // ── Save ──────────────────────────────────────────────────────────────────
 
     func save(_ spans: [InlineTextFfi]) {
+        storedSpans = spans
         // When `onSaveSpans` is wired (block editors), prefer the ID-safe
         // callback path: the VM looks up the block by ID, updates its `spans`,
         // and the observation re-renders the editor. Writing
