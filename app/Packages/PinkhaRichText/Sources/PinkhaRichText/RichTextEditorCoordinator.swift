@@ -42,6 +42,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     // after each character (and opening a menu may resign first responder),
     // so we re-inject the color just before each insertion.
     var pendingColor: String? = nil
+    var pendingHighlight: HighlightColor? = nil
     var toolbarActionInProgress = false
     var selectionGeneration = 0
     weak var btnTextStyle: UIButton?
@@ -291,6 +292,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             tv.typingAttributes[.foregroundColor] = uiColorFromName(nom)
             tv.typingAttributes[.pinkhaColor]     = nom
         }
+        if !text.isEmpty, text != "\n", let pendingHighlight {
+            tv.typingAttributes = withHighlight(tv.typingAttributes, pendingHighlight)
+        }
         return true
     }
 
@@ -453,6 +457,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // `InlineStyle::Link(String)` via `attributedToSpans`.
         if convertTypedInlineCode(tv, previousText: previousText) || convertTypedLink(tv, previousText: previousText)
             || convertTypedFootnoteMark(tv, previousText: previousText)
+            || convertTypedHighlight(tv, previousText: previousText)
             || linkifyWordEndingAtCursor(tv) {
             currentSpans = spans(of: tv.attributedText)
         }
@@ -885,6 +890,25 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         tv.selectedRange = NSRange(location: fenced.location + code.length, length: 0)
         // After the selection: moving it makes UIKit adopt the style before
         // the caret, and the next letter would be code too.
+        tv.typingAttributes = outside
+        return true
+    }
+
+    /// Turns `==text==`, or `==🟢text==`, into a highlight when its last sign
+    /// has been typed. Same undo as inline code.
+    private func convertTypedHighlight(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, tv.markedTextRange == nil,
+              let typed = typedHighlight(previous: previousText, current: tv.text ?? "",
+                                         caret: tv.selectedRange.location) else { return false }
+        settle(spans(of: tv.attributedText))
+        let text = NSMutableAttributedString(attributedString: tv.attributedText.attributedSubstring(from: typed.content))
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attrs, range, _ in
+            text.setAttributes(withHighlight(attrs, typed.color), range: range)
+        }
+        let outside = withHighlight(tv.typingAttributes, nil)
+        tv.textStorage.replaceCharacters(in: typed.whole, with: text)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: typed.whole.location + text.length, length: 0)
         tv.typingAttributes = outside
         return true
     }

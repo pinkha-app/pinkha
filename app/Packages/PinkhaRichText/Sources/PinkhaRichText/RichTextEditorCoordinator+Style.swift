@@ -13,6 +13,23 @@ extension RichTextEditorCoordinator {
 
     func applyColor(_ name: String) { applyStyle(.color(name)) }
 
+    func applyHighlight(_ color: HighlightColor) { applyStyle(.highlight(color.rawValue)) }
+
+    /// The attributes of a run once highlighted, or no longer: its own text
+    /// colour comes back from under the band.
+    func withHighlight(_ attrs: [NSAttributedString.Key: Any], _ color: HighlightColor?) -> [NSAttributedString.Key: Any] {
+        var changed = attrs
+        if let color {
+            changed[.backgroundColor] = color.band
+            changed[.foregroundColor] = HighlightColor.text
+        } else {
+            changed[.backgroundColor] = attributesAreCode(attrs, baseFont: parent.baseFont) ? inlineCodeBackground : nil
+            changed[.foregroundColor] = (attrs[.pinkhaColor] as? String ?? parent.blockColor).map(uiColorFromName)
+                ?? parent.themeForegroundColor ?? .label
+        }
+        return changed
+    }
+
     func clearColor() {
         defer { toolbarActionInProgress = false }
         guard let tv, let attr = tv.attributedText else { return }
@@ -36,7 +53,10 @@ extension RichTextEditorCoordinator {
         }
         let m = NSMutableAttributedString(attributedString: attr)
         m.removeAttribute(.pinkhaColor, range: range)
-        m.addAttribute(.foregroundColor, value: fallback, range: range)
+        attr.enumerateAttributes(in: range) { attrs, r, _ in
+            guard HighlightColor.of(attrs) == nil else { return }
+            m.addAttribute(.foregroundColor, value: fallback, range: r)
+        }
         tv.textStorage.beginEditing()
         tv.textStorage.setAttributedString(m)
         tv.textStorage.endEditing()
@@ -110,6 +130,12 @@ extension RichTextEditorCoordinator {
                 m.addAttribute(.foregroundColor, value: uiColorFromName(nom), range: range)
                 m.addAttribute(.pinkhaColor,     value: nom,                  range: range)
             }
+        case .highlight(let name):
+            let color = HighlightColor(name: name)
+            let isAlready = entireRange(in: attr, range: range) { HighlightColor.of($0) == color }
+            attr.enumerateAttributes(in: range) { attrs, r, _ in
+                m.setAttributes(withHighlight(attrs, isAlready ? nil : color), range: r)
+            }
         case .link(let url):
             // Empty URL = remove the link from the selection — same
             // shape as `clearColor` for inline colours. Valid URL =
@@ -144,7 +170,7 @@ extension RichTextEditorCoordinator {
         let italic = attrsContainItalic(attrs)
         var changed = attrs
         changed[.pinkhaCode] = on ? true : nil
-        changed[.backgroundColor] = on ? inlineCodeBackground : nil
+        if HighlightColor.of(attrs) == nil { changed[.backgroundColor] = on ? inlineCodeBackground : nil }
         changed[.font] = on ? monospacedRunFont(parent.baseFont, bold: bold)
                             : fontWithTraits(parent.baseFont, bold: bold, italic: italic)
         return changed
@@ -192,6 +218,11 @@ extension RichTextEditorCoordinator {
                 attrs[.pinkhaColor]     = nom
                 pendingColor = nom
             }
+        case .highlight(let name):
+            // Same as the colour: the menu's closing resets `typingAttributes`.
+            let color = HighlightColor(name: name)
+            pendingHighlight = (pendingHighlight ?? HighlightColor.of(attrs)) == color ? nil : color
+            attrs = withHighlight(attrs, pendingHighlight)
         default: break
         }
         tv.typingAttributes = attrs

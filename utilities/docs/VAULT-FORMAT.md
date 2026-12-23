@@ -2432,7 +2432,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 
 Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
 comme source : maths (`$x$`, `$$…$$`), commentaires `%%…%%`, `#tags`,
-surlignage `==…==`, encadrés à titre ou pliables, statuts de tâche d'extension
+encadrés à titre ou pliables, statuts de tâche d'extension
 (`- [/]`), intégrations d'un titre ou d'un PDF. Mermaid et Dataview sont des
 blocs de code : modifiables, sans rendu.
 
@@ -2549,3 +2549,26 @@ Une affirmation[^1] et une autre[^source].
 - des cas limites : une tabulation coupée en deux dans du code, une adresse
   coupée par un saut de ligne, une image dont la description contient un lien,
   un `===` sous la suite sans `>` d'une citation.
+
+---
+
+## 25. Les extras d'Obsidian (2026-12-23)
+
+> Demande de Gloire : « récupère tous les extras de Obsidian ». Ce qu'Obsidian
+> comprend lui-même, d'après son aide ; pas les extensions (Dataview…).
+
+### 25.1 Surlignage (#578)
+
+```markdown
+==texte==  ==🔴rouge==  ==🟠orange==  ==🟡jaune==  ==🟢vert==  ==🔵bleu==  ==🟣violet==
+```
+
+- Style `Highlight(couleur)` ; la couleur est vide pour l'usuelle. **Les six
+  d'Obsidian et l'usuelle, pas d'autre** : une septième n'aurait pas d'écriture
+  dans un vault. Un fond Notion prend la plus proche.
+- **Le texte sur la bande est toujours blanc ou noir**, quelle que soit sa
+  couleur propre, gardée mais non montrée : contraste d'au moins 7 dans les deux
+  thèmes, tenu par un test sur la page et dans l'app.
+- La bande court sous les espaces intérieurs, s'arrête aux bords non blancs et
+  ne passe pas la ligne. Relue de travers, elle s'écrit `<mark>` (§ 24.7).
+- Un texte qui commence par l'une de ces pastilles l'écrit `&#128308;`.

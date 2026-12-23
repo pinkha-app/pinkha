@@ -10559,6 +10559,23 @@
           }
         }
       }
+    },
+    "Text color": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text color"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur du texte"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

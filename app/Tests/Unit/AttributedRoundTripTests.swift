@@ -106,7 +106,7 @@ struct AttributedRoundTripTests {
 /// Reduces `InlineStyleFfi` to a simple Hashable identifier for tests
 /// (the real type is not Hashable because of its associated-value cases).
 private enum StyleKey: Hashable {
-    case bold, italic, underline, strikethrough, color(String), link(String), raw, code, image(String), title(String), footnote(String), unknown(JSONValueFfi)
+    case bold, italic, underline, strikethrough, color(String), link(String), raw, code, image(String), title(String), footnote(String), highlight(String), unknown(JSONValueFfi)
     static func from(_ s: InlineStyleFfi) -> StyleKey {
         switch s {
         case .bold:           return .bold
@@ -120,6 +120,7 @@ private enum StyleKey: Hashable {
         case .image(let u):   return .image(u)
         case .title(let t):   return .title(t)
         case .footnote(let l): return .footnote(l)
+        case .highlight(let n): return .highlight(n)
         case .unknown(let j): return .unknown(j)
         }
     }

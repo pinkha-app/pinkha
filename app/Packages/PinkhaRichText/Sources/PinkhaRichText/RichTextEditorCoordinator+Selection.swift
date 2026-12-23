@@ -10,7 +10,7 @@ extension RichTextEditorCoordinator {
         let len  = attr.length
         let range = tv.selectedRange
 
-        let bold: Bool; let italic: Bool; let underline: Bool; let strike: Bool; let code: Bool; let color: String?
+        let bold: Bool; let italic: Bool; let underline: Bool; let strike: Bool; let code: Bool; let color: String?; let highlight: HighlightColor?
         if range.length > 0, range.location < len {
             let loc = min(range.location, len - 1)
             bold      = entireRange(in: attr, range: range, check: attrsContainBold)
@@ -19,6 +19,7 @@ extension RichTextEditorCoordinator {
             strike    = attr.attribute(.strikethroughStyle, at: loc, effectiveRange: nil) != nil
             code      = entireRange(in: attr, range: range) { attributesAreCode($0, baseFont: parent.baseFont) }
             color     = attr.attribute(.pinkhaColor,        at: loc, effectiveRange: nil) as? String
+            highlight = HighlightColor.of(attr.attributes(at: loc, effectiveRange: nil))
         } else {
             let attrs = tv.typingAttributes
             bold      = attrsContainBold(attrs)
@@ -29,10 +30,11 @@ extension RichTextEditorCoordinator {
             // pendingColor takes priority: typingAttributes is reset by
             // textViewDidBeginEditing after the menu closes, but color mode remains active.
             color = pendingColor ?? (attrs[.pinkhaColor] as? String)
+            highlight = pendingHighlight ?? HighlightColor.of(attrs)
         }
 
         updateTextStyleButton(bold: bold, italic: italic, underline: underline, strike: strike, code: code)
-        updateColorButton(color)
+        updateColorButton(color, highlight: highlight)
         updatePasteButton()
     }
 

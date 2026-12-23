@@ -156,6 +156,13 @@ final class BlockTypingUITests: XCTestCase {
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'A claim'")).firstMatch.exists)
     }
 
+    func testAHighlightIsTypedBetweenEqualSigns() {
+        let app = openEmptyBlock()
+        app.typeText("==🔴Important== and ==the usual== after")
+        XCTAssertTrue(blockText(app, is: "Important and the usual after"))
+        attach(app, "highlight")
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")

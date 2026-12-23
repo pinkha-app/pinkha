@@ -8,18 +8,18 @@ extension RichTextEditorCoordinator {
     // the closure runs at each menu opening — the reliable point for hiding the pill
     // at the exact moment of presentation (`.touchDown` is consumed by the gesture recognizer
     // of `showsMenuAsPrimaryAction`).
-    func colorMenu(current: String?) -> UIMenu {
+    func colorMenu(current: String?, highlight: HighlightColor?) -> UIMenu {
         let deferred = UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self else { completion([]); return }
             self.captureSelectionBeforeToolbar()
             self.menuPresentingUntil = Date().addingTimeInterval(0.7)
             self.setToolbarHidden(true)
-            completion(self.colorMenuChildren(current: current))
+            completion(self.colorMenuChildren(current: current, highlight: highlight))
         }
         return UIMenu(title: "", children: [deferred])
     }
 
-    func colorMenuChildren(current: String?) -> [UIMenuElement] {
+    func colorMenuChildren(current: String?, highlight: HighlightColor?) -> [UIMenuElement] {
         // `UIAction(title:)` takes a raw `String` — UIKit does NOT route
         // through the `Localizable.xcstrings` catalogue automatically the
         // way SwiftUI does with `LocalizedStringKey`. We explicitly resolve
@@ -61,17 +61,33 @@ extension RichTextEditorCoordinator {
             if current == nom { action.state = .on }
             return action
         }
-        return [none] + items
+        let bands = HighlightColor.allCases.map { color -> UIAction in
+            let image = UIImage(systemName: color == .usual ? "highlighter" : "rectangle.fill", withConfiguration: cfgDot)
+            let action = UIAction(
+                title: color.label,
+                image: color == .usual ? image : image?.withTintColor(color.swatch, renderingMode: .alwaysOriginal)
+            ) { [weak self] _ in
+                self?.applyHighlight(color)
+                self?.menuPresentingUntil = nil
+                self?.setToolbarHidden(false)
+            }
+            if highlight == color { action.state = .on }
+            return action
+        }
+        return [
+            UIMenu(title: String(localized: "Highlight"), options: .displayInline, children: bands),
+            UIMenu(title: String(localized: "Text color"), options: .displayInline, children: [none] + items),
+        ]
     }
 
-    func updateColorButton(_ current: String?) {
+    func updateColorButton(_ current: String?, highlight: HighlightColor?) {
         guard let btn = btnColor else { return }
-        let iconName = current != nil ? "highlighter.badge.ellipsis" : "highlighter"
+        let iconName = current != nil || highlight != nil ? "highlighter.badge.ellipsis" : "highlighter"
         let c: UIColor = current.map { uiColorFromName($0) } ?? .secondaryLabel
         let cfg = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
         btn.setImage(UIImage(systemName: iconName, withConfiguration: cfg)?
             .withTintColor(c, renderingMode: .alwaysOriginal), for: .normal)
-        btn.menu = colorMenu(current: current)
+        btn.menu = colorMenu(current: current, highlight: highlight)
     }
 
     // ── Block color (¶) ───────────────────────────────────────────────────

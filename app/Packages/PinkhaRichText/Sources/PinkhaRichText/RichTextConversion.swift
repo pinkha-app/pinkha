@@ -34,6 +34,7 @@ public func spansToAttributed(
         var isItalic = false
         var isRaw    = false
         var isCode   = false
+        var highlight: HighlightColor?
         var unknownStyles: [JSONValueFfi] = []
         var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: defaultForeground]
         for style in span.styles {
@@ -49,6 +50,7 @@ public func spansToAttributed(
             case .image(let url):    attrs[.pinkhaImage] = url
             case .title(let title):  attrs[.pinkhaTitle] = title
             case .footnote:          break // Drawn above, whole.
+            case .highlight(let name): highlight = HighlightColor(name: name)
             case .unknown(let json): unknownStyles.append(json)
             }
         }
@@ -67,6 +69,10 @@ public func spansToAttributed(
             // the picture is itself a link, which then wins.
             attrs[.backgroundColor] = inlineCodeBackground
             if attrs[.link] == nil, let url = URL(string: image) { attrs[.link] = url }
+        }
+        if let highlight {
+            attrs[.backgroundColor] = highlight.band
+            attrs[.foregroundColor] = HighlightColor.text
         }
         if let encoded = encodeUnknownStyles(unknownStyles) {
             attrs[.pinkhaUnknownStyles] = encoded
@@ -91,7 +97,8 @@ public func displayedText(_ spans: [InlineTextFfi], font: UIFont, foreground: Co
         let attrs = styled.attributes(at: 0, effectiveRange: nil)
         var piece = AttributedString(span.content)
         piece.font = (attrs[.font] as? UIFont).map { Font($0) }
-        piece.foregroundColor = (attrs[.pinkhaColor] as? String).map { Color(uiColor: uiColorFromName($0)) } ?? foreground
+        piece.foregroundColor = HighlightColor.of(attrs) != nil ? Color(uiColor: HighlightColor.text)
+            : (attrs[.pinkhaColor] as? String).map { Color(uiColor: uiColorFromName($0)) } ?? foreground
         piece.backgroundColor = (attrs[.backgroundColor] as? UIColor).map { Color(uiColor: $0) }
         if attrs[.underlineStyle] != nil { piece.underlineStyle = .single }
         if attrs[.strikethroughStyle] != nil { piece.strikethroughStyle = .single }
@@ -134,6 +141,7 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if (attrs[.underlineStyle]     as? Int) != nil { styles.append(.underline) }
         if (attrs[.strikethroughStyle] as? Int) != nil { styles.append(.strikethrough) }
         if let nom = attrs[.pinkhaColor] as? String    { styles.append(.color(nom)) }
+        if let highlight = HighlightColor.of(attrs)    { styles.append(.highlight(highlight.rawValue)) }
         let image = attrs[.pinkhaImage] as? String
         if let url = attrs[.link] as? URL, url != image.flatMap(URL.init(string:)) {
             styles.append(.link(url.absoluteString))

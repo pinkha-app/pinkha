@@ -687,6 +687,10 @@ section, et ne peut que monter.
   `addFootnote(in:)` pose les deux en une seule annulation. L'appel est un lien
   `pinkha://footnote/<étiquette>` ; le toucher amène à la note, et l'étiquette
   de la note ramène à l'appel.
+- **La marque d'un surlignage est sa couleur de fond elle-même**
+  (`HighlightColor.band`, un objet `UIColor` unique par couleur) : UIKit garde
+  `.backgroundColor` à la frappe et perd nos attributs. Les teintes sont celles
+  de `page/palette.rs` ; changer l'une, c'est changer l'autre.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

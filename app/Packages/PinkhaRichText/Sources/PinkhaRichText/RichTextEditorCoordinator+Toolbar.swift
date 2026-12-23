@@ -127,7 +127,7 @@ extension RichTextEditorCoordinator {
             // Highlighter button placed just to the right of the style button (no separator).
             let bColor = MenuButton(type: .custom)
             bColor.showsMenuAsPrimaryAction = true
-            bColor.menu = colorMenu(current: nil)
+            bColor.menu = colorMenu(current: nil, highlight: nil)
             bColor.onMenuWillEnd = { [weak self] in
                 self?.menuPresentingUntil = nil
                 self?.setToolbarHidden(false)

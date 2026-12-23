@@ -70,6 +70,28 @@ func typedInlineCodeRange(previous: String, current: String, caret: Int) -> NSRa
     return NSRange(location: open, length: close - open + 1)
 }
 
+/// The highlight that going from `previous` to `current` closed by typing its
+/// last `=`.
+func typedHighlight(
+    previous: String, current: String, caret: Int
+) -> (whole: NSRange, content: NSRange, color: HighlightColor)? {
+    let text = current as NSString
+    let close = caret - 1
+    guard close > 3, close < text.length, text.character(at: close) == 0x3D,
+          text.replacingCharacters(in: NSRange(location: close, length: 1), with: "") == previous,
+          let pattern = try? NSRegularExpression(pattern: #"(?<!=)==([^\s=](?:[^=\n]*[^\s=])?)==$"#),
+          let match = pattern.firstMatch(in: text.substring(to: caret), range: NSRange(location: 0, length: caret))
+    else { return nil }
+    let content = match.range(at: 1)
+    let words = text.substring(with: content)
+    guard let first = words.first, words.count > 1, let color = HighlightColor(emoji: first) else {
+        return (match.range, content, .usual)
+    }
+    let skipped = String(first).utf16.count
+    let rest = NSRange(location: content.location + skipped, length: content.length - skipped)
+    return (match.range, rest, color)
+}
+
 /// The mark `[^label]` that going from `previous` to `current` closed by
 /// typing `]`.
 func typedFootnoteMark(previous: String, current: String, caret: Int) -> (whole: NSRange, label: String)? {
