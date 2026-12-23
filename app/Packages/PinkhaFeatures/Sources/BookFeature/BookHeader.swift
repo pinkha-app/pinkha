@@ -16,6 +16,7 @@ public struct BookHeaderView: View {
     @State private var photosPickerOpen = false
     @State private var filePickerOpen = false
     @State private var emojiPickerOpen = false
+    @State private var coverPickerOpen = false
     @State private var titleDraft = ""
     @State private var descriptionDraft = ""
     @FocusState private var titleFocused: Bool
@@ -45,10 +46,10 @@ public struct BookHeaderView: View {
 
             if !vm.locked {
                 HStack(spacing: 10) {
-                    coverMenu
-                    iconMenu
+                    changeCoverButton
+                    changeIconButton
                 }
-                .font(.caption)
+                .buttonStyle(.headerAction)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 20)
                 .padding(.top, vm.cover == nil && vm.icon == nil ? 12 : 50)
@@ -131,16 +132,18 @@ public struct BookHeaderView: View {
                 }
             }
         }
-        .task(id: vm.cover) { await RecentCoverPreviews.shared.refresh() }
+        .sheet(isPresented: $coverPickerOpen) {
+            CoverPickerSheet(cover: vm.cover, onPhotos: { photosPickerOpen = true },
+                             onFiles: { filePickerOpen = true }, onPick: { vm.saveCover($0) })
+        }
         .sheet(isPresented: $emojiPickerOpen) {
-            EmojiPickerSheet(selection: vm.icon, recents: recentEmojis, onSelect: pickIcon)
+            EmojiPickerSheet(selection: vm.icon, recents: recentEmojis,
+                             onRemove: vm.icon == nil ? nil : { pickIcon(nil) }, onSelect: pickIcon)
         }
     }
 
     private var iconButton: some View {
-        Menu {
-            iconMenuContent
-        } label: {
+        Button { emojiPickerOpen = true } label: {
             IconView(icon: vm.icon ?? "🗂️", size: 58, platesSymbol: vm.cover != nil)
                 .frame(width: 76, height: 76)
                 .contentShape(Rectangle())
@@ -149,30 +152,16 @@ public struct BookHeaderView: View {
         .disabled(vm.locked)
     }
 
-    private var coverMenu: some View {
-        Menu {
-            coverMenuContent
-        } label: {
+    private var changeCoverButton: some View {
+        Button { coverPickerOpen = true } label: {
             Label(vm.cover == nil ? "Add cover" : "Change cover", systemImage: "photo")
         }
     }
 
-    private var iconMenu: some View {
-        Menu {
-            iconMenuContent
-        } label: {
+    private var changeIconButton: some View {
+        Button { emojiPickerOpen = true } label: {
             Label(vm.icon == nil ? "Add icon" : "Change icon", systemImage: "face.smiling")
         }
-    }
-
-    private var coverMenuContent: some View {
-        CoverMenuContent(cover: vm.cover, onPhotos: { photosPickerOpen = true },
-                         onFiles: { filePickerOpen = true }, onPick: { vm.saveCover($0) })
-    }
-
-    private var iconMenuContent: some View {
-        IconMenuContent(icon: vm.icon, recents: recentEmojis,
-                        onAll: { emojiPickerOpen = true }, onPick: pickIcon)
     }
 
     private func pickIcon(_ icon: String?) {

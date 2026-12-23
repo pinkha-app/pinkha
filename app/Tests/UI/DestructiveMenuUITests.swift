@@ -1,7 +1,7 @@
 import XCTest
 
-/// A destructive menu entry is red whole: its words and its icon. The role
-/// colours the words alone, and the icon took the leaf's accent.
+/// A destructive action is red whole: its words and its icon. The role colours
+/// the words alone, and the icon took the leaf's accent.
 final class DestructiveMenuUITests: XCTestCase {
 
     override func setUpWithError() throws { continueAfterFailure = false }
@@ -19,9 +19,8 @@ final class DestructiveMenuUITests: XCTestCase {
 
         let remove = app.buttons["Remove cover"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !remove.isHittable { app.buttons["Aurora"].firstMatch.swipeUp() }
         XCTAssertTrue(remove.isHittable)
-        // The menu settles before its colours are read.
+        // The page settles before its colours are read.
         Thread.sleep(forTimeInterval: 0.8)
 
         let shot = remove.screenshot()
@@ -30,8 +29,8 @@ final class DestructiveMenuUITests: XCTestCase {
         kept.lifetime = .keepAlways
         add(kept)
 
-        let (red, other) = try colouredPixels(ofLeading: 0.28, in: shot.image)
-        XCTAssertGreaterThan(red, 40, "the icon is not red")
+        let (red, other) = try colouredPixels(ofLeading: 1, in: shot.image)
+        XCTAssertGreaterThan(red, 40, "the button is not red")
         XCTAssertLessThan(other, red / 10, "the icon wears another colour")
     }
 

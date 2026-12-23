@@ -26,11 +26,15 @@ public func saveRecentEmoji(_ emoji: String) -> [String] {
 /// leaf, a book, a shelf or a callout. Returns the emoji itself, or
 /// `sf:<symbol name>` (`IconCatalog`). The name is kept for its five callers.
 public struct EmojiPickerSheet: View {
-    public init(selection: String?, recents: [String], onSelect: @escaping (String) -> Void) {
-        self.selection = selection; self.recents = recents; self.onSelect = onSelect
+    /// `onRemove` offers to take the current icon off; nil when there is none.
+    public init(selection: String?, recents: [String], onRemove: (() -> Void)? = nil,
+                onSelect: @escaping (String) -> Void) {
+        self.selection = selection; self.recents = recents
+        self.onRemove = onRemove; self.onSelect = onSelect
     }
     let selection: String?
     let recents: [String]
+    let onRemove: (() -> Void)?
     let onSelect: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
@@ -82,6 +86,11 @@ public struct EmojiPickerSheet: View {
                     }
                 }
                 .padding(20)
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let onRemove {
+                    RemoveButton(title: "Remove icon") { Haptic.tap(); onRemove(); dismiss() }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
@@ -170,7 +179,7 @@ public struct EmojiPickerSheet: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGridCell.side), spacing: 12)], spacing: 12) {
                 ForEach(cells) { cell in
                     IconGridCell(cell: cell,
                                  isSelected: isSelected(cell),
@@ -195,6 +204,8 @@ public struct EmojiPickerSheet: View {
 /// tones, a long press — or the VoiceOver action "Skin tone" — opens the
 /// tone palette above it, as Apple's emoji keyboard does.
 private struct IconGridCell: View {
+    /// Five to a row on an iPhone: an icon is told apart by looking at it.
+    static let side: CGFloat = 62
     let cell: EmojiPickerSheet.GridCell
     let isSelected: Bool
     let accent: Color
@@ -211,10 +222,10 @@ private struct IconGridCell: View {
             if swallowNextTap { swallowNextTap = false; return }
             onPick(cell.icon)
         } label: {
-            PickerCell(icon: cell.icon)
-                .frame(width: 44, height: 44)
+            PickerCell(icon: cell.icon, emojiSize: 42)
+                .frame(width: Self.side, height: Self.side)
                 .background(isSelected ? accent.opacity(0.18) : Color.secondary.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in openTones() },
@@ -291,15 +302,16 @@ private struct SkinTonePalette: View {
 /// colour so it follows light and dark mode.
 private struct PickerCell: View {
     let icon: String
+    var emojiSize: CGFloat = 30
 
     var body: some View {
         if icon.hasPrefix(IconCatalog.symbolPrefix) {
             Image(systemName: String(icon.dropFirst(IconCatalog.symbolPrefix.count)))
-                .font(.system(size: 22))
+                .font(.system(size: emojiSize * 0.75))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.primary)
         } else {
-            Text(icon).font(.system(size: 30))
+            Text(icon).font(.system(size: emojiSize))
         }
     }
 }

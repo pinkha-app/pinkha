@@ -623,40 +623,6 @@
         }
       }
     },
-    "All emojis": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All emojis"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tous les emojis"
-          }
-        }
-      }
-    },
-    "All icons": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All icons"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toutes les icônes"
-          }
-        }
-      }
-    },
     "All leaves": {
       "comment": "Overflow menu item — opens the Safari-tab-style switcher.",
       "extractionState": "manual",
@@ -4100,6 +4066,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Photothèque"
+          }
+        }
+      }
+    },
+    "Photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos"
           }
         }
       }

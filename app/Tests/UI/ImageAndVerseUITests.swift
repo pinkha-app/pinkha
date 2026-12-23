@@ -118,15 +118,16 @@ final class ImageAndVerseUITests: XCTestCase {
         XCTAssertEqual(closed.count, 2)
     }
 
-    func testTheCoverMenuOffersPhotosAndFiles() {
+    func testTheCoverPageOffersPhotosAndFiles() {
         let app = openLeaf()
         let cover = app.buttons["Add cover"]
         XCTAssertTrue(cover.waitForExistence(timeout: 5))
         cover.tap()
-        XCTAssertTrue(app.buttons["Choose from Photos"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Choose from Files"].exists)
-        keep("cover-menu")
-        app.buttons["Choose from Files"].tap()
+        XCTAssertTrue(app.buttons["Photos"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Files"].exists)
+        keep("cover-page")
+        app.buttons["Files"].tap()
+        XCTAssertTrue(app.buttons["Nebula"].waitForNonExistence(timeout: 5), "the cover page stayed")
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10), "the Files picker did not open")
         keep("files-picker")
     }
