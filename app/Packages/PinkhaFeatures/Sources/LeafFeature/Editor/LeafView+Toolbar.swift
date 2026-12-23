@@ -200,6 +200,7 @@ public extension LeafView {
                 onShareText: { sourceView in
                     presentTextShareSheet(sourceView: sourceView)
                 },
+                offersPublishing: publishing?.offersPublishing ?? false,
                 isPublished: isPublishedToWeb,
                 onShowPublish: { showingPublishSheet = true },
                 onMenuOpen: { isOverflowMenuOpen = true },
