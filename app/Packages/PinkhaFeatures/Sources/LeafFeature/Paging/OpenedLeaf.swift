@@ -66,6 +66,7 @@ extension LeafPageOrder {
 public struct OpenedLeaf: View {
     @Environment(TabManager.self) private var tabManager
     @Environment(RecentsModel.self) private var recents: RecentsModel?
+    @Environment(CardPictures.self) private var pictures: CardPictures?
 
     private let leafId: String
     private let api: PinkhaApi
@@ -94,7 +95,7 @@ public struct OpenedLeaf: View {
 
     public var body: some View {
         let vm = tabManager.open(leafId: leafId, api: api)
-        let _ = session.attach(recents)
+        let _ = session.attach(recents, pictures: pictures)
         Group {
             switch memo.opening(leafId: leafId, bookOrder: bookOrder, api: api) {
             case .paged(let order):

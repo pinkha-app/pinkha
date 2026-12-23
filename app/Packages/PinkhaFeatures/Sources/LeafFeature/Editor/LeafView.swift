@@ -575,6 +575,16 @@ public struct LeafView: View {
             .moveDisabled(true).deleteDisabled(true)
     }
 
+    /// What the leaf shows as it goes, for its card in Recents.
+    private func photograph(_ list: UICollectionView, _ ruler: ReadingPlaceRuler) {
+        guard let readingSession, let picture = PagePicture.taken(
+            of: list, ruler: ruler, paper: UIColor(leafPaper), isCovered: vm.cover != nil,
+            followsAmbient: ReaderAppearance.parse(vm.readerSettings.themeAppearance) == .ambient)
+        else { return }
+        readingSession.left(vm.leafId, showing: picture, look: PageLook(
+            settings: settings, ambient: ambientLight, width: list.bounds.width, textSize: textSize))
+    }
+
     private var offersNewBlock: Bool { !vm.locked && !readerMode.isActive && !isSelecting }
 
     /// About three lines of body text.
@@ -744,7 +754,7 @@ public struct LeafView: View {
             opensElsewhere: scrollToBlockId != nil,
             layout: ReadingLayout(theme: effectiveTheme, settings: vm.readerSettings, textSize: textSize),
             pause: readingPause,
-            onLeaving: { _, _ in }
+            onLeaving: photograph
         ).frame(width: 0, height: 0))
         .onScrollPhaseChange { _, phase in if phase == .idle { readingPause.note() } }
         .onReceive(NotificationCenter.default.publisher(

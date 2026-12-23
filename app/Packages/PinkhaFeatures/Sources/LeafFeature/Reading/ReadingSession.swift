@@ -11,6 +11,7 @@ import PinkhaFFI
 @MainActor
 public final class ReadingSession {
     private weak var recents: RecentsModel?
+    private weak var pictures: CardPictures?
     /// The card that carries what is read; `nil` until the first leaf shows.
     private(set) var cardId: String?
     private var leafId: String?
@@ -23,7 +24,26 @@ public final class ReadingSession {
 
     public init() {}
 
-    func attach(_ recents: RecentsModel?) { self.recents = recents }
+    func attach(_ recents: RecentsModel?, pictures: CardPictures? = nil) {
+        self.recents = recents
+        self.pictures = pictures
+    }
+
+    /// The leaf leaves the screen, and this is what it showed: the card's
+    /// picture. Its last changes are being saved around now, and the page
+    /// already has them: the picture is labelled again once they are.
+    func left(_ leaf: String, showing picture: PagePicture, look: PageLook) {
+        Task { [recents, pictures, cardId] in
+            guard let recents, let pictures, let cardId else { return }
+            for (rank, wait) in [0, 450].enumerated() {
+                try? await Task.sleep(for: .milliseconds(wait))
+                recents.reload()
+                guard let card = recents.card(cardId), card.leaf.id == leaf else { return }
+                if rank == 0 { pictures.keep(picture, for: card, look: look) }
+                else { pictures.label(picture, for: card, look: look) }
+            }
+        }
+    }
 
     /// A leaf is laid out for the first time: which card carries it, and
     /// where to open it. `nil`: at the top.

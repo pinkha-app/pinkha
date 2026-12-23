@@ -183,7 +183,9 @@ fn a_place_far_into_a_long_leaf(api: &PinkhaApi) {
     let page = api.recent_page(card.clone()).expect("page");
     let shown: Value = serde_json::from_str(&page.leaf_json).expect("json");
     let shown = shown["blocks"].as_array().expect("blocks");
-    assert_eq!(shown[0]["id"].as_str(), Some(blocks[300].as_str()));
+    // The line read, and what shows above it under the bar.
+    assert_eq!(shown[0]["id"].as_str(), Some(blocks[288].as_str()));
+    assert_eq!(shown[12]["id"].as_str(), Some(blocks[300].as_str()));
     assert!(shown.len() < 100, "a page, not the leaf: {}", shown.len());
 
     // Typed before the line, in the same paragraph.

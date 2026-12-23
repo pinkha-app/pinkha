@@ -17,9 +17,11 @@ final class LeafOnScreen {
     private(set) var recents = RecentsModel()
     let settings = AppSettings()
     let readerMode = ReaderMode()
+    let ambient = AmbientLight()
+    let pictures: CardPictures
     private var tabs = TabManager()
     private let folder: URL
-    private var window: UIWindow?
+    private(set) var window: UIWindow?
     private var textSize = UIContentSizeCategory.large
 
     init() throws {
@@ -29,6 +31,7 @@ final class LeafOnScreen {
         api = try PinkhaApi(dbPath: folder.appendingPathComponent("library.db").path)
         try api.openRecents(path: folder.appendingPathComponent("recents.db").path)
         store = PinkhaStore(api: api)
+        pictures = CardPictures(folder: folder.appendingPathComponent("pictures", isDirectory: true))
         recents.reload(from: api)
     }
 
@@ -70,7 +73,11 @@ final class LeafOnScreen {
         let root = NavigationStack { OpenedLeaf(leafId: leaf, api: api) }
             .environment(settings).environment(store).environment(recents)
             .environment(tabs).environment(Composer()).environment(readerMode)
-            .environment(AmbientLight())
+            .environment(ambient).environment(pictures)
+        show(AnyView(root), width: width, height: height)
+    }
+
+    private func show(_ root: AnyView, width: CGFloat, height: CGFloat) {
         // In the app's own scene: the status bar's room, a real bar.
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
@@ -81,6 +88,9 @@ final class LeafOnScreen {
         apply(textSize)
         window.layoutIfNeeded()
     }
+
+    /// A window with an empty screen, to draw pages under.
+    func openNothing() { show(AnyView(Color.gray), width: 402, height: 874) }
 
     func close() async {
         window?.rootViewController?.beginAppearanceTransition(false, animated: false)
@@ -351,5 +361,57 @@ struct ReadingPlaceIntegrationTests {
         await screen.settle(0.8)
         let after = try screen.topParagraph()
         #expect(after.text == before.text && abs(after.y - before.y) < Self.sameLine, "\(before) → \(after)")
+    }
+
+    // MARK: - The card's picture
+
+    /// Taken when the leaf goes, or drawn afterwards without opening it: the
+    /// card shows the same page either way, on the same line.
+    @Test(arguments: [0, 4_000] as [CGFloat])
+    func theCardShowsThePageAsItWasLeft(depth: CGFloat) async throws {
+        let screen = try LeafOnScreen()
+        defer { screen.cleanUp() }
+        let leaf = try screen.makeLeaf(blocks: 200)
+        screen.open(leaf)
+        await screen.settle()
+        try await screen.scroll(to: depth)
+        await screen.close()
+        await screen.settle(0.8)
+
+        let card = try #require(screen.recents.current.cards.first)
+        let look = PageLook(settings: screen.settings, ambient: screen.ambient, width: 402, textSize: .large)
+        #expect(screen.pictures.isCurrent(card, look: look))
+        let taken = try #require(await screen.pictures.fullSize(card.id))
+
+        screen.openNothing()
+        let window = try #require(screen.window)
+        let studio = PagePhotographer.Studio(
+            settings: screen.settings, ambient: screen.ambient, store: screen.store, textSize: .large)
+        let start = ContinuousClock.now
+        let drawn = try #require(await PagePhotographer(pictures: screen.pictures)
+            .picture(of: card.id, api: screen.api, in: window, studio: studio))
+        print("PIC drawn in", ContinuousClock.now - start)
+        Attachment.record(try #require(taken.image.pngData()), named: "taken-\(Int(depth)).png")
+        Attachment.record(try #require(drawn.image.pngData()), named: "drawn-\(Int(depth)).png")
+        #expect(abs(drawn.headroom - taken.headroom) < 1)
+        let difference = try Self.difference(taken.image, drawn.image)
+        #expect(difference < 0.01, "\(difference)")
+    }
+
+    /// The share of the pixels, on a coarse grid, that are not the same.
+    private static func difference(_ a: UIImage, _ b: UIImage) throws -> Double {
+        func pixels(_ image: UIImage) throws -> [UInt8] {
+            let width = 201, height = 437
+            var bytes = [UInt8](repeating: 0, count: width * height)
+            let context = try #require(CGContext(
+                data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(try #require(image.cgImage), in: CGRect(x: 0, y: 0, width: width, height: height))
+            return bytes
+        }
+        let left = try pixels(a), right = try pixels(b)
+        #expect(Set(left).count > 8, "a page, not a blank")
+        let changed = zip(left, right).count { abs(Int($0) - Int($1)) > 40 }
+        return Double(changed) / Double(left.count)
     }
 }

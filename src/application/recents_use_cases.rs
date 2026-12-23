@@ -12,11 +12,14 @@ use crate::application::text_fold::Query;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::application::use_cases;
 use crate::domain::book::ChainDirection;
-use crate::domain::leaf::{Leaf, LeafMeta};
+use crate::domain::leaf::{BlockContent, Leaf, LeafMeta};
 use crate::domain::recents::{ReadingPlace, RecentOrder, Recents, ResolvedPlace};
 
 /// How much of a leaf a card shows: well over a screenful.
 const PAGE_BLOCKS: usize = 60;
+/// The blocks above the line read: they show under the bar when the card
+/// opens.
+const PAGE_LEAD: usize = 12;
 const PAGE_CHARACTERS: usize = 6_000;
 
 /// The cards, with what the library says of the leaf of each. A leaf in the
@@ -177,7 +180,7 @@ pub fn recent_page(
     Ok(RecentPage { leaf, place })
 }
 
-/// The root blocks from the one that holds `top`, as far as a page goes.
+/// The root blocks around the one that holds `top`, as far as a page goes.
 fn page_from(
     blocks: Vec<crate::domain::leaf::Block>,
     top: Option<Uuid>,
@@ -192,11 +195,25 @@ fn page_from(
             })
         })
         .unwrap_or(0);
+    let lead = first.min(PAGE_LEAD);
+    // A numbered list is not cut in two: its numbers would start again.
+    let lead_start = (0..=first - lead)
+        .rev()
+        .find(|&at| {
+            let content = blocks.get(at).map(|block| &block.content);
+            !matches!(content, Some(BlockContent::NumberedListItem(_)))
+        })
+        .unwrap_or(0);
+    let first = first - lead_start;
     let (mut rows, mut characters) = (0, 0);
     blocks
         .into_iter()
-        .skip(first)
-        .take_while(|root| {
+        .skip(lead_start)
+        .enumerate()
+        .take_while(|(at, root)| {
+            if *at < first {
+                return true;
+            }
             let fits = rows < PAGE_BLOCKS && characters < PAGE_CHARACTERS;
             for block in reading_order(std::slice::from_ref(root)) {
                 rows += 1;
@@ -205,6 +222,7 @@ fn page_from(
             }
             fits
         })
+        .map(|(_, root)| root)
         .collect()
 }
 

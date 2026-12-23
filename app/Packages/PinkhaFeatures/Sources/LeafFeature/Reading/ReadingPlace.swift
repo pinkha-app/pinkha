@@ -26,7 +26,8 @@ struct ReadingPlaceRuler {
     var readingLine: CGFloat {
         max(list.adjustedContentInset.top, (list.window?.safeAreaInsets.top ?? 0) + Self.barHeight)
     }
-    private static let barHeight: CGFloat = 44
+    /// The navigation bar's own height.
+    static let barHeight: CGFloat = 54
 
     private var topOffset: CGFloat { -list.adjustedContentInset.top }
     private var bottomOffset: CGFloat {
