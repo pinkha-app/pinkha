@@ -20,20 +20,17 @@ final class SkinToneUITests: XCTestCase {
         return app
     }
 
-    private func openIconPicker(_ app: XCUIApplication, menu: String) {
-        let iconMenu = app.buttons.byLabel(menu)
-        XCTAssertTrue(iconMenu.waitForExistence(timeout: 5), "\(menu) menu")
-        iconMenu.tap()
-        let all = app.buttons.byLabel("All emojis")
-        XCTAssertTrue(all.waitForExistence(timeout: 3))
-        all.tap()
+    private func openIconPicker(_ app: XCUIApplication, from label: String) {
+        let button = app.buttons.byLabel(label)
+        XCTAssertTrue(button.waitForExistence(timeout: 5), label)
+        button.tap()
         XCTAssertTrue(app.navigationBars["Icon"].waitForExistence(timeout: 5))
     }
 
     /// Scrolls the lazy grid until the cell is materialised and on screen.
     private func catalogueCell(_ app: XCUIApplication, base: String) -> XCUIElement {
         let cell = app.buttons["icon-cell-\(base)"]
-        for _ in 0..<15 where !(cell.exists && cell.isHittable) {
+        for _ in 0..<25 where !(cell.exists && cell.isHittable) {
             app.scrollViews.firstMatch.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(cell.exists && cell.isHittable, "\(base) never came into view")
@@ -42,7 +39,7 @@ final class SkinToneUITests: XCTestCase {
 
     func testLongPressPicksASkinToneAndRemembersIt() {
         let app = openSeededLeaf()
-        openIconPicker(app, menu: "Add icon")
+        openIconPicker(app, from: "Add icon")
 
         catalogueCell(app, base: "👋").press(forDuration: 0.8)
         let medium = app.buttons["skin-tone-3"]
@@ -59,7 +56,7 @@ final class SkinToneUITests: XCTestCase {
         XCTAssertTrue(icon.waitForExistence(timeout: 5), "the sheet closed on the leaf")
         XCTAssertEqual(icon.value as? String, "👋🏽")
 
-        openIconPicker(app, menu: "Change icon")
+        openIconPicker(app, from: "Change icon")
         let remembered = catalogueCell(app, base: "👋")
         XCTAssertEqual(remembered.label, "👋🏽", "the grid shows the last tone chosen")
         remembered.tap()

@@ -623,23 +623,6 @@
         }
       }
     },
-    "All emojis": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All emojis"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tous les emojis"
-          }
-        }
-      }
-    },
     "All leaves": {
       "comment": "Overflow menu item — opens the Safari-tab-style switcher.",
       "extractionState": "manual",
@@ -4087,6 +4070,23 @@
         }
       }
     },
+    "Photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos"
+          }
+        }
+      }
+    },
     "Pick a date": {
       "extractionState": "manual",
       "localizations": {
@@ -4239,6 +4239,23 @@
         }
       }
     },
+    "Included": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Included"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fournies"
+          }
+        }
+      }
+    },
     "Recent": {
       "extractionState": "manual",
       "localizations": {
@@ -4286,6 +4303,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nombre de notes récentes"
+          }
+        }
+      }
+    },
+    "Recent cover %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent cover %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couverture récente %lld"
           }
         }
       }

@@ -186,6 +186,9 @@ public struct CreateLeafSheet: View {
 
     // ── Standalone style pickers ─────────────────────────────────────────
 
+    /// Large enough to recognise a cover, not only its colour.
+    private static let swatch = CGSize(width: 138, height: 92)
+
     @ViewBuilder
     private var coverPicker: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -230,12 +233,12 @@ public struct CreateLeafSheet: View {
                                     Image(uiImage: ui)
                                         .resizable()
                                         .scaledToFill()
-                                        .frame(width: 56, height: 36)
+                                        .frame(width: Self.swatch.width, height: Self.swatch.height)
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(Color.secondary.opacity(0.08))
-                                        .frame(width: 56, height: 36)
+                                        .frame(width: Self.swatch.width, height: Self.swatch.height)
                                         .overlay(
                                             Image(systemName: "photo.badge.plus")
                                                 .foregroundStyle(.secondary))
@@ -252,7 +255,7 @@ public struct CreateLeafSheet: View {
                                             dash: standaloneStyle.customCoverData == nil ? [3, 3] : []
                                         )))
                             Text("Custom")
-                                .font(.caption2)
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -332,13 +335,13 @@ public struct CreateLeafSheet: View {
         } label: {
             VStack(spacing: 4) {
                 overlay()
-                    .frame(width: 56, height: 36)
+                    .frame(width: Self.swatch.width, height: Self.swatch.height)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(isSelected ? Color.accentColor : .secondary.opacity(0.3),
                                           lineWidth: isSelected ? 2 : 0.5))
                 Text(label)
-                    .font(.caption2)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

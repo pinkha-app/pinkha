@@ -18,6 +18,7 @@ public struct LeafDecorView: View {
     @State private var photosPickerOuvert = false
     @State private var fichierOuvert = false
     @State private var emojiPickerOuvert = false
+    @State private var coverPickerOpen = false
     /// Decoded UIImage for the local cover file, cached so the body
     /// stops re-reading it from disk on every re-eval. SwiftUI
     /// re-evaluates the body whenever an ancestor publishes (which
@@ -26,9 +27,6 @@ public struct LeafDecorView: View {
     /// killing the scroll frame rate on docs with a cover.
     /// Re-loaded only when `cover` changes (`.task(id: cover)`).
     @State private var coverCache: UIImage?
-
-    // UIMenu does not scroll: the inline menu only shows recents.
-    // "All emojis" opens the full sheet.
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -51,11 +49,11 @@ public struct LeafDecorView: View {
             // A locked leaf keeps the room of the row it hides: the lock opens
             // and closes while the leaf is being read, and the text under it
             // must not move.
-            HStack(spacing: 10) {
-                coverMenu
-                iconMenu
+            HStack(spacing: 22) {
+                coverButton
+                iconButton
             }
-            .font(.caption)
+            .buttonStyle(.headerAction)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 20)
             .padding(.top, cover == nil && icone == nil ? 12 : 50)
@@ -82,17 +80,18 @@ public struct LeafDecorView: View {
                 }
             }
         }
+        .sheet(isPresented: $coverPickerOpen) {
+            CoverPickerSheet(cover: cover, onPhotos: { photosPickerOuvert = true },
+                             onFiles: { fichierOuvert = true }, onPick: onCouverture)
+        }
         .sheet(isPresented: $emojiPickerOuvert) {
-            EmojiPickerSheet(selection: icone, recents: recentEmojis) { emoji in
-                onIcone(emoji)
-            }
+            EmojiPickerSheet(selection: icone, recents: recentEmojis,
+                             onRemove: icone == nil ? nil : { onIcone(nil) }, onSelect: { onIcone($0) })
         }
     }
 
     private var iconeBouton: some View {
-        Menu {
-            iconMenuContenu
-        } label: {
+        Button { emojiPickerOuvert = true } label: {
             IconView(icon: icone ?? "📝", size: 58, platesSymbol: cover != nil)
                 .frame(width: 76, height: 76)
                 .contentShape(Rectangle())
@@ -103,59 +102,15 @@ public struct LeafDecorView: View {
         .accessibilityValue(icone ?? "")
     }
 
-    private var coverMenu: some View {
-        Menu {
-            coverMenuContenu
-        } label: {
+    private var coverButton: some View {
+        Button { coverPickerOpen = true } label: {
             Label(cover == nil ? "Add cover" : "Change cover", systemImage: "photo")
         }
     }
 
-    private var iconMenu: some View {
-        Menu {
-            iconMenuContenu
-        } label: {
+    private var iconButton: some View {
+        Button { emojiPickerOuvert = true } label: {
             Label(icone == nil ? "Add icon" : "Change icon", systemImage: "face.smiling")
-        }
-    }
-
-    @ViewBuilder
-    private var coverMenuContenu: some View {
-        CoverSourceButtons(onPhotos: { photosPickerOuvert = true },
-                           onFiles: { fichierOuvert = true })
-        Divider()
-        ForEach(CoverPreset.all) { preset in
-            Button(preset.label) { onCouverture(preset.id) }
-        }
-        if cover != nil {
-            Divider()
-            Button(role: .destructive) { onCouverture(nil) } label: {
-                Label("Remove cover", systemImage: "trash")
-            }
-            .tint(.red)
-        }
-    }
-
-    @ViewBuilder
-    private var iconMenuContenu: some View {
-        Button {
-            emojiPickerOuvert = true
-        } label: {
-            Label("All emojis", systemImage: "face.smiling")
-        }
-        .tint(.primary)
-        if !recentEmojis.isEmpty {
-            Divider()
-            ForEach(recentEmojis.prefix(8), id: \.self) { emoji in
-                Button(emoji) { onIcone(emoji) }
-            }
-        }
-        if icone != nil {
-            Divider()
-            Button(role: .destructive) { onIcone(nil) } label: {
-                Label("Remove icon", systemImage: "trash")
-            }
-            .tint(.red)
         }
     }
 
