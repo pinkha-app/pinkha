@@ -403,9 +403,9 @@ impl Renderer<'_, '_> {
                 let mut inside = String::new();
                 self.blocks(&block.children, &mut inside)?;
                 out.push_str(&format!(
-                    "<{outer}{}{open}>\n<{inner} class=\"box-title\">\
+                    "<{outer}{}{open}>\n<{inner} class=\"panel-title\">\
 <span aria-hidden=\"true\">{symbol}</span> {title}</{inner}>\n{inside}</{outer}>\n",
-                    self.attributes(block, &["box", &format!("box-{colour}")], true)
+                    self.attributes(block, &["panel", &format!("panel-{colour}")], true)
                 ));
                 return Ok(());
             }

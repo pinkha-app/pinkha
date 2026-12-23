@@ -604,9 +604,9 @@ fn a_callout_has_its_title_and_folds_without_a_script() {
     ]);
     assert_eq!(
         body(&render(&leaf, &resources())),
-        "<details class=\"box box-orange\" dir=\"auto\">\n<summary class=\"box-title\">\
+        "<details class=\"panel panel-orange\" dir=\"auto\">\n<summary class=\"panel-title\">\
 <span aria-hidden=\"true\">⚠️</span> Attention</summary>\n<p dir=\"auto\">dedans</p>\n</details>\n\
-<div class=\"box box-orange\" dir=\"auto\">\n<p class=\"box-title\">\
+<div class=\"panel panel-orange\" dir=\"auto\">\n<p class=\"panel-title\">\
 <span aria-hidden=\"true\">❓</span> Faq</p>\n<p dir=\"auto\">dedans</p>\n</div>\n"
     );
 }
