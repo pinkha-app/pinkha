@@ -16,7 +16,7 @@ use crate::domain::verse::SITE_PASSAGE_ROOT;
 
 use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
-use super::inline_parse::{lone_image, parse_inline, percent_decode};
+use super::inline_parse::{is_footnote_label, lone_image, parse_inline, percent_decode};
 use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
 use super::tables::{starts_table, table_at};
 use super::{ASSETS_DIR, BLANKS, LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
@@ -62,6 +62,7 @@ impl Node {
                 | BlockContent::NumberedListItem(_)
                 | BlockContent::Todo { .. }
                 | BlockContent::Quote { .. }
+                | BlockContent::Footnote { .. }
         );
         Self {
             content,
@@ -391,6 +392,7 @@ fn opens_inner_block(lines: &[&str]) -> bool {
             || list_marker(line).is_some()
             || is_html_block_start(line)
             || is_indented_code(line)
+            || footnote_definition(line).is_some()
             || starts_table(lines, 0)
     })
 }
@@ -488,6 +490,7 @@ fn interrupts_paragraph(line: &str) -> bool {
         || is_quote(line)
         || is_thematic_break(line)
         || matches!(list_marker(line), Some((ListKind::Bullet | ListKind::Ordered { first: true }, rest)) if !rest.trim_matches(BLANKS).is_empty())
+        || footnote_definition(line).is_some()
         || trimmed.starts_with("<!--")
         || trimmed.starts_with("$$")
         || is_html_block_start(line)
@@ -682,7 +685,10 @@ impl Scanner<'_> {
             node.links = links;
             return (node, next);
         }
-        if is_html_block_start(line) || is_footnote_definition(trimmed) {
+        if let Some((label, content)) = footnote_definition(line) {
+            return self.footnote(lines, i, label, content);
+        }
+        if is_html_block_start(line) {
             let end = (i..lines.len())
                 .take_while(|&k| !is_blank(lines[k]))
                 .last()
@@ -888,17 +894,23 @@ impl Scanner<'_> {
         Some(Node::new(BlockContent::Verse { reference, passage }, 0, 0))
     }
 
-    fn list_item(&self, lines: &[&str], i: usize, item: ItemStart<'_>) -> (Node, usize) {
+    /// The lines of a container that opens at `lines[i]` with `content` on its
+    /// marker's line, each without its indentation; and the index after it.
+    fn contained(
+        &self,
+        lines: &[&str],
+        i: usize,
+        content: String,
+        offset: usize,
+    ) -> (Vec<String>, usize) {
         // A tab is a level, whatever the marker's width: that is how Obsidian
         // and Pinkha indent, and taking it whole keeps the tabs of code.
-        let is_inside = |l: &str| l.starts_with('\t') || indentation(l) >= item.offset;
+        let is_inside = |l: &str| l.starts_with('\t') || indentation(l) >= offset;
         let dedent = |l: &'_ str| -> String {
-            l.strip_prefix('\t').map_or_else(
-                || strip_columns(l, item.offset).into_owned(),
-                str::to_string,
-            )
+            l.strip_prefix('\t')
+                .map_or_else(|| strip_columns(l, offset).into_owned(), str::to_string)
         };
-        let mut owned: Vec<String> = vec![item.content.into_owned()];
+        let mut owned: Vec<String> = vec![content];
         let mut j = i + 1;
         while j < lines.len() {
             let line = lines[j];
@@ -930,6 +942,58 @@ impl Scanner<'_> {
                 break;
             }
         }
+        (owned, j)
+    }
+
+    /// A footnote: its first paragraph is its text, the blocks indented by
+    /// four columns below are its children.
+    fn footnote(&self, lines: &[&str], i: usize, label: &str, content: &str) -> (Node, usize) {
+        let content = content.trim_start_matches(BLANKS).to_string();
+        let (owned, next) = self.contained(lines, i, content, 4);
+        let all: Vec<&str> = owned.iter().map(String::as_str).collect();
+        // `[^1]:` alone, its text on the next line.
+        let body = match all.as_slice() {
+            [first, second, ..] if is_blank(first) && !is_blank(second) => &all[1..],
+            _ => &all[..],
+        };
+        let text_len = if opens_inner_block(body) {
+            0
+        } else {
+            (1..body.len())
+                .find(|&k| is_blank(body[k]) || starts_block(body, k))
+                .unwrap_or(body.len())
+        };
+        let mut text_lines = body[..text_len].to_vec();
+        let reference = text_lines.last_mut().and_then(|line| {
+            let (rest, found) = split_reference(line);
+            *line = rest;
+            found
+        });
+        let mut links = Vec::new();
+        let text = paragraph_text(&text_lines);
+        let text = if text == "&nbsp;" {
+            Vec::new()
+        } else {
+            self.inline(&text, &mut links)
+        };
+        let has_text = !text.is_empty();
+        let content = BlockContent::Footnote {
+            label: label.to_string(),
+            text,
+        };
+        let mut node = Node::new(content, i, next - 1);
+        node.reference = reference;
+        node.links = links;
+        node.children = self.blocks(&body[text_len..]);
+        node.is_open = match node.children.last() {
+            Some(child) => child.is_open,
+            None => has_text && text_len == body.len(),
+        };
+        (node, next)
+    }
+
+    fn list_item(&self, lines: &[&str], i: usize, item: ItemStart<'_>) -> (Node, usize) {
+        let (owned, j) = self.contained(lines, i, item.content.into_owned(), item.offset);
         let last = j - 1;
         let all: Vec<&str> = owned.iter().map(String::as_str).collect();
         // `-` alone, its content on the next line.
@@ -1261,9 +1325,8 @@ fn matching_children_end(lines: &[&str], open: usize) -> Option<usize> {
     None
 }
 
-/// `[^label]: text`, a footnote definition (not `[^x](url)`, a link).
-fn is_footnote_definition(line: &str) -> bool {
-    line.strip_prefix("[^")
-        .and_then(|rest| rest.split_once(']'))
-        .is_some_and(|(label, after)| !label.is_empty() && after.starts_with(':'))
+/// `[^label]: text`, a footnote (not `[^x](url)`, a link).
+fn footnote_definition(line: &str) -> Option<(&str, &str)> {
+    let (label, text) = unindent(line)?.strip_prefix("[^")?.split_once("]:")?;
+    is_footnote_label(label).then_some((label, text))
 }

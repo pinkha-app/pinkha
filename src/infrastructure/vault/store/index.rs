@@ -35,13 +35,14 @@ use super::fs::{Download, EntryKind, FileStat};
 /// The version of the index's schema. An index of another version is
 /// rebuilt from the files at opening (PHASE-2-VAULT-APP § 7.1).
 ///
+/// 7: footnotes are indexed by their text, not by their source.
 /// 6: sub-lists, quoted blocks and pictures are read where they were text.
 /// 5: tables are indexed by the text of their cells, not by their source.
 /// 4: inline code is a style of its own (VAULT-FORMAT § 24), so titles and
 /// search texts indexed before hold its backticks.
 /// 3: `BookRecord.next_book_id`. An older Pinkha may have indexed a `.base`
 /// whose link another device wrote, and the file has not changed since.
-pub const INDEX_VERSION: i32 = 6;
+pub const INDEX_VERSION: i32 = 7;
 
 /// Where an item is: in the library, or in the compost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

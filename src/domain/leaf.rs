@@ -121,6 +121,13 @@ pub enum BlockContent {
     },
     /// Rich text in rows and columns.
     Table(Table),
+    /// The text of a footnote, which its marks in the leaf point to
+    /// ([`InlineStyle::Footnote`]). Its other paragraphs are its children.
+    Footnote {
+        /// What names it (`1`, `source`): no blank, no bracket.
+        label: String,
+        text: Vec<InlineText>,
+    },
     /// Markdown that Pinkha cannot interpret (a titled callout, a math
     /// block…), read from a vault file. `markdown` is the exact source
     /// text, shown as plain text and written back byte for byte.
@@ -138,6 +145,7 @@ impl BlockContent {
             | Self::Todo { text: runs, .. }
             | Self::BulletedListItem(runs)
             | Self::NumberedListItem(runs)
+            | Self::Footnote { text: runs, .. }
             | Self::Image { caption: runs, .. } => vec![runs],
             Self::Table(table) => table.cells().collect(),
             Self::Divider
@@ -160,6 +168,7 @@ impl BlockContent {
             | Self::Todo { text: runs, .. }
             | Self::BulletedListItem(runs)
             | Self::NumberedListItem(runs)
+            | Self::Footnote { text: runs, .. }
             | Self::Image { caption: runs, .. } => vec![runs],
             Self::Table(table) => table.cells_mut().collect(),
             Self::Divider
@@ -319,6 +328,55 @@ pub struct Block {
     /// one is stored as it always was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_start: Option<u32>,
+}
+
+/// Whether two labels name the same footnote: Markdown ignores their case.
+pub fn same_footnote(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+/// The labels of a leaf's footnotes, once each: those its marks name in the
+/// order they are read, then those only a note has.
+pub fn footnote_labels(blocks: &[Block]) -> Vec<String> {
+    let mut marks = Vec::new();
+    let mut notes = Vec::new();
+    collect_footnote_labels(blocks, &mut marks, &mut notes);
+    let mut labels: Vec<String> = Vec::new();
+    for label in marks.into_iter().chain(notes) {
+        if !labels.iter().any(|known| same_footnote(known, &label)) {
+            labels.push(label);
+        }
+    }
+    labels
+}
+
+/// A label for a new footnote: the first number no note and no mark uses.
+pub fn free_footnote_label(blocks: &[Block]) -> String {
+    let used = footnote_labels(blocks);
+    (1..)
+        .map(|n: u32| n.to_string())
+        .find(|label| !used.contains(label))
+        .unwrap_or_default()
+}
+
+fn collect_footnote_labels(blocks: &[Block], marks: &mut Vec<String>, notes: &mut Vec<String>) {
+    for block in blocks {
+        if let BlockContent::Footnote { label, .. } = &block.content {
+            notes.push(label.clone());
+        }
+        for style in block
+            .content
+            .rich_texts()
+            .into_iter()
+            .flatten()
+            .flat_map(|run| &run.styles)
+        {
+            if let InlineStyle::Footnote(label) = style {
+                marks.push(label.clone());
+            }
+        }
+        collect_footnote_labels(&block.children, marks, notes);
+    }
 }
 
 /// The largest number Markdown reads as a list marker (nine digits).

@@ -584,6 +584,36 @@ fn a_picture_on_the_web_is_a_link_to_it() {
     );
 }
 
+/// Numbered by the order of their marks, wherever the notes are written, and
+/// each mark leads to its note.
+#[test]
+fn footnotes_gather_at_the_end_in_the_order_of_their_marks() {
+    let mark = |label: &str| InlineText {
+        content: label.into(),
+        styles: vec![InlineStyle::Footnote(label.into())],
+    };
+    let note = |label: &str, words: &str| {
+        block(BlockContent::Footnote {
+            label: label.into(),
+            text: run(words, vec![]),
+        })
+    };
+    let mut text = run("un", vec![]);
+    text.extend([mark("Source"), mark("2")]);
+    let leaf = leaf_with(vec![
+        note("2", "deux"),
+        note("oubliée", "sans marque"),
+        note("source", "la source"),
+        block(BlockContent::Text(text)),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\">un<sup><a href=\"#note-1\" rel=\"noopener noreferrer\">1</a></sup><sup><a href=\"#note-2\" rel=\"noopener noreferrer\">2</a></sup></p>\n\
+<section class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"note-1\" dir=\"auto\">la source</li>\n\
+<li id=\"note-2\" dir=\"auto\">deux</li>\n<li id=\"note-3\" dir=\"auto\">sans marque</li>\n</ol>\n</section>\n"
+    );
+}
+
 #[test]
 fn a_table_scrolls_in_its_own_frame() {
     let cell = |s: &str| run(s, vec![]);

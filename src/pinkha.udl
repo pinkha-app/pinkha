@@ -863,6 +863,10 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     BlockSelectionOutcomeFfi? paste_markdown(string leaf_id, string block_id, string text);
 
+    /// The label a new footnote of the leaf takes.
+    [Throws=PinkhaError]
+    string free_footnote_label(string leaf_id);
+
     /// Case-insensitive search across leaf titles.
     [Throws=PinkhaError]
     sequence<LeafMetaFfi> search_leaves(string query);

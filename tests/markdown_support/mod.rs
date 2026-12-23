@@ -410,6 +410,7 @@ fn inline(runs: &[InlineText], shape: &mut Shape) {
                 _ => None,
             });
             styles.insert(match style {
+                InlineStyle::Footnote(label) => format!("note {label}"),
                 InlineStyle::Title(_) => continue,
                 InlineStyle::Image(url) => image(url, title),
                 InlineStyle::Bold => "strong".to_string(),

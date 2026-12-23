@@ -27,6 +27,9 @@ pub enum InlineStyle {
     /// A picture inside the text. The run's `content` is what it shows, in
     /// words; the inner `String` is its URL.
     Image(String),
+    /// The mark of a footnote. The inner `String` is the note's label, which
+    /// is also the run's `content`.
+    Footnote(String),
     /// What a link or an image says when it is pointed at. Means nothing on a
     /// run that is neither.
     Title(String),

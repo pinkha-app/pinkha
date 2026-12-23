@@ -136,6 +136,8 @@ figcaption{{color:var(--muted);font-size:.9em;margin-top:.45em}}\
 .verse-source{{margin:0;font-size:.92em}}\
 .placeholder{{color:var(--muted);border:2px dashed var(--muted);border-radius:.6em;padding:.6em 1em}}\
 .raw{{white-space:pre-wrap}}\
+.footnotes{{margin-top:calc(var(--gap) * 2)}}sup{{font-size:.85em;line-height:0}}sup a{{padding:0 .15em}}\
+.footnotes li:target{{background:var(--bg-yellow)}}\
 .table{{overflow-x:auto;margin:0 0 var(--gap)}}.table:focus-visible{{outline:3px solid var(--link);outline-offset:2px}}\
 table{{border-collapse:collapse;min-width:100%}}\
 th,td{{border:1px solid var(--muted);padding:.5em .75em;text-align:start;vertical-align:top;min-width:6em}}\

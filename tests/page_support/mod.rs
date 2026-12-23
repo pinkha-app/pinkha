@@ -14,7 +14,8 @@ pub const OTHER_PAGE_ID: &str = "abcdefghijklmnopqrstuvwxyz";
 pub const OTHER_PAGE_URL: &str = "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz";
 
 /// Tags a page may contain, document structure included.
-const ALLOWED_TAGS: [&str; 64] = [
+const ALLOWED_TAGS: [&str; 65] = [
+    "section",
     "html",
     "head",
     "meta",
@@ -83,7 +84,7 @@ const ALLOWED_TAGS: [&str; 64] = [
 
 const VOID_TAGS: [&str; 5] = ["meta", "br", "wbr", "hr", "img"];
 
-const ALLOWED_ATTRIBUTES: [&str; 22] = [
+const ALLOWED_ATTRIBUTES: [&str; 23] = [
     "lang",
     "charset",
     "name",
@@ -99,6 +100,7 @@ const ALLOWED_ATTRIBUTES: [&str; 22] = [
     "role",
     "tabindex",
     "start",
+    "id",
     "aria-label",
     "aria-hidden",
     "title",

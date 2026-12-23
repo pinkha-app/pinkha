@@ -134,7 +134,7 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
     let reference = env.refs.get(&block.id);
     let mut lines = Vec::new();
     let attributes = block_attributes(block);
-    let is_list = Separation::of(&block.content) != Separation::Other;
+    let is_list = is_list_item(&block.content);
     if !is_list && let Some(marker) = &attributes {
         lines.push(marker.clone());
     }
@@ -254,6 +254,11 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
         }
         BlockContent::Verse { reference, passage } => {
             lines.extend(quoted(verse(reference, passage.as_ref(), env)));
+        }
+        BlockContent::Footnote { label, text } => {
+            let marker = format!("[^{label}]:");
+            lines.extend(contained(&marker, "\t", text, block, None, reference, env));
+            return lines;
         }
         BlockContent::Table(table) => lines.extend(table_lines(table, |cell| {
             protect_edges(&write_cell(cell, env.links).replace('\n', "<br>"))
@@ -463,8 +468,35 @@ fn quoted(lines: Vec<String>) -> Vec<String> {
         .collect()
 }
 
+fn is_list_item(content: &BlockContent) -> bool {
+    !matches!(
+        Separation::of(content),
+        Separation::Other | Separation::Footnote
+    )
+}
+
 fn list_item(
     marker: &str,
+    text: &[InlineText],
+    block: &Block,
+    attributes: Option<String>,
+    reference: Option<&String>,
+    env: &Env<'_>,
+) -> Vec<String> {
+    // Past the marker: a tab reaches the fourth column, and a number of three
+    // digits goes further.
+    let indent = match marker.split(' ').next().map_or(1, str::len) + 1 {
+        ..=4 => "\t".to_string(),
+        wide => " ".repeat(wide),
+    };
+    contained(marker, &indent, text, block, attributes, reference, env)
+}
+
+/// A block that holds others: its marker and its text, then its children,
+/// indented by `indent`.
+fn contained(
+    marker: &str,
+    indent: &str,
     text: &[InlineText],
     block: &Block,
     attributes: Option<String>,
@@ -505,12 +537,6 @@ fn list_item(
         if needs_blank_line(first_child) && (has_text || !opens_on_its_own(first_child)) {
             lines.push(String::new());
         }
-        // Past the marker: a tab reaches the fourth column, and a number of
-        // three digits goes further.
-        let indent = match marker.split(' ').next().map_or(1, str::len) + 1 {
-            ..=4 => "\t".to_string(),
-            wide => " ".repeat(wide),
-        };
         for line in encode_siblings(&block.children, env) {
             lines.push(if line.is_empty() {
                 line
@@ -543,8 +569,7 @@ fn is_blank_text(runs: &[InlineText]) -> bool {
 /// Whether a block standing first in a quote or an item is seen as that
 /// block, and not as the text of its container.
 fn opens_on_its_own(block: &Block) -> bool {
-    let is_list_item = Separation::of(&block.content) != Separation::Other;
-    (is_list_item || block_attributes(block).is_none())
+    (is_list_item(&block.content) || block_attributes(block).is_none())
         && matches!(
             block.content,
             BlockContent::Heading { .. }
@@ -555,6 +580,7 @@ fn opens_on_its_own(block: &Block) -> bool {
                 | BlockContent::NumberedListItem(_)
                 | BlockContent::Code { .. }
                 | BlockContent::Table(_)
+                | BlockContent::Footnote { .. }
         )
 }
 

@@ -147,7 +147,6 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
         );
     let raw = prop::sample::select(vec![
         "#tag",
-        "[^1]",
         "$x^2$",
         "%%note%%",
         "==hl==",
@@ -171,7 +170,20 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             blank(),
         ]
     });
-    prop_oneof![8 => styled, 1 => raw]
+    let mark = prop::sample::select(vec!["1", "42", "source"]).prop_map(|label| {
+        // Apart from the next one: a mark repeated on the spot is one mark.
+        vec![
+            InlineText {
+                content: label.into(),
+                styles: vec![InlineStyle::Footnote(label.into())],
+            },
+            InlineText {
+                content: ".".into(),
+                styles: vec![],
+            },
+        ]
+    });
+    prop_oneof![8 => styled, 1 => raw, 1 => mark]
 }
 
 fn rich() -> impl Strategy<Value = Vec<InlineText>> {
@@ -345,6 +357,12 @@ fn content() -> impl Strategy<Value = BlockContent> {
                 language: language.into(),
                 text,
             }),
+        2 => (prop::sample::select(vec!["1", "42", "source", "É-2"]), rich()).prop_map(
+            |(label, text)| BlockContent::Footnote {
+                label: label.into(),
+                text,
+            }
+        ),
         2 => grid().prop_map(BlockContent::Table),
         1 => Just(BlockContent::Breadcrumb),
         1 => prop::sample::select(vec![BOOK, UNKNOWN]).prop_map(|id| BlockContent::Book { id }),
@@ -388,7 +406,6 @@ fn content() -> impl Strategy<Value = BlockContent> {
         1 => prop::sample::select(vec![
             "$$\nx^2\n$$",
             "> [!tip] A real title\n> body",
-            "[^1]: The footnote.",
             "- [/] a plugin status",
             "%% a comment %%",
             "<div>\nhi\n</div>",

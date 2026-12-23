@@ -615,6 +615,37 @@ fn a_list_keeps_its_first_number_and_its_marks() {
 }
 
 #[test]
+fn a_footnote_is_its_marks_and_its_note() {
+    let source =
+        "One[^a] two[^2].\n\n[^a]: The *first*.\n[^2]: The second.\n\n\tIts second paragraph.";
+    let blocks = read_fragment(source);
+    assert_eq!(blocks.len(), 3);
+    assert_eq!(
+        blocks[0].content.rich_texts()[0][1].styles,
+        [InlineStyle::Footnote("a".into())]
+    );
+    assert!(matches!(&blocks[2].content, BlockContent::Footnote { label, .. } if label == "2"));
+    assert_eq!(blocks[2].children.len(), 1);
+    assert_eq!(write_fragment(&blocks), source);
+
+    assert_eq!(
+        crate::domain::leaf::footnote_labels(&blocks),
+        ["a", "2"],
+        "in the order of the marks"
+    );
+    assert_eq!(crate::domain::leaf::free_footnote_label(&blocks), "1");
+    // Not notes: a link whose text starts with a caret, a label with a blank.
+    for source in ["[^x](https://e.org)", "[^two words]", "[^]"] {
+        assert!(
+            !read_fragment(source)[0].content.rich_texts()[0]
+                .iter()
+                .any(|run| matches!(run.styles[..], [InlineStyle::Footnote(_)])),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn a_quote_holds_any_block() {
     for source in [
         "> - a\n> - b",

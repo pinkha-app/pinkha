@@ -333,6 +333,8 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
         | BlockContent::Embed { .. }
         | BlockContent::Image { .. }
         | BlockContent::Table(_)
+        // Its label would be lost, and its marks would point nowhere.
+        | BlockContent::Footnote { .. }
         | BlockContent::Verse { .. }
         | BlockContent::Raw { .. } => None,
     }
@@ -343,7 +345,7 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
 fn shows_text_color(content: &BlockContent) -> bool {
     match content {
         BlockContent::Code { .. } => false,
-        BlockContent::Image { .. } | BlockContent::Table(_) => true,
+        BlockContent::Image { .. } | BlockContent::Table(_) | BlockContent::Footnote { .. } => true,
         other => own_text(other).is_some(),
     }
 }

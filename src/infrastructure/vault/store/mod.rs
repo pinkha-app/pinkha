@@ -438,6 +438,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             | BlockContent::Heading { text: runs, .. }
             | BlockContent::Quote { text: runs, .. }
             | BlockContent::Todo { text: runs, .. }
+            | BlockContent::Footnote { text: runs, .. }
             | BlockContent::Image { caption: runs, .. } => plain(runs),
             BlockContent::Table(table) => table.plain_text(),
             BlockContent::Code { text, .. } => text.clone(),

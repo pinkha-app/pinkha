@@ -234,6 +234,7 @@ pub fn content_kind(content: &BlockContent) -> &'static str {
         BlockContent::Image { .. } => "Image",
         BlockContent::Verse { .. } => "Verse",
         BlockContent::Table(_) => "Table",
+        BlockContent::Footnote { .. } => "Footnote",
         BlockContent::Raw { .. } => "Raw",
     }
 }
@@ -265,6 +266,9 @@ fn content_equivalent(a: &BlockContent, b: &BlockContent) -> bool {
                 width: v,
             },
         ) => f == g && w == v && inline_equivalent(x, y),
+        (C::Footnote { label: l, text: x }, C::Footnote { label: m, text: y }) => {
+            l == m && inline_equivalent(x, y)
+        }
         (C::Table(x), C::Table(y)) => {
             x.alignments() == y.alignments()
                 && x.rows().len() == y.rows().len()

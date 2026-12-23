@@ -273,12 +273,14 @@ pub(crate) enum SeenLink {
 }
 
 /// What separates two sibling blocks: a blank line, except between list
-/// items of the same kind (§ 6.1).
+/// items of the same kind and footnotes (§ 6.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Separation {
     Bullet,
     Numbered,
     Todo,
+    /// Footnotes stand line after line at the end of a note.
+    Footnote,
     Other,
 }
 
@@ -288,6 +290,7 @@ impl Separation {
             BlockContent::BulletedListItem(_) => Self::Bullet,
             BlockContent::NumberedListItem(_) => Self::Numbered,
             BlockContent::Todo { .. } => Self::Todo,
+            BlockContent::Footnote { .. } => Self::Footnote,
             _ => Self::Other,
         }
     }

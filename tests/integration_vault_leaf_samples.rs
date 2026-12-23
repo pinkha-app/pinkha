@@ -94,11 +94,7 @@ fn the_note_written_by_obsidian_gets_no_id_on_read() {
             _ => None,
         })
         .collect();
-    assert_eq!(
-        raws.len(),
-        4,
-        "comment, titled callout, plugin task, footnote"
-    );
+    assert_eq!(raws.len(), 3, "comment, titled callout, plugin task");
     let first = &parsed.leaf.blocks[0];
     let BlockContent::Text(runs) = &first.content else {
         panic!("a paragraph first");
@@ -168,6 +164,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
             BlockContent::Image { .. } => "image",
             BlockContent::Verse { .. } => "verse",
             BlockContent::Table(_) => "table",
+            BlockContent::Footnote { .. } => "footnote",
             BlockContent::Raw { .. } => "raw",
         })
         .collect();

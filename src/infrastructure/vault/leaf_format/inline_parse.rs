@@ -474,7 +474,17 @@ impl Reader<'_, '_> {
             && self.at(end + 1) != Some('(')
         {
             // A footnote mark; `[^x](url)` is a link whose text starts with `^`.
-            return self.take_raw(frame, end + 1);
+            let label = self.slice(pos + 2, end);
+            if !is_footnote_label(&label) {
+                return false;
+            }
+            frame.flush();
+            frame.runs.push(InlineText {
+                content: label.clone(),
+                styles: vec![InlineStyle::Footnote(label)],
+            });
+            self.pos = end + 1;
+            return true;
         }
         self.markdown_link(frame)
     }
@@ -841,6 +851,11 @@ impl Reader<'_, '_> {
     }
 }
 
+/// What names a footnote: no blank and no bracket.
+pub(crate) fn is_footnote_label(label: &str) -> bool {
+    !label.is_empty() && !label.contains(|c: char| c.is_whitespace() || matches!(c, '[' | ']'))
+}
+
 struct Target {
     url: String,
     title: Option<String>,
@@ -1023,7 +1038,6 @@ mod tests {
     fn obsidian_syntax_stays_raw() {
         for (source, raw) in [
             ("x #tag y", "#tag"),
-            ("x [^1] y", "[^1]"),
             ("x ^[inline note] y", "^[inline note]"),
             ("x $e^{i\\pi}$ y", "$e^{i\\pi}$"),
             ("x $$a$$ y", "$$a$$"),

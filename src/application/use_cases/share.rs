@@ -36,7 +36,7 @@ use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 5;
+pub const BUNDLE_VERSION: u32 = 6;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -52,7 +52,11 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
     let holds = |wanted: fn(&BlockContent) -> bool| {
         leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
     };
-    if has_style(|style| matches!(style, InlineStyle::Image(_) | InlineStyle::Title(_))) {
+    if has_style(|style| matches!(style, InlineStyle::Footnote(_)))
+        || holds(|content| matches!(content, BlockContent::Footnote { .. }))
+    {
+        6
+    } else if has_style(|style| matches!(style, InlineStyle::Image(_) | InlineStyle::Title(_))) {
         5
     } else if holds(|content| matches!(content, BlockContent::Table(_))) {
         4
@@ -285,6 +289,7 @@ fn remap_blocks_with_images(
             | BlockContent::BulletedListItem(_)
             | BlockContent::NumberedListItem(_)
             | BlockContent::Table(_)
+            | BlockContent::Footnote { .. }
             | BlockContent::Code { .. }
             | BlockContent::Verse { .. }
             | BlockContent::Raw { .. } => {}
@@ -370,6 +375,13 @@ pub fn import_bundle(
 fn runs_to_markdown(runs: &[InlineText]) -> String {
     let mut out = String::new();
     for run in runs {
+        if let Some(label) = run.styles.iter().find_map(|style| match style {
+            InlineStyle::Footnote(label) => Some(label),
+            _ => None,
+        }) {
+            out.push_str(&format!("[^{label}]"));
+            continue;
+        }
         let mut text = run.content.clone();
         if run.styles.contains(&InlineStyle::Code) {
             text = chaqaq::fence_code(&text);
@@ -430,6 +442,7 @@ fn blocks_to_markdown(
                     " ".repeat(format!("{ordinal}{delimiter} ").len())
                 )
             }
+            BlockContent::Footnote { .. } => format!("{indent}    "),
             _ => format!("{indent}  "),
         };
         let line = match &block.content {
@@ -487,6 +500,9 @@ fn blocks_to_markdown(
             }
             BlockContent::Image { caption, .. } => {
                 format!("{indent}🖼 {}", runs_to_markdown(caption))
+            }
+            BlockContent::Footnote { label, text } => {
+                format!("{indent}[^{label}]: {}", runs_to_markdown(text))
             }
             BlockContent::Table(table) => table_to_markdown(table, indent),
             BlockContent::Divider => "---".to_string(),

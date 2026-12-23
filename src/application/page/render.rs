@@ -4,7 +4,8 @@ use publish_api::{AssetEntry, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
 
 use crate::domain::leaf::{
-    Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
+    Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, footnote_labels,
+    is_symbol_icon, is_web_address, same_footnote,
 };
 use crate::domain::table::{Cell, ColumnAlignment, Table};
 use crate::domain::text_colour;
@@ -112,6 +113,9 @@ struct Renderer<'a, 'c> {
     /// when not, each text block guesses its own (`dir="auto"`), as the app's
     /// natural alignment does.
     leaf_direction: Option<&'static str>,
+    /// The footnotes' labels, in the order the page numbers them.
+    note_order: Vec<String>,
+    notes: Vec<Note>,
 }
 
 pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedPage, RenderError> {
@@ -129,10 +133,13 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
         strings,
         assets: AssetCollector::new(context.images, context.page_id),
         leaf_direction: direction(leaf.text_direction.as_deref()),
+        note_order: footnote_labels(&leaf.blocks),
+        notes: Vec::new(),
     };
     let mut main = String::new();
     renderer.header(leaf, &mut main)?;
     renderer.blocks(&leaf.blocks, &mut main)?;
+    main.push_str(&renderer.footnotes());
     let theme = Theme::from_name(leaf.theme.as_deref());
     let html = renderer.document(leaf, theme, &main);
     let assets = renderer.assets.finish();
@@ -487,6 +494,23 @@ impl Renderer<'_, '_> {
             BlockContent::Verse { reference, passage } => {
                 self.verse(block, reference, passage.as_ref(), out);
             }
+            // Gathered at the end of the page, where their marks lead.
+            BlockContent::Footnote { label, text: runs } => {
+                let mut inside = self.inline(runs);
+                if !block.children.is_empty() {
+                    inside.push('\n');
+                    self.blocks(&block.children, &mut inside)?;
+                }
+                let attributes = self.attributes(block, &[], true);
+                self.notes.push(Note {
+                    label: label.clone(),
+                    html: format!(
+                        "<li id=\"{}\"{attributes}>{inside}</li>\n",
+                        note_anchor(self.number_of(label))
+                    ),
+                });
+                return Ok(());
+            }
             BlockContent::Table(table) => self.table(block, table, out),
             BlockContent::Raw { markdown } => out.push_str(&format!(
                 "<div{}>{}</div>\n",
@@ -544,6 +568,27 @@ impl Renderer<'_, '_> {
             row(cells, "td", out);
         }
         out.push_str("</tbody>\n</table></div>\n");
+    }
+
+    // ── Footnotes ────────────────────────────────────────────────────────────
+
+    /// A note's number: its place among the marks of the page, whatever its
+    /// label. A note no mark leads to comes after the others.
+    fn number_of(&self, label: &str) -> usize {
+        self.note_order
+            .iter()
+            .position(|known| same_footnote(known, label))
+            .map_or(self.note_order.len() + 1, |index| index + 1)
+    }
+
+    fn footnotes(&mut self) -> String {
+        if self.notes.is_empty() {
+            return String::new();
+        }
+        let mut notes = std::mem::take(&mut self.notes);
+        notes.sort_by_key(|note| self.number_of(&note.label));
+        let items: String = notes.into_iter().map(|note| note.html).collect();
+        format!("<section class=\"footnotes\">\n<hr>\n<ol>\n{items}</ol>\n</section>\n")
     }
 
     // ── Links between leaves ─────────────────────────────────────────────────
@@ -615,6 +660,17 @@ impl Renderer<'_, '_> {
     fn inline(&self, runs: &[InlineText]) -> String {
         let mut fragment = String::new();
         for run in runs {
+            if let Some(label) = run.styles.iter().find_map(|style| match style {
+                InlineStyle::Footnote(label) => Some(label),
+                _ => None,
+            }) {
+                let number = self.number_of(label);
+                fragment.push_str(&format!(
+                    "<sup><a href=\"#{}\">{number}</a></sup>",
+                    note_anchor(number)
+                ));
+                continue;
+            }
             if run.styles.contains(&InlineStyle::Raw) {
                 fragment.push_str(&run.content);
                 continue;
@@ -796,6 +852,15 @@ impl Renderer<'_, '_> {
             }
         }
     }
+}
+
+struct Note {
+    label: String,
+    html: String,
+}
+
+fn note_anchor(number: usize) -> String {
+    format!("note-{number}")
 }
 
 /// Every leaf this leaf's page would link to, published or not: sub-page

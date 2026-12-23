@@ -1,8 +1,9 @@
-//! Tables, and what is pasted or copied as Markdown, on the [`PinkhaApi`]
+//! Tables, footnotes, and what is pasted or copied as Markdown, on the [`PinkhaApi`]
 //! facade.
 
+use crate::application::unit_of_work::UnitOfWork;
 use crate::application::use_cases;
-use crate::domain::leaf::{Block, BlockContent};
+use crate::domain::leaf::{Block, BlockContent, free_footnote_label};
 use crate::domain::table::{ColumnAlignment, Table, TableEdit};
 use crate::infrastructure::vault::leaf_format::{self, read_pasted, write_fragment};
 
@@ -71,6 +72,13 @@ pub fn content_markdown(content_json: String) -> Result<String, PinkhaError> {
 }
 
 impl PinkhaApi {
+    /// The label a new footnote of the leaf takes: the first number no note
+    /// and no mark of it uses.
+    pub fn free_footnote_label(&self, leaf_id: String) -> Result<String, PinkhaError> {
+        let leaf = self.uow().leaves().load(parse_uuid(&leaf_id)?)?;
+        Ok(free_footnote_label(&leaf.blocks))
+    }
+
     /// Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`.
     /// `None` when the text is only prose: the editor pastes it in the line.
     pub fn paste_markdown(

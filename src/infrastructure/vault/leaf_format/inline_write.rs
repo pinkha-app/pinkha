@@ -22,6 +22,7 @@ pub(crate) struct Style {
     pub italic: bool,
     pub code: bool,
     pub image: Option<String>,
+    pub footnote: Option<String>,
     pub title: Option<String>,
     pub raw: bool,
 }
@@ -39,6 +40,9 @@ impl Style {
                 InlineStyle::Image(url) => {
                     style.image.get_or_insert_with(|| url.clone());
                 }
+                InlineStyle::Footnote(label) => {
+                    style.footnote.get_or_insert_with(|| label.clone());
+                }
                 InlineStyle::Title(title) => {
                     style.title.get_or_insert_with(|| title.clone());
                 }
@@ -53,6 +57,14 @@ impl Style {
         }
         // Source text is already Markdown: a fence around it would hide it.
         style.code &= !style.raw && style.image.is_none();
+        // A mark is its label and nothing else: no style shows on it.
+        if let Some(label) = style.footnote.filter(|_| !style.raw) {
+            return Self {
+                footnote: Some(label),
+                ..Self::default()
+            };
+        }
+        style.footnote = None;
         // N15: a title is that of a link or of a picture.
         if style.raw || (style.link.is_none() && style.image.is_none()) {
             style.title = None;
@@ -86,6 +98,15 @@ pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
     for run in runs {
         let style = Style::of(&run.styles);
         let content = run.content.replace("\r\n", "\n").replace('\r', "\n");
+        if let Some(label) = &style.footnote {
+            // One mark, whatever was typed in it, and once however many runs
+            // it was cut into (N2).
+            let is_repeated = pieces.last().is_some_and(|(_, last)| *last == style);
+            if !content.is_empty() && !is_repeated {
+                pieces.push((label.clone(), style.clone()));
+            }
+            continue;
+        }
         if style.code {
             let plain = Style {
                 code: false,
@@ -165,7 +186,8 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
         let start = chars.len();
         chars.extend(text.chars());
         let count = text.chars().count();
-        raw.extend(std::iter::repeat_n(style.raw || style.code, count));
+        let is_verbatim = style.raw || style.code || style.footnote.is_some();
+        raw.extend(std::iter::repeat_n(is_verbatim, count));
         piece_end.extend((0..count).map(|k| k + 1 == count));
         let link = classify_link(&text, &style, links);
         pieces.push(Piece {
@@ -349,7 +371,7 @@ fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
     for piece in pieces {
         let opens_label =
             matches!(piece.link, LinkMode::Markdown { .. }) && previous != Some(&piece.link);
-        if opens_label && !piece.style.raw && !piece.style.code {
+        if opens_label && !piece.style.raw && !piece.style.code && piece.style.footnote.is_none() {
             match chars.get(piece.start) {
                 Some('!') => plan[piece.start] = Escape::Backslash,
                 Some(']') => plan[piece.start] = Escape::Bracket,
@@ -459,6 +481,10 @@ fn emit_text(piece: &Piece, emitter: &Emitter<'_>, out: &mut String) {
         } else {
             out.push_str(&chaqaq::fence_code(&piece.text));
         }
+        return;
+    }
+    if let Some(label) = &piece.style.footnote {
+        out.push_str(&format!("[^{label}]"));
         return;
     }
     if piece.style.image.is_some() {
