@@ -45,6 +45,9 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   colours, highlight. Block colour too.
 - **Markdown shortcuts while typing**: `# ` `## ` `### ` `> ` `!! ` `[ ] ` `---`.
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
+- **Locked leaves**: lock a leaf to read it safely. Two settings, off by
+  default, lock a leaf by itself when you leave it and show locked leaves in
+  full text, without any controls.
 - **Images**: from Photos, the camera, Files or the pasteboard, kept at full
   resolution; three widths, a caption, full screen with zoom. HEIC photos are
   stored as JPEG, which Obsidian can show. No image or cover keeps where it

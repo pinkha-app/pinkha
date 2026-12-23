@@ -40,11 +40,26 @@ extension RichTextEditorCoordinator {
         glass.clipsToBounds       = true
         pill.addSubview(glass)
 
-        let scroll = UIScrollView(frame: pill.bounds)
+        let btnW: CGFloat = 62
+        // The line break and the way out stay put at the trailing edge; the
+        // tools scroll in what is left. Side by side, never overlapping: a
+        // tool sliding under a pinned button would be half visible and
+        // would lose its taps to it.
+        let pinnedW = btnW * 2 + 12
+        let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: pill.bounds.width - pinnedW,
+                                                height: pillH))
         scroll.autoresizingMask       = [.flexibleWidth, .flexibleHeight]
         scroll.showsHorizontalScrollIndicator = false
         scroll.backgroundColor = .clear
+        scroll.accessibilityIdentifier = "keyboard-pill-tools"
         pill.addSubview(scroll)
+
+        let pinned = UIView(frame: CGRect(x: pill.bounds.width - pinnedW, y: 0,
+                                          width: pinnedW, height: pillH))
+        pinned.autoresizingMask = [.flexibleLeftMargin, .flexibleHeight]
+        pinned.backgroundColor = .clear
+        pinned.accessibilityIdentifier = "keyboard-pill-pinned"
+        pill.addSubview(pinned)
 
         let iconSize: CGFloat = 22
 
@@ -74,7 +89,6 @@ extension RichTextEditorCoordinator {
         }
 
         var x: CGFloat = 12
-        let btnW: CGFloat = 62
 
         func addButton(_ btn: UIButton) {
             btn.frame = CGRect(x: x, y: 0, width: btnW, height: pillH)
@@ -177,12 +191,19 @@ extension RichTextEditorCoordinator {
         addButton(symbolButton("decrease.quotelevel", label: "Outdent", action: #selector(toolbarOutdent)))
         addButton(symbolButton("increase.quotelevel", label: "Indent", action: #selector(toolbarIndent)))
 
-        separator()
-        addButton(symbolButton("return", label: "Line Break", action: #selector(toolbarLineBreak)))
-        separator()
-        addButton(symbolButton("keyboard.chevron.compact.down", label: "Hide Keyboard", action: #selector(dismissKeyboard)))
-
         scroll.contentSize = CGSize(width: x + 12, height: pillH)
+
+        let edge = UIView(frame: CGRect(x: 0, y: (pillH - 28) / 2, width: 1, height: 28))
+        edge.backgroundColor = UIColor.separator
+        pinned.addSubview(edge)
+        let pinnedButtons = [
+            symbolButton("return", label: "Line Break", action: #selector(toolbarLineBreak)),
+            symbolButton("keyboard.chevron.compact.down", label: "Hide Keyboard", action: #selector(dismissKeyboard)),
+        ]
+        for (index, button) in pinnedButtons.enumerated() {
+            button.frame = CGRect(x: 1 + CGFloat(index) * btnW, y: 0, width: btnW, height: pillH)
+            pinned.addSubview(button)
+        }
         return container
     }
 
