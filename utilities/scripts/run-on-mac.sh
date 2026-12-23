@@ -6,8 +6,9 @@
 # --behind opens it without taking the screen. The app is put in
 # /Applications, where Spotlight finds it.
 #
-# Signed for this Mac alone, without entitlements: no profile to create, and
-# no iCloud. The library is this Mac's own, in ~/Library/Application Support/Pinkha.
+# Signed for this Mac alone, without entitlements: no profile to create. Its
+# library is its own, in ~/Library/Application Support/Pinkha, until it joins
+# the one in iCloud (Settings > Advanced > Library in files).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
