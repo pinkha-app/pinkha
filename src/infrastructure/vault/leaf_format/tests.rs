@@ -937,6 +937,8 @@ fn a_comment_has_its_lines_or_its_place_in_a_text() {
         BlockContent::Comment { text } => text.clone(),
         other => panic!("{source}: {other:?}"),
     };
+    // Not the header of a table, which would show what is hidden.
+    assert_eq!(text_of("%%\n- |\n%%"), "- |");
     assert_eq!(text_of("%% a\nb %%"), "a\nb");
     assert_eq!(text_of("%%\n%%"), "");
     assert_eq!(

@@ -722,6 +722,15 @@ impl Scanner<'_> {
         {
             return (Node::new(BlockContent::Math { tex }, i, end), end + 1);
         }
+        if aside::opens_comment(line)
+            && let Some(opened) = trimmed.strip_prefix("%%")
+        {
+            let end = aside::comment_end(lines, i);
+            return match comment(opened, &lines[i + 1..=end]) {
+                Some(text) => (Node::new(BlockContent::Comment { text }, i, end), end + 1),
+                None => (Node::raw(lines, i, end), end + 1),
+            };
+        }
         if let Some((source, next)) = table_at(lines, i, |line| {
             interrupts_paragraph(line) || aside::opens_comment(line)
         }) {
@@ -740,15 +749,6 @@ impl Scanner<'_> {
                 .last()
                 .unwrap_or(i);
             return (Node::raw(lines, i, end), end + 1);
-        }
-        if aside::opens_comment(line)
-            && let Some(opened) = trimmed.strip_prefix("%%")
-        {
-            let end = aside::comment_end(lines, i);
-            return match comment(opened, &lines[i + 1..=end]) {
-                Some(text) => (Node::new(BlockContent::Comment { text }, i, end), end + 1),
-                None => (Node::raw(lines, i, end), end + 1),
-            };
         }
         if is_indented_code(line) {
             let end = (i..lines.len())
