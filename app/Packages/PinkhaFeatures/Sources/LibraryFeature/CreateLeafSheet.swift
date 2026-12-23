@@ -209,18 +209,9 @@ public struct CreateLeafSheet: View {
                     // shows the picked thumbnail when bytes are
                     // queued, dashed-border placeholder otherwise.
                     Menu {
-                        Button {
-                            Haptic.tap()
-                            showingPhotoPicker = true
-                        } label: {
-                            Label("From Photos", systemImage: "photo.on.rectangle")
-                        }
-                        Button {
-                            Haptic.tap()
-                            showingFileImporter = true
-                        } label: {
-                            Label("From Files", systemImage: "shelf")
-                        }
+                        CoverSourceButtons(
+                            onPhotos: { Haptic.tap(); showingPhotoPicker = true },
+                            onFiles: { Haptic.tap(); showingFileImporter = true })
                         if standaloneStyle.customCoverData != nil {
                             Divider()
                             Button(role: .destructive) {

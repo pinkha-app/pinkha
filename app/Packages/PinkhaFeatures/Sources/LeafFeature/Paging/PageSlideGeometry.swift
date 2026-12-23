@@ -200,8 +200,11 @@ struct PageUncovered: Shape {
 /// qu'il y a une suite, il dit laquelle. On sait avant de lâcher si on va là
 /// où on voulait. » A title is longer than a number, so it is set small and
 /// wraps inside the fold rather than overflowing it.
+///
+/// When the turn leaves the book, the book it enters is named above the leaf:
+/// letting go then changes more than the page.
 struct PageTurnLabel: View {
-    let title: String
+    let stop: LeafPageStop
     let ink: Color
     /// How dark the lifted strip is, from zero to one. The label lives inside
     /// it and the strip ends almost black, so the label's tint follows: the
@@ -212,20 +215,34 @@ struct PageTurnLabel: View {
     var body: some View {
         let tint = PageTurnShade.mix(
             ink, toward: PageTurnShade.onShadow, fraction: density, scheme: colorScheme)
-        Text(title.isEmpty ? String(localized: "Untitled") : title)
-            .font(.caption.weight(.medium))
-            .multilineTextAlignment(.center)
-            .lineLimit(3)
-            .frame(maxWidth: PageSlideGeometry.maxBite - 28)
-            .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(tint.opacity(0.85))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(tint.opacity(0.14))
-            )
-            .accessibilityHidden(true)
+        VStack(spacing: 6) {
+            if let book = stop.enteredBook {
+                VStack(spacing: 3) {
+                    Image(systemName: "book.closed.fill")
+                    Text(shown(book.title))
+                        .lineLimit(3)
+                }
+                .font(.caption.weight(.bold))
+            }
+            Text(shown(stop.title))
+                .font(.caption.weight(.medium))
+                .lineLimit(3)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: PageSlideGeometry.maxBite - 28)
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(tint.opacity(0.85))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(tint.opacity(0.14))
+        )
+        .accessibilityHidden(true)
+    }
+
+    private func shown(_ title: String) -> String {
+        title.isEmpty ? String(localized: "Untitled") : title
     }
 }
 

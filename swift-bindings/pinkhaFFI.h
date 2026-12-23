@@ -556,6 +556,26 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_add_view(uint64_t ptr, RustBuffer b
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_attach_leaf_to_book(uint64_t ptr, RustBuffer book_id, RustBuffer leaf_id, RustBuffer values_json, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOK_CROSSINGS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOK_CROSSINGS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_book_crossings(uint64_t ptr, RustBuffer book_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOK_LINK_EFFECT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOK_LINK_EFFECT
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_book_link_effect(uint64_t ptr, RustBuffer first_id, RustBuffer second_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOK_NEIGHBOURS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOK_NEIGHBOURS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_book_neighbours(uint64_t ptr, RustBuffer book_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_books_of_leaf(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CANCEL_IMPORT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CANCEL_IMPORT
 void uniffi_pinkha_fn_method_pinkhaapi_cancel_import(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -659,6 +679,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_delete_view(uint64_t ptr, RustBuffer book
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_DUPLICATE_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_DUPLICATE_BLOCK
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_duplicate_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EDIT_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EDIT_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_edit_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_ids, RustBuffer action, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EMPTY_TRASH
@@ -796,6 +821,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_keep_version_copy(uint64_t ptr, Rus
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_book_context(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_CONTEXT_IN_BOOK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_CONTEXT_IN_BOOK
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_context_in_book(uint64_t ptr, RustBuffer leaf_id, RustBuffer book_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_CENSUS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_CENSUS
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_library_census(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -804,6 +834,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_library_census(uint64_t ptr, RustCa
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_SNAPSHOT
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_library_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LINK_BOOKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LINK_BOOKS
+void uniffi_pinkha_fn_method_pinkhaapi_link_books(uint64_t ptr, RustBuffer first_id, RustBuffer second_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_BOOKS
@@ -906,6 +941,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_migration_destination_state(uint64_
 void uniffi_pinkha_fn_method_pinkhaapi_move_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer new_parent_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_move_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_ids, RustBuffer before_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 void uniffi_pinkha_fn_method_pinkhaapi_move_leaf_to_shelf(uint64_t ptr, RustBuffer leaf_id, RustBuffer shelf_id, RustCallStatus *_Nonnull out_status
@@ -944,6 +984,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_order_library_items(uint64_t ptr, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 void uniffi_pinkha_fn_method_pinkhaapi_outdent_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_preview_leaf_binding(uint64_t ptr, RustBuffer book_id, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PURGE_BOOK
@@ -1039,6 +1084,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_resolve_duplicate_leaves(uint64_t p
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_resolve_near_duplicate_leaves(uint64_t ptr, RustBuffer keep_id, RustBuffer discard_ids, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_restore_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer blocks_json, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BOOK
@@ -1189,6 +1239,16 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_snapshot_vault(uint64_t ptr, RustBu
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SUPER_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SUPER_SEARCH
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_super_search(uint64_t ptr, RustBuffer query, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UNLINK_NEXT_BOOK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UNLINK_NEXT_BOOK
+void uniffi_pinkha_fn_method_pinkhaapi_unlink_next_book(uint64_t ptr, RustBuffer book_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UNLINK_PREVIOUS_BOOK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UNLINK_PREVIOUS_BOOK
+void uniffi_pinkha_fn_method_pinkhaapi_unlink_previous_book(uint64_t ptr, RustBuffer book_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BLOCK
@@ -1848,6 +1908,30 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_attach_leaf_to_book(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOK_CROSSINGS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOK_CROSSINGS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_book_crossings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOK_LINK_EFFECT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOK_LINK_EFFECT
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_book_link_effect(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOK_NEIGHBOURS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOK_NEIGHBOURS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_book_neighbours(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_books_of_leaf(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CANCEL_IMPORT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CANCEL_IMPORT
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_cancel_import(void
@@ -1971,6 +2055,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_delete_view(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_DUPLICATE_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_DUPLICATE_BLOCK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_duplicate_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EDIT_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EDIT_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_edit_blocks(void
     
 );
 #endif
@@ -2136,6 +2226,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_book_context(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_CONTEXT_IN_BOOK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_CONTEXT_IN_BOOK
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIBRARY_CENSUS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIBRARY_CENSUS
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_library_census(void
@@ -2145,6 +2241,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_library_census(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIBRARY_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIBRARY_SNAPSHOT
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_library_snapshot(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LINK_BOOKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LINK_BOOKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_link_books(void
     
 );
 #endif
@@ -2268,6 +2370,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_move_block(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_move_blocks(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_move_leaf_to_shelf(void
@@ -2313,6 +2421,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_order_library_items(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_outdent_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_preview_leaf_binding(void
     
 );
 #endif
@@ -2427,6 +2541,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_leaves(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_resolve_near_duplicate_leaves(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESTORE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESTORE_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_restore_blocks(void
     
 );
 #endif
@@ -2607,6 +2727,18 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_snapshot_vault(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SUPER_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SUPER_SEARCH
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_super_search(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UNLINK_NEXT_BOOK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UNLINK_NEXT_BOOK
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_unlink_next_book(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UNLINK_PREVIOUS_BOOK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UNLINK_PREVIOUS_BOOK
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_unlink_previous_book(void
     
 );
 #endif

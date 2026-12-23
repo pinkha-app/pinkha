@@ -119,12 +119,32 @@ public struct BlockPickerSheet: View {
 // in a ViewModifier keeps the `documentList` modifier chain flat.
 
 struct BlockReorderContainerModifier: ViewModifier {
-    let vm: LeafViewModel
+    let isEnabled: Bool
+    /// The block just lifted.
+    let onLift: (String) -> Void
+    let onDrop: (String?) -> Void
+    /// The drag is over, dropped or cancelled.
+    let onEnd: () -> Void
+
     func body(content: Content) -> some View {
         if #available(iOS 27.0, *) {
-            content.reorderContainer(for: EditableBlock.self) { diff in
-                vm.moveBlocks(applyingDifference: diff)
-            }
+            content
+                .reorderContainer(for: EditableBlock.self, isEnabled: isEnabled) { difference in
+                    switch difference.destination.position {
+                    case .before(let target): onDrop(target)
+                    case .end: onDrop(nil)
+                    }
+                }
+                .onDragSessionUpdated { session in
+                    switch session.phase {
+                    case .initial:
+                        if let id = session.draggedItemIDs(for: String.self).first { onLift(id) }
+                    case .ended, .dataTransferCompleted:
+                        onEnd()
+                    default:
+                        break
+                    }
+                }
         } else {
             content
         }
@@ -138,10 +158,13 @@ struct BlockReorderContainerModifier: ViewModifier {
 /// falls back to the fixed bar (no-op).
 struct LeafNavBarMinimizationModifier: ViewModifier {
     let active: Bool
+    /// Keeps the bar in place without taking the modifier off, which would
+    /// rebuild the list and lose its position.
+    var staysExpanded = false
     func body(content: Content) -> some View {
         if active, #available(iOS 27.0, *) {
             content
-                .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
+                .toolbarMinimizationBehavior(staysExpanded ? .never : .onScrollDown, for: .navigationBar)
                 // Coupe l'aller d'une boucle de mise en page qui gelait l'app
                 // au changement d'onglet depuis une note.
                 //

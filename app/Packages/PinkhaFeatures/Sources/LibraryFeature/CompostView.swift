@@ -202,7 +202,7 @@ public struct TrashView: View {
     private func rowShelf(_ shelf: ShelfMetaFfi) -> some View {
         TrashRow(
             title: shelf.name,
-            icon: "shelf",
+            icon: "books.vertical",
             onRestore: {
                 store.restoreShelf(id: shelf.id)
                 reload()

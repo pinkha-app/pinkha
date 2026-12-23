@@ -193,6 +193,10 @@ pub fn reset_all_leaf_rendering(uow: &dyn UnitOfWork) -> Result<u32, PinkhaError
 /// Toggles the read-only lock on a leaf and persists. Imports default
 /// new leaves to `locked = true` so the user reads the extracted content
 /// before editing it.
+///
+/// A leaf already in the requested state is left alone: saving it would
+/// only move its `updated_at`, and the app re-locks a leaf every time it is
+/// left when « Lock a leaf when leaving it » is on.
 pub fn update_leaf_locked(
     uow: &dyn UnitOfWork,
     leaf_id: Uuid,
@@ -200,6 +204,9 @@ pub fn update_leaf_locked(
 ) -> Result<(), PinkhaError> {
     let repo = uow.leaves();
     let mut doc = repo.load(leaf_id)?;
+    if doc.locked == locked {
+        return Ok(());
+    }
     doc.locked = locked;
     repo.save(&doc)
 }

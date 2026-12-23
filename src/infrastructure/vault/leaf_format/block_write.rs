@@ -22,10 +22,6 @@ pub(crate) struct Env<'a> {
     pub refs: &'a HashMap<Uuid, String>,
 }
 
-/// The width an image is written at, in pixels (O6-A).
-pub(crate) const SMALL_WIDTH: u32 = 240;
-pub(crate) const MEDIUM_WIDTH: u32 = 480;
-
 /// The line that closes `<!-- pinkha:children -->` (O12-A), written like an
 /// HTML closing tag, as the sample vault verified in Obsidian has it.
 pub(crate) const CHILDREN_CLOSE: &str = "<!-- /pinkha:children -->";
@@ -150,9 +146,8 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
                 format!("{ASSETS_DIR}/{file}")
             };
             let size = match width {
-                ImageWidth::Small => format!("|{SMALL_WIDTH}"),
-                ImageWidth::Medium => format!("|{MEDIUM_WIDTH}"),
                 ImageWidth::Full => String::new(),
+                sized => format!("|{}", sized.pixels()),
             };
             lines.push(format!("![[{path}{size}]]"));
             lines.extend(paragraph(caption, env));

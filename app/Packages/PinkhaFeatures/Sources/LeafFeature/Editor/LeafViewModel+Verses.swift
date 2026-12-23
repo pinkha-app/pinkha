@@ -9,18 +9,7 @@ public extension LeafViewModel {
     /// `afterId`, or at the end. Undo removes it, like any new block.
     func addVerse(_ content: BlockContentFfi, afterId: String?) {
         do {
-            let data = try JSONEncoder().encode(content)
-            let newId = try api.addBlock(leafId: leafId,
-                                         blockContentJson: String(decoding: data, as: UTF8.self))
-            let newBlock = EditableBlock(id: newId, content: content, spans: [], done: false)
-            if let afterId, let idx = blocks.firstIndex(where: { $0.id == afterId }) {
-                blocks.insert(newBlock, at: idx + 1)
-                try? api.reorderBlocks(leafId: leafId, order: blocks.map(\.id))
-            } else {
-                blocks.append(newBlock)
-            }
-            blockSnapshots[newId] = snapshotOf(newBlock)
-            undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
+            try insertNewBlock(content, afterId: afterId)
         } catch { report(error) }
     }
 

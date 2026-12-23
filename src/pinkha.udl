@@ -126,12 +126,60 @@ dictionary LeafPageStopFfi {
     string title;
 };
 
+/// The leaf a page turn lands on when it leaves one book for another.
+dictionary BookCrossingFfi {
+    string book_id;
+    string book_title;
+    LeafPageStopFfi stop;
+};
+
+/// Where a page turn goes past either end of a book: the last leaf of the
+/// book before, the first of the book after.
+dictionary BookCrossingsFfi {
+    BookCrossingFfi? previous;
+    BookCrossingFfi? next;
+};
+
 /// The book a leaf pages through: its leaves in its active view's order,
-/// and the position of the asked leaf among them.
+/// the position of the asked leaf among them, and where the ends lead.
 dictionary LeafBookContextFfi {
     string book_id;
     sequence<LeafPageStopFfi> stops;
     u32 index;
+    BookCrossingsFfi crossings;
+};
+
+/// The books read just before and just after one.
+dictionary BookNeighboursFfi {
+    BookMetaFfi? previous;
+    BookMetaFfi? next;
+};
+
+/// « `second` follows `first` », a link that exists now.
+dictionary LinkedBooksFfi {
+    BookMetaFfi first;
+    BookMetaFfi second;
+};
+
+/// What `link_books` would do: refuse, because the books would follow each
+/// other in a loop, or replace the links listed (none when it is empty).
+dictionary BookLinkEffectFfi {
+    boolean loops;
+    sequence<LinkedBooksFfi> replaced;
+};
+
+/// A cell the new book has no column for. `value_json` is a PropertyValue.
+dictionary LeftBehindCellFfi {
+    string column;
+    string value_json;
+};
+
+/// What binding a leaf to a book would do. `values_json` is the
+/// UUID -> PropertyValue map the row would start with.
+dictionary LeafBindingPreviewFfi {
+    boolean already_bound;
+    string values_json;
+    sequence<LeftBehindCellFfi> left_behind;
 };
 
 /// Everything the library screen renders, fetched in one FFI crossing.
@@ -296,6 +344,35 @@ dictionary MigrationReportFfi {
     sequence<MigrationSkippedFfi> skipped;
     sequence<MigrationNormalisationFfi> normalisations;
     string text;
+};
+
+/// A block type a selection can be turned into.
+enum BlockKindFfi {
+    "Text", "Heading1", "Heading2", "Heading3", "Quote", "Callout",
+    "Todo", "Bulleted", "Numbered",
+};
+
+/// What to do with the selected blocks of a leaf. A null colour returns to
+/// the default.
+[Enum]
+interface BlockSelectionActionFfi {
+    ChangeKind(BlockKindFfi kind);
+    SetTextColor(string? color);
+    SetBackgroundColor(string? color);
+    Indent();
+    Outdent();
+    Duplicate();
+    Delete();
+};
+
+/// `skipped` counts the selected blocks the action could not apply to; they
+/// keep their content. The JSON fields are arrays of Block.
+dictionary BlockSelectionOutcomeFfi {
+    u32 changed;
+    u32 skipped;
+    sequence<string> created_ids;
+    string blocks_json;
+    string previous_blocks_json;
 };
 
 /// What `seed_demo_library` created that the screenshots open.
@@ -734,6 +811,19 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void outdent_block(string leaf_id, string block_id);
 
+    /// Applies one action to several blocks, in one save.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi edit_blocks(string leaf_id, sequence<string> block_ids, BlockSelectionActionFfi action);
+
+    /// Moves blocks, each with its children, before the row `before_id` of
+    /// the leaf read top to bottom; null is the end.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi move_blocks(string leaf_id, sequence<string> block_ids, string? before_id);
+
+    /// Puts back the `previous_blocks_json` of an outcome: undo, then redo.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi restore_blocks(string leaf_id, string blocks_json);
+
     /// Case-insensitive search across leaf titles.
     [Throws=PinkhaError]
     sequence<LeafMetaFfi> search_leaves(string query);
@@ -769,6 +859,36 @@ interface PinkhaApi {
     /// A leaf in several books pages through the oldest one.
     [Throws=PinkhaError]
     LeafBookContextFfi? leaf_book_context(string leaf_id);
+
+    /// The same in one given book: the one a page turn just crossed into.
+    /// `null` when that book does not bind the leaf.
+    [Throws=PinkhaError]
+    LeafBookContextFfi? leaf_context_in_book(string leaf_id, string book_id);
+
+    /// Where the page turn goes past either end of a book, for a leaf whose
+    /// page order the book screen already has.
+    [Throws=PinkhaError]
+    BookCrossingsFfi book_crossings(string book_id);
+
+    /// The books linked before and after one, composted ones stepped over.
+    [Throws=PinkhaError]
+    BookNeighboursFfi book_neighbours(string book_id);
+
+    /// What `link_books(first_id, second_id)` would do. Writes nothing.
+    [Throws=PinkhaError]
+    BookLinkEffectFfi book_link_effect(string first_id, string second_id);
+
+    /// Makes `second_id` the next book of `first_id`, which is then its
+    /// previous one. Replaces the links they had on that side; a loop is
+    /// refused.
+    [Throws=PinkhaError]
+    void link_books(string first_id, string second_id);
+
+    [Throws=PinkhaError]
+    void unlink_next_book(string book_id);
+
+    [Throws=PinkhaError]
+    void unlink_previous_book(string book_id);
 
     /// Lists trashed leaves (soft-deleted), most recently deleted first.
     [Throws=PinkhaError]
@@ -976,9 +1096,18 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     string create_leaf_in_book(string book_id, string title, string values_json);
 
-    /// Files an existing leaf as a row of an existing book.
+    /// The live books the leaf is a row of: one at most, but for old data.
+    [Throws=PinkhaError]
+    sequence<BookMetaFfi> books_of_leaf(string leaf_id);
+
+    /// What `attach_leaf_to_book` would do, without doing it.
+    [Throws=PinkhaError]
+    LeafBindingPreviewFfi preview_leaf_binding(string book_id, string leaf_id);
+
+    /// Makes an existing leaf a row of a book, moving it out of the book it
+    /// was in; bound there already, that row is returned as it is.
     /// `values_json` is the same UUID -> PropertyValue map as for
-    /// `add_entry`. Returns the new entry UUID.
+    /// `add_entry`. Returns the row's UUID.
     [Throws=PinkhaError]
     string attach_leaf_to_book(string book_id, string leaf_id, string values_json);
 

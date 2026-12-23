@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText};
 use crate::domain::verse::SITE_PASSAGE_ROOT;
 
-use super::block_write::{CHILDREN_CLOSE, MEDIUM_WIDTH, SMALL_WIDTH, VERSE_LINK_TEXT, is_autolink};
+use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
 use super::inline_parse::parse_inline;
 use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
@@ -891,9 +891,7 @@ impl Scanner<'_> {
             let width = match parts.as_slice() {
                 [_] => ImageWidth::Full,
                 [_, size] => match size.trim_matches(BLANKS).parse::<u32>() {
-                    Ok(px) if px <= (SMALL_WIDTH + MEDIUM_WIDTH) / 2 => ImageWidth::Small,
-                    Ok(px) if px <= MEDIUM_WIDTH + MEDIUM_WIDTH / 2 => ImageWidth::Medium,
-                    Ok(_) => ImageWidth::Full,
+                    Ok(px) => ImageWidth::from_pixels(px),
                     Err(_) => return Node::raw(lines, i, end),
                 },
                 _ => return Node::raw(lines, i, end),

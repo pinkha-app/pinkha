@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaComposer
 import LeafFeature
 
 
@@ -109,6 +110,14 @@ public final class BookViewModel {
         let propertyId: String
         let ascending: Bool
     }
+
+    // ── Next and previous book (`BookViewModel+Chain`) ────────────────────────
+
+    var bookNeighbours: BookNeighboursFfi?
+    /// Every other book, by name: what a link can point to.
+    var linkableBooks: [BookMetaFfi] = []
+    var linkReplacement: BookLinkReplacement?
+    var linkLoop: BookLinkLoop?
 
     // ── Hidden plumbing ───────────────────────────────────────────────────────
 
@@ -483,6 +492,12 @@ public final class BookViewModel {
         guard let idx = entries.firstIndex(where: { $0.id == entryId }) else { return }
         entries[idx].values[propertyId] = value
         persist(entryIndex: idx)
+        // The Title cell of a bound row renames its leaf: every other screen
+        // that shows the leaf's name reads it again.
+        if case .title = value, let leafId = leafId(for: entries[idx]) {
+            NotificationCenter.default.post(
+                name: Composer.docTitleChangedNotification, object: nil, userInfo: ["leafId": leafId])
+        }
     }
 
     // ── Properties ───────────────────────────────────────────────────────────
@@ -854,7 +869,7 @@ public final class BookViewModel {
             dateTree: dateGrouping == nil ? nil : dateGroupedTree
         )
         let titleId = namePropertyId
-        return LeafPageOrder(stops: rows.compactMap { entry in
+        return LeafPageOrder(bookId: bookId, stops: rows.compactMap { entry in
             guard let leafId = leafId(for: entry) else { return nil }
             let title = titleId.flatMap { entry.values[$0]?.displayText } ?? ""
             return LeafPageStop(leafId: leafId, title: title)

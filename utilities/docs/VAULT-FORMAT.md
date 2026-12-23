@@ -34,6 +34,7 @@
 15–20. Résultats, décisions, phases 1–2
 21. Phase 3 — la migration
 22. L'ordre de l'onglet Livres
+23. Livre suivant, livre précédent
 24. Tout Markdown, modifiable — l'audit et la cible
 
 ---
@@ -516,7 +517,7 @@ son `id`.
 | `Divider` | `---` | toujours précédé d'une ligne vide (sinon `texte` + `---` serait un titre) |
 | `Todo { done }` | `- [ ] texte` · `- [x] texte` | lecture : `[X]` = fait ; `- [/]`, `- [-]`… (statuts d'extensions) → bloc brut |
 | `BulletedListItem` | `- texte` | lecture : `*` et `+` aussi |
-| `NumberedListItem` | `1. texte`, `2. texte`… | l'écrivain numérote la série ; le lecteur ignore les numéros |
+| `NumberedListItem` | `1. texte`, `2. texte`… | l'écrivain numérote la série, et réécrit un élément recopié dont la place a changé ; le lecteur ignore les numéros |
 | `Code { language, text }` | ` ```langage ` … ` ``` ` | clôture plus longue que la plus longue suite de `` ` `` du code ; langage vide = ` ``` ` seul ; les langages `pinkha-*` sont réservés |
 | `Breadcrumb` | `<!-- pinkha:breadcrumb -->` | invisible ailleurs, et c'est juste : il ne montre que la position |
 | `Book { id }` | `![[<Livre>.base]]` | Obsidian intègre la base (à vérifier) ; Pinkha la rend en livre |
@@ -851,6 +852,7 @@ pinkha:
   published_from: Lu le           # published_at_source, par nom de colonne
   notion_id: "…"
   order: 2                        # manual_order : l'ordre Manuel de l'onglet Livres (§ 22)
+  next_book: d741d561-…           # next_book_id : le livre suivant, par id (§ 23)
   schema:                         # Book.properties, dans l'ordre des colonnes
     - id: 9cf40adb-…
       name: Statut
@@ -1065,19 +1067,26 @@ Obsidian intègre la note, Pinkha montre sa carte (titre + icône). Les trois
 
 ### O6 — Image : largeur, légende, format
 
-`width` vaut `Small` (⅓ de la colonne), `Medium` (⅔) ou `Full`. Obsidian
-dimensionne en **pixels** (`![[img.png|240]]`).
+`width` vaut `Small` (⅓ de la colonne), `Medium` (⅔), `Full`, ou **une largeur
+libre** depuis #539. Obsidian dimensionne en **pixels** (`![[img.png|240]]`) :
+une largeur libre se compte donc en pixels, sur une colonne de **720**
+(`|300` = 300/720 de la colonne, sur tous les écrans).
 
 | | Syntaxe | Obsidian montre | Pinkha garde |
 |---|---|---|---|
-| **A** | `![[_assets/x.png\|240]]` puis, **même paragraphe**, la légende | l'image à 240 px, la légende dessous | tout : `240` = Small, `480` = Medium, rien = Full |
+| **A** | `![[_assets/x.png\|240]]` puis, **même paragraphe**, la légende | l'image à 240 px, la légende dessous | tout : `240` = Small, `480` = Medium, rien = Full, tout autre nombre = lui-même |
 | **B** | `![[_assets/x.png\|small]]` puis `*légende*` | l'image en **pleine largeur** (un `\|texte` non numérique n'est pas une taille) | tout |
 | **C** | `<figure><img src="_assets/x.png" width="33%"><figcaption>légende</figcaption></figure>` | **incertain** : un `src` relatif en HTML n'est pas résolu comme un lien du vault ; pas de suivi au renommage | tout, en pourcentage exact |
 
-**Recommandation : A.** Une largeur en pixels que Pinkha relit en *small /
-medium*. Une largeur écrite dans Obsidian (`|300`) : arrondie à la plus
-proche pour l'affichage, et **réécrite telle quelle** tant que le bloc n'est
-pas modifié (§ 1.2). Légende = texte riche, sur les lignes qui suivent
+**Recommandation : A.** Une largeur en pixels, que Pinkha relit exactement.
+Une largeur écrite dans Obsidian (`|300`) s'affiche à 300/720 et se réécrit
+`|300`, bloc modifié ou non ; à partir de `|720`, c'est `Full`, réécrit sans
+nombre si le bloc est modifié. (Jusqu'au 2026-12-23, elle était arrondie à
+*small* ou *medium*, et perdue à la première modification.)
+
+En JSON (base, `.pinkha`), une largeur libre est `"width": "Small",
+"pixels": 300` : le palier le plus proche reste écrit pour un Pinkha
+antérieur, qui ignore `pixels`. Légende = texte riche, sur les lignes qui suivent
 l'image dans le même paragraphe (sans ligne vide).
 
 **Format.** Obsidian **ne lit pas le HEIC**, que le sélecteur de photos de
@@ -1921,7 +1930,7 @@ disque. 150 sur 150 passent. Trois vérifications disent leur écart avec
 | Ligne sans feuille (`add_entry`) | ligne de tableau | un fichier au corps vide ; `leaf_id: None` tant que l'index s'en souvient | § 9.1, § 12 |
 | `Entry.id` ≠ `Leaf.id` | gardé | gardé par l'index ; après reconstruction, `Entry.id` = `Leaf.id` | § 9.1 |
 | Jeter la feuille d'une ligne | la ligne reste | la ligne part au compost avec elle | un seul fichier |
-| Relier une feuille à un livre | elle reste dans son étagère | elle va dans le dossier du livre (et quitte un autre livre) | § 9.8 |
+| Relier une feuille à un livre | elle reste dans son étagère, et quitte un autre livre (#542) | elle va dans le dossier du livre (et quitte un autre livre) | § 9.8 |
 | Ligne retirée d'un livre | supprimée | devient une feuille volante à la racine ; une ligne compostée puis purgée (`purge_entry`) va à la corbeille du système | jamais de suppression |
 | Purger (feuille, livre, étagère, ligne, vider le compost) | suppression dans la base | **déplacement vers la corbeille du système** ; refusé → l'élément reste, erreur `TrashUnavailable` | Pinkha ne supprime aucun fichier (§ 20.6) |
 | `move_to_shelf` vers une étagère inconnue, étagère créée sous un parent inconnu | accepté | `NotFound` | un dossier n'existe pas par son id |
@@ -2301,6 +2310,46 @@ sans ligne suit **sa propre création**, comme une feuille sans date.
   le blob qu'il écrit — seul écrivain du blob, donc sans dérive possible ;
   remplie par la migration v19 (en Rust : `MAX()` en SQL compare du texte).
 
+## 23. Livre suivant, livre précédent (2026-12-23, #545)
+
+Deux livres se suivent : tourner la dernière feuille de A ouvre la première
+de B. **Un seul sens est écrit**, dans le `.base` de A :
+
+```yaml
+pinkha:
+  next_book: d741d561-…           # Book.id de B
+```
+
+Le `.base` de B ne dit rien. « Le précédent de B est A » se **déduit** : deux
+clés, une par fichier, finiraient par se contredire dès qu'un seul des deux
+fichiers se synchronise.
+
+- **Un id, pas un nom ni un lien** : B peut être renommé, dans Pinkha comme
+  dans Obsidian, sans que A soit réécrit.
+- **L'id de B doit donc être écrit chez lui.** Un livre sans `pinkha.id` a un
+  id provisoire tiré du nom de son dossier (§ 5.2), que le renommer
+  changerait. Lier un livre écrit son `pinkha.id` s'il manquait, et un id
+  écrit reste écrit, même s'il est égal à l'id provisoire.
+- **§ 17 tenu** : lier, délier ou relier à l'identique ne réécrit que les
+  `.base` dont `next_book` change, dans la forme normalisée (§ 18.1), comme
+  `pinkha.order`. Un livre au compost peut l'être sans en sortir.
+- **Lecture tolérante** : une valeur qui n'est pas un UUID se lit « pas de
+  suivant ». Un id que rien ne porte (fichier pas encore téléchargé, livre
+  supprimé hors de Pinkha) termine la chaîne et **reste écrit**.
+- **Conflits** : deux appareils, ou une main, peuvent écrire deux livres de
+  même suivant, ou une boucle. À la lecture, les liens sont pris dans l'ordre
+  des ids de livre et ceux qui ne tiennent pas avec les précédents sont
+  ignorés — le même choix sur tous les appareils (`BookChain::new`). Ils sont
+  effacés à la prochaine modification d'un lien.
+- **Compost** : un livre composté garde sa clé ; la lecture passe par-dessus
+  en suivant son lien, et le restaurer le remet à sa place. Le purger relie
+  ses deux voisins.
+- **Index** : `BookRecord.next_book_id`. `INDEX_VERSION` passe à 3 : un
+  Pinkha plus ancien a pu indexer un `.base` dont un autre appareil avait
+  écrit le lien, et ce fichier n'a pas changé depuis.
+
+Côté SQLite : champ `next_book_id` du blob, sans colonne ni migration
+(`json_set` pour l'écrire seul, sans toucher `updated_at`).
 ---
 
 ## 24. Tout Markdown, modifiable — l'audit et la cible (2026-12-23)
