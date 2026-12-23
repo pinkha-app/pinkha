@@ -15,7 +15,12 @@ final class BlockSelectionUITests: XCTestCase {
     private func openLeaf() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-data", "--ui-test-every-block",
-                               "-pinkha.settings.appearance", "dark"]
+                               "-pinkha.settings.appearance", "dark",
+                               // Left by another test, these move the rows
+                               // and the edge the list scrolls from.
+                               "-pinkha.settings.theme", "original",
+                               "-pinkha.settings.defaultReaderSettings", "none",
+                               "-pinkha.settings.hidesAccessoryOutsideLibraryRoot", "NO"]
         app.launch()
         let row = app.staticTexts.byLabel("Seeded Leaf 1")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "seeded leaf never appeared")
@@ -120,14 +125,13 @@ final class BlockSelectionUITests: XCTestCase {
         XCTAssertEqual(Array(moved.suffix(2)), ["Vegetables", "A detail"])
     }
 
-    /// Held at the bottom edge, the list scrolls under the finger. At 0.82
-    /// of the screen the finger was at the limit of UIKit's zone: it scrolled
-    /// or not with the size of the rows.
+    /// Held just above the create bubble, the list scrolls under the finger.
+    /// Over the bubble the finger has left the list, and the drop is refused.
     func testTheListScrollsWhileABlockIsHeldAtTheEdge() {
         let app = openLeaf()
         enterSelection(app)
         let start = block("Vegetables", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
         start.press(forDuration: 0.8, thenDragTo: edge, withVelocity: .slow, thenHoldForDuration: 3)
         sleep(1)
         attach("after-autoscroll")
