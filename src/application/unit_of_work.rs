@@ -152,6 +152,17 @@ pub mod test_support {
             }
         }
 
+        pub fn with_leaves_and_books(
+            docs: &'a dyn LeafRepository,
+            dbs: &'a dyn BookRepository,
+        ) -> Self {
+            Self {
+                docs: Some(docs),
+                dbs: Some(dbs),
+                shelves: None,
+            }
+        }
+
         pub fn all(
             docs: &'a dyn LeafRepository,
             dbs: &'a dyn BookRepository,

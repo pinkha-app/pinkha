@@ -89,13 +89,14 @@ public struct LeafDecorView: View {
         Menu {
             iconMenuContenu
         } label: {
-            Text(icone ?? "📝")
-                .font(.system(size: 58))
+            IconView(icon: icone ?? "📝", size: 58, platesSymbol: cover != nil)
                 .frame(width: 76, height: 76)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(verrouille)
+        .accessibilityIdentifier("leaf-icon")
+        .accessibilityValue(icone ?? "")
     }
 
     private var coverMenu: some View {
@@ -197,6 +198,8 @@ public struct LeafDecorView: View {
                         .resizable()
                         .scaledToFill()
                         .clipped()
+                        // Never spoken; lets a UI test see which file is shown.
+                        .accessibilityIdentifier("leaf-cover-\(id)")
                 } else {
                     Color.secondary.opacity(0.1)
                 }

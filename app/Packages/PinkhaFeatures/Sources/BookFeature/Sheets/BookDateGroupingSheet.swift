@@ -99,6 +99,7 @@ public struct BookDateGroupingSheet: View {
             .onChange(of: ascending) { _, _ in pushIfReady() }
         }
         .tint(.primary)
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Source picker ────────────────────────────────────────────────────

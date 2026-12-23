@@ -30,6 +30,24 @@
           }
         }
       }
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Shown by iOS when Pinkha first asks for the camera (adding a photo to a leaf).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinkha uses the camera to add a photo to a leaf."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinkha utilise l’appareil photo pour ajouter une photo à une feuille."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

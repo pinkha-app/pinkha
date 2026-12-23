@@ -26,7 +26,11 @@ public struct RichTextEditor: UIViewRepresentable {
     @Binding var spans: [InlineTextFfi]
     @Binding var isFocused: Bool
     @Environment(\.isEnabled) var isEnabled
-    @Environment(AppSettings.self) var settings
+    /// Optional so a read-only host (the customize sheet's preview, a test)
+    /// need not provide it: it only tints a cursor such a host never shows.
+    @Environment(AppSettings.self) var settings: AppSettings?
+    @Environment(\.readerTypography) private var typography
+    @Environment(\.readerFontScale) private var readerFontScale
     var placeholder: String = ""
     var baseFont: UIFont = .preferredFont(forTextStyle: .body)
     var extraAttrs: [NSAttributedString.Key: Any]? = nil
@@ -35,7 +39,7 @@ public struct RichTextEditor: UIViewRepresentable {
     var onSaveSpans: (([InlineTextFfi]) -> Void)? = nil
     var onNewBlock: (([InlineTextFfi]) -> Void)?
     var onDeleteBloc: (() -> Void)?
-    var onMergeAvecPrecedent: (([InlineTextFfi]) -> Void)?
+    var onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)?
     var onConvert: ((BlockContentFfi) -> Void)?
     var onLongPressSelection: (() -> Void)? = nil
     var onNavigatePrevious: (() -> Void)? = nil
@@ -120,7 +124,7 @@ public struct RichTextEditor: UIViewRepresentable {
         onSaveSpans: (([InlineTextFfi]) -> Void)? = nil,
         onNewBlock: (([InlineTextFfi]) -> Void)? = nil,
         onDeleteBloc: (() -> Void)? = nil,
-        onMergeAvecPrecedent: (([InlineTextFfi]) -> Void)? = nil,
+        onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
         onConvert: ((BlockContentFfi) -> Void)? = nil,
         onLongPressSelection: (() -> Void)? = nil,
         onNavigatePrevious: (() -> Void)? = nil,
@@ -190,7 +194,7 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.allowsEditingTextAttributes = true
         tv.isScrollEnabled = false
         tv.textContainer.lineFragmentPadding = 0
-        tv.textContainerInset = UIEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
+        tv.textContainerInset = paragraphInsets
         tv.inputAccessoryView = context.coordinator.makeToolbar()
         context.coordinator.tv = tv
         let coord = context.coordinator
@@ -217,7 +221,26 @@ public struct RichTextEditor: UIViewRepresentable {
         return tv
     }
 
+    /// Half the PARAGRAPH SPACING gap above the text, half below: two
+    /// neighbouring blocks then sit exactly one gap apart. Sized on the body
+    /// text, so it grows with the text-size slider.
+    var paragraphInsets: UIEdgeInsets {
+        Self.paragraphInsets(typography: typography, fontScale: readerFontScale)
+    }
+
+    public static func paragraphInsets(typography: ReaderTypographyOverrides,
+                                       fontScale: Double) -> UIEdgeInsets {
+        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * CGFloat(fontScale)
+        let half = typography.paragraphGap(baseFontSize: body) / 2
+        return UIEdgeInsets(top: half, left: 0, bottom: half, right: 0)
+    }
+
     public func updateUIView(_ tv: ExpandingTextView, context: Context) {
+        let insets = paragraphInsets
+        if tv.textContainerInset != insets {
+            tv.textContainerInset = insets
+            tv.invalidateIntrinsicContentSize()
+        }
         let coord = context.coordinator
         coord.parent = self
         // Gate every setter behind an equality check : SwiftUI calls
@@ -295,59 +318,7 @@ public struct RichTextEditor: UIViewRepresentable {
             DispatchQueue.main.async { isFocused = false }
         }
 
-        // Skip recomputation when spans have not changed: SwiftUI re-renders
-        // the whole ForEach on every keystroke (typically for a single block); no need
-        // to rebuild NSAttributedString for the N-1 other unchanged blocks.
-        // We also recompute when `blockColor` flips — else the user would
-        // have to leave the leaf and come back to see the new colour, because
-        // the spans-equality check would skip the `spansToAttributed` rebuild.
-        if coord.lastSyncedSpans != spans
-            || coord.lastSyncedBlockColor != blockColor
-            || coord.lastSyncedIsEnabled != isEnabled
-            || coord.lastSyncedThemeForeground != themeForegroundColor {
-            // Do not reassign tv.font during editing: UITextView.font reapplies
-            // the font to ALL the text and would erase per-character bold/italic.
-            let editingText: NSAttributedString = spans.isEmpty
-                ? NSAttributedString(string: "",
-                                      attributes: [.font: baseFont,
-                                                   .foregroundColor: themeForegroundColor ?? UIColor.label])
-                : withExtras(spansToAttributed(spans, police: baseFont, blockColor: blockColor, themeForeground: themeForegroundColor))
-            if !coord.isEditing {
-                tv.font = baseFont
-                tv.attributedText = spans.isEmpty ? coord.placeholder() : editingText
-            } else if tv.attributedText.string != editingText.string
-                        || coord.lastSyncedBlockColor != blockColor {
-                // Two reasons to refresh during editing:
-                //  - Text string changed (undo/redo applied via the VM).
-                //  - Block colour changed: the string is identical but the
-                //    default foreground attribute differs. Without this branch
-                //    the ¶ palette wouldn't take effect until the user left
-                //    and re-entered the leaf.
-                // Preserve the cursor position when only attributes changed;
-                // jump to the end on a string-level edit (undo/redo).
-                var savedTyping = tv.typingAttributes
-                // When the block colour just flipped AND the user has no
-                // pending inline colour active, update the default foreground
-                // in `typingAttributes` so the *next* keystroke inherits the
-                // new block colour instead of staying on the previous value
-                // (typically UIColor.label = white in dark mode).
-                if coord.lastSyncedBlockColor != blockColor && coord.pendingColor == nil
-                    && savedTyping[.pinkhaColor] == nil {
-                    savedTyping[.foregroundColor] = blockColor.map(uiColorFromName) ?? UIColor.label
-                }
-                let savedSelection = tv.selectedRange
-                let stringChanged = tv.attributedText.string != editingText.string
-                tv.attributedText = editingText
-                tv.typingAttributes = savedTyping
-                tv.selectedRange = stringChanged
-                    ? NSRange(location: editingText.length, length: 0)
-                    : savedSelection
-            }
-            coord.lastSyncedSpans = spans
-            coord.lastSyncedBlockColor = blockColor
-            coord.lastSyncedIsEnabled = isEnabled
-            coord.lastSyncedThemeForeground = themeForegroundColor
-        }
+        synchronizeText(tv, coordinator: coord, isEnabled: isEnabled)
 
         if isFocused && !tv.isFirstResponder && !coord.refocusSuppressed {
             let pos = focusCursorAt
@@ -365,11 +336,89 @@ public struct RichTextEditor: UIViewRepresentable {
         if !isFocused { coord.refocusSuppressed = false }
     }
 
+    /// Refreshes the rendered text independently of focus and toolbar handling.
+    /// A typography change must invalidate the cache even when prose is unchanged.
+    func synchronizeText(_ tv: ExpandingTextView, coordinator coord: Coordinator,
+                         isEnabled: Bool) {
+        coord.parent = self
+        let extras = extraAttrs ?? [:]
+        let typographyChanged = coord.lastSyncedBaseFont != baseFont
+            || !coord.lastSyncedExtraAttrs.isEqual(to: extras)
+        // Skip recomputation when spans have not changed: SwiftUI re-renders
+        // the whole ForEach on every keystroke (typically for a single block); no need
+        // to rebuild NSAttributedString for the N-1 other unchanged blocks.
+        // We also recompute when `blockColor` flips — else the user would
+        // have to leave the leaf and come back to see the new colour, because
+        // the spans-equality check would skip the `spansToAttributed` rebuild.
+        if coord.lastSyncedSpans != spans
+            || coord.lastSyncedBlockColor != blockColor
+            || coord.lastSyncedIsEnabled != isEnabled
+            || coord.lastSyncedThemeForeground != themeForegroundColor
+            || typographyChanged {
+            // Do not reassign tv.font during editing: UITextView.font reapplies
+            // the font to ALL the text and would erase per-character bold/italic.
+            let editingText: NSAttributedString = spans.isEmpty
+                ? NSAttributedString(string: "",
+                                      attributes: [.font: baseFont,
+                                                   .foregroundColor: themeForegroundColor ?? UIColor.label])
+                : withExtras(spansToAttributed(spans, police: baseFont, blockColor: blockColor, themeForeground: themeForegroundColor))
+            if !coord.isEditing {
+                tv.font = baseFont
+                tv.attributedText = spans.isEmpty ? coord.placeholder() : editingText
+            } else if tv.attributedText.string != editingText.string
+                        || coord.lastSyncedBlockColor != blockColor
+                        || coord.lastSyncedThemeForeground != themeForegroundColor
+                        || typographyChanged {
+                // Preserve the cursor position when only attributes changed;
+                // jump to the end on a string-level edit (undo/redo).
+                var savedTyping = tv.typingAttributes
+                // When the block colour just flipped AND the user has no
+                // pending inline colour active, update the default foreground
+                // in `typingAttributes` so the *next* keystroke inherits the
+                // new block colour instead of staying on the previous value
+                // (typically UIColor.label = white in dark mode).
+                if coord.lastSyncedBlockColor != blockColor && coord.pendingColor == nil
+                    && savedTyping[.pinkhaColor] == nil {
+                    savedTyping[.foregroundColor] = blockColor.map(uiColorFromName) ?? UIColor.label
+                }
+                if typographyChanged {
+                    // Keep explicit inline styles while replacing inherited
+                    // reader formatting, including when customization is reset.
+                    savedTyping[.font] = fontWithTraits(
+                        baseFont,
+                        bold: savedTyping[.pinkhaBold] as? Bool == true,
+                        italic: savedTyping[.pinkhaItalic] as? Bool == true)
+                    for key in coord.lastSyncedExtraAttrs.allKeys {
+                        if let key = key as? NSAttributedString.Key {
+                            savedTyping.removeValue(forKey: key)
+                        }
+                    }
+                    savedTyping.merge(extras) { _, new in new }
+                }
+                let savedSelection = tv.selectedRange
+                let stringChanged = tv.attributedText.string != editingText.string
+                tv.attributedText = editingText
+                tv.selectedRange = stringChanged
+                    ? NSRange(location: editingText.length, length: 0)
+                    : savedSelection
+                tv.typingAttributes = savedTyping
+            }
+            coord.lastSyncedSpans = spans
+            coord.lastSyncedBlockColor = blockColor
+            coord.lastSyncedIsEnabled = isEnabled
+            coord.lastSyncedThemeForeground = themeForegroundColor
+            coord.lastSyncedBaseFont = baseFont
+            coord.lastSyncedExtraAttrs = NSDictionary(dictionary: extras, copyItems: true)
+            tv.invalidateIntrinsicContentSize()
+        }
+    }
+
     /// Overlays `extraAttrs` (e.g. strikethrough for todo) on top of the span-derived attributes.
     private func withExtras(_ attr: NSAttributedString) -> NSAttributedString {
         guard let extras = extraAttrs, !extras.isEmpty else { return attr }
         let m = NSMutableAttributedString(attributedString: attr)
         m.addAttributes(extras, range: NSRange(location: 0, length: m.length))
+        applyWordSpacing(extras, to: m)
         return m
     }
 

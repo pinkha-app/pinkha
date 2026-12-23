@@ -100,6 +100,7 @@ public struct BindLeafToBookSheet: View {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     /// Properties of `db` we render in the inline editor — same logic

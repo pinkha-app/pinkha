@@ -48,8 +48,7 @@ public struct EmbedRowView: View {
             cb.onOpenInternalLeaf?(leafId)
         } label: {
             HStack(spacing: 12) {
-                Text(resolved?.icon ?? "📄")
-                    .font(.title2)
+                IconView(icon: resolved?.icon ?? "📄", textStyle: .title2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(resolved?.title.isEmpty == false
                           ? resolved!.title : "Untitled")

@@ -180,14 +180,17 @@ public final class BookViewModel {
         }
 
         views = allViews
-        // Active view defaults to the List entry — that's the visual
-        // default the user expects on mobile, regardless of the order
-        // the DB shipped its views in.
+        // The book reopens on the view the reader left it on — the one its
+        // leaves page through from anywhere (`leaf_book_context`). Failing
+        // that, the List entry: the visual default the user expects on
+        // mobile, regardless of the order the DB shipped its views in. Same
+        // rule as Rust's `Book::reading_view`.
         if activeViewId == nil || !allViews.contains(where: { $0.id == activeViewId }) {
+            let remembered = db.activeViewId.flatMap { id in allViews.first { $0.id == id } }
             let listFirst = allViews.first(where: {
                 if case .list = $0.type { return true }; return false
             })
-            activeViewId = listFirst?.id ?? allViews.first?.id
+            activeViewId = remembered?.id ?? listFirst?.id ?? allViews.first?.id
         }
         // Hydrate date-grouping *and* sort from the now-active view, so a
         // freshly opened book picks up its persisted config without a
@@ -212,6 +215,7 @@ public final class BookViewModel {
     func activateView(id: String) {
         guard views.contains(where: { $0.id == id }) else { return }
         activeViewId = id
+        rememberActiveView(id)
         // Switching views also resets transient UI state.
         searchQuery = ""
         collapsedGroups = []
@@ -222,6 +226,10 @@ public final class BookViewModel {
         // ordered by Score, and the next `cycleSort` wrote that phantom sort
         // onto List for real.
         hydrateViewConfig(from: views)
+        // And the target view's rows, in its own sort and filter: `entries`
+        // still held the previous view's order, which the rows and the page
+        // turn then showed under the new view's name (#522).
+        refreshSortedEntries()
     }
 
     /// Mirrors a sort write into the cached `views` array.
@@ -296,9 +304,20 @@ public final class BookViewModel {
         let view = ViewFfi(id: id, name: name, type: type)
         views.append(view)
         activeViewId = id
+        rememberActiveView(id)
         // A brand-new view has no persisted sort — it must not silently
         // inherit the one still held in memory from the previous view.
         hydrateViewConfig(from: views)
+        refreshSortedEntries()
+    }
+
+    /// Persists the view the reader is on, so the book reopens on it and its
+    /// leaves page in its order from the Library, Search or a link (#522).
+    /// Rust skips the write when nothing changes.
+    private func rememberActiveView(_ id: String) {
+        tryCatch(into: &errorMessage) {
+            try api.setActiveView(bookId: bookId, viewId: id)
+        }
     }
 
     /// Builds the exact JSON shape Rust's `View` deserializer expects :
@@ -355,23 +374,26 @@ public final class BookViewModel {
 
     /// Persists raw image data to the shared covers directory then
     /// updates the DB to reference the resulting file. Mirrors the
-    /// leaf flow so docs and DBs share their cover store.
-    func saveCoverFromData(_ data: Data) {
-        guard let directory = try? LeafViewModel.coversDirectory() else { return }
-        let filename = "\(UUID().uuidString.lowercased()).jpg"
-        let url = directory.appendingPathComponent(filename)
-        try? data.write(to: url, options: .atomic)
-        saveCover(filename)
+    /// leaf flow so docs and DBs share their cover store — and its
+    /// rules: re-encoded off the main thread, never with a location.
+    func saveCoverFromData(_ data: Data, fileExtension: String = "jpg") async {
+        do {
+            let name = try await Task.detached(priority: .userInitiated) {
+                try CoverImageStorage.save(data, baseName: UUID().uuidString.lowercased(),
+                                           fileExtension: fileExtension)
+            }.value
+            saveCover(name)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
-    func saveCoverFromFile(_ url: URL) {
-        guard let directory = try? LeafViewModel.coversDirectory(),
-              let data = try? Data(contentsOf: url) else { return }
-        let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
-        let filename = "\(UUID().uuidString.lowercased()).\(ext)"
-        let dest = directory.appendingPathComponent(filename)
-        try? data.write(to: dest, options: .atomic)
-        saveCover(filename)
+    func saveCoverFromFile(_ url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        let data = try? Data(contentsOf: url)
+        if scoped { url.stopAccessingSecurityScopedResource() }
+        guard let data else { return }
+        await saveCoverFromData(data, fileExtension: url.pathExtension)
     }
 
     func saveIcon(_ identifier: String?) {
@@ -815,6 +837,61 @@ public final class BookViewModel {
         load()
     }
 
+    // ── Page order ───────────────────────────────────────────────────────────
+
+    /// The leaves the active view shows, in the order it shows them — what a
+    /// leaf opened from this book pages through.
+    ///
+    /// Built from the rows already fetched and already sorted (by Rust's
+    /// `query_book`), so it is presentation over fetched data: no second
+    /// query, and no chance of paging in an order the reader never saw.
+    var pageOrder: LeafPageOrder {
+        let rows = Self.displayOrder(
+            viewType: activeView?.type ?? .list,
+            entries: entries,
+            filtered: filteredEntries,
+            grouped: groupedRows.map(\.entries),
+            dateTree: dateGrouping == nil ? nil : dateGroupedTree
+        )
+        let titleId = namePropertyId
+        return LeafPageOrder(stops: rows.compactMap { entry in
+            guard let leafId = leafId(for: entry) else { return nil }
+            let title = titleId.flatMap { entry.values[$0]?.displayText } ?? ""
+            return LeafPageStop(leafId: leafId, title: title)
+        })
+    }
+
+    /// Which rows each view type renders, and in what order. Mirrors the five
+    /// body components: the table lists every entry, the list and the board
+    /// walk their groups top to bottom (a collapsed group is folded, not
+    /// filtered out — its leaves stay in the sequence), the calendar and the
+    /// gallery show the filtered entries.
+    nonisolated static func displayOrder(
+        viewType: ViewTypeFfi,
+        entries: [EntryFfi],
+        filtered: [EntryFfi],
+        grouped: [[EntryFfi]],
+        dateTree: [DateGroupNodeFfi]?
+    ) -> [EntryFfi] {
+        switch viewType {
+        case .table:
+            return entries
+        case .list:
+            if let dateTree { return flatten(dateTree) }
+            return grouped.flatMap { $0 }
+        case .kanban:
+            return grouped.flatMap { $0 }
+        case .calendar, .gallery:
+            return filtered
+        }
+    }
+
+    /// Depth-first, in the order `BookListView` draws a date-grouped list:
+    /// a node's children (months) first, then its own entries.
+    nonisolated static func flatten(_ nodes: [DateGroupNodeFfi]) -> [EntryFfi] {
+        nodes.flatMap { node in flatten(node.children) + node.entries }
+    }
+
     // ── Lookup helpers ───────────────────────────────────────────────────────
 
     var namePropertyId: String? {
@@ -825,15 +902,19 @@ public final class BookViewModel {
 
     /// The leaf backing a row, read straight from the entry.
     ///
+    /// Rust resolves it (`Book::row_leaf`: `leaf_id`, else the hidden
+    /// page-link cell) before the rows cross the FFI, so this is the one rule
+    /// the tap, the page turn and `leaf_book_context` share. Reading the cell
+    /// alone, as this did, left every row bound through `leaf_id` only — a
+    /// leaf filed with « Bind to book », or created in a book that had no
+    /// page-link column yet — impossible to open (#526).
+    ///
     /// Prefer this over `leafId(forEntryId:)` inside a `ForEach`: the loop
     /// already holds the entry, and looking it back up by id makes rendering
     /// quadratic — every one of N rows re-scanning all N entries. All five
     /// book views did exactly that.
     func leafId(for entry: EntryFfi) -> String? {
-        guard let pageId = pagePropertyId,
-              case .text(let leafId) = entry.values[pageId]
-        else { return nil }
-        return leafId
+        entry.leafId.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Id-based variant, for the two call sites that genuinely only have an

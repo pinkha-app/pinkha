@@ -85,6 +85,17 @@
         }
       }
     },
+    "%lld images are in iCloud but missing on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld images sont dans iCloud mais absentes de cet appareil."
+          }
+        }
+      }
+    },
     "1.": {
       "extractionState": "stale",
       "localizations": {
@@ -92,6 +103,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "1."
+          }
+        }
+      }
+    },
+    "Add a caption…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une légende…"
+          }
+        }
+      }
+    },
+    "Add an image": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une image"
           }
         }
       }
@@ -1018,6 +1051,17 @@
         }
       }
     },
+    "Choose File": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un fichier"
+          }
+        }
+      }
+    },
     "Choose from Photos": {
       "extractionState": "manual",
       "localizations": {
@@ -1366,6 +1410,23 @@
         }
       }
     },
+    "Curl": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Curl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner"
+          }
+        }
+      }
+    },
     "Cursor follows accent": {
       "extractionState": "manual",
       "localizations": {
@@ -1490,6 +1551,17 @@
         }
       }
     },
+    "Dark skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau foncée"
+          }
+        }
+      }
+    },
     "Decrease Brightness": {
       "extractionState": "manual",
       "localizations": {
@@ -1538,6 +1610,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Par défaut"
+          }
+        }
+      }
+    },
+    "Default skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur de peau par défaut"
           }
         }
       }
@@ -1882,6 +1965,28 @@
         }
       }
     },
+    "Every leaf uses this rendering unless you customized it from the leaf itself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes les feuilles utilisent ce rendu, sauf celles que vous avez personnalisées depuis la feuille elle-même."
+          }
+        }
+      }
+    },
+    "Export writes your whole library — leaves, books, shelves, covers and images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’export écrit toute votre bibliothèque — feuilles, livres, étagères, couvertures et images — dans un seul fichier à garder où vous voulez. La base qu’il contient est en SQLite standard, lisible sans Pinkha."
+          }
+        }
+      }
+    },
     "Feedback": {
       "extractionState": "manual",
       "localizations": {
@@ -1984,6 +2089,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Depuis Photos"
+          }
+        }
+      }
+    },
+    "Full width": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pleine largeur"
           }
         }
       }
@@ -2206,6 +2322,28 @@
         }
       }
     },
+    "Image": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        }
+      }
+    },
+    "Image not found on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image introuvable sur cet appareil"
+          }
+        }
+      }
+    },
     "Import": {
       "extractionState": "manual",
       "localizations": {
@@ -2372,6 +2510,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dans Craft : ··· → Export → Export All → TextBundle. Sélectionnez ici l’étagère exportée."
+          }
+        }
+      }
+    },
+    "In a leaf opened from a book, swipe from the left or right edge of the screen to the previous or next leaf, in the order the book shows. Curl folds the page like Apple Books, following where you grab it. Slide moves the page aside and shows the next leaf's title.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a leaf opened from a book, swipe from the left or right edge of the screen to the previous or next leaf, in the order the book shows. Curl folds the page like Apple Books, following where you grab it. Slide moves the page aside and shows the next leaf's title."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans une feuille ouverte depuis un livre, balayez depuis le bord gauche ou droit de l'écran pour passer à la feuille précédente ou suivante, dans l'ordre affiché par le livre. Corner plie la page comme Apple Books, selon l'endroit où vous la saisissez. Glisser écarte la page et montre le titre de la feuille suivante."
           }
         }
       }
@@ -2693,6 +2848,17 @@
         }
       }
     },
+    "Light skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau claire"
+          }
+        }
+      }
+    },
     "Line Break": {
       "comment": "Editor toolbar button — VoiceOver label",
       "extractionState": "manual",
@@ -2791,6 +2957,23 @@
         }
       }
     },
+    "Manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manuel"
+          }
+        }
+      }
+    },
     "MARGINS": {
       "extractionState": "manual",
       "localizations": {
@@ -2838,6 +3021,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suit les réglages (%@)"
+          }
+        }
+      }
+    },
+    "Medium": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moyenne"
+          }
+        }
+      }
+    },
+    "Medium skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau légèrement mate"
+          }
+        }
+      }
+    },
+    "Medium-dark skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau mate"
+          }
+        }
+      }
+    },
+    "Medium-light skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peau moyennement claire"
           }
         }
       }
@@ -3528,6 +3755,23 @@
         }
       }
     },
+    "Page turn in books": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page turn in books"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tourner les pages des livres"
+          }
+        }
+      }
+    },
     "Papier": {
       "extractionState": "manual",
       "localizations": {
@@ -3541,6 +3785,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Papier"
+          }
+        }
+      }
+    },
+    "PARAGRAPH SPACING": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESPACEMENT DES PARAGRAPHES"
           }
         }
       }
@@ -3570,6 +3825,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Coller"
+          }
+        }
+      }
+    },
+    "Paste Image": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coller l’image"
+          }
+        }
+      }
+    },
+    "Photo Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photothèque"
           }
         }
       }
@@ -3621,6 +3898,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rose"
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épinglées"
           }
         }
       }
@@ -3887,6 +4175,17 @@
         }
       }
     },
+    "Rendering": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rendu"
+          }
+        }
+      }
+    },
     "Reset": {
       "extractionState": "manual",
       "localizations": {
@@ -3985,6 +4284,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restaurer"
+          }
+        }
+      }
+    },
+    "Restore images": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer les images"
+          }
+        }
+      }
+    },
+    "Restoring also brings back the covers and images saved in iCloud. Your current library is saved as a snapshot before anything is replaced, so a restore can always be undone from this list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La restauration ramène aussi les couvertures et les images sauvegardées dans iCloud. Votre bibliothèque actuelle est d’abord enregistrée en instantané : une restauration peut toujours être annulée depuis cette liste."
           }
         }
       }
@@ -4317,6 +4638,17 @@
         }
       }
     },
+    "Skin tone": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur de peau"
+          }
+        }
+      }
+    },
     "Skip them": {
       "extractionState": "manual",
       "localizations": {
@@ -4324,6 +4656,68 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les ignorer"
+          }
+        }
+      }
+    },
+    "Slide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slide"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glisser"
+          }
+        }
+      }
+    },
+    "Small": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petite"
+          }
+        }
+      }
+    },
+    "Sort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trier"
+          }
+        }
+      }
+    },
+    "Sort and group": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort and group"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trier et regrouper"
           }
         }
       }
@@ -4457,6 +4851,17 @@
         }
       }
     },
+    "Take Photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendre une photo"
+          }
+        }
+      }
+    },
     "Tap Book below to open your first one.": {
       "extractionState": "manual",
       "localizations": {
@@ -4568,6 +4973,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Texte"
+          }
+        }
+      }
+    },
+    "Text size, font and spacing used by every leaf. A leaf can still have its own, from its \"Aa\" sheet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du texte, police et espacements de toutes les feuilles. Une feuille peut garder le sien, depuis sa feuille « Aa »."
           }
         }
       }
@@ -4817,6 +5233,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "This leaf has its own rendering": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille a son propre rendu"
           }
         }
       }
@@ -5126,6 +5553,17 @@
         }
       }
     },
+    "Use default rendering": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revenir au rendu par défaut"
+          }
+        }
+      }
+    },
     "Useful for books not yet shared with this integration.": {
       "extractionState": "manual",
       "localizations": {
@@ -5307,6 +5745,3569 @@
           "stringUnit": {
             "state": "translated",
             "value": "•"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replié"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplié"
+          }
+        }
+      }
+    },
+    "Shows or hides the pinned leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiche ou masque les feuilles épinglées"
+          }
+        }
+      }
+    },
+    "Smileys & Emotion": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smileys et émotions"
+          }
+        }
+      }
+    },
+    "People & Body": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnes et corps"
+          }
+        }
+      }
+    },
+    "Animals & Nature": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animaux et nature"
+          }
+        }
+      }
+    },
+    "Food & Drink": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nourriture et boissons"
+          }
+        }
+      }
+    },
+    "Travel & Places": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voyages et lieux"
+          }
+        }
+      }
+    },
+    "Activities": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activités"
+          }
+        }
+      }
+    },
+    "Objects": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objets"
+          }
+        }
+      }
+    },
+    "Symbols": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symboles"
+          }
+        }
+      }
+    },
+    "Flags": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drapeaux"
+          }
+        }
+      }
+    },
+    "communication": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Communication"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Communication"
+          }
+        }
+      }
+    },
+    "weather": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Météo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather"
+          }
+        }
+      }
+    },
+    "maps": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plans"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maps"
+          }
+        }
+      }
+    },
+    "objectsandtools": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objets et outils"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objects & Tools"
+          }
+        }
+      }
+    },
+    "devices": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appareils"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices"
+          }
+        }
+      }
+    },
+    "cameraandphotos": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appareil photo et photos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera & Photos"
+          }
+        }
+      }
+    },
+    "gaming": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeux"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gaming"
+          }
+        }
+      }
+    },
+    "connectivity": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectivité"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectivity"
+          }
+        }
+      }
+    },
+    "transportation": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transports"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transportation"
+          }
+        }
+      }
+    },
+    "automotive": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automobile"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automotive"
+          }
+        }
+      }
+    },
+    "accessibility": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibilité"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility"
+          }
+        }
+      }
+    },
+    "privacyandsecurity": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confidentialité et sécurité"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy & Security"
+          }
+        }
+      }
+    },
+    "human": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Human"
+          }
+        }
+      }
+    },
+    "home": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maison"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        }
+      }
+    },
+    "fitness": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forme"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fitness"
+          }
+        }
+      }
+    },
+    "nature": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nature"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nature"
+          }
+        }
+      }
+    },
+    "editing": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Édition"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing"
+          }
+        }
+      }
+    },
+    "textformatting": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mise en forme du texte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Formatting"
+          }
+        }
+      }
+    },
+    "media": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Médias"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media"
+          }
+        }
+      }
+    },
+    "keyboard": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clavier"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard"
+          }
+        }
+      }
+    },
+    "commerce": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commerce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commerce"
+          }
+        }
+      }
+    },
+    "time": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temps"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
+          }
+        }
+      }
+    },
+    "health": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Santé"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health"
+          }
+        }
+      }
+    },
+    "shapes": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shapes"
+          }
+        }
+      }
+    },
+    "arrows": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flèches"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrows"
+          }
+        }
+      }
+    },
+    "indices": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indices"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indices"
+          }
+        }
+      }
+    },
+    "math": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maths"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Math"
+          }
+        }
+      }
+    },
+    "other": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autres"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        }
+      }
+    },
+    "Search emoji": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher un emoji"
+          }
+        }
+      }
+    },
+    "Search symbols": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher un symbole"
+          }
+        }
+      }
+    },
+    "Kind": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type"
+          }
+        }
+      }
+    },
+    "Markdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown"
+          }
+        }
+      }
+    },
+    "Read-only Markdown kept as written.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown en lecture seule, conservé tel qu’écrit."
+          }
+        }
+      }
+    },
+    "This block needs a newer version of Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce bloc demande une version plus récente de Pinkha."
+          }
+        }
+      }
+    },
+    "This block (%@) needs a newer version of Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce bloc (%@) demande une version plus récente de Pinkha."
+          }
+        }
+      }
+    },
+    "Library in files (beta)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library in files (beta)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothèque en fichiers (essai)"
+          }
+        }
+      }
+    },
+    "Advanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avancé"
+          }
+        }
+      }
+    },
+    "Keep your leaves as Markdown files in a folder — Pinkha's own in iCloud, or one you choose, such as an Obsidian vault.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep your leaves as Markdown files in a folder — Pinkha's own in iCloud, or one you choose, such as an Obsidian vault."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gardez vos feuilles en fichiers Markdown dans un dossier — celui de Pinkha dans iCloud, ou un dossier de votre choix, comme un vault Obsidian."
+          }
+        }
+      }
+    },
+    "Library in files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library in files"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothèque en fichiers"
+          }
+        }
+      }
+    },
+    "Your current library is not modified. Leaves created here will not appear in it before the migration.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your current library is not modified. Leaves created here will not appear in it before the migration."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque actuelle n’est pas modifiée. Les feuilles créées ici n’y apparaîtront pas avant la migration."
+          }
+        }
+      }
+    },
+    "Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier"
+          }
+        }
+      }
+    },
+    "Status": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État"
+          }
+        }
+      }
+    },
+    "Ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prêt"
+          }
+        }
+      }
+    },
+    "Unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaccessible"
+          }
+        }
+      }
+    },
+    "Choose another folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another folder…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un autre dossier…"
+          }
+        }
+      }
+    },
+    "Rebuild the index": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild the index"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconstruire l’index"
+          }
+        }
+      }
+    },
+    "Imports and snapshots of the classic library are unavailable in this mode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imports and snapshots of the classic library are unavailable in this mode."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les imports et les instantanés de la bibliothèque classique ne sont pas disponibles dans ce mode."
+          }
+        }
+      }
+    },
+    "Where should your leaves live?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where should your leaves live?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Où ranger vos feuilles ?"
+          }
+        }
+      }
+    },
+    "Pinkha folder (iCloud)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha folder (iCloud)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier Pinkha (iCloud)"
+          }
+        }
+      }
+    },
+    "Pinkha folder (on this iPhone)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha folder (on this iPhone)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier Pinkha (sur cet iPhone)"
+          }
+        }
+      }
+    },
+    "Choose a folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un dossier…"
+          }
+        }
+      }
+    },
+    "The folder could not be opened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder could not be opened"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier n’a pas pu être ouvert"
+          }
+        }
+      }
+    },
+    "Opening your files…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening your files…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouverture de vos fichiers…"
+          }
+        }
+      }
+    },
+    "Pinkha can no longer reach “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha can no longer reach “%@”"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha n’a plus accès à « %@ »"
+          }
+        }
+      }
+    },
+    "Nothing was deleted. Your classic library is untouched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was deleted. Your classic library is untouched."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été supprimé. Votre bibliothèque classique est intacte."
+          }
+        }
+      }
+    },
+    "Choose the folder again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the folder again"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechoisir le dossier"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer"
+          }
+        }
+      }
+    },
+    "Back to the classic library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the classic library"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revenir à la bibliothèque classique"
+          }
+        }
+      }
+    },
+    "This folder is no longer in Pinkha's list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder is no longer in Pinkha's list."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce dossier ne figure plus dans la liste de Pinkha."
+          }
+        }
+      }
+    },
+    "The folder may have been moved, renamed in another app, or deleted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder may have been moved, renamed in another app, or deleted."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier a peut-être été déplacé, renommé dans une autre app, ou supprimé."
+          }
+        }
+      }
+    },
+    "Access was withdrawn, perhaps in Settings › Privacy › Files and Folders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access was withdrawn, perhaps in Settings › Privacy › Files and Folders."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accès a été retiré, peut-être dans Réglages › Confidentialité › Fichiers et dossiers."
+          }
+        }
+      }
+    },
+    "The folder is not where it was.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is not where it was."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier n’est plus à sa place."
+          }
+        }
+      }
+    },
+    "iCloud is unavailable. Check that you are signed in and that iCloud Drive is on for Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud is unavailable. Check that you are signed in and that iCloud Drive is on for Pinkha."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud n’est pas disponible. Vérifiez que vous êtes connecté et qu’iCloud Drive est activé pour Pinkha."
+          }
+        }
+      }
+    },
+    "The folder opened, but reading it failed: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder opened, but reading it failed: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier s’est ouvert, mais sa lecture a échoué : %@"
+          }
+        }
+      }
+    },
+    "iCloud Drive ▸ Pinkha ▸ Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive ▸ Pinkha ▸ Library"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive ▸ Pinkha ▸ Library"
+          }
+        }
+      }
+    },
+    "On My iPhone ▸ Pinkha ▸ Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On My iPhone ▸ Pinkha ▸ Library"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur mon iPhone ▸ Pinkha ▸ Library"
+          }
+        }
+      }
+    },
+    "In iCloud, not downloaded yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In iCloud, not downloaded yet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans iCloud, pas encore téléchargée"
+          }
+        }
+      }
+    },
+    "This leaf has other versions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This leaf has other versions"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille a d’autres versions"
+          }
+        }
+      }
+    },
+    "Choose which version to keep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which version to keep"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir la version à garder"
+          }
+        }
+      }
+    },
+    "This leaf changed elsewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This leaf changed elsewhere"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille a changé ailleurs"
+          }
+        }
+      }
+    },
+    "Keep both": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep both"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder les deux"
+          }
+        }
+      }
+    },
+    "Use the other version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the other version"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendre l’autre version"
+          }
+        }
+      }
+    },
+    "It was changed in another app or on another device while you were editing, so nothing was saved. « Keep both » saves your version as a new leaf beside it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was changed in another app or on another device while you were editing, so nothing was saved. « Keep both » saves your version as a new leaf beside it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elle a été modifiée dans une autre app ou sur un autre appareil pendant que vous l’éditiez : rien n’a été enregistré. « Garder les deux » enregistre votre version comme une nouvelle feuille à côté."
+          }
+        }
+      }
+    },
+    "my version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "my version"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ma version"
+          }
+        }
+      }
+    },
+    "Keep this version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep this version"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder cette version"
+          }
+        }
+      }
+    },
+    "The one Pinkha shows now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The one Pinkha shows now."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celle que Pinkha affiche maintenant."
+          }
+        }
+      }
+    },
+    "The other versions are removed from iCloud.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other versions are removed from iCloud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les autres versions sont retirées d’iCloud."
+          }
+        }
+      }
+    },
+    "Another device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un autre appareil"
+          }
+        }
+      }
+    },
+    "another device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "another device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "un autre appareil"
+          }
+        }
+      }
+    },
+    "Other versions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other versions"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autres versions"
+          }
+        }
+      }
+    },
+    "Keeping another version replaces this one with it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeping another version replaces this one with it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder une autre version remplace celle-ci par elle."
+          }
+        }
+      }
+    },
+    "Each other version becomes a new leaf beside this one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each other version becomes a new leaf beside this one."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque autre version devient une nouvelle feuille à côté de celle-ci."
+          }
+        }
+      }
+    },
+    "Versions of this leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versions of this leaf"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versions de cette feuille"
+          }
+        }
+      }
+    },
+    "The versions could not be resolved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The versions could not be resolved"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les versions n’ont pas pu être départagées"
+          }
+        }
+      }
+    },
+    "conflict, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conflict, %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conflit, %@"
+          }
+        }
+      }
+    },
+    "Has other versions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has other versions"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A d’autres versions"
+          }
+        }
+      }
+    },
+    "No vault is open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No vault is open"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun vault n’est ouvert"
+          }
+        }
+      }
+    },
+    "Backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauvegarde"
+          }
+        }
+      }
+    },
+    "Restoring…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restauration…"
+          }
+        }
+      }
+    },
+    "Restore missing leaves?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore missing leaves?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer les feuilles manquantes ?"
+          }
+        }
+      }
+    },
+    "Restore missing leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore missing leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer les feuilles manquantes"
+          }
+        }
+      }
+    },
+    "Pinkha writes back from the snapshot of %@ only what is missing from your vault. It never replaces a file that is there. Your vault as it is now is saved as a snapshot first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha writes back from the snapshot of %@ only what is missing from your vault. It never replaces a file that is there. Your vault as it is now is saved as a snapshot first."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha réécrit depuis l’instantané du %@ seulement ce qui manque à votre vault. Il ne remplace jamais un fichier présent. Votre vault tel qu’il est maintenant est d’abord enregistré en instantané."
+          }
+        }
+      }
+    },
+    "Something went wrong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un problème est survenu"
+          }
+        }
+      }
+    },
+    "Export vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export vault"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter le vault"
+          }
+        }
+      }
+    },
+    "Last automatic snapshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last automatic snapshot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier instantané automatique"
+          }
+        }
+      }
+    },
+    "Export writes the text of every leaf, book and shelf in your vault to a single file you can keep anywhere. Images in _assets are not in it: they stay in your vault folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export writes the text of every leaf, book and shelf in your vault to a single file you can keep anywhere. Images in _assets are not in it: they stay in your vault folder."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’export écrit le texte de chaque feuille, livre et étagère de votre vault dans un seul fichier, à ranger où vous voulez. Les images de _assets n’y sont pas : elles restent dans le dossier du vault."
+          }
+        }
+      }
+    },
+    "Never": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jamais"
+          }
+        }
+      }
+    },
+    "%@ · iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · iCloud"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · iCloud"
+          }
+        }
+      }
+    },
+    "%@ · this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · this device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · cet appareil"
+          }
+        }
+      }
+    },
+    "Restored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurées"
+          }
+        }
+      }
+    },
+    "Already in your vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in your vault"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà dans votre vault"
+          }
+        }
+      }
+    },
+    "Place taken by another file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place taken by another file"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place prise par un autre fichier"
+          }
+        }
+      }
+    },
+    "Damaged copies, not written": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damaged copies, not written"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies abîmées, non écrites"
+          }
+        }
+      }
+    },
+    "Not in the snapshot (still in iCloud then)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not in the snapshot (still in iCloud then)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absentes de l’instantané (encore dans iCloud à ce moment)"
+          }
+        }
+      }
+    },
+    "Restored files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored files"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers restaurés"
+          }
+        }
+      }
+    },
+    "Your vault before the restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your vault before the restore"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre vault avant la restauration"
+          }
+        }
+      }
+    },
+    "iCloud Drive ▸ Pinkha ▸ Snapshots ▸ Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive ▸ Pinkha ▸ Snapshots ▸ Vault"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive ▸ Pinkha ▸ Snapshots ▸ Vault"
+          }
+        }
+      }
+    },
+    "On this device, in Pinkha's snapshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this device, in Pinkha's snapshots"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur cet appareil, dans les instantanés de Pinkha"
+          }
+        }
+      }
+    },
+    "Last restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last restore"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernière restauration"
+          }
+        }
+      }
+    },
+    "Nothing was replaced. To undo, send the restored leaves to the Compost: the list above names them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was replaced. To undo, send the restored leaves to the Compost: the list above names them."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été remplacé. Pour annuler, envoyez au Compost les feuilles restaurées : la liste ci-dessus les nomme."
+          }
+        }
+      }
+    },
+    "Looking for snapshots…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for snapshots…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche des instantanés…"
+          }
+        }
+      }
+    },
+    "No snapshots yet. Pinkha takes one automatically when it goes to the background, at most every six hours.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No snapshots yet. Pinkha takes one automatically when it goes to the background, at most every six hours."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun instantané pour l’instant. Pinkha en prend un automatiquement quand il passe en arrière-plan, au plus toutes les six heures."
+          }
+        }
+      }
+    },
+    "Choose a snapshot to bring back the leaves, books and shelves your vault has lost since. A file that is in your vault is never replaced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a snapshot to bring back the leaves, books and shelves your vault has lost since. A file that is in your vault is never replaced."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez un instantané pour ramener les feuilles, livres et étagères que votre vault a perdus depuis. Un fichier présent dans votre vault n’est jamais remplacé."
+          }
+        }
+      }
+    },
+    "In iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In iCloud"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans iCloud"
+          }
+        }
+      }
+    },
+    "On this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur cet appareil"
+          }
+        }
+      }
+    },
+    "Saved before a restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved before a restore"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré avant une restauration"
+          }
+        }
+      }
+    },
+    "Restores the missing leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restores the missing leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaure les feuilles manquantes"
+          }
+        }
+      }
+    },
+    "Cannot be restored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be restored"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne peut pas être restauré"
+          }
+        }
+      }
+    },
+    "Reading…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture…"
+          }
+        }
+      }
+    },
+    "Unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Illisible"
+          }
+        }
+      }
+    },
+    "Only names: its files were still in iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only names: its files were still in iCloud"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des noms seulement : ses fichiers étaient encore dans iCloud"
+          }
+        }
+      }
+    },
+    "There is no folder outside your vault to keep a copy of it in, so nothing was restored.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no folder outside your vault to keep a copy of it in, so nothing was restored."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun dossier hors de votre vault ne peut en garder une copie : rien n’a été restauré."
+          }
+        }
+      }
+    },
+    "Choose a snapshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a snapshot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un instantané"
+          }
+        }
+      }
+    },
+    "Not now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus tard"
+          }
+        }
+      }
+    },
+    "Your library is empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your library is empty"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque est vide"
+          }
+        }
+      }
+    },
+    "%lld leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld leaf"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld leaves"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld feuille"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld feuilles"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld books": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld book"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld books"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld livre"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld livres"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld shelves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld shelf"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld shelves"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld étagère"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld étagères"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Destination": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination"
+          }
+        }
+      }
+    },
+    "Show the report": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir le rapport"
+          }
+        }
+      }
+    },
+    "Convert": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer"
+          }
+        }
+      }
+    },
+    "Continue converting my library": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poursuivre la conversion de ma bibliothèque"
+          }
+        }
+      }
+    },
+    "Convert my library to files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir ma bibliothèque en fichiers"
+          }
+        }
+      }
+    },
+    "Looking at the destination…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Examen de la destination…"
+          }
+        }
+      }
+    },
+    "The classic library is not open, so there is nothing to convert.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bibliothèque classique n’est pas ouverte : il n’y a rien à convertir."
+          }
+        }
+      }
+    },
+    "This folder already holds files. Choose an empty folder, or an Obsidian vault with nothing but its settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce dossier contient déjà des fichiers. Choisissez un dossier vide, ou un vault Obsidian qui ne contient que ses réglages."
+          }
+        }
+      }
+    },
+    "Your library has already been converted into this folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque a déjà été convertie dans ce dossier."
+          }
+        }
+      }
+    },
+    "Pinkha writes every leaf, book and shelf as a Markdown file in this folder. Your current library is not modified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinkha écrit chaque feuille, livre et étagère en fichier Markdown dans ce dossier. Votre bibliothèque actuelle n’est pas modifiée."
+          }
+        }
+      }
+    },
+    "An earlier conversion into this folder stopped before the end. Converting again continues it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une conversion précédente dans ce dossier s’est arrêtée avant la fin. Convertir à nouveau la poursuit."
+          }
+        }
+      }
+    },
+    "Converting…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversion…"
+          }
+        }
+      }
+    },
+    "Every item reads back identical.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque élément se relit à l’identique."
+          }
+        }
+      }
+    },
+    "Some items did not read back identical. Your classic library is kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains éléments ne se relisent pas à l’identique. Votre bibliothèque classique est conservée."
+          }
+        }
+      }
+    },
+    "Convert your library to files?": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir votre bibliothèque en fichiers ?"
+          }
+        }
+      }
+    },
+    "Your current library (SQLite) stays as it is: nothing is deleted. Pinkha takes a snapshot of it first, then writes every item into “%@”. Switching is offered only if every item reads back identical.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque actuelle (SQLite) reste telle quelle : rien n’est supprimé. Pinkha en prend d’abord un instantané, puis écrit chaque élément dans « %@ ». Le basculement n’est proposé que si chaque élément se relit à l’identique."
+          }
+        }
+      }
+    },
+    "Convert to files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir en fichiers"
+          }
+        }
+      }
+    },
+    "The conversion stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La conversion s’est arrêtée"
+          }
+        }
+      }
+    },
+    "Your classic library is untouched. Converting again continues where it stopped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque classique est intacte. Convertir à nouveau reprend là où elle s’est arrêtée."
+          }
+        }
+      }
+    },
+    "Getting ready…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparation…"
+          }
+        }
+      }
+    },
+    "Taking a snapshot of your library": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantané de votre bibliothèque"
+          }
+        }
+      }
+    },
+    "Writing the shelves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des étagères"
+          }
+        }
+      }
+    },
+    "Writing the books": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des livres"
+          }
+        }
+      }
+    },
+    "Writing the leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des feuilles"
+          }
+        }
+      }
+    },
+    "Writing the contents of the leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture du contenu des feuilles"
+          }
+        }
+      }
+    },
+    "Writing the rows of the books": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des lignes des livres"
+          }
+        }
+      }
+    },
+    "Writing the Compost": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture du Compost"
+          }
+        }
+      }
+    },
+    "Copying the pictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie des images"
+          }
+        }
+      }
+    },
+    "Checking every item": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification de chaque élément"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "Keep Pinkha open until the end. Your current library is not modified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gardez Pinkha ouvert jusqu’à la fin. Votre bibliothèque actuelle n’est pas modifiée."
+          }
+        }
+      }
+    },
+    "Report copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapport copié"
+          }
+        }
+      }
+    },
+    "Copy report": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le rapport"
+          }
+        }
+      }
+    },
+    "The report holds counts, identifiers and codes only, never the text of your leaves.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le rapport ne contient que des nombres, des identifiants et des codes, jamais le texte de vos feuilles."
+          }
+        }
+      }
+    },
+    "Every item reads back identical": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque élément se relit à l’identique"
+          }
+        }
+      }
+    },
+    "Your classic library stays as it is. You can switch now, or keep it and switch later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque classique reste telle quelle. Vous pouvez basculer maintenant, ou la garder et basculer plus tard."
+          }
+        }
+      }
+    },
+    "Switch to the library in files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer à la bibliothèque en fichiers"
+          }
+        }
+      }
+    },
+    "Some items did not read back identical": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains éléments ne se relisent pas à l’identique"
+          }
+        }
+      }
+    },
+    "Your classic library is kept, and stays the one Pinkha opens. The differences are listed below; copy the report to send it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre bibliothèque classique est conservée, et reste celle que Pinkha ouvre. Les différences sont listées ci-dessous ; copiez le rapport pour l’envoyer."
+          }
+        }
+      }
+    },
+    "This run continued an earlier one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette conversion en a poursuivi une précédente."
+          }
+        }
+      }
+    },
+    "Snapshot taken first": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantané pris d’abord"
+          }
+        }
+      }
+    },
+    "Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers"
+          }
+        }
+      }
+    },
+    "Composted leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuilles au compost"
+          }
+        }
+      }
+    },
+    "Composted books": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livres au compost"
+          }
+        }
+      }
+    },
+    "Book rows": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lignes de livres"
+          }
+        }
+      }
+    },
+    "Composted shelves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Étagères au compost"
+          }
+        }
+      }
+    },
+    "Items": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Éléments"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiées"
+          }
+        }
+      }
+    },
+    "Already in the folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà dans le dossier"
+          }
+        }
+      }
+    },
+    "Missing from this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absentes de cet appareil"
+          }
+        }
+      }
+    },
+    "Different file under the same name": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichier différent sous le même nom"
+          }
+        }
+      }
+    },
+    "HEIC photos Obsidian cannot display": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos HEIC qu’Obsidian n’affiche pas"
+          }
+        }
+      }
+    },
+    "This picture says where it was taken, and that could not be removed, so it was not added.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette image indique où elle a été prise et ce lieu n’a pas pu être retiré : elle n’a pas été ajoutée."
+          }
+        }
+      }
+    },
+    "Copied as they are. New photos are stored as JPEG.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiées telles quelles. Les nouvelles photos sont enregistrées en JPEG."
+          }
+        }
+      }
+    },
+    "Pictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images"
+          }
+        }
+      }
+    },
+    "No item differs; some were skipped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun élément ne diffère ; certains ont été ignorés."
+          }
+        }
+      }
+    },
+    "Differences": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Différences"
+          }
+        }
+      }
+    },
+    "Grouped by kind of item and what differs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regroupées par type d’élément et par ce qui diffère."
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorés"
+          }
+        }
+      }
+    },
+    "while comparing": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "à la comparaison"
+          }
+        }
+      }
+    },
+    "Normalisations (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalisations (%lld)"
+          }
+        }
+      }
+    },
+    "Small differences of form the files cannot hold the way the library did, such as spacing, counted by kind.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petites différences de forme que les fichiers ne peuvent pas garder comme la bibliothèque, comme les espacements, comptées par type."
+          }
+        }
+      }
+    },
+    "Differs": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diffère"
+          }
+        }
+      }
+    },
+    "Pinkha's folder is unavailable. If it is in iCloud, check that you are signed in and that iCloud Drive is on for Pinkha.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier de Pinkha n’est pas disponible. S’il est dans iCloud, vérifiez que vous êtes connecté et qu’iCloud Drive est activé pour Pinkha."
+          }
+        }
+      }
+    },
+    "There is no folder outside the destination to keep a snapshot of your library in, so nothing was converted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n’y a aucun dossier hors de la destination où garder un instantané de votre bibliothèque : rien n’a été converti."
+          }
+        }
+      }
+    },
+    "Access to the folder was refused.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accès au dossier a été refusé."
+          }
+        }
+      }
+    },
+    "Publish to the web": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier sur le web"
+          }
+        }
+      }
+    },
+    "Published — update or unpublish": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiée — mettre à jour ou dépublier"
+          }
+        }
+      }
+    },
+    "A public page, for anyone with the link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une page publique, pour qui a le lien"
+          }
+        }
+      }
+    },
+    "Not published": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non publiée"
+          }
+        }
+      }
+    },
+    "Published to the web": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiée sur le web"
+          }
+        }
+      }
+    },
+    "The page will be public to anyone with the link.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La page sera publique pour toute personne qui a le lien."
+          }
+        }
+      }
+    },
+    "Copy link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le lien"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir"
+          }
+        }
+      }
+    },
+    "Publish": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier"
+          }
+        }
+      }
+    },
+    "Update page": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre à jour la page"
+          }
+        }
+      }
+    },
+    "Unpublish": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier"
+          }
+        }
+      }
+    },
+    "Unpublish this page?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier cette page ?"
+          }
+        }
+      }
+    },
+    "The link stops working within a few minutes. The leaf stays in your library.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le lien cesse de fonctionner d’ici quelques minutes. La feuille reste dans votre bibliothèque."
+          }
+        }
+      }
+    },
+    "Publishing…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publication…"
+          }
+        }
+      }
+    },
+    "Updating…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mise à jour…"
+          }
+        }
+      }
+    },
+    "Unpublishing…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublication…"
+          }
+        }
+      }
+    },
+    "Publish under a new link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier sous un nouveau lien"
+          }
+        }
+      }
+    },
+    "Publishing isn't available in this build.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication n’est pas disponible dans cette version."
+          }
+        }
+      }
+    },
+    "Publishing needs App Attest, which this device doesn't offer. The simulator never does.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication exige App Attest, que cet appareil n’offre pas. Le simulateur ne l’offre jamais."
+          }
+        }
+      }
+    },
+    "Publishing failed. Try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication a échoué. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "The server can't be reached. Check your connection and try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur est injoignable. Vérifiez votre connexion et réessayez."
+          }
+        }
+      }
+    },
+    "The server is busy. Try again in a few seconds.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur est occupé. Réessayez dans quelques secondes."
+          }
+        }
+      }
+    },
+    "This leaf is too large to publish: at most 100 images, 10 MB per image, 50 MB in all.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille est trop lourde pour être publiée : 100 images au plus, 10 Mo par image, 50 Mo en tout."
+          }
+        }
+      }
+    },
+    "This leaf isn't published from this device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette feuille n’est pas publiée depuis cet appareil."
+          }
+        }
+      }
+    },
+    "This device can no longer update this page. Publish it again under a new link.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil ne peut plus mettre à jour cette page. Publiez-la de nouveau sous un nouveau lien."
+          }
+        }
+      }
+    },
+    "This page no longer exists. Publish it again under a new link.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page n’existe plus. Publiez-la de nouveau sous un nouveau lien."
+          }
+        }
+      }
+    },
+    "You've reached today's publishing limit. Try again tomorrow.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez atteint la limite de publications du jour. Réessayez demain."
+          }
+        }
+      }
+    },
+    "Publishing is unavailable for now.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La publication est indisponible pour le moment."
+          }
+        }
+      }
+    },
+    "The server had a problem. Try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur a rencontré un problème. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "A picture in this leaf says where it was taken, and that could not be removed. Nothing was published.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une image de cette feuille indique où elle a été prise, et cela n’a pas pu être retiré. Rien n’a été publié."
+          }
+        }
+      }
+    },
+    "Publish sub-pages too (%lld)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publier aussi les sous-pages (%lld)"
+          }
+        }
+      }
+    },
+    "Unpublish with its sub-pages (%lld)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier avec ses sous-pages (%lld)"
+          }
+        }
+      }
+    },
+    "Unpublish this page only": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépublier cette page seulement"
+          }
+        }
+      }
+    },
+    "Published at %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiée à l’adresse %@"
+          }
+        }
+      }
+    },
+    "Themes": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thèmes"
+          }
+        }
+      }
+    },
+    "Text Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du texte"
+          }
+        }
+      }
+    },
+    "Apply to All Leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer à toutes les feuilles"
+          }
+        }
+      }
+    },
+    "Apply to All": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout appliquer"
+          }
+        }
+      }
+    },
+    "Their individual customizations will be replaced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leurs personnalisations individuelles seront remplacées."
+          }
+        }
+      }
+    },
+    "These settings become the default for new leaves, and replace what you customized leaf by leaf.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces réglages deviennent ceux de toute nouvelle feuille, et remplacent ce que vous avez personnalisé feuille par feuille."
+          }
+        }
+      }
+    },
+    "Apply these settings to all %lld leaves?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply these settings to %lld leaf?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply these settings to all %lld leaves?"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Appliquer ces réglages à %lld feuille ?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Appliquer ces réglages aux %lld feuilles ?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld leaves had their own settings. Every leaf follows these now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld leaf had its own settings. Every leaf follows these now."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld leaves had their own settings. Every leaf follows these now."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld feuille avait ses propres réglages. Toutes suivent désormais ceux-ci."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld feuilles avaient leurs propres réglages. Toutes suivent désormais ceux-ci."
+                }
+              }
+            }
           }
         }
       }

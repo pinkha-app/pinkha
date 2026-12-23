@@ -38,29 +38,20 @@ public extension LeafView {
         let isSpotlit = spotlightBlockId == b.id
         let isDimmed  = spotlightBlockId != nil && !isSpotlit
         let showTint  = isSpotlit && settings.spotlightTinted
-        HStack(alignment: .center, spacing: 10) {
+        // Lock disables editing, NOT navigation. Page-reference blocks are
+        // pure navigation targets (tap = push child doc) so we keep them
+        // tappable even on a locked / selection-mode parent — otherwise an
+        // imported, locked Notion page would trap the user with no way to
+        // drill into its sub-pages.
+        LeafBlockRow(
+            block: block,
+            autoFocusId: $vm.autoFocusId,
+            autoFocusOffset: $vm.autoFocusOffset,
+            cb: blockCallbacks(for: b),
+            editable: !((vm.locked || editMode == .active) && !b.content.isNavigationTarget),
+            interactive: (!vm.locked && editMode != .active) || b.content.isNavigationTarget
+        ) {
             if editMode == .active { selectionButton(b.id) }
-            // Visual indentation for nested blocks. The Rust domain models
-            // nesting as `Block.children`; we flatten the tree at load time
-            // and translate the resulting `depth` to a leading padding here.
-            // Each level shifts the block right by 20 pt — enough to read at
-            // a glance, conservative to fit nested-3 on a narrow phone.
-            if b.depth > 0 {
-                Spacer().frame(width: CGFloat(b.depth) * 20)
-            }
-            BlockRowView(
-                block: block,
-                autoFocusId: $vm.autoFocusId,
-                autoFocusOffset: $vm.autoFocusOffset,
-                cb: blockCallbacks(for: b)
-            )
-            // Lock disables editing, NOT navigation. Page-reference
-            // blocks are pure navigation targets (tap = push child doc)
-            // so we keep them tappable even on a locked / selection-mode
-            // parent — otherwise an imported, locked Notion page would
-            // trap the user with no way to drill into its sub-pages.
-            .disabled((vm.locked || editMode == .active) && !b.content.isNavigationTarget)
-            .allowsHitTesting((!vm.locked && editMode != .active) || b.content.isNavigationTarget)
         }
         // contentShape + onTapGesture used to be unconditional, which
         // installed an HStack-level tap recogniser that swallowed taps
@@ -92,18 +83,8 @@ public extension LeafView {
         // extra preference dependencies on every row and helped trigger
         // the AttributeGraph recursion logged in Sentry (APPLE-IOS-7).
         .animation(.easeInOut(duration: 0.35), value: spotlightBlockId)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .listRowInsets({
-            // Base inset 20 pt + extra horizontal padding driven by
-            // the customize sheet's `MARGINS` slider. The slider's
-            // range is 0.0 … 0.6 of leaf width — we map that to a
-            // 0 … 80 pt extra horizontal margin via a soft cap.
-            let extra = vm.readerSettings.customLayoutEnabled
-                ? CGFloat(vm.readerSettings.marginScale * 120)
-                : 0
-            return EdgeInsets(top: 0, leading: 20 + extra, bottom: 0, trailing: 20 + extra)
-        }())
+        // No `listRow*` here: on iOS 27 `.reorderable()` drops them. The
+        // row's chrome is set on the ForEach (`LeafView.blockRows`).
         .swipeActions(edge: .leading) {
             // Right-swipe = indent (block slides right, matches gesture
             // direction). FFI's `indentBlock` no-ops if the block is
@@ -194,25 +175,22 @@ public extension LeafView {
                 }
                 vm.addBlock(type: nextType, initialSpans: afterSpans, afterId: block.id)
             },
-            onMerge: vm.blocks.first?.id == block.id ? { spansToMerge in
-                // First block: merge its content into the title.
-                let tail = spansToMerge.map(\.content).joined()
-                let mergeOffset = vm.title.count
-                vm.title += tail
-                vm.saveTitle()
-                vm.deleteBlock(id: block.id)
-                titleFocusOffset = mergeOffset
-                focusTitle = true
-            } : { spansToMerge in
-                guard let idx = vm.blocks.firstIndex(where: { $0.id == block.id }), idx > 0 else { return }
-                let prevIdx = idx - 1
-                let prevId = vm.blocks[prevIdx].id
-                let mergeOffset = vm.blocks[prevIdx].spans.map(\.content).joined().count
-                vm.blocks[prevIdx].spans += spansToMerge
-                vm.saveBlock(vm.blocks[prevIdx])
-                vm.deleteBlock(id: block.id)
-                vm.autoFocusOffset = mergeOffset
-                vm.autoFocusId = prevId
+            // Backspace at the start of the block. What happens is decided
+            // by `BackspaceAtStart.decide`, whose rule is that no text may
+            // disappear; a refusal is felt, not silent.
+            onMerge: { spansToMerge in
+                let titleLength = vm.title.count
+                let action = vm.backspaceAtStart(of: block.id, spans: spansToMerge)
+                switch action {
+                case .mergeIntoTitle:
+                    titleFocusOffset = titleLength
+                    focusTitle = true
+                case .keep:
+                    Haptic.soft()
+                case .mergeIntoPrevious, .deletePreviousDivider:
+                    break
+                }
+                return action.removesBlock
             },
             onNavigatePrevious: {
                 guard !vm.isNavigating else { return }

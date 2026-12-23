@@ -1,0 +1,10 @@
+direction: down
+branch: "A short-lived branch\nfeature/… · fix/… · docs/…" {class: tool}
+device: "device\nGloire's own iPhone\nno upload to Apple" {class: source}
+dev: "dev\nTestFlight · internal group" {class: reader}
+beta: "beta-test\nTestFlight · invited testers\nafter beta review" {class: reader}
+store: "app-store\nsubmitted to App Review\nthen the public" {class: reader}
+branch -> device: "pull request, CI green" {class: arrow}
+device -> dev: "promotion" {class: arrow}
+dev -> beta: "promotion" {class: arrow}
+beta -> store: "promotion" {class: arrow-gold}

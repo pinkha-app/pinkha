@@ -1,0 +1,70 @@
+import Foundation
+import ImageIO
+import UIKit
+import UniformTypeIdentifiers
+
+/// The pictures of image blocks, kept as files next to the database —
+/// `Application Support/Pinkha/Images/<uuid>.<ext>`. The leaf only stores
+/// the file name; the bytes never enter its JSON (the rule covers follow).
+///
+/// Pictures are kept at full resolution: the author chose that over lighter
+/// backups. Before `save`, `VaultImageEncoder` re-encodes what Obsidian cannot
+/// show (HEIC → JPEG) and removes any location; a picture Obsidian shows and
+/// that has none keeps its bytes. Files written before #489 may be HEIC.
+/// Display goes through `thumbnail`, which decodes at screen size — a 12 MP
+/// photo decoded whole is ~48 MB of memory.
+public enum ImageStorage {
+    public static func directory() throws -> URL {
+        let base = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true)
+        let dir = base.appendingPathComponent("Pinkha/Images", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    public static func url(for file: String) -> URL? {
+        guard isValidName(file) else { return nil }
+        return try? directory().appendingPathComponent(file)
+    }
+
+    /// Writes the bytes as given under a fresh name and returns that name.
+    @discardableResult
+    public static func save(_ data: Data, fileExtension: String) throws -> String {
+        let name = UUID().uuidString.lowercased() + "." + sanitized(fileExtension)
+        try data.write(to: try directory().appendingPathComponent(name), options: .atomic)
+        return name
+    }
+
+    /// The image decoded so its longer side is at most `maxPixelSize`.
+    public static func thumbnail(for file: String, maxPixelSize: CGFloat) -> UIImage? {
+        guard let url = url(for: file),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cg)
+    }
+
+    /// The extension to keep for bytes of a given type ("heic", "png"…).
+    public static func fileExtension(for type: UTType?) -> String {
+        sanitized(type?.preferredFilenameExtension ?? "jpg")
+    }
+
+    /// A name this storage wrote: no path, no traversal.
+    static func isValidName(_ file: String) -> Bool {
+        !file.isEmpty && !file.contains("/") && !file.contains("\\") && !file.hasPrefix(".")
+    }
+
+    static func sanitized(_ ext: String) -> String {
+        let lower = ext.lowercased()
+        let ok = (1...5).contains(lower.count) && lower.allSatisfy { $0.isLetter || $0.isNumber }
+        return ok ? lower : "jpg"
+    }
+}

@@ -67,6 +67,11 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
     public let onShowReaderSettings: () -> Void
     public let onShare: (UIView) -> Void
     public let onShareText: (UIView) -> Void
+    /// False when this build has no publishing server: the entry is left out
+    /// rather than leading to a sheet that can only apologise.
+    public let offersPublishing: Bool
+    public let isPublished: Bool
+    public let onShowPublish: () -> Void
 
     // ── Popover lifecycle (PRO-61 — drives overlay visibility) ────────────
 
@@ -93,6 +98,9 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         onShowReaderSettings: @escaping () -> Void,
         onShare: @escaping (UIView) -> Void,
         onShareText: @escaping (UIView) -> Void,
+        offersPublishing: Bool,
+        isPublished: Bool,
+        onShowPublish: @escaping () -> Void,
         onMenuOpen: @escaping () -> Void,
         onMenuClose: @escaping () -> Void
     ) {
@@ -115,6 +123,9 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         self.onShowReaderSettings = onShowReaderSettings
         self.onShare = onShare
         self.onShareText = onShareText
+        self.offersPublishing = offersPublishing
+        self.isPublished = isPublished
+        self.onShowPublish = onShowPublish
         self.onMenuOpen = onMenuOpen
         self.onMenuClose = onMenuClose
     }
@@ -398,6 +409,19 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
             Haptic.tap()
             onShareText(sourceView)
         }
+        // A public web page of this leaf (PUBLISH-API). Not "Publish
+        // date" above, which only dates the leaf in its library.
+        let publishWebAction = UIAction(
+            title: String(localized: "Publish to the web"),
+            subtitle: isPublished
+                ? String(localized: "Published — update or unpublish")
+                : String(localized: "A public page, for anyone with the link"),
+            image: UIImage(systemName: "globe")
+        ) { [onShowPublish] _ in
+            Haptic.tap()
+            onShowPublish()
+        }
+        publishWebAction.accessibilityIdentifier = "publish-to-web"
         let readerAction = UIAction(
             title: String(localized: "Reader mode"),
             subtitle: String(localized: "Hide chrome, focus on content"),
@@ -413,6 +437,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         let sheetGroup = UIMenu(
             title: "", options: .displayInline,
             children: [publishAction, attachAction, shareTextAction]
+                + (offersPublishing ? [publishWebAction] : [])
         )
         let readerGroup = UIMenu(
             title: "", options: .displayInline,

@@ -1,9 +1,15 @@
 pub mod book_repository;
 pub mod book_use_cases;
 pub mod error;
+pub mod migration;
+pub mod page;
+pub mod publish;
 pub mod repository;
 pub mod resilience;
 pub mod shelf_repository;
 pub mod shelf_use_cases;
+pub mod text_fold;
 pub mod unit_of_work;
 pub mod use_cases;
+pub mod vault_launch;
+pub mod verse_corpus;

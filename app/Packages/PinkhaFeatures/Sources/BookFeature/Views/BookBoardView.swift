@@ -93,13 +93,15 @@ private struct BoardCard: View {
     let api: PinkhaApi
     let onDisappear: () -> Void
 
-    @Environment(TabManager.self) private var tabManager
+    @Environment(\.leafPageOrder) private var pageOrder
 
     public var body: some View {
         Group {
             if let leafId {
-                NavigationLink(destination: LeafView(
-                    vm: tabManager.open(leafId: leafId, api: api),
+                NavigationLink(destination: OpenedLeaf(
+                    leafId: leafId,
+                    api: api,
+                    bookOrder: pageOrder,
                     onDisappear: onDisappear
                 )) { card }.buttonStyle(.plain)
             } else { card }
@@ -110,7 +112,7 @@ private struct BoardCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let icon, !icon.isEmpty {
-                    Text(icon).font(.title3)
+                    IconView(icon: icon, textStyle: .title3)
                 }
                 Text(titleText.isEmpty ? "Untitled" : titleText)
                     .font(.subheadline.weight(.medium))

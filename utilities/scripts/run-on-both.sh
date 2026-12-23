@@ -38,6 +38,14 @@ find app -name "* [2-9].swift" -delete 2>/dev/null
 find app -name "* [2-9].xcodeproj" -type d -exec rm -rf {} + 2>/dev/null
 find "$SCRIPTS_DIR" -name "* [2-9].sh" -delete 2>/dev/null
 
+# ── Fraîcheur du FFI — avant xcodegen et avant de chercher l'iPhone ────────
+# Ce script ne la vérifiait pas du tout, contrairement à run-on-device.sh et
+# run-on-sim.sh : il pouvait installer un xcframework désaccordé des bindings,
+# donc une app qui meurt au lancement (Sentry APPLE-IOS-1S). Et la détection
+# de l'iPhone (`xcodebuild -showdestinations`) échoue dans un worktree neuf
+# tant que `pinkha.xcframework` n'existe pas. Cf. ensure-ffi-fresh.sh.
+./"$SCRIPTS_DIR"/ensure-ffi-fresh.sh
+
 # ── xcodegen + icon patch (idempotent, cheap) ─────────────────────────────
 (cd app && xcodegen generate >/dev/null)
 if [ -f "$SCRIPTS_DIR/patch-app-icon.rb" ]; then
@@ -80,21 +88,29 @@ fi
 # fait chercher du côté de l'appairage alors que la cible n'est pas un
 # appareil. Ce script duplique la résolution de run-on-device.sh : toute
 # correction ici doit être reportée là-bas, et inversement.
-DEVICE_ID="${DEVICE_ID:-$(xcrun devicectl list devices --json-output - 2>/dev/null \
+# One record, both ids, of the SAME iPhone — see run-on-device.sh for why
+# the xcodebuild id is never taken from the first line of -showdestinations
+# (2026-12-15: that line was a locked iPad).
+IPHONE="$(xcrun devicectl list devices --json-output - 2>/dev/null \
     | jq -r '.result.devices[]
         | select((.connectionProperties.tunnelState == "connected"
                   or .connectionProperties.tunnelState == "disconnected")
                  and (.hardwareProperties.reality == "physical")
                  and (.hardwareProperties.productType // "" | startswith("iPhone")))
-        | .identifier' \
-    | head -1)}"
-XCODE_DEVICE_ID="${XCODE_DEVICE_ID:-$(xcodebuild -project app/Pinkha.xcodeproj \
-    -scheme Pinkha -showdestinations 2>/dev/null \
-    | grep 'platform:iOS,' \
-    | grep -v -E 'Simulator|Placeholder|Designed for' \
-    | head -1 \
-    | sed -nE 's/.*id:([0-9A-Fa-f-]+).*/\1/p' \
-    || true)}"
+        | "\(.identifier) \(.hardwareProperties.udid // "")"' \
+    | head -1 || true)"
+DEVICE_ID="${DEVICE_ID:-${IPHONE%% *}}"
+IPHONE_UDID="${IPHONE#* }"
+if [[ -z "${XCODE_DEVICE_ID:-}" && -n "$IPHONE_UDID" ]]; then
+    XCODE_DEVICE_ID="$(xcodebuild -project app/Pinkha.xcodeproj \
+        -scheme Pinkha -showdestinations 2>/dev/null \
+        | grep 'platform:iOS,' \
+        | grep -F "id:$IPHONE_UDID" \
+        | head -1 \
+        | sed -nE 's/.*id:([0-9A-Fa-f-]+).*/\1/p' \
+        || true)"
+fi
+XCODE_DEVICE_ID="${XCODE_DEVICE_ID:-}"
 HAVE_DEVICE=0
 [[ -n "$DEVICE_ID" && -n "$XCODE_DEVICE_ID" ]] && HAVE_DEVICE=1
 

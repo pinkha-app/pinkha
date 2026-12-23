@@ -84,6 +84,7 @@ public struct DuplicatesView: View {
                 }
                 .task { await load() }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     @ViewBuilder

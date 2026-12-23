@@ -119,17 +119,15 @@ public struct BookHeaderView: View {
         .photosPicker(isPresented: $photosPickerOpen, selection: $photoSelection, matching: .images)
         .fileImporter(isPresented: $filePickerOpen, allowedContentTypes: [.image]) { result in
             if case .success(let url) = result {
-                vm.saveCoverFromFile(url)
+                Task { await vm.saveCoverFromFile(url) }
             }
         }
         .onChange(of: photoSelection) { _, item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    await MainActor.run {
-                        vm.saveCoverFromData(data)
-                        photoSelection = nil
-                    }
+                    photoSelection = nil
+                    await vm.saveCoverFromData(data)
                 }
             }
         }
@@ -144,8 +142,7 @@ public struct BookHeaderView: View {
         Menu {
             iconMenuContent
         } label: {
-            Text(vm.icon ?? "🗂️")
-                .font(.system(size: 58))
+            IconView(icon: vm.icon ?? "🗂️", size: 58, platesSymbol: vm.cover != nil)
                 .frame(width: 76, height: 76)
                 .contentShape(Rectangle())
         }

@@ -77,6 +77,7 @@ public struct CraftCombinedImportView: View {
                 .task { detectCraftBook() }
         }
         .presentationDetents([.large])
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Content ───────────────────────────────────────────────────────────────

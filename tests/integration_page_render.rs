@@ -1,0 +1,1127 @@
+//! The page renderer against the public API: every block kind and inline
+//! style, the XSS corpus, the golden sample, and arbitrary leaves
+//! (`utilities/docs/PAGES.md`).
+
+mod page_support;
+mod vault_support;
+
+use std::collections::HashMap;
+
+use pinkha::application::page::{Language, PageResources, RenderError, render_page};
+use pinkha::domain::leaf::{
+    Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
+};
+use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
+use proptest::prelude::*;
+use publish_api::Limits;
+use uuid::Uuid;
+
+use page_support::{OTHER_PAGE_URL, PAGE_ID, audit, gradient_png, pixel_gif};
+use vault_support::SampleVault;
+use vault_support::zones::PARIS;
+
+fn run(content: &str, styles: Vec<InlineStyle>) -> Vec<InlineText> {
+    vec![InlineText {
+        content: content.into(),
+        styles,
+    }]
+}
+
+fn leaf_with(blocks: Vec<Block>) -> Leaf {
+    let mut leaf = Leaf::new(run("Une feuille", vec![]));
+    leaf.id = Uuid::from_u128(1);
+    leaf.blocks = blocks;
+    leaf
+}
+
+fn block(content: BlockContent) -> Block {
+    let mut b = Block::new(content);
+    b.id = Uuid::nil();
+    b
+}
+
+fn resources() -> PageResources {
+    let mut r = PageResources::default();
+    r.images.insert(
+        "photo.png".into(),
+        gradient_png(4, 3, [200, 80, 40], [40, 80, 200]),
+    );
+    r.images.insert("pixel.gif".into(), pixel_gif());
+    r.images
+        .insert("drawing.svg".into(), b"<svg onload='x'/>".to_vec());
+    r.images
+        .insert("shot.heic".into(), b"\0\0\0\x18ftypheic\0\0\0\0".to_vec());
+    r
+}
+
+fn render(leaf: &Leaf, r: &PageResources) -> String {
+    let page = render_page(leaf, &r.context(PAGE_ID, Language::French, None)).expect("renders");
+    audit(&page.html, PAGE_ID).unwrap_or_else(|e| panic!("{e}\n{}", page.html));
+    page.html
+}
+
+/// The `<main>` of a page, without the header: what the blocks wrote.
+fn body(html: &str) -> &str {
+    let start = html.find("</header>\n").expect("header") + "</header>\n".len();
+    let end = html.find("</main>").expect("main");
+    &html[start..end]
+}
+
+// ── One test per block kind ──────────────────────────────────────────────────
+
+#[test]
+fn text_headings_and_dividers() {
+    let leaf = leaf_with(vec![
+        block(BlockContent::Text(run("Un\nparagraphe <b>", vec![]))),
+        block(BlockContent::Text(vec![])),
+        block(BlockContent::Heading {
+            text: run("Grand", vec![]),
+            level: 1,
+        }),
+        block(BlockContent::Heading {
+            text: run("Moyen", vec![]),
+            level: 2,
+        }),
+        block(BlockContent::Heading {
+            text: run("Petit", vec![]),
+            level: 3,
+        }),
+        block(BlockContent::Heading {
+            text: run("Hors bornes", vec![]),
+            level: 9,
+        }),
+        block(BlockContent::Divider),
+    ]);
+    let html = render(&leaf, &resources());
+    assert_eq!(
+        body(&html),
+        "<p dir=\"auto\">Un<br>paragraphe &lt;b&gt;</p>\n\
+<p dir=\"auto\"><br></p>\n\
+<h2 dir=\"auto\">Grand</h2>\n<h3 dir=\"auto\">Moyen</h3>\n<h4 dir=\"auto\">Petit</h4>\n\
+<h4 dir=\"auto\">Hors bornes</h4>\n<hr>\n"
+    );
+}
+
+#[test]
+fn lists_group_consecutive_items_and_nest_children() {
+    let mut parent = block(BlockContent::BulletedListItem(run("puce", vec![])));
+    parent
+        .children
+        .push(block(BlockContent::BulletedListItem(run("enfant", vec![]))));
+    let leaf = leaf_with(vec![
+        parent,
+        block(BlockContent::BulletedListItem(run("autre", vec![]))),
+        block(BlockContent::NumberedListItem(run("un", vec![]))),
+        block(BlockContent::NumberedListItem(run("deux", vec![]))),
+        block(BlockContent::Todo {
+            text: run("à faire", vec![]),
+            done: false,
+        }),
+        block(BlockContent::Todo {
+            text: run("fait", vec![]),
+            done: true,
+        }),
+    ]);
+    let html = render(&leaf, &resources());
+    assert_eq!(
+        body(&html),
+        "<ul>\n<li dir=\"auto\">puce\n<ul>\n<li dir=\"auto\">enfant</li>\n</ul>\n</li>\n<li dir=\"auto\">autre</li>\n</ul>\n\
+<ol>\n<li dir=\"auto\">un</li>\n<li dir=\"auto\">deux</li>\n</ol>\n\
+<ul class=\"todo\">\n\
+<li class=\"open\" dir=\"auto\"><span class=\"box\" role=\"img\" aria-label=\"À faire\"></span><div class=\"todo-body\"><span class=\"todo-text\">à faire</span></div></li>\n\
+<li class=\"done\" dir=\"auto\"><span class=\"box\" role=\"img\" aria-label=\"Fait\">✓</span><div class=\"todo-body\"><span class=\"todo-text\">fait</span></div></li>\n\
+</ul>\n"
+    );
+    assert!(
+        !html.contains("<input"),
+        "checkboxes are drawn, never form elements"
+    );
+}
+
+#[test]
+fn quotes_and_callouts() {
+    let leaf = leaf_with(vec![
+        block(BlockContent::Quote {
+            icon: None,
+            text: run("Une citation", vec![]),
+        }),
+        block(BlockContent::Quote {
+            icon: Some("💡".into()),
+            text: run("Un encadré", vec![]),
+        }),
+        block(BlockContent::Quote {
+            icon: Some("sf:lightbulb".into()),
+            text: run("Symbole", vec![]),
+        }),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<blockquote dir=\"auto\">Une citation</blockquote>\n\
+<div class=\"callout\" dir=\"auto\"><span class=\"callout-icon\" aria-hidden=\"true\">💡</span><div class=\"callout-text\">Un encadré</div></div>\n\
+<div class=\"callout\" dir=\"auto\"><div class=\"callout-text\">Symbole</div></div>\n"
+    );
+}
+
+#[test]
+fn code_keeps_its_text_and_reads_left_to_right() {
+    let leaf = leaf_with(vec![block(BlockContent::Code {
+        language: "Rust\"><script>".into(),
+        text: "fn main() {\n    if a < b && c { }\n}".into(),
+    })]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<pre dir=\"ltr\"><code class=\"language-rustscript\">fn main() {\n    if a &lt; b &amp;&amp; c { }\n}</code></pre>\n"
+    );
+}
+
+#[test]
+fn images_keep_their_width_and_caption_and_are_named_by_content() {
+    let leaf = leaf_with(vec![
+        block(BlockContent::Image {
+            file: "photo.png".into(),
+            caption: run("Un coucher", vec![InlineStyle::Bold]),
+            width: ImageWidth::Small,
+        }),
+        block(BlockContent::Image {
+            file: "photo.png".into(),
+            caption: vec![],
+            width: ImageWidth::Medium,
+        }),
+        block(BlockContent::Image {
+            file: "pixel.gif".into(),
+            caption: vec![],
+            width: ImageWidth::Full,
+        }),
+    ]);
+    let r = resources();
+    let page = render_page(&leaf, &r.context(PAGE_ID, Language::French, None)).expect("page");
+    audit(&page.html, PAGE_ID).expect("audit");
+    assert_eq!(page.assets.len(), 2, "one asset per distinct image");
+    let png = page
+        .assets
+        .iter()
+        .find(|a| a.name.ends_with(".png"))
+        .expect("png");
+    assert_eq!(png.name, format!("{}.png", png.sha256));
+    assert_eq!(png.content_type, "image/png");
+    let src = format!("/{PAGE_ID}/{}", png.name);
+    let body = body(&page.html);
+    assert!(body.contains(&format!(
+        "<figure class=\"image w-small\"><img src=\"{src}\" alt=\"Un coucher\" loading=\"lazy\" decoding=\"async\"><figcaption dir=\"auto\"><strong>Un coucher</strong></figcaption></figure>"
+    )));
+    assert!(body.contains(&format!(
+        "<figure class=\"image w-medium\"><img src=\"{src}\" alt=\"\""
+    )));
+    assert!(body.contains("class=\"image w-full\""));
+    assert_eq!(page.manifest.assets.len(), 2);
+    let names: Vec<&str> = page
+        .manifest
+        .assets
+        .iter()
+        .map(|a| a.name.as_str())
+        .collect();
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(names, sorted, "assets in name order");
+    page.manifest
+        .validate(&Limits::default())
+        .expect("valid manifest");
+    let json = serde_json::to_string(&page.manifest).expect("json");
+    assert!(
+        !json.contains("content_type"),
+        "the content type is not on the wire"
+    );
+}
+
+#[test]
+fn refused_and_missing_images_are_typed_errors() {
+    let r = resources();
+    let image = |file: &str| {
+        leaf_with(vec![block(BlockContent::Image {
+            file: file.into(),
+            caption: vec![],
+            width: ImageWidth::Full,
+        })])
+    };
+    let ctx = r.context(PAGE_ID, Language::French, None);
+    assert_eq!(
+        render_page(&image("drawing.svg"), &ctx),
+        Err(RenderError::UnsupportedImage {
+            file: "drawing.svg".into(),
+            format: "svg".into()
+        })
+    );
+    assert_eq!(
+        render_page(&image("shot.heic"), &ctx),
+        Err(RenderError::UnsupportedImage {
+            file: "shot.heic".into(),
+            format: "heic".into()
+        })
+    );
+    assert_eq!(
+        render_page(&image("gone.jpg"), &ctx),
+        Err(RenderError::MissingImage {
+            file: "gone.jpg".into()
+        })
+    );
+    let mut cover = leaf_with(vec![]);
+    cover.cover = Some("drawing.svg".into());
+    assert!(matches!(
+        render_page(&cover, &ctx),
+        Err(RenderError::UnsupportedImage { .. })
+    ));
+    for error in [
+        RenderError::MissingImage {
+            file: "a.jpg".into(),
+        },
+        RenderError::UnsupportedImage {
+            file: "a.svg".into(),
+            format: "svg".into(),
+        },
+        RenderError::InvalidPageId {
+            page_id: "x".into(),
+        },
+    ] {
+        assert!(!error.to_string().is_empty());
+    }
+}
+
+#[test]
+fn the_page_id_and_the_limits_are_checked() {
+    let r = resources();
+    let leaf = leaf_with(vec![]);
+    let ctx = r.context("../etc/passwd", Language::French, None);
+    assert!(matches!(
+        render_page(&leaf, &ctx),
+        Err(RenderError::InvalidPageId { .. })
+    ));
+    let mut ctx = r.context(PAGE_ID, Language::French, None);
+    ctx.limits = Limits {
+        max_html_bytes: 100,
+        ..Limits::default()
+    };
+    let error = render_page(&leaf, &ctx).expect_err("too large");
+    assert!(matches!(error, RenderError::TooLarge(_)));
+    assert!(error.to_string().contains("limit"));
+}
+
+fn passage() -> VersePassage {
+    let text = |t: &str, tone| PassageRun::Text {
+        text: t.into(),
+        italic: false,
+        strong: false,
+        tone,
+    };
+    VersePassage {
+        book_title: "Bereshit".into(),
+        book_french: Some("Genèse".into()),
+        unit_number: 1,
+        verses: vec![
+            PassageVerse {
+                n: 1,
+                runs: vec![
+                    text("Quand ", RunTone::Plain),
+                    PassageRun::Hebrew {
+                        transliteration: Some("bereshit".into()),
+                        hebrew: "בְּרֵאשִׁית".into(),
+                    },
+                    PassageRun::Gloss {
+                        runs: vec![text("une note", RunTone::Plain)],
+                    },
+                    text(" ʾElohim", RunTone::Term),
+                ],
+            },
+            PassageVerse {
+                n: 2,
+                runs: vec![
+                    text("ʿEden", RunTone::Name),
+                    PassageRun::LineBreak,
+                    PassageRun::Text {
+                        text: "voir".into(),
+                        italic: true,
+                        strong: true,
+                        tone: RunTone::CrossReference,
+                    },
+                    PassageRun::Hebrew {
+                        transliteration: None,
+                        hebrew: "אֱלֹהִים".into(),
+                    },
+                ],
+            },
+        ],
+        fingerprint: "f".into(),
+    }
+}
+
+#[test]
+fn verses_show_the_passage_its_attribution_and_a_link() {
+    let reference = "bereshit/bereshit-1?v=1-2";
+    let leaf = leaf_with(vec![block(BlockContent::Verse {
+        reference: reference.into(),
+        passage: Some(passage()),
+    })]);
+    let html = render(&leaf, &resources());
+    let body = body(&html);
+    assert!(
+        body.contains("Bereshit 1:1-2 <span class=\"verse-attribution\">— La Bible ONT</span>")
+    );
+    assert!(body.contains(
+        "(<i lang=\"he-Latn\">bereshit</i> / <bdi lang=\"he\" dir=\"rtl\">בְּרֵאשִׁית</bdi>)"
+    ));
+    assert!(body.contains("<bdi lang=\"he\" dir=\"rtl\">אֱלֹהִים</bdi>"));
+    assert!(body.contains("<details class=\"gloss\"><summary title=\"Note du traducteur\" aria-label=\"Note du traducteur\">[…]</summary><span class=\"gloss-text\">une note</span></details>"));
+    assert!(body.contains("<span class=\"term\"> ʾElohim</span>"));
+    assert!(body.contains("<span class=\"name\">ʿEden</span><br><span class=\"xref\"><strong><em>voir</em></strong></span>"));
+    assert!(body.contains(
+        "<a href=\"https://ontbible.com/fr/lire/bereshit/bereshit-1?v=1-2\" rel=\"noopener noreferrer\">Lire sur ontbible.com</a>"
+    ));
+
+    // The cache wins over the text stored in the block.
+    let mut cached = passage();
+    cached.verses.truncate(1);
+    let mut r = resources();
+    r.passages.insert(reference.into(), cached);
+    assert!(body_of(&leaf, &r).contains("Bereshit 1:1 <span"));
+
+    // No text anywhere: the label, the attribution and the link still show.
+    let bare = leaf_with(vec![block(BlockContent::Verse {
+        reference: reference.into(),
+        passage: None,
+    })]);
+    let html = render(&bare, &resources());
+    assert!(html.contains("bereshit/bereshit-1?v=1-2 <span class=\"verse-attribution\">"));
+    assert!(html.contains("n’est pas disponible"));
+
+    let broken = leaf_with(vec![block(BlockContent::Verse {
+        reference: "../../etc".into(),
+        passage: None,
+    })]);
+    assert!(render(&broken, &resources()).contains("class=\"placeholder\""));
+}
+
+fn body_of(leaf: &Leaf, r: &PageResources) -> String {
+    body(&render(leaf, r)).to_string()
+}
+
+#[test]
+fn links_to_leaves_follow_publication() {
+    let published = Uuid::from_u128(10);
+    let private = Uuid::from_u128(11);
+    let corrupt = Uuid::from_u128(12);
+    let mut r = resources();
+    r.pages.insert(published, OTHER_PAGE_URL.into());
+    r.pages.insert(
+        corrupt,
+        "https://pages.pinkha.app/not a page id\"><script>".into(),
+    );
+    r.titles.insert(published, "Publiée".into());
+    r.titles.insert(private, "Titre privé".into());
+    let link = |id: Uuid| InlineStyle::Link(format!("pinkha://leaf/{id}"));
+    let leaf = leaf_with(vec![
+        block(BlockContent::Text(vec![
+            InlineText {
+                content: "vers une publiée".into(),
+                styles: vec![link(published)],
+            },
+            InlineText {
+                content: " et une privée".into(),
+                styles: vec![link(private)],
+            },
+            InlineText {
+                content: " et une abîmée".into(),
+                styles: vec![link(corrupt)],
+            },
+        ])),
+        block(BlockContent::Leaf { id: published }),
+        block(BlockContent::Leaf { id: private }),
+        block(BlockContent::Leaf {
+            id: Uuid::from_u128(99),
+        }),
+        block(BlockContent::Embed {
+            url: format!("pinkha://leaf/{private}"),
+        }),
+        block(BlockContent::Embed {
+            url: "https://obsidian.md".into(),
+        }),
+        block(BlockContent::Embed {
+            url: "javascript:alert(1)".into(),
+        }),
+    ]);
+    let html = render(&leaf, &r);
+    let href = OTHER_PAGE_URL;
+    // Decision of 2026-12-16: an unpublished leaf leaves no trace — no
+    // title, no mention, no placeholder; a title can be private.
+    assert_eq!(
+        body(&html),
+        format!(
+            "<p dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">vers une publiée</a></p>\n\
+<p class=\"subpage\" dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">Publiée</a></p>\n\
+<p class=\"embed\"><a href=\"https://obsidian.md\" rel=\"noopener noreferrer\">https://obsidian.md</a></p>\n\
+<p class=\"embed\">javascript:alert(1)</p>\n"
+        )
+    );
+    assert!(!html.contains("Titre privé"), "no private title anywhere");
+    assert!(!html.contains("une privée"), "no mention of a private leaf");
+    assert!(
+        !html.contains(&private.to_string()),
+        "no private id in the page"
+    );
+    assert!(
+        !html.contains("Titre privé\""),
+        "no private title in an attribute"
+    );
+}
+
+#[test]
+fn books_and_breadcrumbs_and_raw_blocks() {
+    let leaf = leaf_with(vec![
+        block(BlockContent::Breadcrumb),
+        block(BlockContent::Book {
+            id: Uuid::from_u128(5),
+        }),
+        block(BlockContent::Raw {
+            markdown: "| a | b |\n|---|---|\n<details><summary>Plus</summary>caché</details><script>x</script>"
+                .into(),
+        }),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p class=\"placeholder\">Un livre (base de données) n’est pas publié sur le web.</p>\n\
+<div class=\"raw\" dir=\"auto\">| a | b |\n|---|---|\n<details><summary>Plus</summary>caché</details>&lt;script&gt;x&lt;/script&gt;</div>\n"
+    );
+}
+
+#[test]
+fn block_colour_background_direction_and_children() {
+    let mut parent = block(BlockContent::Text(run("parent", vec![])));
+    parent.color = Some("rouge".into());
+    parent.background_color = Some("yellow".into());
+    parent.text_direction = Some("rtl".into());
+    let mut child = block(BlockContent::Text(run("enfant", vec![])));
+    child.color = Some("teal\" onclick=\"x".into());
+    parent.children.push(child);
+    let html = render(&leaf_with(vec![parent]), &resources());
+    assert_eq!(
+        body(&html),
+        "<p class=\"c-red bg-yellow\" dir=\"rtl\">parent</p>\n<div class=\"children\">\n<p dir=\"auto\">enfant</p>\n</div>\n"
+    );
+
+    let mut leaf = leaf_with(vec![block(BlockContent::Text(run("x", vec![])))]);
+    leaf.text_direction = Some("rtl".into());
+    let html = render(&leaf, &resources());
+    assert!(html.contains("<main dir=\"rtl\">"));
+    assert!(
+        body(&html).starts_with("<p>x</p>"),
+        "blocks inherit the leaf's direction"
+    );
+}
+
+// ── Inline styles ────────────────────────────────────────────────────────────
+
+#[test]
+fn every_inline_style() {
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![
+        InlineText {
+            content: "g".into(),
+            styles: vec![InlineStyle::Bold],
+        },
+        InlineText {
+            content: "i".into(),
+            styles: vec![InlineStyle::Italic],
+        },
+        InlineText {
+            content: "s".into(),
+            styles: vec![InlineStyle::Underline],
+        },
+        InlineText {
+            content: "b".into(),
+            styles: vec![InlineStyle::Strikethrough],
+        },
+        InlineText {
+            content: "c".into(),
+            styles: vec![InlineStyle::Color("violet".into())],
+        },
+        InlineText {
+            content: "?".into(),
+            styles: vec![InlineStyle::Color("teal".into())],
+        },
+        InlineText {
+            content: "l".into(),
+            styles: vec![InlineStyle::Link("https://a.example/?x=1&y=2".into())],
+        },
+        InlineText {
+            content: "x".into(),
+            styles: vec![InlineStyle::Link("javascript:alert(1)".into())],
+        },
+        InlineText {
+            content: "tout".into(),
+            styles: vec![
+                InlineStyle::Underline,
+                InlineStyle::Link("mailto:a@b.c".into()),
+                InlineStyle::Italic,
+                InlineStyle::Color("blue".into()),
+                InlineStyle::Bold,
+                InlineStyle::Strikethrough,
+            ],
+        },
+        InlineText {
+            content: "<span style=\"font-weight: bold; position: fixed\">".into(),
+            styles: vec![InlineStyle::Raw],
+        },
+        InlineText {
+            content: "brut".into(),
+            styles: vec![],
+        },
+        InlineText {
+            content: "</span>".into(),
+            styles: vec![InlineStyle::Raw],
+        },
+        InlineText {
+            content: " #tag &copy; <u>".into(),
+            styles: vec![InlineStyle::Raw],
+        },
+    ]))]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\"><strong>g</strong><em>i</em><u>s</u><s>b</s><span class=\"c-purple\">c</span>?\
+<a href=\"https://a.example/?x=1&amp;y=2\" rel=\"noopener noreferrer\">l</a>x\
+<a href=\"mailto:a@b.c\" rel=\"noopener noreferrer\"><span class=\"c-blue\"><strong><em><u><s>tout</s></u></em></strong></span></a>\
+<span style=\"font-weight: bold\">brut</span> #tag &copy; &lt;u&gt;</p>\n"
+    );
+}
+
+#[test]
+fn the_title_cover_and_icon() {
+    let mut leaf = leaf_with(vec![]);
+    leaf.title = run("Titre <i>", vec![InlineStyle::Italic]);
+    leaf.cover = Some("photo.png".into());
+    leaf.icon = Some("🧪".into());
+    let r = resources();
+    let html = render(&leaf, &r);
+    assert!(html.contains("<title>Titre &lt;i&gt;</title>"));
+    assert!(html.contains("<h1 class=\"title\" dir=\"auto\"><em>Titre &lt;i&gt;</em></h1>"));
+    assert!(html.contains("<img class=\"cover\" src=\""));
+    assert!(html.contains("<div class=\"icon\" aria-hidden=\"true\">🧪</div>"));
+
+    for (icon, shown) in [
+        ("sf:book.fill", false),
+        ("https://x/y.png", false),
+        ("cover.clay", false),
+        ("pixel.gif", true),
+    ] {
+        leaf.icon = Some(icon.into());
+        let html = render(&leaf, &r);
+        assert_eq!(html.contains("class=\"icon"), shown, "{icon}");
+    }
+    leaf.cover = Some("https://images.example/x.jpg".into());
+    leaf.icon = None;
+    leaf.title = vec![];
+    let page = render_page(
+        &leaf,
+        &r.context(PAGE_ID, Language::English, Some("Mon site")),
+    )
+    .expect("page");
+    assert!(page.assets.is_empty(), "a remote cover is not fetched");
+    assert!(page.html.contains("<html lang=\"en\">"));
+    assert!(page.html.contains("<title>Untitled — Mon site</title>"));
+    assert!(
+        page.html
+            .contains("<footer><p>Mon site · Published with Pinkha</p></footer>")
+    );
+}
+
+#[test]
+fn reader_settings_and_theme_reach_the_stylesheet() {
+    let mut leaf = leaf_with(vec![]);
+    leaf.theme = Some("calme".into());
+    leaf.reader_settings = Some(ReaderSettings {
+        font_scale: 1.2,
+        font_family: Some("Georgia".into()),
+        justify: true,
+        custom_layout_enabled: true,
+        line_spacing: 1.5,
+        paragraph_spacing: 1.0,
+        ..ReaderSettings::default()
+    });
+    let html = render(&leaf, &resources());
+    assert!(html.contains("--page:#f1e2c9"), "Calme's paper in light");
+    assert!(html.contains("--page:#423b30"), "and its dark variant");
+    assert!(html.contains("font-family:Georgia"));
+    assert!(html.contains("font-size:1.35rem"));
+    assert!(html.contains("line-height:1.8"));
+    assert!(html.contains("--gap:1em"));
+    assert!(html.contains("text-align:justify"));
+}
+
+// ── The XSS corpus ───────────────────────────────────────────────────────────
+
+const XSS: [&str; 40] = [
+    "<script>alert(1)</script>",
+    "<SCRIPT SRC=//evil.example/x.js></SCRIPT>",
+    "<img src=x onerror=alert(1)>",
+    "<svg onload=alert(1)>",
+    "<svg><script>alert(1)</script></svg>",
+    "<math><mi xlink:href=\"javascript:alert(1)\">x</mi></math>",
+    "<a href=\"javascript:alert(1)\">x</a>",
+    "<a href=\"JaVaScRiPt:alert(1)\">x</a>",
+    "<a href=\" javascript:alert(1)\">x</a>",
+    "<a href=\"java\tscript:alert(1)\">x</a>",
+    "<a href=\"jav&#x09;ascript:alert(1)\">x</a>",
+    "<a href=\"&#106;avascript:alert(1)\">x</a>",
+    "<a href=\"data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==\">x</a>",
+    "<a href=\"vbscript:msgbox(1)\">x</a>",
+    "<a href=\"//evil.example\">x</a>",
+    "<a href=https://ok.example onmouseover=alert(1)>ok</a>",
+    "<span style=\"background-color:url(javascript:alert(1))\">x</span>",
+    "<span style=\"color:expression(alert(1))\">x</span>",
+    "<span style=\"color: red; background-image: url(https://evil.example/x)\">x</span>",
+    "<span style=\"color:\\65xpression(alert(1))\">x</span>",
+    "<span style='color:red;/*</span><script>alert(1)</script>*/'>x</span>",
+    "<div style=\"width: expression(alert(1))\">x</div>",
+    "<iframe src=\"https://evil.example\"></iframe>",
+    "<form action=\"https://evil.example\"><input name=p></form>",
+    "<button formaction=javascript:alert(1)>x</button>",
+    "<object data=\"x.swf\"></object><embed src=x.swf>",
+    "<link rel=stylesheet href=//evil.example/x.css>",
+    "<base href=\"https://evil.example/\">",
+    "<meta http-equiv=\"refresh\" content=\"0;url=javascript:alert(1)\">",
+    "<style>@import 'https://evil.example/x.css';</style>",
+    "<details open ontoggle=alert(1)>x</details>",
+    "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\"></noscript>",
+    "<textarea><img src=x onerror=alert(1)></textarea>",
+    "<!--<img src=x onerror=alert(1)>-->",
+    "<scr<script>ipt>alert(1)</scr</script>ipt>",
+    "\"><script>alert(1)</script>",
+    "<p><svg><style><img src=x onerror=alert(1)></style></svg></p>",
+    "<x onclick=alert(1)>x</x>",
+    "<span  style  =  'color:red'  onclick = 'alert(1)' >x</span>",
+    "<img src=\"data:image/svg+xml,<svg onload=alert(1)>\">",
+];
+
+#[test]
+fn nothing_executable_survives_the_xss_corpus() {
+    let r = resources();
+    for attack in XSS {
+        let leaf = leaf_with(vec![
+            block(BlockContent::Text(vec![
+                InlineText {
+                    content: "avant ".into(),
+                    styles: vec![],
+                },
+                InlineText {
+                    content: attack.into(),
+                    styles: vec![InlineStyle::Raw],
+                },
+                InlineText {
+                    content: attack.into(),
+                    styles: vec![InlineStyle::Bold],
+                },
+            ])),
+            block(BlockContent::Raw {
+                markdown: attack.into(),
+            }),
+            block(BlockContent::Code {
+                language: attack.into(),
+                text: attack.into(),
+            }),
+            block(BlockContent::Embed { url: attack.into() }),
+            block(BlockContent::Quote {
+                icon: Some(attack.into()),
+                text: run(attack, vec![InlineStyle::Link(attack.into())]),
+            }),
+        ]);
+        let mut leaf = leaf;
+        leaf.title = run(attack, vec![InlineStyle::Raw]);
+        leaf.icon = Some(attack.into());
+        let page = render_page(&leaf, &r.context(PAGE_ID, Language::French, Some(attack)))
+            .expect("renders");
+        audit(&page.html, PAGE_ID).unwrap_or_else(|e| panic!("{attack}: {e}"));
+        let lower = page.html.to_ascii_lowercase();
+        for tag in [
+            "<script",
+            "<svg",
+            "<math",
+            "<iframe",
+            "<form",
+            "<input",
+            "<object",
+            "<embed",
+            "<link",
+            "<base",
+            "<textarea",
+            "<noscript",
+            "<button",
+        ] {
+            assert!(!lower.contains(tag), "{attack}: {tag} survived");
+        }
+        assert!(
+            page.assets.is_empty(),
+            "{attack}: no image could be smuggled in"
+        );
+    }
+}
+
+// ── The golden sample ────────────────────────────────────────────────────────
+
+/// `Tous les blocs.md` as the app would publish it: its sub-page published,
+/// every other leaf not, the sample image as a real PNG.
+fn sample_page() -> (Leaf, PageResources) {
+    let vault = SampleVault::load();
+    let parsed = vault.parse("Tous les blocs.md", &PARIS);
+    let mut r = PageResources::default();
+    let image = gradient_png(48, 27, [224, 173, 126], [92, 50, 26]);
+    let mut files = Vec::new();
+    collect_images(&parsed.leaf.blocks, &mut files);
+    files.extend(parsed.leaf.cover.clone());
+    for file in files {
+        r.images.insert(file, image.clone());
+    }
+    for file in &vault.files {
+        r.titles.insert(file.id, file.stem.clone());
+    }
+    let subpage = vault.file("Tous les blocs/Une sous-page.md").id;
+    r.pages.insert(subpage, OTHER_PAGE_URL.into());
+    r.passages
+        .insert(vault_support::VERSE_REFERENCE.into(), vault.passage.clone());
+    (parsed.leaf, r)
+}
+
+fn collect_images(blocks: &[Block], out: &mut Vec<String>) {
+    for b in blocks {
+        if let BlockContent::Image { file, .. } = &b.content {
+            out.push(file.clone());
+        }
+        collect_images(&b.children, out);
+    }
+}
+
+#[test]
+fn the_sample_with_every_block_matches_its_golden_page() {
+    let (leaf, r) = sample_page();
+    let page = render_page(&leaf, &r.context(PAGE_ID, Language::French, None)).expect("page");
+    audit(&page.html, PAGE_ID).unwrap_or_else(|e| panic!("{e}"));
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/pages/tous-les-blocs.html");
+    if std::env::var_os("PINKHA_UPDATE_GOLDEN").is_some() {
+        std::fs::create_dir_all(golden.parent().expect("folder")).expect("mkdir");
+        std::fs::write(&golden, &page.html).expect("write golden");
+    }
+    let expected = std::fs::read_to_string(&golden)
+        .expect("golden page (PINKHA_UPDATE_GOLDEN=1 cargo test --test integration_page_render)");
+    assert_eq!(
+        page.html, expected,
+        "the page changed: review, then regenerate the golden file"
+    );
+    assert_eq!(page.assets.len(), 1, "cover and image are the same picture");
+    for kind in [
+        "<h2",
+        "<h3",
+        "<h4",
+        "<ul>",
+        "<ol>",
+        "class=\"todo\"",
+        "<blockquote",
+        "class=\"callout\"",
+        "<pre",
+        "<hr>",
+        "c-red bg-yellow",
+        "class=\"subpage\"",
+        "class=\"embed\"",
+        "class=\"image",
+        "class=\"verse\"",
+        "class=\"placeholder\"",
+        "c-purple",
+        "<u>",
+        "<s>",
+    ] {
+        assert!(page.html.contains(kind), "the sample shows {kind}");
+    }
+}
+
+// ── Arbitrary leaves ─────────────────────────────────────────────────────────
+
+const FRAGMENTS: [&str; 16] = [
+    "<span style=\"color: var(--color-red)\">",
+    "</span>",
+    "<u>",
+    "</u>",
+    "<script>",
+    "\" onload=\"x",
+    "javascript:alert(1)",
+    "&amp;",
+    "&#x3C;",
+    "<br>",
+    "<a href=\"https://ok.example\">",
+    "</a>",
+    "בְּרֵאשִׁית",
+    "<!--",
+    "]]>",
+    "\u{0}\u{7}\u{FEFF}",
+];
+
+fn arbitrary_text() -> impl Strategy<Value = String> {
+    prop_oneof![
+        ".{0,12}",
+        prop::sample::select(FRAGMENTS.to_vec()).prop_map(str::to_string),
+        prop::collection::vec(prop::sample::select(FRAGMENTS.to_vec()), 1..4)
+            .prop_map(|parts| parts.concat()),
+    ]
+}
+
+fn arbitrary_url() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("https://example.org/a?b=1&c=2".to_string()),
+        Just("mailto:a@b.c".to_string()),
+        Just(format!("pinkha://leaf/{}", Uuid::from_u128(10))),
+        Just(format!("pinkha://leaf/{}", Uuid::from_u128(11))),
+        Just("javascript:alert(1)".to_string()),
+        arbitrary_text(),
+    ]
+}
+
+fn arbitrary_style() -> impl Strategy<Value = InlineStyle> {
+    prop_oneof![
+        Just(InlineStyle::Bold),
+        Just(InlineStyle::Italic),
+        Just(InlineStyle::Underline),
+        Just(InlineStyle::Strikethrough),
+        Just(InlineStyle::Raw),
+        arbitrary_url().prop_map(InlineStyle::Link),
+        prop_oneof![
+            Just("red".to_string()),
+            Just("gris".to_string()),
+            arbitrary_text()
+        ]
+        .prop_map(InlineStyle::Color),
+    ]
+}
+
+fn arbitrary_runs() -> impl Strategy<Value = Vec<InlineText>> {
+    prop::collection::vec(
+        (
+            arbitrary_text(),
+            prop::collection::vec(arbitrary_style(), 0..3),
+        )
+            .prop_map(|(content, styles)| InlineText { content, styles }),
+        0..4,
+    )
+}
+
+fn arbitrary_content() -> impl Strategy<Value = BlockContent> {
+    prop_oneof![
+        arbitrary_runs().prop_map(BlockContent::Text),
+        (arbitrary_runs(), 0u8..6).prop_map(|(text, level)| BlockContent::Heading { text, level }),
+        (prop::option::of(arbitrary_text()), arbitrary_runs())
+            .prop_map(|(icon, text)| BlockContent::Quote { icon, text }),
+        Just(BlockContent::Divider),
+        (arbitrary_runs(), any::<bool>())
+            .prop_map(|(text, done)| BlockContent::Todo { text, done }),
+        Just(BlockContent::Breadcrumb),
+        Just(BlockContent::Book {
+            id: Uuid::from_u128(3)
+        }),
+        arbitrary_runs().prop_map(BlockContent::BulletedListItem),
+        arbitrary_runs().prop_map(BlockContent::NumberedListItem),
+        (arbitrary_text(), arbitrary_text())
+            .prop_map(|(language, text)| BlockContent::Code { language, text }),
+        prop::sample::select(vec![10u128, 11, 12]).prop_map(|n| BlockContent::Leaf {
+            id: Uuid::from_u128(n)
+        }),
+        arbitrary_url().prop_map(|url| BlockContent::Embed { url }),
+        (
+            prop::sample::select(vec!["photo.png", "pixel.gif"]),
+            arbitrary_runs(),
+            prop::sample::select(vec![
+                ImageWidth::Small,
+                ImageWidth::Medium,
+                ImageWidth::Full
+            ]),
+        )
+            .prop_map(|(file, caption, width)| BlockContent::Image {
+                file: file.to_string(),
+                caption,
+                width,
+            }),
+        (
+            prop_oneof![
+                Just("bereshit/bereshit-1?v=1-2".to_string()),
+                arbitrary_text()
+            ],
+            any::<bool>()
+        )
+            .prop_map(|(reference, has)| BlockContent::Verse {
+                reference,
+                passage: has.then(passage),
+            }),
+        arbitrary_text().prop_map(|markdown| BlockContent::Raw { markdown }),
+    ]
+}
+
+fn arbitrary_block() -> impl Strategy<Value = Block> {
+    let leaf_block = (
+        arbitrary_content(),
+        prop::option::of(prop_oneof![Just("blue".to_string()), arbitrary_text()]),
+        prop::option::of(prop_oneof![Just("yellow".to_string()), arbitrary_text()]),
+        prop::option::of(prop_oneof![Just("rtl".to_string()), arbitrary_text()]),
+    )
+        .prop_map(|(content, color, background_color, text_direction)| Block {
+            id: Uuid::nil(),
+            content,
+            children: vec![],
+            color,
+            background_color,
+            text_direction,
+        });
+    leaf_block.prop_recursive(2, 12, 3, |inner| {
+        (arbitrary_content(), prop::collection::vec(inner, 0..3)).prop_map(|(content, children)| {
+            let mut b = block(content);
+            b.children = children;
+            b
+        })
+    })
+}
+
+fn arbitrary_leaf() -> impl Strategy<Value = Leaf> {
+    (
+        arbitrary_runs(),
+        prop::collection::vec(arbitrary_block(), 0..8),
+        prop::option::of(prop_oneof![
+            Just("🌿".to_string()),
+            Just("sf:leaf".to_string()),
+            arbitrary_text()
+        ]),
+        prop::option::of(prop_oneof![
+            Just("photo.png".to_string()),
+            Just("cover.clay".to_string())
+        ]),
+        prop::option::of(prop_oneof![
+            Just("calme".to_string()),
+            Just("tranquille".to_string()),
+            arbitrary_text()
+        ]),
+        prop::option::of((
+            any::<f32>(),
+            any::<f64>(),
+            any::<f64>(),
+            any::<bool>(),
+            any::<bool>(),
+        )),
+        prop::option::of(prop_oneof![Just("rtl".to_string()), arbitrary_text()]),
+    )
+        .prop_map(|(title, blocks, icon, cover, theme, settings, direction)| {
+            let mut leaf = leaf_with(blocks);
+            leaf.title = title;
+            leaf.icon = icon;
+            leaf.cover = cover;
+            leaf.theme = theme;
+            leaf.text_direction = direction;
+            leaf.reader_settings =
+                settings.map(|(scale, line, gap, justify, custom)| ReaderSettings {
+                    font_scale: scale,
+                    line_spacing: line,
+                    paragraph_spacing: gap,
+                    justify,
+                    custom_layout_enabled: custom,
+                    ..ReaderSettings::default()
+                });
+            leaf
+        })
+}
+
+fn arbitrary_resources() -> PageResources {
+    let mut r = resources();
+    r.pages.insert(Uuid::from_u128(10), OTHER_PAGE_URL.into());
+    r.pages
+        .insert(Uuid::from_u128(12), "https://x/<bad>".into());
+    r.titles.insert(Uuid::from_u128(10), "Publiée".into());
+    r.titles
+        .insert(Uuid::from_u128(11), "\"><script>alert(1)</script>".into());
+    r
+}
+
+proptest! {
+    #![proptest_config(vault_support::proptest_ci::config(256))]
+
+    #[test]
+    fn arbitrary_leaves_render_valid_deterministic_pages(leaf in arbitrary_leaf()) {
+        let r = arbitrary_resources();
+        let ctx = r.context(PAGE_ID, Language::French, None);
+        let first = render_page(&leaf, &ctx).expect("renders");
+        let again = render_page(&leaf.clone(), &ctx).expect("renders again");
+        prop_assert_eq!(&first, &again);
+        if let Err(e) = audit(&first.html, PAGE_ID) {
+            prop_assert!(false, "{}\n{}", e, first.html);
+        }
+        let sizes: HashMap<&str, usize> =
+            first.assets.iter().map(|a| (a.name.as_str(), a.bytes.len())).collect();
+        for entry in &first.manifest.assets {
+            prop_assert_eq!(sizes.get(entry.name.as_str()).copied(), Some(entry.size as usize));
+        }
+        prop_assert_eq!(first.manifest.html.size as usize, first.html.len());
+    }
+}
+
+// ── Contrast ─────────────────────────────────────────────────────────────────
+
+/// The worst ratio of each foreground, over every theme and surface, in each
+/// scheme: the table of `PAGES.md` (`cargo test --test integration_page_render
+/// contrast -- --nocapture` prints it).
+#[test]
+fn contrast_holds_for_every_pair_and_prints_its_table() {
+    use pinkha::application::page::palette::contrast_pairs;
+    let pairs = contrast_pairs();
+    assert!(
+        pairs.len() > 1000,
+        "6 themes × 2 schemes × 11 surfaces × 16 colours"
+    );
+    let mut worst: std::collections::BTreeMap<(String, bool, bool), (f64, String)> =
+        std::collections::BTreeMap::new();
+    for p in &pairs {
+        assert!(
+            p.ratio >= p.bar.ratio(),
+            "{} {} on {}: {:.2}",
+            p.theme.name(),
+            p.foreground,
+            p.surface,
+            p.ratio
+        );
+        let key = (p.foreground.clone(), p.dark_scheme, p.surface == "page");
+        let entry = worst.entry(key).or_insert((f64::INFINITY, String::new()));
+        if p.ratio < entry.0 {
+            *entry = (p.ratio, format!("{} {}", p.theme.name(), p.surface));
+        }
+    }
+    println!("| colour | light, page | light, band | dark, page | dark, band |");
+    let mut names: Vec<&String> = worst.keys().map(|(n, _, _)| n).collect();
+    names.dedup();
+    for name in names {
+        let cell = |dark: bool, page: bool| {
+            let (ratio, at) = &worst[&(name.clone(), dark, page)];
+            format!("{ratio:.2} ({at})")
+        };
+        println!(
+            "| {name} | {} | {} | {} | {} |",
+            cell(false, true),
+            cell(false, false),
+            cell(true, true),
+            cell(true, false)
+        );
+    }
+    println!("\n| colour | original, light page | original, dark page |");
+    for p in pairs.iter().filter(|p| {
+        p.theme == pinkha::application::page::palette::Theme::Original
+            && p.surface == "page"
+            && !p.dark_scheme
+    }) {
+        let dark = pairs
+            .iter()
+            .find(|q| {
+                q.theme == p.theme
+                    && q.dark_scheme
+                    && q.surface == "page"
+                    && q.foreground == p.foreground
+            })
+            .map_or(0.0, |q| q.ratio);
+        println!("| {} | {:.2} | {dark:.2} |", p.foreground, p.ratio);
+    }
+}

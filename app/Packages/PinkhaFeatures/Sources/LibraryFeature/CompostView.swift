@@ -128,6 +128,7 @@ public struct TrashView: View {
             }
             .onAppear(perform: reload)
         }
+        .pinkhaSoftScrollEdges()
     }
 
     // MARK: - Subviews

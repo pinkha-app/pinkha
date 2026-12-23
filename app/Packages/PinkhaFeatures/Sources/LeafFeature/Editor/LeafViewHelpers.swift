@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaRichText
+import PinkhaCore
 
 // ── Tappable empty state ──────────────────────────────────────────────────────
 
@@ -106,6 +107,7 @@ public struct BlockPickerSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .pinkhaSoftScrollEdges()
     }
 }
 

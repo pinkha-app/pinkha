@@ -19,7 +19,7 @@ use super::{PinkhaApi, PinkhaError};
 /// "there is no reactor running" because reqwest registers I/O with Tokio
 /// directly. We sidestep this by exposing the import endpoints as synchronous
 /// FFI methods and `block_on`-ing the extractor future on this runtime.
-fn tokio_runtime() -> &'static tokio::runtime::Runtime {
+pub(super) fn tokio_runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
@@ -152,6 +152,7 @@ impl PinkhaApi {
     /// pre-check behind the « already imported » question (PRO-235). Returns
     /// the ids as they were given, so the caller can match them back.
     pub fn notion_already_imported(&self, ids: Vec<String>) -> Result<Vec<String>, PinkhaError> {
+        let (docs, dbs, _) = self.classic()?;
         use crate::application::book_repository::BookRepository;
         use crate::application::repository::LeafRepository;
         use crate::extractors::notion::normalize_notion_id;
@@ -159,9 +160,7 @@ impl PinkhaApi {
         for id in ids {
             validate_string(&id, "id")?;
             let key = normalize_notion_id(&crate::extractors::notion::mapper::extract_book_id(&id));
-            if self.docs.find_by_notion_id(&key)?.is_some()
-                || self.dbs.find_by_notion_id(&key)?.is_some()
-            {
+            if docs.find_by_notion_id(&key)?.is_some() || dbs.find_by_notion_id(&key)?.is_some() {
                 found.push(id);
             }
         }
@@ -182,6 +181,7 @@ impl PinkhaApi {
         covers_dir: Option<String>,
         update_existing: bool,
     ) -> Result<ImportResultFfi, PinkhaError> {
+        let (docs, _, _) = self.classic()?;
         validate_string(&token, "token")?;
         validate_string(&page_id, "page_id")?;
         if let Some(dir) = covers_dir.as_deref() {
@@ -193,7 +193,7 @@ impl PinkhaApi {
                 &page_id,
                 covers_dir.as_deref(),
                 reimport_policy(update_existing),
-                &self.docs as &(dyn crate::application::repository::LeafRepository + Send + Sync),
+                docs as &(dyn crate::application::repository::LeafRepository + Send + Sync),
             ))
             .map(|(_leaf_id, r)| ffi_import_result(r))
             .map_err(extractor_err_to_ffi)
@@ -208,6 +208,7 @@ impl PinkhaApi {
         covers_dir: Option<String>,
         update_existing: bool,
     ) -> Result<ImportResultFfi, PinkhaError> {
+        let (docs, dbs, shelves) = self.classic()?;
         use crate::extractors::notion::{NotionConfig, NotionExtractor};
         use crate::extractors::traits::Extractor;
         validate_string(&token, "token")?;
@@ -225,10 +226,9 @@ impl PinkhaApi {
         tokio_runtime()
             .block_on(extractor.run(
                 config,
-                &self.docs as &(dyn crate::application::repository::LeafRepository + Send + Sync),
-                &self.dbs
-                    as &(dyn crate::application::book_repository::BookRepository + Send + Sync),
-                &self.shelves,
+                docs as &(dyn crate::application::repository::LeafRepository + Send + Sync),
+                dbs as &(dyn crate::application::book_repository::BookRepository + Send + Sync),
+                shelves,
             ))
             .map(ffi_import_result)
             .map_err(|e| match e {
@@ -255,13 +255,14 @@ impl PinkhaApi {
     /// `db_path` — absolute path to Bear's `book.sqlite`, obtained via a
     /// Swift file picker scoped to Bear's group container.
     pub async fn import_from_bear(&self, db_path: String) -> Result<ImportResultFfi, PinkhaError> {
+        let (docs, dbs, shelves) = self.classic()?;
         use crate::extractors::bear::{BearConfig, BearExtractor};
         use crate::extractors::traits::Extractor;
         validate_string(&db_path, "db_path")?;
         let extractor = BearExtractor::new();
         let config = BearConfig { db_path };
         extractor
-            .run(config, &self.docs, &self.dbs, &self.shelves)
+            .run(config, docs, dbs, shelves)
             .await
             .map(ffi_import_result)
             .map_err(extractor_err_to_ffi)
@@ -272,13 +273,14 @@ impl PinkhaApi {
     /// `db_path` — absolute path to a `*.realm` file inside Craft's container,
     /// obtained via a Swift file picker.  Pinkha reads it in read-only mode.
     pub async fn import_from_craft(&self, db_path: String) -> Result<ImportResultFfi, PinkhaError> {
+        let (docs, dbs, shelves) = self.classic()?;
         use crate::extractors::craft::{CraftConfig, CraftExtractor};
         use crate::extractors::traits::Extractor;
         validate_string(&db_path, "db_path")?;
         let extractor = CraftExtractor::new();
         let config = CraftConfig { db_path };
         extractor
-            .run(config, &self.docs, &self.dbs, &self.shelves)
+            .run(config, docs, dbs, shelves)
             .await
             .map(ffi_import_result)
             .map_err(extractor_err_to_ffi)
@@ -290,6 +292,7 @@ impl PinkhaApi {
         &self,
         root_dir: String,
     ) -> Result<ImportResultFfi, PinkhaError> {
+        let (docs, dbs, shelves) = self.classic()?;
         use crate::extractors::craft_textbundle::{
             CraftTextBundleConfig, CraftTextBundleExtractor,
         };
@@ -298,7 +301,7 @@ impl PinkhaApi {
         let extractor = CraftTextBundleExtractor::new();
         let config = CraftTextBundleConfig { root_dir };
         extractor
-            .run(config, &self.docs, &self.dbs, &self.shelves)
+            .run(config, docs, dbs, shelves)
             .await
             .map(ffi_import_result)
             .map_err(extractor_err_to_ffi)
@@ -312,6 +315,7 @@ impl PinkhaApi {
         realm_path: String,
         textbundle_root: String,
     ) -> Result<ImportResultFfi, PinkhaError> {
+        let (docs, dbs, shelves) = self.classic()?;
         use crate::extractors::craft_combined::{CraftCombinedConfig, CraftCombinedExtractor};
         validate_string(&realm_path, "realm_path")?;
         validate_string(&textbundle_root, "textbundle_root")?;
@@ -321,7 +325,7 @@ impl PinkhaApi {
             textbundle_root,
         };
         extractor
-            .run_detailed(config, &self.docs, &self.dbs, &self.shelves)
+            .run_detailed(config, docs, dbs, shelves)
             .await
             .map(|(r, bd)| ImportResultFfi {
                 app: r.app.to_string(),

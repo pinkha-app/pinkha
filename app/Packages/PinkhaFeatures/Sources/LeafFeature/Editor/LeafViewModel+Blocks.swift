@@ -20,6 +20,10 @@ public extension LeafViewModel {
             case .bulleted: content = .bulletedListItem([])
             case .numbered: content = .numberedListItem([])
             case .divider:  content = .divider
+            // Images come with a file: `addImage(_:afterId:)`.
+            case .image:    return
+            // Verses come with a passage: `addVerse(_:afterId:)`.
+            case .verse:    return
             }
             let data  = try JSONEncoder().encode(content)
             let newId = try api.addBlock(leafId: leafId,
@@ -41,7 +45,34 @@ public extension LeafViewModel {
             autoFocusId = newId
             // Undo: delete the just-created block. deleteBlock auto-registers the redo (reinsertion).
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
+    }
+
+    /// Saves a picked image and inserts an image block for it after
+    /// `afterId` (or at the end). Off the main thread, `VaultImageEncoder`
+    /// re-encodes what Obsidian cannot show (HEIC → JPEG) and removes any
+    /// location; a picture without one keeps its bytes. Undo removes the
+    /// block; the file stays, so redo can bring it back.
+    func addImage(_ picked: PickedImage, afterId: String?) async {
+        do {
+            let file = try await Task.detached(priority: .userInitiated) {
+                let prepared = try VaultImageEncoder.prepare(picked.data, fileExtension: picked.fileExtension)
+                return try ImageStorage.save(prepared.data, fileExtension: prepared.fileExtension)
+            }.value
+            let content = BlockContentFfi.image(file: file, caption: [], width: .full)
+            let data = try JSONEncoder().encode(content)
+            let newId = try api.addBlock(leafId: leafId,
+                                         blockContentJson: String(decoding: data, as: UTF8.self))
+            let newBlock = EditableBlock(id: newId, content: content, spans: [], done: false)
+            if let afterId, let idx = blocks.firstIndex(where: { $0.id == afterId }) {
+                blocks.insert(newBlock, at: idx + 1)
+                try? api.reorderBlocks(leafId: leafId, order: blocks.map(\.id))
+            } else {
+                blocks.append(newBlock)
+            }
+            blockSnapshots[newId] = snapshotOf(newBlock)
+            undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
+        } catch { report(error) }
     }
 
     /// Inserts a `Page` block at the end of the leaf — used when a
@@ -59,7 +90,7 @@ public extension LeafViewModel {
             blocks.append(newBlock)
             blockSnapshots[newId] = snapshotOf(newBlock)
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Number of rows immediately after `index` that are descendants of the
@@ -153,7 +184,55 @@ public extension LeafViewModel {
             undoMgr.registerUndo(withTarget: self) { vm in
                 vm.restoreBlockRun(removed, at: index, parentId: parent, siblingIndex: sibling)
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
+    }
+
+    /// Backspace at the very start of the non-empty text block `id`, whose
+    /// text is `spans`. Applies `BackspaceAtStart.decide` and returns what it
+    /// did, so the view can move focus (the title, for `.mergeIntoTitle`).
+    ///
+    /// Each outcome is a single undo step that puts back exactly what was
+    /// there: the previous block's text, this block, or the divider.
+    @discardableResult
+    func backspaceAtStart(of id: String, spans: [InlineTextFfi]) -> BackspaceAtStart {
+        flushAllBursts()
+        guard let index = blocks.firstIndex(where: { $0.id == id }) else { return .keep }
+        // The text view is the source of truth for what the block holds now.
+        blocks[index].spans = spans
+        let action = BackspaceAtStart.decide(blocks: blocks, at: index)
+        switch action {
+        case .keep:
+            break
+
+        case .mergeIntoTitle:
+            undoMgr.beginUndoGrouping()
+            title += spans.map(\.content).joined()
+            saveTitle()
+            deleteBlock(id: id)
+            undoMgr.endUndoGrouping()
+
+        case .mergeIntoPrevious(let previousId):
+            guard let previousIndex = blocks.firstIndex(where: { $0.id == previousId }) else { return .keep }
+            let before = snapshotOf(blocks[previousIndex])
+            let mergeOffset = blocks[previousIndex].spans.map(\.content).joined().count
+            undoMgr.beginUndoGrouping()
+            blocks[previousIndex].spans += spans
+            persistBlockRaw(blocks[previousIndex])
+            blockSnapshots[previousId] = snapshotOf(blocks[previousIndex])
+            undoMgr.registerUndo(withTarget: self) { vm in
+                vm.applyBlockSnapshot(blockId: previousId, snapshot: before)
+            }
+            deleteBlock(id: id)
+            undoMgr.endUndoGrouping()
+            autoFocusOffset = mergeOffset
+            autoFocusId = previousId
+
+        case .deletePreviousDivider(let dividerId):
+            deleteBlock(id: dividerId)
+            autoFocusOffset = 0
+            autoFocusId = id
+        }
+        return action
     }
 
     /// Undo of a delete: puts the whole subtree back where it was, with its
@@ -189,7 +268,7 @@ public extension LeafViewModel {
             undoMgr.registerUndo(withTarget: self) { vm in
                 vm.deleteBlock(id: run[0].id)
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
 
@@ -394,7 +473,7 @@ public extension LeafViewModel {
             try api.indentBlock(leafId: leafId, blockId: id)
             reloadBlocksAfterStructuralChange()
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 
@@ -407,7 +486,7 @@ public extension LeafViewModel {
             try api.outdentBlock(leafId: leafId, blockId: id)
             reloadBlocksAfterStructuralChange()
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 
@@ -423,7 +502,7 @@ public extension LeafViewModel {
         do {
             try api.setBlockTextDirection(leafId: leafId, blockId: id, textDirection: direction)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
         undoMgr.registerUndo(withTarget: self) { vm in
@@ -443,7 +522,7 @@ public extension LeafViewModel {
         do {
             try api.setBlockBackgroundColor(leafId: leafId, blockId: id, backgroundColor: color)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
         undoMgr.registerUndo(withTarget: self) { vm in
@@ -463,7 +542,7 @@ public extension LeafViewModel {
         do {
             try api.setBlockColor(leafId: leafId, blockId: id, color: color)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
         undoMgr.registerUndo(withTarget: self) { vm in
@@ -487,7 +566,7 @@ public extension LeafViewModel {
                 vm.deleteBlock(id: newId)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 

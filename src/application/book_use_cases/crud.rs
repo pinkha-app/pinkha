@@ -200,6 +200,34 @@ pub fn add_entry_with_leaf_and_created_at(
     Ok(entry)
 }
 
+/// Adds a row backed by an existing leaf, carrying the leaf's own dates:
+/// `created_at` when known, and `published_at` as is — an empty string
+/// keeps meaning "follow `created_at`", which is now the leaf's creation.
+/// A date the caller sets in the book's publish-date column still wins,
+/// as for every row of a book with `published_at_source`.
+pub fn add_entry_with_leaf_dated(
+    uow: &dyn UnitOfWork,
+    book_id: Uuid,
+    values: HashMap<Uuid, PropertyValue>,
+    leaf_id: Uuid,
+    created_at: Option<String>,
+    published_at: String,
+) -> Result<Entry, PinkhaError> {
+    let repo = uow.books();
+    let mut db = repo.load(book_id)?;
+    let mut entry = Entry::with_leaf(values, leaf_id);
+    if let Some(created_at) = created_at {
+        entry.created_at = created_at;
+    }
+    entry.published_at = published_at;
+    if let Some(published) = db.source_publish_date(&entry.values) {
+        entry.published_at = published;
+    }
+    db.entries.push(entry.clone());
+    repo.save(&db)?;
+    Ok(entry)
+}
+
 /// Overrides the `published_at` timestamp of an existing entry.
 /// Empty string resets the entry to "follow `created_at`" (the
 /// default behaviour). Used by the UI's publish-date picker.
@@ -216,8 +244,42 @@ pub fn update_entry_published_at(
         .iter_mut()
         .find(|e| e.id == entry_id)
         .ok_or(PinkhaError::NotFound(entry_id))?;
-    entry.published_at = new_published_at;
-    repo.save(&db)
+    entry.published_at = new_published_at.clone();
+    let leaf = db
+        .entries
+        .iter()
+        .find(|e| e.id == entry_id)
+        .and_then(|e| db.row_leaf(e));
+    repo.save(&db)?;
+    // A bound row's publication is its leaf's (#528): write it there, or
+    // the next reading would put the leaf's date back. A book whose
+    // publish-date column drives publication keeps the date on the row.
+    if let (Some(leaf_id), None) = (leaf, db.published_at_source) {
+        let leaves = uow.leaves();
+        let mut doc = leaves.load(leaf_id)?;
+        doc.published_at = new_published_at;
+        leaves.save(&doc)?;
+    }
+    Ok(())
+}
+
+/// Loads a book the way it is read — by the book screen, the page turn, a
+/// search: each row names its leaf (`Book::row_leaf`), and a bound row
+/// carries its leaf's dates (`Book::adopt_leaf_dates`, #528). Derived at
+/// every reading, so the rows cannot drift from their leaves.
+pub fn load_book_for_reading(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<Book, PinkhaError> {
+    let mut db = uow.books().load(book_id)?;
+    db.resolve_row_leaves();
+    if db.entries.iter().any(|e| e.leaf_id.is_some()) {
+        let leaves = uow.leaves();
+        db.adopt_leaf_dates(|id| {
+            leaves
+                .load_meta(id)
+                .ok()
+                .map(|m| (m.created_at, m.published_at))
+        });
+    }
+    Ok(db)
 }
 
 /// Replaces all cell values for an existing entry and persists.
@@ -310,7 +372,7 @@ pub fn list_deleted_entries(
     uow: &dyn UnitOfWork,
     book_id: Uuid,
 ) -> Result<Vec<crate::domain::book::Entry>, PinkhaError> {
-    let db = uow.books().load(book_id)?;
+    let db = load_book_for_reading(uow, book_id)?;
     let mut deleted: Vec<_> = db.entries.into_iter().filter(|e| e.is_deleted()).collect();
     deleted.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
     Ok(deleted)

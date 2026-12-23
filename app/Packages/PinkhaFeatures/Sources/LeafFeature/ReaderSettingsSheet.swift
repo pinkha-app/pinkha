@@ -58,6 +58,10 @@ public struct ReaderSettingsSheet: View {
     /// Current theme key (e.g. "tranquille") — nil means "follow app
     /// settings". Updated immediately on tile tap.
     @Binding var theme: String?
+    /// The theme the leaf renders, when the caller knows it: the ring goes
+    /// to that tile. A leaf that inherits Calme lights Calme, not Original
+    /// — `nil` falls back to matching `theme`'s key.
+    let selectedTheme: AppSettings.Theme?
     /// Per-leaf font scale (1.0 = default). Persisted in Rust via the
     /// leaf view-model once the FFI is in place.
     @Binding var fontScale: Double
@@ -93,6 +97,9 @@ public struct ReaderSettingsSheet: View {
     /// User tapped "Personnaliser" — opens the deeper customization
     /// sheet (font family, line spacing…). Out of scope for v1.
     let onPersonnaliser: () -> Void
+    /// Shown when the leaf has its own rendering: puts it back on the
+    /// app-wide default from Settings. `nil` when it already follows it.
+    let onUseDefaultRendering: (() -> Void)?
     /// User tapped the close button.
     let onClose: () -> Void
 
@@ -110,6 +117,7 @@ public struct ReaderSettingsSheet: View {
 
     public init(
         theme: Binding<String?>,
+        selectedTheme: AppSettings.Theme? = nil,
         fontScale: Binding<Double>,
         brightness: Binding<Double>,
         appearance: Binding<ReaderAppearance>,
@@ -120,9 +128,11 @@ public struct ReaderSettingsSheet: View {
         fontScaleRange: ClosedRange<Double> = 0.7...1.6,
         fontScaleStep: Double = 0.1,
         onPersonnaliser: @escaping () -> Void,
+        onUseDefaultRendering: (() -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         self._theme = theme
+        self.selectedTheme = selectedTheme
         self._fontScale = fontScale
         self._brightness = brightness
         self._appearance = appearance
@@ -133,6 +143,7 @@ public struct ReaderSettingsSheet: View {
         self.fontScaleRange = fontScaleRange
         self.fontScaleStep = fontScaleStep
         self.onPersonnaliser = onPersonnaliser
+        self.onUseDefaultRendering = onUseDefaultRendering
         self.onClose = onClose
     }
 
@@ -158,7 +169,12 @@ public struct ReaderSettingsSheet: View {
                     .padding(.bottom, 7)
                 personnaliserButton
                     .padding(.horizontal, BooksSheetMetrics.contentPadding)
-                    .padding(.bottom, 25.7)
+                    .padding(.bottom, onUseDefaultRendering == nil ? 25.7 : 8)
+                if let onUseDefaultRendering {
+                    useDefaultRenderingButton(onUseDefaultRendering)
+                        .padding(.horizontal, BooksSheetMetrics.contentPadding)
+                        .padding(.bottom, 20)
+                }
             }
             .frame(maxWidth: .infinity)
             // Apple Books shows a clear horizontal seam between the
@@ -429,7 +445,7 @@ public struct ReaderSettingsSheet: View {
             ForEach(themeOptions) { option in
                 ThemeTile(
                     option: option,
-                    isSelected: option.key == theme,
+                    isSelected: selectedTheme.map { option.theme == $0 } ?? (option.key == theme),
                     isDarkVariant: isDarkVariant
                 ) {
                     Haptic.tap()
@@ -459,6 +475,28 @@ public struct ReaderSettingsSheet: View {
         .buttonStyle(SoftPressButtonStyle())
         .foregroundStyle(.primary)
         .accessibilityLabel("Customize Theme")
+    }
+}
+
+extension ReaderSettingsSheet {
+    /// "This leaf has its own rendering — use the default". Neutral, like
+    /// the rest of the sheet's chrome.
+    func useDefaultRenderingButton(_ action: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.tap()
+            action()
+        } label: {
+            VStack(spacing: 2) {
+                Text("This leaf has its own rendering")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("Use default rendering")
+                    .font(.footnote.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
     }
 }
 

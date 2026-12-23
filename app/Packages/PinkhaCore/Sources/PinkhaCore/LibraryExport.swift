@@ -48,6 +48,12 @@ public enum LibraryExport {
             try? fm.copyItem(at: couvertures,
                              to: contenu.appendingPathComponent("Covers", isDirectory: true))
         }
+        // Les images des blocs, même règle : la base n'a que leurs noms.
+        if let images = try? ImageStorage.directory(),
+           fm.fileExists(atPath: images.path) {
+            try? fm.copyItem(at: images,
+                             to: contenu.appendingPathComponent("Images", isDirectory: true))
+        }
 
         try Self.lisezMoi(horodatage: horodatage)
             .write(to: contenu.appendingPathComponent("LISEZ-MOI.txt"),
@@ -103,6 +109,7 @@ public enum LibraryExport {
 
           pinkha.db   toutes vos feuilles, livres et étagères
           Covers/     les images de couverture
+          Images/     les images insérées dans vos feuilles, en original
 
         pinkha.db est une base SQLite standard. N'importe quel lecteur
         SQLite peut l'ouvrir, aujourd'hui comme dans dix ans, même sans

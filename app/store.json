@@ -1,0 +1,63 @@
+{
+  "locales": {
+    "en-US": {
+      "subtitle": "Notes, books and shelves",
+      "description": "Pinkha is a calm place to write, and a structured place to keep what you write.\n\nLEAVES\nRich-text notes with headings, quotes, callouts, to-dos, code and embeds. Bold, italic, colours, and Markdown shortcuts as you type.\n\nBOOKS\nDatabases in the spirit of Notion: properties, filters, sorts, and table, board, gallery and calendar views. Every row can open as a leaf.\n\nSHELVES\nFolders that hold leaves and books together.\n\nYOURS, ON YOUR DEVICE\nNo account. Your library lives on your device, with automatic snapshots in your own iCloud Drive that you can restore from inside the app.\n\nBRING YOUR NOTES\nImport from Notion, Bear and Craft.",
+      "keywords": "notes,notebook,writing,database,journal,markdown,diary,planner,tasks,wiki,outline",
+      "support_url": "https://pinkha.app",
+      "marketing_url": "https://pinkha.app",
+      "privacy_policy_url": "https://pinkha.app/privacy",
+      "whats_new": {
+        "default": "Backup you can see, and restore from inside the app.\n\nThe Library's \"…\" menu now has a Backup view: your automatic iCloud snapshots are listed with what each one holds, and any of them can be restored in one tap — cover images included. Your current library is kept as a snapshot first, so a restore can always be undone."
+      }
+    }
+  },
+  "content_rights": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "category": "PRODUCTIVITY",
+  "age_rating": {
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "contests": "NONE",
+    "gamblingSimulated": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "horrorOrFearThemes": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "medicalOrTreatmentInformation": "NONE",
+    "profanityOrCrudeHumor": "NONE",
+    "sexualContentGraphicAndNudity": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealistic": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "advertising": false,
+    "ageAssurance": false,
+    "datingAndRelationships": false,
+    "gambling": false,
+    "healthOrWellnessTopics": false,
+    "lootBox": false,
+    "messagingAndChat": false,
+    "parentalControls": false,
+    "sharedLocation": false,
+    "socialMedia": false,
+    "socialMediaAgeRestricted": false,
+    "unrestrictedWebAccess": false,
+    "userGeneratedContent": false
+  },
+  "price": {
+    "tier": "free",
+    "base_territory": "FRA"
+  },
+  "review": {
+    "contact_first_name": "Gloire",
+    "contact_last_name": "Bikouta",
+    "contact_email": "$ASC_CONTACT_EMAIL",
+    "contact_phone": "$ASC_CONTACT_TELEPHONE",
+    "demo_account_required": false,
+    "notes": "Pinkha is a personal notes app: rich-text documents (\"leaves\"), Notion-style databases (\"books\") and folders (\"shelves\").\n\nNo account is needed. Everything is stored on the device, and the library starts empty: tap the Leaf button at the bottom of the Library tab to write a first note.\n\nOptional imports are in the Library's \"…\" menu → Import from…. The Notion import opens Notion's own sign-in page; it is not required to use the app. Backups are written to the user's own iCloud Drive and can be restored from the same menu → Backup."
+  },
+  "screenshots": {
+    "IOS": {
+      "APP_IPHONE_67": "Captures/iphone-6.9",
+      "APP_IPAD_PRO_3GEN_129": "Captures/ipad-13"
+    }
+  }
+}

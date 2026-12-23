@@ -26,12 +26,18 @@ use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf};
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon};
+use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 1;
+pub const BUNDLE_VERSION: u32 = 2;
+
+/// Version written for a bundle without image blocks: any Pinkha since
+/// sharing exists can read it. Version 2 adds image blocks, which an older
+/// app cannot decode — it then says "update the app" instead of failing.
+const PLAIN_BUNDLE_VERSION: u32 = 1;
 
 const LEAF_LINK: &str = "pinkha://leaf/";
 
@@ -46,6 +52,9 @@ pub struct LeafBundle {
     /// Cover file name → image bytes, base 64. Filled by the FFI layer.
     #[serde(default)]
     pub covers: BTreeMap<String, String>,
+    /// Image-block file name → original bytes, base 64. Filled by the FFI.
+    #[serde(default)]
+    pub images: BTreeMap<String, String>,
 }
 
 /// A cover stored as a file next to the database (not a preset, not a URL).
@@ -119,10 +128,15 @@ pub fn collect_bundle(uow: &dyn UnitOfWork, root: Uuid) -> Result<LeafBundle, Pi
     }
     Ok(LeafBundle {
         format: BUNDLE_FORMAT.to_string(),
-        version: BUNDLE_VERSION,
+        version: if leaves.iter().any(|l| has_image(&l.blocks)) {
+            BUNDLE_VERSION
+        } else {
+            PLAIN_BUNDLE_VERSION
+        },
         root,
         leaves,
         covers: BTreeMap::new(),
+        images: BTreeMap::new(),
     })
 }
 
@@ -148,7 +162,45 @@ fn remap_runs(runs: &mut [InlineText], ids: &HashMap<Uuid, Uuid>) {
     }
 }
 
+fn has_image(blocks: &[Block]) -> bool {
+    blocks
+        .iter()
+        .any(|b| matches!(b.content, BlockContent::Image { .. }) || has_image(&b.children))
+}
+
+/// Every image file the bundle's leaves show, once each — what the FFI
+/// layer reads into `images` before writing the file.
+pub fn image_files(bundle: &LeafBundle) -> Vec<String> {
+    fn walk(blocks: &[Block], out: &mut Vec<String>) {
+        for block in blocks {
+            if let BlockContent::Image { file, .. } = &block.content
+                && !out.contains(file)
+            {
+                out.push(file.clone());
+            }
+            walk(&block.children, out);
+        }
+    }
+    let mut out = Vec::new();
+    for leaf in &bundle.leaves {
+        walk(&leaf.blocks, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
 fn remap_blocks(blocks: &mut [Block], ids: &HashMap<Uuid, Uuid>) {
+    remap_blocks_with_images(blocks, ids, &HashMap::new());
+}
+
+/// `images` maps each image file of the bundle to the name it was saved
+/// under on this device; an image missing from it keeps its old name and
+/// shows as "not found" rather than vanishing with its caption.
+fn remap_blocks_with_images(
+    blocks: &mut [Block],
+    ids: &HashMap<Uuid, Uuid>,
+    images: &HashMap<String, String>,
+) {
     for block in blocks.iter_mut() {
         // Block ids are drawn anew too: importing one's own file must not put
         // two blocks with one id in the same library.
@@ -190,9 +242,22 @@ fn remap_blocks(blocks: &mut [Block], ids: &HashMap<Uuid, Uuid>) {
                     styles: vec![],
                 }]);
             }
-            BlockContent::Divider | BlockContent::Breadcrumb | BlockContent::Code { .. } => {}
+            // The caption may link to other leaves; the file itself is renamed
+            // on import, with the other images of the bundle.
+            BlockContent::Image { file, caption, .. } => {
+                if let Some(saved) = images.get(file.as_str()) {
+                    *file = saved.clone();
+                }
+                remap_runs(caption, ids)
+            }
+            // A verse points at the ONT site, never at a leaf: nothing to remap.
+            BlockContent::Divider
+            | BlockContent::Breadcrumb
+            | BlockContent::Code { .. }
+            | BlockContent::Verse { .. }
+            | BlockContent::Raw { .. } => {}
         }
-        remap_blocks(&mut block.children, ids);
+        remap_blocks_with_images(&mut block.children, ids, images);
     }
 }
 
@@ -231,6 +296,7 @@ pub fn import_bundle(
     uow: &dyn UnitOfWork,
     bundle: LeafBundle,
     covers: &HashMap<String, String>,
+    images: &HashMap<String, String>,
 ) -> Result<Uuid, PinkhaError> {
     check_bundle(&bundle)?;
     let ids: HashMap<Uuid, Uuid> = bundle
@@ -261,7 +327,7 @@ pub fn import_bundle(
             Some(c) if is_local_cover(&c) => covers.get(&c).cloned(),
             other => other,
         };
-        remap_blocks(&mut leaf.blocks, &ids);
+        remap_blocks_with_images(&mut leaf.blocks, &ids, images);
         uow.leaves().save(&leaf)?;
     }
     Ok(new_root)
@@ -309,10 +375,15 @@ fn blocks_to_markdown(
                 let hashes = "#".repeat((*level as usize + 1).clamp(2, 6));
                 format!("{hashes} {}", runs_to_markdown(text))
             }
-            BlockContent::Quote { icon, text } => match icon {
-                Some(i) => format!("{indent}> {i} {}", runs_to_markdown(text)),
-                None => format!("{indent}> {}", runs_to_markdown(text)),
-            },
+            // An SF Symbol icon is a name only the app can draw: outside it,
+            // the callout keeps its words and drops the icon.
+            BlockContent::Quote {
+                icon: Some(i),
+                text,
+            } if !i.is_empty() && !is_symbol_icon(i) => {
+                format!("{indent}> {i} {}", runs_to_markdown(text))
+            }
+            BlockContent::Quote { text, .. } => format!("{indent}> {}", runs_to_markdown(text)),
             BlockContent::Todo { text, done } => {
                 format!(
                     "{indent}- [{}] {}",
@@ -325,6 +396,13 @@ fn blocks_to_markdown(
                 format!("{indent}1. {}", runs_to_markdown(runs))
             }
             BlockContent::Code { language, text } => format!("```{language}\n{text}\n```"),
+            // Markdown cannot carry a local file: the caption stands in.
+            BlockContent::Image { caption, .. } if plain(caption).trim().is_empty() => {
+                format!("{indent}🖼 Image")
+            }
+            BlockContent::Image { caption, .. } => {
+                format!("{indent}🖼 {}", runs_to_markdown(caption))
+            }
             BlockContent::Divider => "---".to_string(),
             BlockContent::Leaf { id } => format!(
                 "{indent}→ {}",
@@ -332,11 +410,41 @@ fn blocks_to_markdown(
             ),
             BlockContent::Embed { url } if url.starts_with("pinkha://") => continue,
             BlockContent::Embed { url } => format!("{indent}{url}"),
+            BlockContent::Verse { reference, passage } => {
+                match verse_to_markdown(reference, passage.as_ref(), &indent) {
+                    Some(quote) => quote,
+                    None => continue,
+                }
+            }
+            // Already Markdown: shared as it was written.
+            BlockContent::Raw { markdown } => format!("{indent}{markdown}"),
             BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
         };
         out.push(line);
         blocks_to_markdown(&block.children, depth + 1, title_of_leaf, out);
     }
+}
+
+/// A verse block as a quotation, followed by where it comes from: the
+/// attribution and the link travel with the text, wherever it is pasted.
+/// `None` for a reference that names no passage (nothing to point at).
+fn verse_to_markdown(
+    reference: &str,
+    passage: Option<&VersePassage>,
+    indent: &str,
+) -> Option<String> {
+    let parsed = VerseReference::parse(reference).ok()?;
+    let source = match passage {
+        Some(p) => format!("{}, {ONT_ATTRIBUTION}", p.label()),
+        None => ONT_ATTRIBUTION.to_string(),
+    };
+    let mut lines = Vec::new();
+    if let Some(p) = passage {
+        lines.push(format!("{indent}> {}", p.plain_text()));
+        lines.push(format!("{indent}>"));
+    }
+    lines.push(format!("{indent}> — {source} · {}", parsed.web_url()));
+    Some(lines.join("\n"))
 }
 
 /// The leaf as Markdown, for any app that is not Pinkha. Sub-pages appear as
@@ -410,6 +518,29 @@ mod tests {
         assert_eq!(
             md,
             "# Title\n\n## Part\n\n**bold** and [site](https://example.com)\n\n- [x] done\n\n- item\n\n> 💡 tip\n\n```rust\nfn main() {}\n```\n\n---\n"
+        );
+    }
+
+    #[test]
+    fn markdown_drops_a_symbol_icon_but_keeps_an_emoji() {
+        let mut leaf = Leaf::new(vec![]);
+        leaf.blocks = vec![
+            block(BlockContent::Quote {
+                icon: Some("sf:lightbulb.fill".into()),
+                text: vec![run("symbol", vec![])],
+            }),
+            block(BlockContent::Quote {
+                icon: Some("💡".into()),
+                text: vec![run("emoji", vec![])],
+            }),
+            block(BlockContent::Quote {
+                icon: Some(String::new()),
+                text: vec![run("blank", vec![])],
+            }),
+        ];
+        assert_eq!(
+            leaf_to_markdown(&leaf, &|_| None),
+            "> symbol\n\n> 💡 emoji\n\n> blank\n"
         );
     }
 

@@ -54,8 +54,28 @@ public final class TabManager {
     public private(set) var recentlyViewed: [String] = []
     @ObservationIgnored private let recentlyViewedCapacity = 50
 
-    @ObservationIgnored private let persistenceKey = "com.pinkha.openTabs.v1"
-    @ObservationIgnored private let recentlyViewedKey = "com.pinkha.recentlyViewed.v1"
+    /// Which library the lists belong to: `nil` for the classic one,
+    /// `vault.<key>` for a vault. Each keeps its own persisted lists — a
+    /// leaf id of one library means nothing in the other.
+    @ObservationIgnored private var libraryScope: String?
+    private var persistenceKey: String { scoped("com.pinkha.openTabs.v1") }
+    private var recentlyViewedKey: String { scoped("com.pinkha.recentlyViewed.v1") }
+
+    private func scoped(_ key: String) -> String {
+        libraryScope.map { "\(key).\($0)" } ?? key
+    }
+
+    /// Moves to another library (PHASE-2-VAULT-APP § 6.1): drops every tab
+    /// and view model of the current one — without persisting the empty
+    /// lists over its own — and loads the other's recently viewed.
+    public func switchLibrary(scope: String?) {
+        guard scope != libraryScope else { return }
+        libraryScope = scope
+        openTabs.removeAll()
+        vmCache.removeAll()
+        recentlyClosed.removeAll()
+        recentlyViewed = UserDefaults.standard.array(forKey: recentlyViewedKey) as? [String] ?? []
+    }
 
     public init() {
         if let saved = UserDefaults.standard.array(forKey: recentlyViewedKey) as? [String] {
@@ -144,6 +164,14 @@ public final class TabManager {
     /// Wipes every tab — used by the "Close all" affordance in the
     /// switcher's bottom toolbar. All closed docs go onto the undo
     /// stack so a misplaced tap can still be recovered.
+    /// Files of the vault changed elsewhere (PHASE-2-VAULT-APP § 3.5): the
+    /// open editors of those leaves reload, unless the user is typing.
+    public func vaultFilesChanged(leafIds: Set<String>) {
+        for (id, vm) in vmCache where leafIds.contains(id) {
+            vm.reloadAfterExternalChange()
+        }
+    }
+
     public func closeAll() {
         let closed = openTabs.map(\.leafId)
         openTabs.removeAll()

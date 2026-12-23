@@ -25,7 +25,10 @@ impl PinkhaApi {
     /// Returns the full book as a JSON string.
     pub fn get_book_json(&self, id: String) -> Result<String, PinkhaError> {
         let uuid = parse_uuid(&id)?;
-        let db = book_use_cases::get_book(&self.uow(), uuid).map_err(PinkhaError::from)?;
+        // Each row carries its leaf, however it was bound, and a bound row
+        // its leaf's dates.
+        let db =
+            book_use_cases::load_book_for_reading(&self.uow(), uuid).map_err(PinkhaError::from)?;
         serde_json::to_string(&db).map_err(|e| PinkhaError::Storage {
             detail: e.to_string(),
         })
@@ -139,7 +142,8 @@ impl PinkhaApi {
         let book_uuid = parse_uuid(&book_id)?;
         let leaf_uuid = parse_uuid(&leaf_id)?;
         let values: HashMap<Uuid, PropertyValue> = parse_json(&values_json)?;
-        let entry = book_use_cases::add_entry_with_leaf(&self.uow(), book_uuid, values, leaf_uuid)
+        // Through book_leaf_sync: the row keeps the leaf's own dates.
+        let entry = use_cases::attach_leaf_to_book(&self.uow(), book_uuid, leaf_uuid, values)
             .map_err(PinkhaError::from)?;
         Ok(entry.id.to_string())
     }
@@ -347,6 +351,15 @@ impl PinkhaApi {
         let book_uuid = parse_uuid(&book_id)?;
         let view_uuid = parse_uuid(&view_id)?;
         book_use_cases::delete_view(&self.uow(), book_uuid, view_uuid).map_err(PinkhaError::from)
+    }
+
+    /// Remembers the view the reader has open in the book. The book
+    /// reopens on it, and its leaves page in its order from anywhere.
+    pub fn set_active_view(&self, book_id: String, view_id: String) -> Result<(), PinkhaError> {
+        let book_uuid = parse_uuid(&book_id)?;
+        let view_uuid = parse_uuid(&view_id)?;
+        book_use_cases::set_active_view(&self.uow(), book_uuid, view_uuid)
+            .map_err(PinkhaError::from)
     }
 
     /// Runs the filters and sorts defined on a view and returns matching entries

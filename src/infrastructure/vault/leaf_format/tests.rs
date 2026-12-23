@@ -1,0 +1,564 @@
+//! Unit tests of the leaf codec as a whole: `write_leaf` and `parse_leaf`
+//! on hand-built leaves and files.
+
+/// #454: a block that opens with a link whose label looks like block syntax.
+/// After `> `, `[!…` is the header of an Obsidian callout: `> [!](…)` read
+/// back raw. Quotes, callouts, every list kind and the paragraph, nested in
+/// a quote too.
+#[test]
+fn blocks_that_open_with_a_callout_like_link_round_trip() {
+    let labels = [
+        "!", "!note", "!x|y", "!verse", "!tip] x", "!note]-", "!💡", " ", "x", "X", "/", "^1",
+        "[x]", "] ", "]\t", "]", "] x", "x] ", "\\] ",
+    ];
+    let urls = [
+        format!("pinkha://leaf/{}", Uuid::from_u128(0x4444)),
+        "https://example.org".to_string(),
+    ];
+    let mut failures = Vec::new();
+    for label in labels {
+        for url in &urls {
+            let runs = vec![InlineText {
+                content: label.into(),
+                styles: vec![InlineStyle::Link(url.clone())],
+            }];
+            let mut nested = Block::new(BlockContent::Quote {
+                icon: None,
+                text: text("outer"),
+            });
+            nested.children.push(Block::new(BlockContent::Quote {
+                icon: None,
+                text: runs.clone(),
+            }));
+            let mut leaf = Leaf::new(vec![]);
+            leaf.id = Uuid::from_u128(11);
+            leaf.add_block(BlockContent::Quote {
+                icon: None,
+                text: runs.clone(),
+            });
+            leaf.add_block(BlockContent::Quote {
+                icon: Some("💡".into()),
+                text: runs.clone(),
+            });
+            leaf.add_block(BlockContent::BulletedListItem(runs.clone()));
+            leaf.add_block(BlockContent::Todo {
+                text: runs.clone(),
+                done: true,
+            });
+            leaf.add_block(BlockContent::NumberedListItem(runs.clone()));
+            leaf.add_block(BlockContent::Text(runs.clone()));
+            leaf.blocks.push(nested);
+            let links = LinkTable::default();
+            let written = write(&leaf, "Sans titre", &links, None);
+            let parsed = parse(&written, "Sans titre", &links);
+            if let Some(difference) =
+                equivalence::leaf_difference(&leaf, &parsed.leaf, &Default::default())
+            {
+                failures.push(format!("[{label:?}]({url}): {difference}"));
+            } else if write(&parsed.leaf, "Sans titre", &links, None) != written {
+                failures.push(format!("[{label:?}]({url}): not a fixed point"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// #429: a link label that starts like a syntax (`#a1`, a tag) after a
+/// letter. The writer judged the `#` by the letter before it, the reader by
+/// the `[` it actually follows — and read a tag. Every character that opens
+/// something at the start of a label, in the title and in the body.
+#[test]
+fn link_labels_that_start_like_a_syntax_round_trip() {
+    let known = Uuid::from_u128(0x1111);
+    let mut links = LinkTable::default();
+    links.leaves.insert(
+        known,
+        LinkTarget {
+            path: "Pain".into(),
+            title: "Pain".into(),
+            is_subpage: false,
+        },
+    );
+    let urls = [
+        format!("pinkha://leaf/{known}"),
+        format!("pinkha://leaf/{}", Uuid::from_u128(0x4444)),
+        "https://example.org".to_string(),
+    ];
+    let starts = [
+        "#a1", "#mot ", "^abc", "^[x]", "!x", "![[y]]", "[x]", "|x", "==x==", "%%x%%", "$x$",
+        "&amp;", "*x*", "_x_", "~~x~~", "`x`", "<u>", "-x", "+x", "1. x", "> x", "[[Pain]]",
+        "[^1]",
+    ];
+    for before in ["", "mot", "mot ", "**"] {
+        for start in starts {
+            for url in &urls {
+                let runs = vec![
+                    InlineText {
+                        content: before.into(),
+                        styles: vec![],
+                    },
+                    InlineText {
+                        content: start.into(),
+                        styles: vec![InlineStyle::Link(url.clone())],
+                    },
+                ];
+                let mut leaf = Leaf::new(runs.clone());
+                leaf.id = Uuid::from_u128(10);
+                leaf.add_block(BlockContent::Text(runs.clone()));
+                leaf.add_block(BlockContent::NumberedListItem(runs.clone()));
+                leaf.add_block(BlockContent::Heading {
+                    text: runs.clone(),
+                    level: 2,
+                });
+                // The file name the store would give this title.
+                let stem = crate::infrastructure::vault::file_name::file_stem_for_title(&format!(
+                    "{before}{start}"
+                ));
+                let written = write(&leaf, &stem, &links, None);
+                let parsed = parse(&written, &stem, &links);
+                assert_eq!(
+                    equivalence::leaf_difference(&leaf, &parsed.leaf, &Default::default()),
+                    None,
+                    "{before:?} + [{start:?}]({url})\n{written}"
+                );
+                assert_eq!(write(&parsed.leaf, &stem, &links, None), written);
+            }
+        }
+    }
+}
+
+use std::collections::HashMap;
+
+use chrono::FixedOffset;
+use uuid::Uuid;
+
+use super::*;
+use crate::domain::book::{Book, Property, PropertyType, PropertyValue};
+use crate::domain::leaf::{InlineStyle, InlineText};
+use crate::infrastructure::vault::book_format::{
+    NoRelationLinks, read_row, row_frontmatter, row_keys,
+};
+
+fn paris() -> FixedOffset {
+    FixedOffset::east_opt(3600).unwrap_or(FixedOffset::east_opt(0).expect("utc"))
+}
+
+fn text(s: &str) -> Vec<InlineText> {
+    vec![InlineText {
+        content: s.into(),
+        styles: vec![],
+    }]
+}
+
+fn parse(source: &str, stem: &str, links: &LinkTable) -> ParsedLeaf {
+    let zone = paris();
+    let ctx = ParseContext {
+        file_stem: stem,
+        relative_path: &format!("{stem}.md"),
+        zone: &zone,
+        links,
+        shelf_id: None,
+        parent_leaf_id: None,
+    };
+    parse_leaf(source, &ctx).expect("reads")
+}
+
+fn write(leaf: &Leaf, stem: &str, links: &LinkTable, previous: Option<&ParsedLeaf>) -> String {
+    let zone = paris();
+    let refs = previous.map(|p| p.block_refs.clone()).unwrap_or_default();
+    let ctx = WriteContext {
+        file_stem: stem,
+        zone: &zone,
+        links,
+        block_refs: &refs,
+        previous: previous.map(|p| &p.source),
+        deleted_at: previous.and_then(|p| p.deleted_at.as_deref()),
+        row: None,
+    };
+    write_leaf(leaf, &ctx)
+}
+
+#[test]
+fn a_new_leaf_is_written_in_canonical_form() {
+    let mut leaf = Leaf::new(text("Journal"));
+    leaf.id = Uuid::from_u128(1);
+    leaf.created_at = Some("2026-12-16T08:30:00+00:00".into());
+    leaf.add_block(BlockContent::Text(text("Bonjour.")));
+    leaf.add_block(BlockContent::BulletedListItem(text("un")));
+    leaf.add_block(BlockContent::BulletedListItem(text("deux")));
+    leaf.add_block(BlockContent::NumberedListItem(text("premier")));
+    leaf.add_block(BlockContent::NumberedListItem(text("second")));
+    assert_eq!(
+        write(&leaf, "Journal", &LinkTable::default(), None),
+        "---\nid: 00000000-0000-0000-0000-000000000001\ncreated: 2026-12-16T09:30\n\
+         pinkha_created: 2026-12-16T09:30:00+01:00\n---\n\nBonjour.\n\n- un\n- deux\n\n\
+         1. premier\n2. second\n"
+    );
+}
+
+#[test]
+fn an_edited_paragraph_is_the_only_change() {
+    let source = "---\nid: 00000000-0000-0000-0000-000000000002\ntags:\n  - a   \n---\n\n\
+                  * a list Obsidian wrote\n* with stars\n\n\n| t | a |\n|---|---|\n\nOld text.\n\n\nTail.";
+    let parsed = parse(source, "Note", &LinkTable::default());
+    let mut leaf = parsed.leaf.clone();
+    let index = leaf
+        .blocks
+        .iter()
+        .position(|b| matches!(&b.content, BlockContent::Text(t) if t[0].content == "Old text."))
+        .expect("the paragraph");
+    leaf.blocks[index].content = BlockContent::Text(text("New text."));
+    let written = write(&leaf, "Note", &LinkTable::default(), Some(&parsed));
+    assert_eq!(written, source.replace("Old text.", "New text."));
+}
+
+#[test]
+fn a_removed_block_takes_its_separator_and_a_new_one_gets_the_canonical_one() {
+    let source = "---\nid: 00000000-0000-0000-0000-000000000003\n---\n\nA.\n\n\nB.\n\nC.\n";
+    let parsed = parse(source, "N", &LinkTable::default());
+    let mut leaf = parsed.leaf.clone();
+    leaf.blocks.remove(1);
+    leaf.add_block(BlockContent::Divider);
+    let written = write(&leaf, "N", &LinkTable::default(), Some(&parsed));
+    assert_eq!(
+        written,
+        "---\nid: 00000000-0000-0000-0000-000000000003\n---\n\nA.\n\nC.\n\n---\n"
+    );
+}
+
+#[test]
+fn block_references_are_kept_and_placed_as_obsidian_does() {
+    let source = "---\nid: 00000000-0000-0000-0000-000000000004\n---\n\nPara ^p1\n\n\
+                  - item ^i1\n\n> quoted\n\n^q1\n";
+    let parsed = parse(source, "N", &LinkTable::default());
+    let mut refs: Vec<&str> = parsed.block_refs.values().map(String::as_str).collect();
+    refs.sort_unstable();
+    assert_eq!(refs, vec!["i1", "p1", "q1"]);
+    let leaf_id = parsed.leaf.id;
+    assert_eq!(
+        parsed.leaf.blocks[0].id,
+        block_id_for_reference(leaf_id, "p1")
+    );
+    assert_eq!(
+        parsed.leaf.blocks[2].id,
+        block_id_for_reference(leaf_id, "q1")
+    );
+    let mut fresh = parsed.clone();
+    fresh.source.text.clear();
+    let zone = paris();
+    let ctx = WriteContext {
+        file_stem: "N",
+        zone: &zone,
+        links: &LinkTable::default(),
+        block_refs: &parsed.block_refs,
+        previous: None,
+        deleted_at: None,
+        row: None,
+    };
+    assert_eq!(write_leaf(&parsed.leaf, &ctx), source);
+}
+
+#[test]
+fn reading_a_note_without_frontmatter_writes_nothing_until_it_changes() {
+    let source = "Just a line from Obsidian.";
+    let parsed = parse(source, "Plain", &LinkTable::default());
+    assert!(!parsed.has_stored_id);
+    assert_eq!(parsed.leaf.id, provisional_leaf_id("Plain.md"));
+    assert_eq!(
+        write(&parsed.leaf, "Plain", &LinkTable::default(), Some(&parsed)),
+        source
+    );
+    let mut leaf = parsed.leaf.clone();
+    leaf.locked = true;
+    assert_eq!(
+        write(&leaf, "Plain", &LinkTable::default(), Some(&parsed)),
+        format!(
+            "---\nid: {}\npinkha_locked: true\n---\n\nJust a line from Obsidian.",
+            parsed.leaf.id
+        )
+    );
+}
+
+#[test]
+fn a_title_renamed_in_obsidian_gives_way_to_the_file_name() {
+    let source = "---\nid: 00000000-0000-0000-0000-000000000005\ntitle: \"Old: **name**\"\n---\n";
+    let agreeing = parse(source, "Old- name", &LinkTable::default());
+    assert!(!agreeing.edited_outside);
+    assert!(
+        agreeing
+            .leaf
+            .title
+            .iter()
+            .any(|r| r.styles == vec![InlineStyle::Bold])
+    );
+    let renamed = parse(source, "New name", &LinkTable::default());
+    assert!(renamed.edited_outside);
+    assert_eq!(renamed.leaf.title, text("New name"));
+    let written = write(
+        &renamed.leaf,
+        "New name",
+        &LinkTable::default(),
+        Some(&renamed),
+    );
+    assert_eq!(
+        written,
+        "---\nid: 00000000-0000-0000-0000-000000000005\n---\n"
+    );
+}
+
+#[test]
+fn a_wall_clock_edited_in_obsidian_wins_and_both_keys_are_rewritten() {
+    let source = "---\nid: 00000000-0000-0000-0000-000000000006\ncreated: 2026-12-16T11:00\n\
+                  pinkha_created: 2026-12-16T09:30:00+01:00\n---\n";
+    let parsed = parse(source, "N", &LinkTable::default());
+    assert!(parsed.edited_outside);
+    assert_eq!(
+        parsed.leaf.created_at.as_deref(),
+        Some("2026-12-16T11:00:00+01:00")
+    );
+    let written = write(&parsed.leaf, "N", &LinkTable::default(), Some(&parsed));
+    assert_eq!(
+        written,
+        "---\nid: 00000000-0000-0000-0000-000000000006\ncreated: 2026-12-16T11:00\n\
+         pinkha_created: 2026-12-16T11:00:00+01:00\n---\n"
+    );
+}
+
+#[test]
+fn invalid_frontmatter_is_a_typed_error() {
+    let zone = paris();
+    let links = LinkTable::default();
+    let ctx = ParseContext {
+        file_stem: "N",
+        relative_path: "N.md",
+        zone: &zone,
+        links: &links,
+        shelf_id: None,
+        parent_leaf_id: None,
+    };
+    assert!(matches!(
+        parse_leaf("---\nkey: [unclosed\n---\n", &ctx),
+        Err(VaultFormatError::InvalidYaml(_))
+    ));
+    assert!(matches!(
+        parse_leaf("---\n- a list\n---\n", &ctx),
+        Err(VaultFormatError::InvalidValue { .. })
+    ));
+}
+
+#[test]
+fn a_json_frontmatter_is_rewritten_whole_when_it_changes() {
+    let source = "---\n{\"id\": \"00000000-0000-0000-0000-000000000007\", \"tags\": [\"x\"]}\n---\n\nBody.\n";
+    let parsed = parse(source, "N", &LinkTable::default());
+    assert_eq!(parsed.leaf.id, Uuid::from_u128(7));
+    assert_eq!(
+        write(&parsed.leaf, "N", &LinkTable::default(), Some(&parsed)),
+        source
+    );
+    let mut leaf = parsed.leaf.clone();
+    leaf.locked = true;
+    assert_eq!(
+        write(&leaf, "N", &LinkTable::default(), Some(&parsed)),
+        "---\nid: 00000000-0000-0000-0000-000000000007\npinkha_locked: true\ntags:\n  - x\n---\n\nBody.\n"
+    );
+}
+
+#[test]
+fn row_values_are_written_and_read_with_the_book_codec() {
+    let status = Property::new("Statut", PropertyType::Selection(vec![]));
+    let pages = Property::new("Pages", PropertyType::Number);
+    let book = Book::new(
+        text("Lectures"),
+        vec![
+            Property::new("Titre", PropertyType::Title),
+            status.clone(),
+            pages.clone(),
+        ],
+    );
+    let mut values = HashMap::new();
+    values.insert(status.id, PropertyValue::Selection(Some("Lu".into())));
+    values.insert(pages.id, PropertyValue::Number(412.0));
+    let entries = row_frontmatter(&book, &values, &NoRelationLinks);
+    let keys = row_keys(&book);
+    let mut leaf = Leaf::new(text("Dune"));
+    leaf.id = Uuid::from_u128(8);
+    let zone = paris();
+    let links = LinkTable::default();
+    let empty = HashMap::new();
+    fn ctx<'a>(
+        zone: &'a FixedOffset,
+        links: &'a LinkTable,
+        refs: &'a HashMap<Uuid, String>,
+        keys: &'a [String],
+        previous: Option<&'a LeafSource>,
+        entries: &'a [(String, FrontmatterValue)],
+    ) -> WriteContext<'a> {
+        WriteContext {
+            file_stem: "Dune",
+            zone,
+            links,
+            block_refs: refs,
+            previous,
+            deleted_at: None,
+            row: Some(RowFrontmatter { keys, entries }),
+        }
+    }
+    let ctx = |previous, entries| ctx(&zone, &links, &empty, &keys, previous, entries);
+    let written = write_leaf(&leaf, &ctx(None, &entries));
+    assert_eq!(
+        written,
+        "---\nid: 00000000-0000-0000-0000-000000000008\nStatut: Lu\nPages: 412\n---\n"
+    );
+    let parsed = parse(&written, "Dune", &links);
+    let row = read_row(
+        &book,
+        &parsed.frontmatter,
+        &parsed.leaf.title,
+        &NoRelationLinks,
+        &zone,
+    );
+    assert_eq!(
+        row.values.get(&pages.id),
+        Some(&PropertyValue::Number(412.0))
+    );
+    // Unchanged: the file is given back. An emptied cell loses its key.
+    assert_eq!(
+        write_leaf(&parsed.leaf, &ctx(Some(&parsed.source), &entries)),
+        written
+    );
+    values.remove(&status.id);
+    let fewer = row_frontmatter(&book, &values, &NoRelationLinks);
+    assert_eq!(
+        write_leaf(&parsed.leaf, &ctx(Some(&parsed.source), &fewer)),
+        "---\nid: 00000000-0000-0000-0000-000000000008\nPages: 412\n---\n"
+    );
+
+    // A row written in the older always-double-quoted style: its values are
+    // unchanged, so its lines are given back as they are, quotes included.
+    // Only a key whose value changes is written again, in the new form.
+    let old_style =
+        "---\nid: 00000000-0000-0000-0000-000000000008\nStatut: \"Lu\"\nPages: 412\n---\n";
+    let parsed = parse(old_style, "Dune", &links);
+    let mut leaf = parsed.leaf.clone();
+    assert_eq!(
+        write_leaf(&leaf, &ctx(Some(&parsed.source), &entries)),
+        old_style
+    );
+    leaf.locked = true;
+    assert_eq!(
+        write_leaf(&leaf, &ctx(Some(&parsed.source), &entries)),
+        "---\nid: 00000000-0000-0000-0000-000000000008\npinkha_locked: true\nStatut: \"Lu\"\nPages: 412\n---\n"
+    );
+    values.insert(pages.id, PropertyValue::Number(413.0));
+    values.insert(status.id, PropertyValue::Selection(Some("À lire".into())));
+    let changed = row_frontmatter(&book, &values, &NoRelationLinks);
+    assert_eq!(
+        write_leaf(&parsed.leaf, &ctx(Some(&parsed.source), &changed)),
+        "---\nid: 00000000-0000-0000-0000-000000000008\nStatut: À lire\nPages: 413\n---\n"
+    );
+}
+
+#[test]
+fn leaf_inline_markdown_serves_the_book_codec() {
+    let inline = LeafInline {
+        links: &LinkTable::default(),
+    };
+    let runs = vec![
+        InlineText {
+            content: "Mes ".into(),
+            styles: vec![],
+        },
+        InlineText {
+            content: "lectures".into(),
+            styles: vec![InlineStyle::Bold],
+        },
+        InlineText {
+            content: "\nà venir".into(),
+            styles: vec![],
+        },
+    ];
+    let markdown = inline.markdown_of(&runs);
+    assert_eq!(markdown, "Mes **lectures**<br>à venir");
+    assert_eq!(inline.runs_of(&markdown), runs);
+}
+
+#[test]
+fn markers_for_targets_the_vault_does_not_have() {
+    let mut leaf = Leaf::new(text("N"));
+    leaf.id = Uuid::from_u128(9);
+    let missing = Uuid::from_u128(77);
+    leaf.add_block(BlockContent::Leaf { id: missing });
+    leaf.add_block(BlockContent::Book { id: missing });
+    leaf.add_block(BlockContent::Embed {
+        url: "not a url".into(),
+    });
+    let links = LinkTable::default();
+    let written = write(&leaf, "N", &links, None);
+    assert!(written.contains("<!-- pinkha:leaf id=\"00000000-0000-0000-0000-00000000004d\" -->"));
+    assert!(written.contains("<!-- pinkha:book id=\"00000000-0000-0000-0000-00000000004d\" -->"));
+    assert!(written.contains("<!-- pinkha:embed url=\"not a url\" -->"));
+    let parsed = parse(&written, "N", &links);
+    assert_eq!(
+        equivalence::leaf_difference(&leaf, &parsed.leaf, &Default::default()),
+        None
+    );
+}
+
+#[test]
+fn unknown_markers_and_odd_forms_stay_raw() {
+    let source = "<!-- pinkha:future x=\"1\" -->\n\n<!-- pinkha:leaf id=\"bad\" -->\n\n\
+                  <!-- a comment\nover lines -->\n\nTitle\n===\n\n    indented code\n\n\
+                  ```\nnever closed\n";
+    let parsed = parse(source, "N", &LinkTable::default());
+    assert!(
+        parsed
+            .leaf
+            .blocks
+            .iter()
+            .all(|b| matches!(b.content, BlockContent::Raw { .. }))
+    );
+    assert_eq!(parsed.leaf.blocks.len(), 6);
+    assert_eq!(
+        write(&parsed.leaf, "N", &LinkTable::default(), Some(&parsed)),
+        source
+    );
+}
+
+/// A skin-toned icon is a longer string, not a new kind of icon: one person
+/// (base + modifier), two people (a ZWJ sequence with a modifier on each
+/// person) and a gendered one (modifier, ZWJ, sign, VS16). Each must leave
+/// the frontmatter and a callout header exactly as it went in.
+#[test]
+fn skin_toned_icons_round_trip_through_the_vault() {
+    let icons = [
+        "\u{1F44B}\u{1F3FD}",
+        "\u{1F9D1}\u{1F3FD}\u{200D}\u{1F91D}\u{200D}\u{1F9D1}\u{1F3FD}",
+        "\u{1F64B}\u{1F3FF}\u{200D}\u{2640}\u{FE0F}",
+    ];
+    for icon in icons {
+        let mut leaf = Leaf::new(text("Équipe"));
+        leaf.id = Uuid::from_u128(0x70);
+        leaf.icon = Some(icon.into());
+        leaf.add_block(BlockContent::Quote {
+            icon: Some(icon.into()),
+            text: text("Bienvenue"),
+        });
+        let links = LinkTable::default();
+        let written = write(&leaf, "Équipe", &links, None);
+        let parsed = parse(&written, "Équipe", &links);
+        assert_eq!(
+            parsed.leaf.icon.as_deref(),
+            Some(icon),
+            "frontmatter: {written}"
+        );
+        assert!(
+            matches!(&parsed.leaf.blocks[0].content,
+                     BlockContent::Quote { icon: Some(i), .. } if i == icon),
+            "callout header: {written}"
+        );
+        assert_eq!(
+            write(&parsed.leaf, "Équipe", &links, Some(&parsed)),
+            written
+        );
+    }
+}

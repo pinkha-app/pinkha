@@ -19,23 +19,16 @@ public enum CoverImageStorage {
         return dir
     }
 
-    /// Writes `data` for the given doc and returns the short filename
-    /// to persist on the meta row. Slashes in `leafId` are flattened
-    /// since the on-disk filename can't carry them.
-    @discardableResult
-    public static func write(data: Data, leafId: String, fileExtension: String) throws -> String {
-        let directory = try directory()
-        let name = leafId.replacingOccurrences(of: "/", with: "-") + "." + fileExtension
-        let url = directory.appendingPathComponent(name)
-        try data.write(to: url, options: .atomic)
+    /// Writes a cover as `<baseName>.<ext>` and returns that name, the
+    /// short string the leaf or book stores. The picture goes through
+    /// `VaultImageEncoder` first, like an image block: HEIC/TIFF become
+    /// JPEG, location is removed, and the extension follows the bytes.
+    /// Slashes in `baseName` are flattened: a file name cannot carry them.
+    /// Re-encoding is slow: call it off the main thread.
+    public static func save(_ data: Data, baseName: String, fileExtension: String) throws -> String {
+        let prepared = try VaultImageEncoder.prepare(data, fileExtension: fileExtension)
+        let name = baseName.replacingOccurrences(of: "/", with: "-") + "." + prepared.fileExtension
+        try prepared.data.write(to: try directory().appendingPathComponent(name), options: .atomic)
         return name
-    }
-
-    /// Normalizes a file extension to one of the supported cover
-    /// image formats. Anything outside the allow-list maps to "jpg"
-    /// — matches the JPEG that PhotosPicker hands us by default.
-    public static func normalizeExtension(_ ext: String) -> String {
-        let cleaned = ext.lowercased()
-        return ["jpg", "jpeg", "png", "heic", "webp"].contains(cleaned) ? cleaned : "jpg"
     }
 }

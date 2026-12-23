@@ -15,7 +15,6 @@ public struct SearchView: View {
     public init(store: PinkhaStore) { self.store = store }
     @Bindable public var store: PinkhaStore
     @Environment(AppSettings.self) private var settings
-    @Environment(TabManager.self) private var tabManager
     @State private var query = ""
     /// Cached search results.
     ///
@@ -28,6 +27,10 @@ public struct SearchView: View {
     ///
     /// Now computed once per settled query, off the main actor, and stored.
     @State private var results: PinkhaStore.SuperSearchResults = .empty
+    /// Long-press menu state — same menu as the Library (`leafContextMenu`).
+    @State private var renamingLeaf: LeafMetaFfi?
+    @State private var renameDraft = ""
+    @State private var bindingLeafId: String?
 
     public var body: some View {
         NavigationStack {
@@ -52,9 +55,12 @@ public struct SearchView: View {
                         Section {
                             ForEach(results.leavesByTitle, id: \.id) { doc in
                                 NavigationLink(
-                                    destination: LeafView(vm: tabManager.open(leafId: doc.id, api: api),
-                                                              onDisappear: store.load)
+                                    destination: OpenedLeaf(leafId: doc.id, api: api,
+                                                            onDisappear: store.load)
                                 ) { LibraryRow(item: .leaf(doc), store: store) }
+                                .leafContextMenu(doc: doc, store: store,
+                                                 onRename: { startRename(doc) },
+                                                 onAttachToBook: { bindingLeafId = doc.id })
                             }
                         } header: { SectionHeader(title: "Leaves") }
                     }
@@ -64,14 +70,20 @@ public struct SearchView: View {
                             Section {
                                 ForEach(group.hits, id: \.blockId) { hit in
                                     NavigationLink(
-                                        destination: LeafView(
-                                            vm: tabManager.open(leafId: hit.doc.id, api: api),
+                                        destination: OpenedLeaf(
+                                            leafId: hit.doc.id,
+                                            api: api,
                                             onDisappear: store.load,
                                             scrollToBlockId: hit.blockId
                                         )
                                     ) {
                                         SnippetRow(hit: hit, query: query)
                                     }
+                                    // A snippet stands for its leaf: the same
+                                    // menu, acting on the whole leaf.
+                                    .leafContextMenu(doc: hit.doc, store: store,
+                                                     onRename: { startRename(hit.doc) },
+                                                     onAttachToBook: { bindingLeafId = hit.doc.id })
                                 }
                             } header: {
                                 LeafHitSectionHeader(doc: group.doc)
@@ -123,7 +135,10 @@ public struct SearchView: View {
             // task starts. Getting it genuinely off-main means reaching for
             // `store.api` (which is `@unchecked Sendable`) directly; worth
             // doing, but it is a separate change from the debounce.
-            .task(id: query) {
+            // Keyed on the library's load generation too: a rename, pin or
+            // compost made from the long-press menu reloads the store, and
+            // the cached results must follow instead of showing the old state.
+            .task(id: SearchRefreshKey(query: query, generation: store.loadGeneration)) {
                 let pending = query
                 guard !pending.isEmpty else {
                     results = .empty
@@ -138,6 +153,28 @@ public struct SearchView: View {
             // through the UIKit appearance proxy — applies to search
             // bars instantiated after this point, which covers the
             // re-mount that happens when the toggle flips.
+            .alert("Rename", isPresented: Binding(
+                get: { renamingLeaf != nil },
+                set: { if !$0 { renamingLeaf = nil } }
+            )) {
+                TextField("Title", text: $renameDraft)
+                Button("Save") {
+                    let trimmed = renameDraft.trimmingCharacters(in: .whitespaces)
+                    if let leaf = renamingLeaf, !trimmed.isEmpty {
+                        store.renameLeaf(id: leaf.id, newTitle: trimmed)
+                    }
+                    renamingLeaf = nil
+                }
+                Button("Cancel", role: .cancel) { renamingLeaf = nil }
+            }
+            .sheet(item: Binding(
+                get: { bindingLeafId.map(BindLeafIdentifier.init) },
+                set: { bindingLeafId = $0?.id }
+            )) { wrapper in
+                BindLeafToBookSheet(leafId: wrapper.id)
+                    .environment(store)
+                    .presentationDetents([.large])
+            }
             .onAppear { applySearchBarTint() }
             .onChange(of: settings.cursorFollowsAccent) { _, _ in
                 applySearchBarTint()
@@ -148,6 +185,11 @@ public struct SearchView: View {
         }
     }
 
+    private func startRename(_ leaf: LeafMetaFfi) {
+        renameDraft = leaf.titlePlain
+        renamingLeaf = leaf
+    }
+
     @MainActor
     private func applySearchBarTint() {
         let color: UIColor = settings.cursorFollowsAccent
@@ -155,6 +197,13 @@ public struct SearchView: View {
             : .white
         UISearchTextField.appearance().tintColor = color
     }
+}
+
+/// What the search results depend on: the settled query, and the library
+/// state they were computed from.
+struct SearchRefreshKey: Equatable {
+    let query: String
+    let generation: Int
 }
 
 // ── Search hit grouping ───────────────────────────────────────────────────────
@@ -200,7 +249,7 @@ private struct LeafHitSectionHeader: View {
     public var body: some View {
         HStack(spacing: 10) {
             if let icon = doc.icon, !icon.isEmpty {
-                Text(icon).font(.body)
+                IconView(icon: icon, textStyle: .body)
             } else {
                 Image(systemName: "doc.text")
                     .font(.footnote.weight(.medium))
@@ -237,27 +286,20 @@ private struct SnippetRow: View {
             .padding(.vertical, 2)
     }
 
+    /// Bolds the span Rust matched. Rust folds accents and apostrophes, so
+    /// `davoir` matches `d’avoir`; only it knows where — a client-side
+    /// substring search would miss it. Offsets are Unicode scalars.
     private var highlightedSnippet: AttributedString {
         var attr = AttributedString(hit.snippet)
-        let tokens = query
-            .split(whereSeparator: { $0.isWhitespace })
-            .map(String.init)
-            .filter { !$0.isEmpty }
-        for token in tokens {
-            highlight(token, in: &attr)
-        }
+        let scalars = attr.unicodeScalars
+        guard hit.matchLen > 0,
+              let start = scalars.index(scalars.startIndex, offsetBy: Int(hit.matchStart),
+                                        limitedBy: scalars.endIndex),
+              let end = scalars.index(start, offsetBy: Int(hit.matchLen),
+                                      limitedBy: scalars.endIndex)
+        else { return attr }
+        attr[start..<end].font = .subheadline.bold()
+        attr[start..<end].foregroundColor = .primary
         return attr
-    }
-
-    private func highlight(_ token: String, in attr: inout AttributedString) {
-        var cursor = attr.startIndex
-        let needle = token.lowercased()
-        while cursor < attr.endIndex,
-              let range = attr[cursor...].range(of: needle,
-                                                options: .caseInsensitive) {
-            attr[range].font = .subheadline.bold()
-            attr[range].foregroundColor = .primary
-            cursor = range.upperBound
-        }
     }
 }

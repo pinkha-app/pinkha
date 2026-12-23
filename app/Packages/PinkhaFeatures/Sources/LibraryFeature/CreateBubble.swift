@@ -29,7 +29,8 @@ public struct CreateBubble: View {
         onImportBear: @escaping () -> Void = {},
         onImportCraftTextBundle: @escaping () -> Void = {},
         onImportCraftCombined: @escaping () -> Void = {},
-        onShowAllLeaves: @escaping () -> Void = {}
+        onShowAllLeaves: @escaping () -> Void = {},
+        showsClassicLibraryTools: Bool = true
     ) {
         self.onNewLeaf = onNewLeaf
         self.onNewBook = onNewBook
@@ -44,6 +45,7 @@ public struct CreateBubble: View {
         self.onImportCraftTextBundle = onImportCraftTextBundle
         self.onImportCraftCombined = onImportCraftCombined
         self.onShowAllLeaves = onShowAllLeaves
+        self.showsClassicLibraryTools = showsClassicLibraryTools
     }
     public let onNewLeaf: () -> Void
     public let onNewBook: () -> Void
@@ -66,6 +68,10 @@ public struct CreateBubble: View {
     /// the overflow menu next to Trash / Imports — it's a navigation
     /// affordance, not a creation one.
     public var onShowAllLeaves: () -> Void = {}
+    /// False on a vault (PHASE-2-VAULT-APP § 6.2): the imports work on the
+    /// classic library only, and Rust refuses them on a vault. Backup stays:
+    /// it opens the vault's own.
+    public var showsClassicLibraryTools: Bool = true
 
     /// Tracks whether the accessory is rendered next to the minimised tab
     /// bar (`.inline`) or detached above it (`.expanded`). Set automatically
@@ -252,6 +258,8 @@ public struct CreateBubble: View {
             Divider()
             // Lands between "Import from…" and "Compost" on screen: the
             // menu is bottom-anchored, so source order reads bottom-up.
+            // Shown on a vault too: the host presents the vault's own
+            // Backup there (PHASE-2-VAULT-APP § 6.3).
             Button { onShowBackup() } label: {
                 Label("Backup", systemImage: "externaldrive.badge.timemachine")
             }
@@ -260,30 +268,32 @@ public struct CreateBubble: View {
                 Label("Find duplicates", systemImage: "square.on.square")
             }
             Divider()
-            Menu {
-                // Same inversion trick as the parent overflow menu —
-                // source order reads bottom-up so the visual layout from
-                // top to bottom is Notion → Craft → Bear.
-                Button { onImportBear() } label: {
-                    Label("Bear", systemImage: "pencil.and.list.clipboard")
-                }
+            if showsClassicLibraryTools {
                 Menu {
-                    Button { onImportCraftCombined() } label: {
-                        Label("TextBundle + Realm", systemImage: "arrow.triangle.merge")
+                    // Same inversion trick as the parent overflow menu —
+                    // source order reads bottom-up so the visual layout from
+                    // top to bottom is Notion → Craft → Bear.
+                    Button { onImportBear() } label: {
+                        Label("Bear", systemImage: "pencil.and.list.clipboard")
                     }
-                    Button { onImportCraftTextBundle() } label: {
-                        Label("TextBundle", systemImage: "doc.zipper")
+                    Menu {
+                        Button { onImportCraftCombined() } label: {
+                            Label("TextBundle + Realm", systemImage: "arrow.triangle.merge")
+                        }
+                        Button { onImportCraftTextBundle() } label: {
+                            Label("TextBundle", systemImage: "doc.zipper")
+                        }
+                    } label: {
+                        Label("Craft", systemImage: "paintpalette")
+                    }
+                    Button { onImportNotion() } label: {
+                        Label("Notion", systemImage: "arrow.down.doc")
                     }
                 } label: {
-                    Label("Craft", systemImage: "paintpalette")
+                    Label("Import from…", systemImage: "square.and.arrow.down")
                 }
-                Button { onImportNotion() } label: {
-                    Label("Notion", systemImage: "arrow.down.doc")
-                }
-            } label: {
-                Label("Import from…", systemImage: "square.and.arrow.down")
+                Divider()
             }
-            Divider()
             // Source-order inversion : putting "All leaves" LAST in
             // the source list lands it FIRST visually because iOS
             // bottom-anchored menus stack from the trigger upwards.

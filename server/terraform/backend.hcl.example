@@ -1,0 +1,7 @@
+# Copy to backend.hcl (gitignored) — or paste the `backend_hcl` output of bootstrap/.
+bucket         = "pinkha-terraform-state-<account-id>"
+key            = "pinkha/server.tfstate"
+region         = "eu-west-3"
+dynamodb_table = "pinkha-terraform-locks"
+encrypt        = true
+profile        = "default"

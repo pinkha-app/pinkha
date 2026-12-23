@@ -43,6 +43,10 @@ public struct LeafView: View {
     /// Drives the flush-on-background below.
     @Environment(\.scenePhase) var scenePhase
     @State var showingBlockPicker = false
+    /// The image sources dialog (Photos, camera, Files, paste).
+    @State var showingImageInsertion = false
+    /// The passage picker for a verse of La Bible ONT.
+    @State var showingVerseInsertion = false
     @State var editMode: EditMode = .inactive
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
@@ -92,6 +96,10 @@ public struct LeafView: View {
     /// and edits its row's property values for this leaf.
     /// Triggered from the overflow menu in the toolbar.
     @State var showingAttachToBookSheet = false
+    /// Publishing to the web. Optional: previews and tests that build a
+    /// `LeafView` without it simply get no Publish entry.
+    @Environment(PublishCenter.self) var publishing: PublishCenter?
+    @State var showingPublishSheet = false
     /// PRO-62 : "Themes & settings" sheet (text size + theme grid +
     /// brightness + customize theme sub-sheet). Triggered from the
     /// overflow menu's "Themes & settings" row.
@@ -186,9 +194,7 @@ public struct LeafView: View {
         // l'écran sans participer à la mise en page de la liste. Les deux
         // besoins cessent de se disputer le même point.
         ZStack {
-            (effectiveTheme.effectiveBackgroundColor(darkVariant: effectiveThemeDarkVariant)
-                ?? Color.pinkhaSurface(dark: effectiveThemeDarkVariant))
-                .ignoresSafeArea()
+            leafPaper.ignoresSafeArea()
 
             ScrollViewReader { proxy in
                 ZStack(alignment: .bottomTrailing) {
@@ -225,113 +231,326 @@ public struct LeafView: View {
                 }
             }
         }
+        // Read by `LeafPager` to paint around the page it turns.
+        .preference(key: LeafPageSurfaceKey.self, value: pageSurface)
+    }
+
+    /// Restores the system brightness when the reader sheet closes, so a
+    /// notes app does not leave the screen dimmed. Same scene-based write as
+    /// `applyScreenBrightness`.
+    func restoreScreenBrightness() {
+        guard let original = originalScreenBrightness else { return }
+        applyScreenBrightness(Double(original))
+        originalScreenBrightness = nil
+    }
+
+    /// The reader settings sheet (« Aa »), with the Customize Theme sheet
+    /// stacked on it. Its own property: inline, `body` grew past what the
+    /// type checker accepts.
+    var readerSettingsSheet: some View {
+        ReaderSettingsSheet(
+            theme: Binding(
+                get: { vm.theme },
+                // A tile hands its key: `nil` is Original's.
+                set: { selectReaderTheme($0.flatMap(AppSettings.Theme.init(rawValue:)) ?? .original) }
+            ),
+            selectedTheme: effectiveTheme,
+            fontScale: Binding(
+                get: { vm.readerSettings.fontScale },
+                set: { newValue in
+                    var s = vm.readerSettings
+                    s.fontScale = newValue
+                    vm.saveReaderSettings(s)
+                }
+            ),
+            // Slider binds to the @State mirror so SwiftUI gets a
+            // reactive value to drive the thumb ; the .onChange
+            // below pushes every update to UIScreen.brightness
+            // in real time.
+            brightness: $readerBrightness,
+            appearance: Binding(
+                get: { ReaderAppearance.parse(vm.readerSettings.themeAppearance) },
+                set: { newMode in
+                    var s = vm.readerSettings
+                    s.themeAppearance = newMode.rawValue
+                    // Mirror the resolved bool onto the legacy
+                    // field so an older app version reading this
+                    // row still sees a sensible value (and so any
+                    // call site we haven't migrated yet keeps
+                    // returning the right answer).
+                    s.themeDarkVariant = newMode.effectiveDark(
+                        systemIsDark: deviceIsDark,
+                        settingsIsDark: appWideIsDark,
+                        ambientIsDark: ambientIsDark
+                    )
+                    vm.saveReaderSettings(s)
+                }
+            ),
+            systemIsDark: deviceIsDark,
+            settingsIsDark: appWideIsDark,
+            ambientIsDark: ambientIsDark,
+            themeOptions: ReaderThemeOption.all,
+            onPersonnaliser: {
+                showingCustomizeThemeSheet = true
+            },
+            onUseDefaultRendering: vm.hasOwnReaderSettings
+                ? { vm.useDefaultReaderSettings() }
+                : nil,
+            onClose: { showingReaderSettingsSheet = false }
+        )
+        // Apple Books pins the reader settings sheet at ~62 % of
+        // screen height (re-measured pixel-by-pixel 2026-06-26).
+        // Drag indicator IS visible in Apple Books — the X close
+        // button is the affordance for tap-to-dismiss, the grabber
+        // is the affordance for swipe-to-dismiss (we used to hide
+        // it ; that diverged from Books).
+        .presentationDetents([.fraction(0.62)])
+        .presentationDragIndicator(.visible)
+        // Force the sheet to inherit the leaf's resolved color
+        // scheme. Sheets are presented in their own UIKit hosting
+        // window, which doesn't pick up the presenter's
+        // `.preferredColorScheme(...)` modifier — without this
+        // the sheet renders in the GLOBAL app appearance even
+        // when the leaf is in a dark Books theme.
+        .preferredColorScheme(
+            effectiveTheme.effectiveColorScheme(
+                darkVariant: effectiveThemeDarkVariant
+            )
+        )
+        // Liquid Glass : iOS 26 sheets ride on a translucent
+        // material by default ONLY when their content background
+        // is non-opaque. The sheet's inner VStacks now use
+        // translucent fills, so the thin material requested here
+        // shows through. `.thinMaterial` matches the Apple Books
+        // reader settings sheet density.
+        .presentationBackground(.thinMaterial)
+        .onAppear {
+            // Snapshot the current brightness for restore-on-dismiss.
+            originalScreenBrightness = UIScreen.main.brightness
+            // Sync the @State mirror with the actual system value
+            // (in case it changed since the leaf opened).
+            readerBrightness = Double(UIScreen.main.brightness)
+            // No more dark-variant auto-seed here : the new
+            // appearance enum defaults to `.settings`, which
+            // already pulls from the app-wide toggle. Forcing
+            // `dark` when the system is dark would silently
+            // upgrade legacy `.settings` leaves into per-leaf
+            // overrides and prevent them from following the
+            // global preference afterwards.
+        }
+        .onChange(of: readerBrightness) { _, newValue in applyScreenBrightness(newValue) }
+        .sheet(isPresented: $showingCustomizeThemeSheet) { customizeThemeSheet }
+    }
+
+    /// Pushes the reader sheet's brightness slider onto the screen.
+    ///
+    /// `UIScreen.main` is soft-deprecated on iOS 16+ and on some scene
+    /// configurations the legacy setter is silently ignored (the read still
+    /// works but the write is a no-op). Walk through the active
+    /// `UIWindowScene` instead — this is the modern path and is the only one
+    /// that reliably mutates brightness on iOS 26.
+    ///
+    /// SIMULATOR CAVEAT : the simulator has no backlight, so brightness
+    /// writes appear to no-op even with this path. The slider works on a
+    /// real device.
+    func applyScreenBrightness(_ value: Double) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let active = scenes.first { $0.activationState == .foregroundActive }
+        (active ?? scenes.first)?.screen.brightness = CGFloat(value)
+    }
+
+    /// PRO-62 step 9 : customize-theme sub-sheet stacked on top of the main
+    /// settings sheet. Bindings flow through `vm.readerSettings` so changes
+    /// persist on the leaf. Its own property: inline, the expression was
+    /// too large for the type checker.
+    var customizeThemeSheet: some View {
+        ReaderThemeCustomizationSheet(
+            scope: .leaf,
+            // The leaf's opening blocks, rendered by the same rows.
+            previewContent: .leaf(blocks: vm.blocks, locked: vm.locked,
+                                  callbacks: { blockCallbacks(for: $0) }),
+            fontFamily: Binding(
+                get: { vm.readerSettings.fontFamily ?? "System" },
+                set: { newValue in
+                    var s = vm.readerSettings
+                    s.fontFamily = newValue == "System" ? nil : newValue
+                    vm.saveReaderSettings(s)
+                }
+            ),
+            bold:               readerSettingsBinding(\.bold),
+            lineSpacing:        readerSettingsBinding(\.lineSpacing),
+            paragraphSpacing:   readerSettingsBinding(\.paragraphSpacing),
+            letterSpacing:      readerSettingsBinding(\.letterSpacing),
+            wordSpacing:        readerSettingsBinding(\.wordSpacing),
+            marginScale:        readerSettingsBinding(\.marginScale),
+            justify:            readerSettingsBinding(\.justify),
+            customLayoutEnabled: readerSettingsBinding(\.customLayoutEnabled),
+            // Apple Books pattern : the Reset action is
+            // disabled when the user hasn't deviated from the
+            // theme's factory defaults. We compare every
+            // typography field to the theme baseline ; the
+            // font_scale + font_family overrides also flag
+            // the leaf as dirty since they survive theme
+            // changes.
+            canReset: !isAtThemeFactoryDefaults,
+            // Theme palette mirroring the live leaf — preview
+            // surface uses the same bg / fg the user will
+            // actually see once they commit.
+            previewBackground: leafPaper,
+            previewForeground: effectiveTheme.effectiveForegroundColor(
+                darkVariant: effectiveThemeDarkVariant
+            ) ?? Color(uiColor: .label),
+            // Falls back the preview's font to the active
+            // theme's family when the user hasn't picked a
+            // custom one (picker shows "System").
+            themeFontFamily: effectiveTheme.fontFamily,
+            themeFontDisplayName: effectiveTheme.fontDisplayName,
+            // The same value the A− / A+ of the sheet beneath
+            // writes: the two controls cannot disagree.
+            fontScale: readerSettingsBinding(\.fontScale),
+            readerTheme: effectiveTheme,
+            themeIsDarkVariant: effectiveThemeDarkVariant,
+            themeOptions: ReaderThemeOption.all,
+            onSelectTheme: { selectReaderTheme($0) },
+            applyToAllLeafCount: store.allLeaves.count,
+            onApplyToAll: { applyRenderingToAllLeaves() },
+            onCommit: { showingCustomizeThemeSheet = false },
+            onDiscard: { showingCustomizeThemeSheet = false },
+            onReset: {
+                // Apple Books pattern : Reset reverts the
+                // leaf to the ACTIVE THEME's factory defaults,
+                // not to generic LeafReaderSettings defaults,
+                // and keeps the leaf's light / dark choice.
+                vm.saveReaderSettings(RenderingDefaults.factorySettings(
+                    of: effectiveTheme, keepingAppearanceOf: vm.readerSettings))
+            }
+        )
+        // The preview's block rows read these (a Todo reads
+        // AppSettings, a verse the store); a sheet does not reliably
+        // inherit them on iOS 26 (cf. BackupView).
+        .environment(settings)
+        .environment(store)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    /// The page's paper: the theme's colour, or Pinkha's own surface for
+    /// Original. The Customize Theme preview is painted with it too; it used
+    /// `systemBackground`, which is not that surface.
+    var leafPaper: Color {
+        effectiveTheme.effectiveBackgroundColor(darkVariant: effectiveThemeDarkVariant)
+            ?? Color.pinkhaSurface(dark: effectiveThemeDarkVariant)
     }
 
     // ── Main list ────────────────────────────────────────────────────────────
 
-    var documentList: some View {
-        List {
-            // LeafDecorView always renders — even in reader mode. The
-            // cover and the icon are part of the doc's identity, and
-            // the "Add cover / Add icon" placeholders (when neither is
-            // set) are part of the leaf layout, not interactive nav
-            // chrome. Reader mode strips toolbar, tab bar, undo/redo,
-            // FAB, AddBlockButton — the document content stays.
-            LeafDecorView(
-                cover: vm.cover, icone: vm.icon, recentEmojis: recentEmojis,
-                verrouille: vm.locked,
-                onCouverture: { vm.saveCover($0) },
-                onImageData: { data in vm.saveCoverImage(data: data) },
-                onImageFichier: { url in vm.saveCoverImageFromFile(url) },
-                onIcone: { nouvelleIcone in
-                    // The icon is now persisted in the Rust leaf via the
-                    // FFI — same model as the cover. The legacy UserDefaults
-                    // fallback is kept for newly-typed emojis (we still track
-                    // the "recently used" list in UserDefaults) but the
-                    // canonical store is SQLite.
-                    vm.saveIcon(nouvelleIcone)
-                    if let nouvelleIcone {
-                        recentEmojis = saveRecentEmoji(nouvelleIcone)
-                    }
-                }
-            )
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets()).moveDisabled(true).deleteDisabled(true)
-
-            LeafTitleView(title: $vm.title, focusDemande: $focusTitle,
-                              focusCursorOffset: $titleFocusOffset,
-                              onSave: vm.saveTitle,
-                              onNewBlock: { tail in
-                                  let spans = tail.isEmpty ? [] : [InlineTextFfi(content: tail, styles: [])]
-                                  vm.addBlock(type: .text, initialSpans: spans, atStart: true)
-                              },
-                              themeForeground: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant).map(UIColor.init),
-                              keyboardAppearance: effectiveKeyboardAppearance)
-                .disabled(vm.locked)
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
-                .moveDisabled(true).deleteDisabled(true)
-
-            // DIAGNOSTIC PRO-61 bisect step 2 : re-enable the two
-            // NON-glass list rows (EmptyEditorState + AddBlockButton)
-            // while keeping the FAB + UndoRedoPill glass overlays
-            // disabled (in LeafView+Toolbar.swift overlayButtons).
-            // If menu stays bright, confirms it's the glass overlays
-            // that trigger the popover dim.
-            if vm.blocks.isEmpty && !vm.locked {
-                EmptyEditorState { vm.addBlock(type: .text) }
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
-                    .moveDisabled(true).deleteDisabled(true)
-            }
-
-            // iOS 27's `.reorderable()` / `.reorderContainer(for:)` pair
-            // replaces the classic `.onMove` handler with a diff-based API
-            // — cleaner, no EditMode toggling, cross-container support ready.
-            // Under iOS 26 we keep the working `.onMove` path.
-            // `.listRowSeparator(.hidden)` est répété ICI alors que
-            // `blockListRow` l'applique déjà — et ce n'est pas redondant.
-            //
-            // Sur iOS 27, `.reorderable()` réintroduit les séparateurs de
-            // rangée : un trait apparaît entre chaque bloc, ce qui donne
-            // l'illusion qu'un Divider a été inséré à chaque retour à la
-            // ligne. Ce n'est pas le cas — `onNewBlock` ne crée que des
-            // blocs texte. Le masquage posé à l'intérieur de la rangée
-            // ne survit pas au modificateur ; posé sur le `ForEach`, si.
-            //
-            // Le bug n'apparaît que sur iOS 27, la branche `.onMove`
-            // d'iOS 26 n'ayant jamais eu le problème.
-            if #available(iOS 27.0, *) {
-                ForEach($vm.blocks) { $block in blockListRow($block) }
-                    .reorderable()
-                    .listRowSeparator(.hidden)
-                    // Même piège que les séparateurs juste au-dessus, et
-                    // même remède. `blockListRow` pose déjà
-                    // `.listRowBackground(Color.clear)` à l'intérieur de la
-                    // rangée ; `.reorderable()` ne le laisse pas survivre, et
-                    // les blocs retombent sur le fond de rangée système.
-                    //
-                    // Visible dès qu'une leaf porte un thème Books : le papier
-                    // du thème ne s'affichait plus que derrière l'en-tête
-                    // (couverture, icône, titre — hors de ce ForEach), le
-                    // corps du document restant gris système. Mesuré :
-                    // #423B30 en haut, #1C1C1E en dessous.
-                    .listRowBackground(Color.clear)
-            } else {
-                ForEach($vm.blocks) { $block in blockListRow($block) }
-                    .onMove(perform: vm.moveBlock)
-                    .listRowSeparator(.hidden)
-            }
-
-            if !vm.locked && !readerMode.isActive {
-                AddBlockButton { showingBlockPicker = true }
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
-                    .moveDisabled(true).deleteDisabled(true)
-            }
+    /// The blocks, laid out by the same pieces as the Customize Theme
+    /// preview (`LeafBlockRow`, `LeafBlockRowChrome`).
+    ///
+    /// iOS 27's `.reorderable()` / `.reorderContainer(for:)` pair replaces
+    /// the classic `.onMove` handler with a diff-based API. Under iOS 26 we
+    /// keep the working `.onMove` path.
+    ///
+    /// La chrome de rangée (`LeafBlockRowChrome` : fond, séparateur, ET
+    /// marges) se pose sur le `ForEach`, jamais dans la rangée. Sur iOS 27,
+    /// `.reorderable()` ne laisse survivre aucun modificateur `listRow*` posé
+    /// à l'intérieur : un trait réapparaissait entre chaque bloc, puis le
+    /// fond système recouvrait le papier du thème (#423B30 en haut, #1C1C1E
+    /// en dessous). Les marges y passaient aussi, sans que personne le voie :
+    /// la rangée retombait sur les marges par défaut de la liste — un écart
+    /// vertical de plus entre chaque bloc, et un curseur MARGINS sans effet
+    /// (mesuré par `ReaderOptionsGeometryTests` et l'épreuve de parité).
+    @ViewBuilder
+    var blockRows: some View {
+        let chrome = LeafBlockRowChrome(margin: ReaderTypographyOverrides(vm.readerSettings).pageMargin)
+        if #available(iOS 27.0, *) {
+            ForEach($vm.blocks) { $block in blockListRow($block) }
+                .reorderable()
+                .modifier(chrome)
+        } else {
+            ForEach($vm.blocks) { $block in blockListRow($block) }
+                .onMove(perform: vm.moveBlock)
+                .modifier(chrome)
         }
-        .listStyle(.plain)
-        .modifier(BlockReorderContainerModifier(vm: vm))
+    }
+
+    /// The list itself, built like the preview's (`LeafBlockListStyle`).
+    var blockList: some View {
+        List { documentRows }
+            .modifier(LeafBlockListStyle())
+            .modifier(BlockReorderContainerModifier(vm: vm))
+    }
+
+    /// Everything the leaf's list holds, top to bottom. Its own property so
+    /// the list's long modifier chain type-checks in reasonable time.
+    @ViewBuilder
+    var documentRows: some View {
+        // LeafDecorView always renders — even in reader mode. The
+        // cover and the icon are part of the doc's identity, and
+        // the "Add cover / Add icon" placeholders (when neither is
+        // set) are part of the leaf layout, not interactive nav
+        // chrome. Reader mode strips toolbar, tab bar, undo/redo,
+        // FAB, AddBlockButton — the document content stays.
+        LeafDecorView(
+            cover: vm.cover, icone: vm.icon, recentEmojis: recentEmojis,
+            verrouille: vm.locked,
+            onCouverture: { vm.saveCover($0) },
+            onImageData: { data in Task { await vm.saveCoverImage(data: data) } },
+            onImageFichier: { url in Task { await vm.saveCoverImageFromFile(url) } },
+            onIcone: { nouvelleIcone in
+                // The icon is now persisted in the Rust leaf via the
+                // FFI — same model as the cover. The legacy UserDefaults
+                // fallback is kept for newly-typed emojis (we still track
+                // the "recently used" list in UserDefaults) but the
+                // canonical store is SQLite.
+                vm.saveIcon(nouvelleIcone)
+                if let nouvelleIcone {
+                    recentEmojis = saveRecentEmoji(nouvelleIcone)
+                }
+            }
+        )
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets()).moveDisabled(true).deleteDisabled(true)
+
+        LeafTitleView(title: $vm.title, focusDemande: $focusTitle,
+                          focusCursorOffset: $titleFocusOffset,
+                          onSave: vm.saveTitle,
+                          onNewBlock: { tail in
+                              let spans = tail.isEmpty ? [] : [InlineTextFfi(content: tail, styles: [])]
+                              vm.addBlock(type: .text, initialSpans: spans, atStart: true)
+                          },
+                          themeForeground: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant).map(UIColor.init),
+                          keyboardAppearance: effectiveKeyboardAppearance)
+            .disabled(vm.locked)
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
+            .moveDisabled(true).deleteDisabled(true)
+
+        // DIAGNOSTIC PRO-61 bisect step 2 : re-enable the two
+        // NON-glass list rows (EmptyEditorState + AddBlockButton)
+        // while keeping the FAB + UndoRedoPill glass overlays
+        // disabled (in LeafView+Toolbar.swift overlayButtons).
+        // If menu stays bright, confirms it's the glass overlays
+        // that trigger the popover dim.
+        if vm.blocks.isEmpty && !vm.locked {
+            EmptyEditorState { vm.addBlock(type: .text) }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                .moveDisabled(true).deleteDisabled(true)
+        }
+
+        blockRows
+
+        if !vm.locked && !readerMode.isActive {
+            AddBlockButton { showingBlockPicker = true }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
+                .moveDisabled(true).deleteDisabled(true)
+        }
+    }
+
+    var documentList: some View {
+        blockList
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
         .onScrollGeometryChange(for: CGFloat.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top
@@ -437,31 +656,15 @@ public struct LeafView: View {
 // Fond peint a la racine du body (voir le ZStack la-bas) : la liste
         // reste transparente pour le laisser passer.
         .preferredColorScheme(effectiveTheme.effectiveColorScheme(darkVariant: effectiveThemeDarkVariant))
-        // Make the active reader theme available to every block row so
-        // they pick up the theme's font family (Georgia / Charter /
-        // Palatino / Avenir Next / system). Mirrors Apple Books.
-        .environment(\.readerTheme, effectiveTheme)
-        // Same for the font-scale stepper — every block row multiplies
-        // its base point size by this scalar so the A−/A+ buttons
-        // affect the actual rendered text live. Sourced from the
-        // persisted `vm.readerSettings.fontScale` so the chosen value
-        // survives leaf reopen / app relaunch.
-        .environment(\.readerFontScale, vm.readerSettings.fontScale)
-        // PRO-62 : typography overrides (line / letter / word
-        // spacing + justify + bold + margin scale) propagated to
-        // every block row. The four spacing values only take effect
-        // when `customLayoutEnabled` is true ; bold + margin apply
-        // unconditionally so the user can flip them in isolation.
-        .environment(\.readerTypography, ReaderTypographyOverrides(
-            bold: vm.readerSettings.bold,
-            lineSpacingMultiple: vm.readerSettings.lineSpacing,
-            letterSpacing: vm.readerSettings.letterSpacing,
-            wordSpacing: vm.readerSettings.wordSpacing,
-            marginScale: vm.readerSettings.marginScale,
-            justify: vm.readerSettings.justify,
-            customLayoutEnabled: vm.readerSettings.customLayoutEnabled,
-            fontFamily: vm.readerSettings.fontFamily
-        ))
+        // The theme (font family), the A− / A+ scale and the typography
+        // overrides, read by every block row. The spacing values and the
+        // margin only take effect when `customLayoutEnabled` is true; bold,
+        // font and justify apply on their own. `ReaderThemePreview` sets the
+        // same environment through the same modifier.
+        .modifier(ReaderRenderingEnvironment(
+            theme: effectiveTheme,
+            fontScale: vm.readerSettings.fontScale,
+            typography: ReaderTypographyOverrides(vm.readerSettings)))
         // SwiftUI `.preferredColorScheme` alone isn't enough when the
         // app-wide `applyAppearanceToWindows()` already pinned the
         // window's `overrideUserInterfaceStyle` — UIKit window
@@ -555,6 +758,9 @@ public struct LeafView: View {
         // renders bright. When our main window becomes key again,
         // the popover dismissed → restore the overlays.
         .onAppear {
+            // Before load(): a leaf without its own settings renders with
+            // the app-wide default from the first frame.
+            vm.followDefaultReaderSettings(settings.defaultReaderSettings)
             vm.load()
             composer.currentContext = .leaf(id: vm.leafId)
             // Load every doc's metadata (root + sub-pages) so the
@@ -587,6 +793,18 @@ public struct LeafView: View {
                 if legacyLocked { vm.saveLocked(true) }
                 UserDefaults.standard.removeObject(forKey: lockKey)
             }
+        }
+        // Settings → Rendering changed while this leaf is open: a leaf that
+        // follows the default re-renders at once.
+        .onChange(of: settings.defaultReaderSettings) { _, defaults in
+            vm.followDefaultReaderSettings(defaults)
+        }
+        // « Apply to all leaves » ran — from this leaf, another one or
+        // Settings: the library no longer holds this leaf's theme nor its
+        // settings, so it drops them in memory too. Editors that are not on
+        // screen reload them from the library when they reappear.
+        .onChange(of: store.renderingResetCount) { _, _ in
+            vm.followDefaultRenderingAfterReset(settings.defaultReaderSettings)
         }
         // Typing is persisted lazily: block edits land 300 ms after the last
         // keystroke (`saveBlock`'s burst debounce) and the title only on
@@ -626,8 +844,52 @@ public struct LeafView: View {
             vm.addChildLeafBlock(childLeafId: pending.childLeafId)
             composer.pendingChildPage = nil
         }
+        .imageInsertion(
+            isPresented: $showingImageInsertion,
+            onPicked: { picked in
+                let afterId = vm.activeBlockId
+                Task { await vm.addImage(picked, afterId: afterId) }
+            },
+            onError: { vm.errorMessage = $0 }
+        )
         .sheet(isPresented: $showingBlockPicker) {
-            BlockPickerSheet { type in vm.addBlock(type: type, afterId: vm.activeBlockId) }
+            BlockPickerSheet { type in insertBlock(type) }
+        }
+        .sheet(isPresented: $showingVerseInsertion) {
+            VerseInsertionSheet(api: vm.api) { content in
+                vm.addVerse(content, afterId: vm.activeBlockId)
+            }
+            .presentationDetents([.medium, .large])
+        }
+        // The corpus may have changed since the verses were quoted. Rust
+        // fetches at most the manifest (cached five minutes) unless a book
+        // actually changed.
+        .task(id: vm.leafId) { await vm.refreshVerses() }
+        // The Publish sheet sits behind the UIKit overflow menu, which UI
+        // tests cannot drive reliably (cf. `--ui-test-reader-customize`).
+        // `.task`, not `onAppear`: presenting from `onAppear` reopens the
+        // update recursion documented in CLAUDE.md.
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--ui-test-published") {
+                publishing?.seedUITestPublication(leafId: vm.leafId)
+            }
+            if args.contains("--ui-test-publish-sheet") {
+                showingPublishSheet = true
+            }
+        }
+        .task {
+            guard UITestImageSeed.insertsImage || UITestImageSeed.setsCover,
+                  let photo = UITestImageSeed.heicPhoto() else { return }
+            if UITestImageSeed.insertsImage { await vm.addImage(photo, afterId: nil) }
+            if UITestImageSeed.setsCover {
+                await vm.saveCoverImage(data: photo.data, fileExtension: photo.fileExtension)
+            }
+        }
+        .task {
+            if UITestParitySeed.isRequested {
+                vm.seedPreviewParity(paragraphSpacing: UITestParitySeed.paragraphSpacing)
+            }
         }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
@@ -637,219 +899,26 @@ public struct LeafView: View {
             )
             .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showingPublishSheet) {
+            // Passed in, not read from the environment: an iOS 26 sheet
+            // does not reliably inherit it (cf. BackupView).
+            if let publishing {
+                PublishLeafSheet(
+                    center: publishing,
+                    api: vm.api,
+                    leafId: vm.leafId,
+                    prepare: { vm.flushAllBursts() }
+                )
+                .presentationDetents([.medium, .large])
+            }
+        }
         .sheet(isPresented: $showingAttachToBookSheet) {
             BindLeafToBookSheet(leafId: vm.leafId)
                 .environment(store)
                 .presentationDetents([.large])
         }
-        .sheet(isPresented: $showingReaderSettingsSheet, onDismiss: {
-            // Restore system brightness so a notes app doesn't leave
-            // the screen permanently dimmed after the user dismisses.
-            // Same scene-based write as the slider's `onChange` — the
-            // legacy `UIScreen.main.brightness =` setter is a silent
-            // no-op on some iOS 26 scene configs.
-            if let original = originalScreenBrightness {
-                let scene = UIApplication.shared.connectedScenes
-                    .compactMap { $0 as? UIWindowScene }
-                    .first { $0.activationState == .foregroundActive }
-                    ?? UIApplication.shared.connectedScenes
-                        .compactMap { $0 as? UIWindowScene }
-                        .first
-                scene?.screen.brightness = original
-                originalScreenBrightness = nil
-            }
-        }) {
-            ReaderSettingsSheet(
-                theme: Binding(
-                    get: { vm.theme },
-                    set: { newRaw in
-                        vm.saveTheme(newRaw)
-                        // Apple Books pattern : selecting a theme loads
-                        // its full factory defaults (line spacing +
-                        // bold + justify + Personnaliser toggle). The
-                        // user can still override via the customize
-                        // sheet afterwards.
-                        let theme = newRaw.flatMap { AppSettings.Theme(rawValue: $0) }
-                                    ?? settings.theme
-                        var s = vm.readerSettings
-                        s.lineSpacing = theme.defaultLineSpacing
-                        s.bold = theme.defaultBold
-                        s.justify = theme.defaultJustify
-                        s.customLayoutEnabled = theme.defaultCustomLayoutEnabled
-                        vm.saveReaderSettings(s)
-                    }
-                ),
-                fontScale: Binding(
-                    get: { vm.readerSettings.fontScale },
-                    set: { newValue in
-                        var s = vm.readerSettings
-                        s.fontScale = newValue
-                        vm.saveReaderSettings(s)
-                    }
-                ),
-                // Slider binds to the @State mirror so SwiftUI gets a
-                // reactive value to drive the thumb ; the .onChange
-                // below pushes every update to UIScreen.brightness
-                // in real time.
-                brightness: $readerBrightness,
-                appearance: Binding(
-                    get: { ReaderAppearance.parse(vm.readerSettings.themeAppearance) },
-                    set: { newMode in
-                        var s = vm.readerSettings
-                        s.themeAppearance = newMode.rawValue
-                        // Mirror the resolved bool onto the legacy
-                        // field so an older app version reading this
-                        // row still sees a sensible value (and so any
-                        // call site we haven't migrated yet keeps
-                        // returning the right answer).
-                        s.themeDarkVariant = newMode.effectiveDark(
-                            systemIsDark: deviceIsDark,
-                            settingsIsDark: appWideIsDark,
-                            ambientIsDark: ambientIsDark
-                        )
-                        vm.saveReaderSettings(s)
-                    }
-                ),
-                systemIsDark: deviceIsDark,
-                settingsIsDark: appWideIsDark,
-                ambientIsDark: ambientIsDark,
-                themeOptions: ReaderThemeOption.all,
-                onPersonnaliser: {
-                    showingCustomizeThemeSheet = true
-                },
-                onClose: { showingReaderSettingsSheet = false }
-            )
-            // Apple Books pins the reader settings sheet at ~62 % of
-            // screen height (re-measured pixel-by-pixel 2026-06-26).
-            // Drag indicator IS visible in Apple Books — the X close
-            // button is the affordance for tap-to-dismiss, the grabber
-            // is the affordance for swipe-to-dismiss (we used to hide
-            // it ; that diverged from Books).
-            .presentationDetents([.fraction(0.62)])
-            .presentationDragIndicator(.visible)
-            // Force the sheet to inherit the leaf's resolved color
-            // scheme. Sheets are presented in their own UIKit hosting
-            // window, which doesn't pick up the presenter's
-            // `.preferredColorScheme(...)` modifier — without this
-            // the sheet renders in the GLOBAL app appearance even
-            // when the leaf is in a dark Books theme.
-            .preferredColorScheme(
-                effectiveTheme.effectiveColorScheme(
-                    darkVariant: effectiveThemeDarkVariant
-                )
-            )
-            // Liquid Glass : iOS 26 sheets ride on a translucent
-            // material by default ONLY when their content background
-            // is non-opaque. The sheet's inner VStacks now use
-            // translucent fills, so the thin material requested here
-            // shows through. `.thinMaterial` matches the Apple Books
-            // reader settings sheet density.
-            .presentationBackground(.thinMaterial)
-            .onAppear {
-                // Snapshot the current brightness for restore-on-dismiss.
-                originalScreenBrightness = UIScreen.main.brightness
-                // Sync the @State mirror with the actual system value
-                // (in case it changed since the leaf opened).
-                readerBrightness = Double(UIScreen.main.brightness)
-                // No more dark-variant auto-seed here : the new
-                // appearance enum defaults to `.settings`, which
-                // already pulls from the app-wide toggle. Forcing
-                // `dark` when the system is dark would silently
-                // upgrade legacy `.settings` leaves into per-leaf
-                // overrides and prevent them from following the
-                // global preference afterwards.
-            }
-            .onChange(of: readerBrightness) { _, newValue in
-                // Push slider drags onto the actual screen brightness.
-                //
-                // `UIScreen.main` is soft-deprecated on iOS 16+ and on
-                // some scene configurations the legacy setter is
-                // silently ignored (the read still works but the write
-                // is a no-op). Walk through the active `UIWindowScene`
-                // instead — this is the modern path and is the only
-                // one that reliably mutates brightness on iOS 26.
-                //
-                // SIMULATOR CAVEAT : the simulator has no backlight,
-                // so brightness writes appear to no-op even with this
-                // path. The slider works on a real device.
-                let scene = UIApplication.shared.connectedScenes
-                    .compactMap { $0 as? UIWindowScene }
-                    .first { $0.activationState == .foregroundActive }
-                    ?? UIApplication.shared.connectedScenes
-                        .compactMap { $0 as? UIWindowScene }
-                        .first
-                scene?.screen.brightness = CGFloat(newValue)
-            }
-            // PRO-62 step 9 : customize-theme sub-sheet stacked on
-            // top of the main settings sheet. Bindings flow through
-            // `vm.readerSettings` so changes persist on the leaf.
-            .sheet(isPresented: $showingCustomizeThemeSheet) {
-                ReaderThemeCustomizationSheet(
-                    fontFamily: Binding(
-                        get: { vm.readerSettings.fontFamily ?? "System" },
-                        set: { newValue in
-                            var s = vm.readerSettings
-                            s.fontFamily = newValue == "System" ? nil : newValue
-                            vm.saveReaderSettings(s)
-                        }
-                    ),
-                    bold:               readerSettingsBinding(\.bold),
-                    lineSpacing:        readerSettingsBinding(\.lineSpacing),
-                    letterSpacing:      readerSettingsBinding(\.letterSpacing),
-                    wordSpacing:        readerSettingsBinding(\.wordSpacing),
-                    marginScale:        readerSettingsBinding(\.marginScale),
-                    justify:            readerSettingsBinding(\.justify),
-                    customLayoutEnabled: readerSettingsBinding(\.customLayoutEnabled),
-                    leafPreviewText: leafPreviewSnippet(),
-                    // Apple Books pattern : the Reset action is
-                    // disabled when the user hasn't deviated from the
-                    // theme's factory defaults. We compare every
-                    // typography field to the theme baseline ; the
-                    // font_scale + font_family overrides also flag
-                    // the leaf as dirty since they survive theme
-                    // changes.
-                    canReset: !isAtThemeFactoryDefaults,
-                    // Theme palette mirroring the live leaf — preview
-                    // surface uses the same bg / fg the user will
-                    // actually see once they commit.
-                    previewBackground: effectiveTheme.effectiveBackgroundColor(
-                        darkVariant: effectiveThemeDarkVariant
-                    ) ?? Color(uiColor: .systemBackground),
-                    previewForeground: effectiveTheme.effectiveForegroundColor(
-                        darkVariant: effectiveThemeDarkVariant
-                    ) ?? Color(uiColor: .label),
-                    // Falls back the preview's font to the active
-                    // theme's family when the user hasn't picked a
-                    // custom one (picker shows "System").
-                    themeFontFamily: effectiveTheme.fontFamily,
-                    themeFontDisplayName: effectiveTheme.fontDisplayName,
-                    onCommit: { showingCustomizeThemeSheet = false },
-                    onDiscard: { showingCustomizeThemeSheet = false },
-                    onReset: {
-                        // Apple Books pattern : Reset reverts the
-                        // leaf to the ACTIVE THEME's factory defaults,
-                        // not to generic LeafReaderSettings defaults.
-                        // The Personnaliser toggle stays ON for every
-                        // theme except Original (theme baseline
-                        // already includes typography overrides).
-                        let t = effectiveTheme
-                        var s = LeafReaderSettings()
-                        s.lineSpacing = t.defaultLineSpacing
-                        s.bold = t.defaultBold
-                        s.justify = t.defaultJustify
-                        s.customLayoutEnabled = t.defaultCustomLayoutEnabled
-                        // Preserve both the legacy bool AND the new
-                        // 5-way appearance choice so a Reset doesn't
-                        // silently flip the user's per-leaf light/dark
-                        // override back to factory.
-                        s.themeDarkVariant = vm.readerSettings.themeDarkVariant
-                        s.themeAppearance = vm.readerSettings.themeAppearance
-                        vm.saveReaderSettings(s)
-                    }
-                )
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-            }
+        .sheet(isPresented: $showingReaderSettingsSheet, onDismiss: restoreScreenBrightness) {
+            readerSettingsSheet
         }
         .alert("Error", isPresented: Binding(
             get: { vm.errorMessage != nil },
@@ -857,12 +926,16 @@ public struct LeafView: View {
         )) {
             Button("OK") { vm.errorMessage = nil }
         } message: { Text(vm.errorMessage ?? "") }
+        // Vault mode: the editor-versus-disk choice, and iCloud's conflict
+        // versions (PHASE-2-VAULT-APP § 4).
+        .modifier(LeafConflictModifier(vm: vm, store: store))
         // Internal-link navigation: tapping a `pinkha://leaf/{uuid}` link in
         // a block pushes a fresh LeafView onto the same NavigationStack.
         // The destination view runs through `onAppear { vm.load() }`, so the
         // target leaf loads from SQLite without any extra plumbing.
         .navigationDestination(item: $pushedLeafId) { leafId in
-            LeafView(vm: tabManager.open(leafId: leafId, api: vm.api), onDisappear: nil)
+            // A sub-page or a mention may itself be a leaf of a book.
+            OpenedLeaf(leafId: leafId, api: vm.api)
                 // Mention-link pushes are editorial navigation — a Books-style
                 // crossfade reads better than a hard slide. The list-driven
                 // push in `LibraryView` keeps its zoom (Notes-style tile

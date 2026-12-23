@@ -43,7 +43,9 @@ public struct BlockCallbacks {
     public var onSaveSpans: ([InlineTextFfi]) -> Void
     public var onDelete: () -> Void
     public var onNewBlock: ([InlineTextFfi]) -> Void
-    public var onMerge: (([InlineTextFfi]) -> Void)? = nil
+    /// Backspace at the start of a non-empty block, with its spans.
+    /// Returns whether the block was removed (merged away).
+    public var onMerge: (([InlineTextFfi]) -> Bool)? = nil
     public var onNavigatePrevious: (() -> Void)? = nil
     public var onNavigateNext: (() -> Void)? = nil
     public var onStopNavigationRepeat: (() -> Void)? = nil
@@ -192,6 +194,11 @@ func blockContent(for type: NewBlockType,
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
     case .divider:  return .divider
+    // Not offered in "Change to" (`NewBlockType.convertible`): an image
+    // needs a file. Keep the text if it is ever reached.
+    case .image:    return .text(spans)
+    // Same: a verse needs a passage, chosen in its own sheet.
+    case .verse:    return .text(spans)
     }
 }
 
@@ -266,7 +273,16 @@ public struct BlockRowView: View {
                 ChildLeafRowView(childLeafId: id, cb: cb)
             case .embed(let url):
                 EmbedRowView(url: url, cb: cb)
-            default:
+            case .image(let file, _, let width):
+                ImageRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                             file: file, width: width, cb: cb)
+            case .verse(let reference, let passage):
+                VerseRowView(reference: reference, passage: passage)
+            case .raw(let markdown):
+                RawBlockRowView(markdown: markdown, cb: cb)
+            case .unknown(let json):
+                UnknownBlockRowView(variantName: json.variantName)
+            case .book, .breadcrumb:
                 EmptyView()
             }
         }
@@ -314,25 +330,29 @@ public struct BlockRowView: View {
             // "Change to" — convert the existing block to another
             // type while preserving its inline content (text spans).
             // Routes through the same FFI as markdown shortcuts.
-            Menu {
-                ForEach(NewBlockType.allCases) { type in
-                    Button {
-                        cb.onConvertContent?(
-                            blockContent(for: type, preserving: block.spans)
-                        )
-                    } label: {
-                        Label {
-                            Text(type.displayName)
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon(type.icone))
+            // Withheld from verbatim blocks: they have no spans, so a
+            // conversion would replace their source with an empty block.
+            if !block.content.isPreservedVerbatim {
+                Menu {
+                    ForEach(NewBlockType.convertible) { type in
+                        Button {
+                            cb.onConvertContent?(
+                                blockContent(for: type, preserving: block.spans)
+                            )
+                        } label: {
+                            Label {
+                                Text(type.displayName)
+                            } icon: {
+                                Image(uiImage: Self.neutralIcon(type.icone))
+                            }
                         }
                     }
-                }
-            } label: {
-                Label {
-                    Text("Change to")
-                } icon: {
-                    Image(uiImage: Self.neutralIcon("arrow.triangle.2.circlepath"))
+                } label: {
+                    Label {
+                        Text("Change to")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("arrow.triangle.2.circlepath"))
+                    }
                 }
             }
             // "Color" — paints the whole block in one of the palette
@@ -613,14 +633,9 @@ private struct HeadingRowView: View {
         var typo = typography
         typo.bold = (heavier == .bold)
         let resolved = typo.resolvedFont(theme: theme, size: effectiveSize)
-        // resolvedFont uses .bold or .regular ; for semibold-only
-        // headings, re-apply the exact weight via the descriptor.
-        if heavier != .bold {
-            let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: heavier.rawValue]
-            let descriptor = resolved.fontDescriptor.addingAttributes([.traits: traits])
-            return UIFont(descriptor: descriptor, size: effectiveSize)
-        }
-        return resolved
+        // resolvedFont uses .bold or .regular ; a semibold-only heading
+        // takes its family's face nearest semibold.
+        return heavier == .bold ? resolved : resolved.withWeight(heavier)
     }
 
     public var body: some View {
@@ -763,7 +778,7 @@ public struct ChildLeafRowView: View {
                     .fill(.secondary.opacity(0.10))
                     .frame(width: 30, height: 30)
                 if let icon = resolved?.icon, !icon.isEmpty {
-                    Text(icon).font(.title3)
+                    IconView(icon: icon, textStyle: .title3)
                 } else {
                     Image(systemName: "doc.text")
                         .font(.callout.weight(.medium))

@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 import PinkhaComposer
+import PinkhaCore
 import PinkhaFFI
 
 // ── Title and cover ───────────────────────────────────────────────────────────
@@ -27,7 +28,7 @@ public extension LeafViewModel {
                 vm.title = oldTitle
                 vm.saveTitle()
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     func saveCover(_ newCover: String?) {
@@ -40,7 +41,7 @@ public extension LeafViewModel {
             cover = newCover
             try api.updateLeafCover(id: leafId, cover: newCover)
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveCover(oldCover) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Sets the page icon and persists to SQLite via the FFI. Mirrors
@@ -55,7 +56,7 @@ public extension LeafViewModel {
             icon = newIcon
             try api.updateLeafIcon(id: leafId, icon: newIcon)
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveIcon(oldIcon) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Sets (or clears with `nil`) the per-leaf Books-style theme.
@@ -70,7 +71,7 @@ public extension LeafViewModel {
                 vm.saveTheme(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             theme = previous
         }
     }
@@ -80,21 +81,57 @@ public extension LeafViewModel {
     /// / custom-layout flag). Round-trips through JSON to mirror the
     /// Rust shape. Optimistic update, FFI persist, undo registration.
     func saveReaderSettings(_ newSettings: LeafReaderSettings) {
-        guard readerSettings != newSettings else { return }
-        let previous = readerSettings
-        readerSettings = newSettings
+        // Editing from the leaf makes its settings its own — even when the
+        // values happen to equal the default, the leaf now keeps them.
+        guard readerSettings != newSettings || !hasOwnReaderSettings else { return }
+        persistReaderSettings(newSettings)
+    }
+
+    /// Drops the leaf's own settings: it renders with the app-wide default
+    /// again, and follows it from now on. Undoable.
+    func useDefaultReaderSettings() {
+        guard hasOwnReaderSettings else { return }
+        persistReaderSettings(nil)
+    }
+
+    /// Hands in the app-wide default. A leaf that follows it re-renders at
+    /// once; a leaf with its own settings only remembers it.
+    func followDefaultReaderSettings(_ defaults: LeafReaderSettings) {
+        defaultReaderSettings = defaults
+        if !hasOwnReaderSettings, readerSettings != defaults {
+            readerSettings = defaults
+        }
+    }
+
+    /// After « Apply to all leaves »: the library already dropped this
+    /// leaf's theme and settings (one Rust call for every leaf), so only the
+    /// memory follows — nothing is persisted, and no undo step is added.
+    func followDefaultRenderingAfterReset(_ defaults: LeafReaderSettings) {
+        theme = nil
+        hasOwnReaderSettings = false
+        defaultReaderSettings = defaults
+        readerSettings = defaults
+    }
+
+    /// `nil` = follow the default. Optimistic, persisted through the FFI,
+    /// with its inverse registered for undo.
+    private func persistReaderSettings(_ own: LeafReaderSettings?) {
+        let previous: LeafReaderSettings? = hasOwnReaderSettings ? readerSettings : nil
+        let previousEffective = readerSettings
+        hasOwnReaderSettings = own != nil
+        readerSettings = own ?? defaultReaderSettings
         do {
-            let json = String(
-                data: try JSONEncoder().encode(newSettings),
-                encoding: .utf8
-            )
+            let json: String? = try own.map {
+                String(decoding: try JSONEncoder().encode($0), as: UTF8.self)
+            }
             try api.updateLeafReaderSettings(id: leafId, settingsJson: json)
             undoMgr.registerUndo(withTarget: self) { vm in
-                vm.saveReaderSettings(previous)
+                vm.persistReaderSettings(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
-            readerSettings = previous
+            report(error)
+            hasOwnReaderSettings = previous != nil
+            readerSettings = previousEffective
         }
     }
 
@@ -111,7 +148,7 @@ public extension LeafViewModel {
                 vm.saveTextDirection(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             textDirection = previous
         }
     }
@@ -130,7 +167,7 @@ public extension LeafViewModel {
                 vm.saveAccentColor(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             accentColor = previous
         }
     }
@@ -146,35 +183,36 @@ public extension LeafViewModel {
             locked = newLocked
             try api.updateLeafLocked(id: leafId, locked: newLocked)
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveLocked(oldLocked) }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
-    func saveCoverImage(data: Data, fileExtension: String = "jpg") {
+    /// Stores a picked cover — re-encoded and without its location, off
+    /// the main thread (`CoverImageStorage.save`) — then points the leaf at it.
+    func saveCoverImage(data: Data, fileExtension: String = "jpg") async {
+        let leafId = leafId
         do {
-            let nom = try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: fileExtension)
-            saveCover(nom)
-        } catch { errorMessage = error.localizedDescription }
+            let name = try await Task.detached(priority: .userInitiated) {
+                try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: fileExtension)
+            }.value
+            saveCover(name)
+        } catch { report(error) }
     }
 
-    func saveCoverImageFromFile(_ url: URL) {
+    func saveCoverImageFromFile(_ url: URL) async {
         let acces = url.startAccessingSecurityScopedResource()
         defer {
             if acces { url.stopAccessingSecurityScopedResource() }
         }
         do {
             let data = try Data(contentsOf: url)
-            let ext = Self.imageExtension(url.pathExtension)
-            let nom = try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: ext)
-            saveCover(nom)
-        } catch { errorMessage = error.localizedDescription }
+            await saveCoverImage(data: data, fileExtension: Self.imageExtension(url.pathExtension))
+        } catch { report(error) }
     }
 
-    static func writeCoverImage(data: Data, leafId: String, fileExtension: String) throws -> String {
-        let directory = try coversDirectory()
-        let nom = leafId.replacingOccurrences(of: "/", with: "-") + "." + fileExtension
-        let url = directory.appendingPathComponent(nom)
-        try data.write(to: url, options: .atomic)
-        return nom
+    /// The file is named after the leaf; its extension follows the bytes
+    /// once prepared (a HEIC lands as `<leafId>.jpg`).
+    nonisolated static func writeCoverImage(data: Data, leafId: String, fileExtension: String) throws -> String {
+        try CoverImageStorage.save(data, baseName: leafId, fileExtension: fileExtension)
     }
 
     /// Storage directory for cover images. Accessible by `LeafDecorView`.

@@ -58,6 +58,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     /// Spans already synced with the text view — allows skipping the `spansToAttributed`
     /// recomputation during SwiftUI re-renders where this block's spans have not changed.
     var lastSyncedSpans: [InlineTextFfi]?
+    /// Rendering inputs that can change without any edit to the stored spans.
+    var lastSyncedBaseFont: UIFont?
+    var lastSyncedExtraAttrs: NSDictionary = [:]
     /// Mirror of `parent.blockColor` at last `updateUIView` recompute. Lets us
     /// detect "spans unchanged but block colour changed" — without this guard
     /// the user has to leave and re-enter the leaf for the new block colour to
@@ -188,6 +191,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
             ])
         }
         tv.typingAttributes = [.font: parent.baseFont, .foregroundColor: defaultForeground]
+        tv.typingAttributes.merge(parent.extraAttrs ?? [:]) { _, new in new }
         updateToolbar()
     }
 
@@ -221,7 +225,12 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
             isDeleting = true
             let currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
             DispatchQueue.main.async { [weak self] in
-                self?.parent.onMergeAvecPrecedent?(currentSpans)
+                guard let self else { return }
+                let removed = self.parent.onMergeAvecPrecedent?(currentSpans) ?? false
+                // When the block stays (the merge was refused), it is still
+                // being edited: leaving the flag up would skip the save on
+                // the next end of editing.
+                if !removed { self.isDeleting = false }
             }
             return false
         }
@@ -350,6 +359,13 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
 
     public func textViewDidChange(_ tv: UITextView) {
         let text = tv.text ?? ""
+        // A typed space must widen like the others, and a letter typed after
+        // a space must not inherit its width. Attribute-only: the selection
+        // stays, and no change notification follows. Not during a composition
+        // (marked text): touching the storage would disturb the IME.
+        if tv.markedTextRange == nil {
+            applyWordSpacing(parent.extraAttrs ?? [:], to: tv.textStorage)
+        }
 
         // Extract styled spans up front so the shortcut path can keep
         // bold/italic on the trailing content (e.g. `# **Hello**` →

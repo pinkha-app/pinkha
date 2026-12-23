@@ -71,6 +71,20 @@ public struct LibraryView: View {
     /// The dedicated "Bases" tab still surfaces them — this flag only
     /// scopes the Library home view's mixed feed. Off by default.
     @AppStorage("leaves.hideBooks") var hideBooks: Bool = false
+    /// Hides the Pinned section of the Library. The leaves stay pinned —
+    /// pin order and the "Pinned" sort are kept — and they still appear
+    /// in the main list.
+    @AppStorage("leaves.hidePinnedSection") var hidePinnedSection: Bool = false
+    /// The Pinned section folded down to its title — tap "Pinned" to toggle.
+    /// Folding unpins nothing and keeps the order; remembered across launches.
+    @AppStorage("leaves.pinnedCollapsed") var pinnedCollapsedStored: Bool = false
+    /// What the section renders from. A change that goes through
+    /// `@AppStorage` (UserDefaults) can land outside `withAnimation`'s
+    /// transaction, so folding snapped instead of animating; this @State
+    /// animates, and is mirrored into storage on change.
+    /// Seeded from storage at creation, so a folded section does not flash
+    /// open on launch.
+    @State var pinnedCollapsed: Bool = UserDefaults.standard.bool(forKey: "leaves.pinnedCollapsed")
     /// Sort key for the PINNED section. Defaults to `.manual` so the
     /// drag-and-drop order is honoured ; users can pick any other key
     /// from the menu in the section header to fall back to a
@@ -149,7 +163,7 @@ public struct LibraryView: View {
         }
     }
 
-    enum SortKey: String, CaseIterable, Identifiable {
+    enum SortKey: String, CaseIterable, Identifiable, SortMenuKey {
         case lastOpened, name, createdAt, updatedAt, publishedAt
         var id: String { rawValue }
         var label: LocalizedStringKey {
@@ -378,10 +392,6 @@ public struct LibraryView: View {
         .environment(\.editMode, $editMode)
         .navigationTitle(greeting)
         .navigationBarTitleDisplayMode(.large)
-        // iOS 26 : let the list edges fade under the large title and
-        // the bottom accessory bar so the chrome floats above the
-        // content instead of slamming a solid bar over it.
-        .scrollEdgeEffectStyle(.soft, for: .all)
         .databaseDeleteDialog(pending: $pendingBookDeletion, store: store)
         .shelfDeleteDialog(pending: $pendingShelfDeletion, store: store)
         .toolbar { toolbarContent }
@@ -390,7 +400,8 @@ public struct LibraryView: View {
         // présente, et la section de sauvegarde a besoin de l'API pour
         // écrire l'archive. Sans cette ligne le bouton reste grisé.
         .sheet(isPresented: $showingSettings) {
-            SettingsView().environment(store)
+            SettingsView(renderingSheet: AnyView(DefaultRenderingSheet().environment(store)))
+                .environment(store)
         }
         // Ouverture déterministe pour les tests UI : atteindre les réglages
         // demanderait sinon de traverser un menu déroulant, notoirement
@@ -435,8 +446,9 @@ public struct LibraryView: View {
             switch route {
             case .leaf(let leafId):
                 if let api = store.api {
-                    LeafView(vm: tabManager.open(leafId: leafId, api: api),
-                             onDisappear: store.load)
+                    // Home, recents, shelves, deep links and the tab
+                    // switcher all land here: a leaf of a book pages.
+                    OpenedLeaf(leafId: leafId, api: api, onDisappear: store.load)
                         .navigationTransition(.zoom(sourceID: leafId, in: docZoom))
                 }
             case .shelf(let shelfId):
@@ -542,6 +554,12 @@ public struct LibraryView: View {
     /// date in `markOpened`) and resolves each id against the live
     /// store metadata. Deleted docs naturally drop out of the strip.
     /// Capped at the user's recent-count setting.
+    /// The Pinned section shows when something is pinned and the user has
+    /// not hidden it from the Show menu.
+    static func showsPinnedSection(hasPinned: Bool, hiddenByUser: Bool) -> Bool {
+        hasPinned && !hiddenByUser
+    }
+
     /// The PINNED section, extracted out of `listContent` because the
     /// inline expression became too complex for the SwiftUI type
     /// checker once the section gained its own sort menu and
@@ -549,8 +567,11 @@ public struct LibraryView: View {
     /// `@ViewBuilder` flattens it cleanly.
     @ViewBuilder
     private var pinnedSection: some View {
-        if !sortedPinnedLeaves.isEmpty, store.api != nil {
+        if Self.showsPinnedSection(hasPinned: !sortedPinnedLeaves.isEmpty,
+                                   hiddenByUser: hidePinnedSection),
+           store.api != nil {
             Section {
+                if !pinnedCollapsed {
                 ForEach(sortedPinnedLeaves, id: \.id) { doc in
                     NavigationLink(value: LibraryRoute.leaf(doc.id)) {
                         LibraryRow(item: .leaf(doc), store: store)
@@ -573,9 +594,11 @@ public struct LibraryView: View {
                 // produce a reorder the next `load()` would immediately
                 // overwrite with the date / name ordering.
                 .onMove(perform: pinnedMoveHandler)
+                }
             } header: {
                 pinnedSectionHeader
             }
+            .onChange(of: pinnedCollapsed) { _, folded in pinnedCollapsedStored = folded }
         }
     }
 
@@ -644,8 +667,31 @@ public struct LibraryView: View {
     /// mode is marked with a checkmark.
     private var pinnedSectionHeader: some View {
         HStack {
-            SectionHeader(title: "Pinned")
+            Button {
+                Haptic.tap()
+                withAnimation(.smooth(duration: 0.35)) { pinnedCollapsed.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    SectionHeader(title: "Pinned")
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(pinnedCollapsed ? 0 : 90))
+                    if pinnedCollapsed {
+                        Text("\(sortedPinnedLeaves.count)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Pinned"))
+            .accessibilityValue(pinnedCollapsed ? Text("Collapsed") : Text("Expanded"))
+            .accessibilityHint(Text("Shows or hides the pinned leaves"))
             Spacer()
+            if !pinnedCollapsed {
             Menu {
                 Section("Sort by") {
                     ForEach(PinnedSortKey.allCases) { key in
@@ -687,6 +733,7 @@ public struct LibraryView: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
+            }
         }
     }
 

@@ -22,13 +22,23 @@ public extension PinkhaError {
             return detail.isEmpty
                 ? "A storage error occurred. Please try again in a moment."
                 : detail
+        // Vault mode only (PHASE-2-VAULT-APP § 3.2, § 4.3). The conflict
+        // choice itself (reload, keep both) is step S4's screen.
+        case .Conflict:
+            return "This leaf was changed elsewhere since you opened it. Nothing was saved."
+        case .NotDownloaded:
+            return "This file is still in iCloud. It is downloading — try again in a moment."
         }
     }
 
-    /// `true` if a retry has a reasonable chance of succeeding (transient storage error).
+    /// `true` if a retry has a reasonable chance of succeeding: a transient
+    /// storage error, or a file iCloud is still downloading. Never a
+    /// conflict: retrying would write the version that lost.
     var isRecoverable: Bool {
-        if case .Storage = self { return true }
-        return false
+        switch self {
+        case .Storage, .NotDownloaded: return true
+        case .NotFound, .InvalidOperation, .Conflict: return false
+        }
     }
 }
 

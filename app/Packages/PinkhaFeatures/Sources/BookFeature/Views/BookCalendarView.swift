@@ -257,6 +257,7 @@ private struct DayDetailSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     private struct EntryRow: View {
@@ -267,13 +268,15 @@ private struct DayDetailSheet: View {
         let api: PinkhaApi
         let onDisappear: () -> Void
 
-        @Environment(TabManager.self) private var tabManager
+        @Environment(\.leafPageOrder) private var pageOrder
 
         var body: some View {
             Group {
                 if let leafId {
-                    NavigationLink(destination: LeafView(
-                        vm: tabManager.open(leafId: leafId, api: api),
+                    NavigationLink(destination: OpenedLeaf(
+                        leafId: leafId,
+                        api: api,
+                        bookOrder: pageOrder,
                         onDisappear: onDisappear
                     )) { label }.buttonStyle(.plain)
                 } else { label }
@@ -282,7 +285,7 @@ private struct DayDetailSheet: View {
 
         private var label: some View {
             HStack(spacing: 12) {
-                if let icon, !icon.isEmpty { Text(icon).font(.title3) }
+                if let icon, !icon.isEmpty { IconView(icon: icon, textStyle: .title3) }
                 Text(title.isEmpty ? "Untitled" : title)
                     .font(.body.weight(.medium))
             }

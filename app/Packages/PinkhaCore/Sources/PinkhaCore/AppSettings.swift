@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PinkhaFFI
 
 // MARK: - Reader-theme environment
 
@@ -44,6 +45,7 @@ public extension EnvironmentValues {
 public struct ReaderTypographyOverrides: Equatable, Sendable {
     public var bold: Bool
     public var lineSpacingMultiple: Double   // 1.0 = single ; 1.4 = Apple default
+    public var paragraphSpacing: Double      // gap between two blocks, em fraction
     public var letterSpacing: Double         // em fraction
     public var wordSpacing: Double           // em fraction
     public var marginScale: Double           // 0.0 … 0.6 of leaf width
@@ -58,6 +60,7 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     public init(
         bold: Bool = false,
         lineSpacingMultiple: Double = 1.4,
+        paragraphSpacing: Double = ReaderTypographyOverrides.defaultParagraphSpacing,
         letterSpacing: Double = 0.0,
         wordSpacing: Double = 0.0,
         marginScale: Double = 0.0,
@@ -67,6 +70,7 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     ) {
         self.bold = bold
         self.lineSpacingMultiple = lineSpacingMultiple
+        self.paragraphSpacing = paragraphSpacing
         self.letterSpacing = letterSpacing
         self.wordSpacing = wordSpacing
         self.marginScale = marginScale
@@ -102,23 +106,17 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
             primaryCandidates = [family]
         }
         for name in primaryCandidates {
-            if let f = UIFont(name: name, size: size) {
-                let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue]
-                let descriptor = f.fontDescriptor.addingAttributes([.traits: traits])
-                return UIFont(descriptor: descriptor, size: size)
-            }
+            if let f = UIFont(name: name, size: size) { return f.withWeight(weight) }
         }
         // 2) Treat the input as a FAMILY name and ask UIKit to
         //    enumerate its PostScript faces — picks the regular face,
-        //    then applies weight via descriptor. Handles every other
+        //    then takes the face nearest the weight. Handles every other
         //    iOS-bundled family the picker exposes (Avenir Next,
         //    Bodoni 72, Hoefler Text, Iowan Old Style …) generically.
         let faces = UIFont.fontNames(forFamilyName: family)
         if let postscriptName = faces.first,
            let f = UIFont(name: postscriptName, size: size) {
-            let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue]
-            let descriptor = f.fontDescriptor.addingAttributes([.traits: traits])
-            return UIFont(descriptor: descriptor, size: size)
+            return f.withWeight(weight)
         }
         // 3) Last resort : system.
         return UIFont.systemFont(ofSize: size, weight: weight)
@@ -131,6 +129,32 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     /// values + line-height only apply when `customLayoutEnabled` is
     /// true. Font weight + family are handled separately by
     /// `resolvedFont(theme:size:)` since they bake into the base font.
+    /// 0.6 em ≈ 10 pt at the default body size: the 5 + 5 pt text insets
+    /// every block had before the slider existed.
+    public static let defaultParagraphSpacing = 0.6
+
+    /// The gap between two blocks, in points. Each block's text view takes
+    /// half above and half below, so 0 makes paragraphs touch like plain
+    /// lines. The default applies while the custom layout is off, like the
+    /// other spacing sliders. A line break inside a block (Shift+Return) is
+    /// not a new paragraph and gets no gap.
+    public func paragraphGap(baseFontSize: CGFloat) -> CGFloat {
+        let spacing = customLayoutEnabled ? paragraphSpacing : Self.defaultParagraphSpacing
+        return CGFloat(max(0, spacing)) * baseFontSize
+    }
+
+    /// The horizontal inset of the page, on each side: 20 pt, plus the
+    /// MARGINS slider while the custom layout is on. The block rows, the
+    /// pager and the customize sheet's preview all read it here, so the
+    /// preview cannot show a column the page does not have.
+    public static func pageMargin(marginScale: Double, customLayoutEnabled: Bool) -> CGFloat {
+        20 + (customLayoutEnabled ? CGFloat(marginScale * 120) : 0)
+    }
+
+    public var pageMargin: CGFloat {
+        Self.pageMargin(marginScale: marginScale, customLayoutEnabled: customLayoutEnabled)
+    }
+
     public func attributedAttributes(baseFontSize: CGFloat) -> [NSAttributedString.Key: Any] {
         // Short-circuit when there's nothing to add at all (no
         // justify, no overrides) — avoids allocating a paragraph
@@ -146,12 +170,23 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
             if letterSpacing != 0 {
                 attrs[.kern] = CGFloat(letterSpacing * baseFontSize)
             }
+            // Not `.tracking`: that is letter tracking, and WORD SPACING
+            // used to move every letter like a second CHARACTER SPACING
+            // (measured: letters inside a word shifted 2.3 pt at 30 %).
+            // TextKit has no word-spacing attribute; the text renderer
+            // turns this one into extra kern on each space.
             if wordSpacing != 0 {
-                attrs[.tracking] = CGFloat(wordSpacing * baseFontSize)
+                attrs[.pinkhaWordSpacing] = CGFloat(wordSpacing * baseFontSize)
             }
         }
         return attrs
     }
+}
+
+public extension NSAttributedString.Key {
+    /// Extra width of each space, in points. Not a TextKit attribute: the
+    /// text renderer (`applyWordSpacing`) turns it into kern on the spaces.
+    static let pinkhaWordSpacing = NSAttributedString.Key("com.pinkha.wordSpacing")
 }
 
 private struct ReaderTypographyKey: EnvironmentKey {
@@ -197,6 +232,24 @@ extension Font.Weight {
 ///    soft accent tint behind the matched block in addition to blurring
 ///    the rest of the doc. Off by default; some users prefer the
 ///    cleaner blur-only look.
+/// How a leaf of a book turns to the previous or next leaf of that book.
+public enum BookPageTurn: String, CaseIterable, Identifiable, Sendable {
+    /// Apple Books' page curl: the fold follows where the edge is grabbed.
+    case curl
+    /// The ONT reader's swipe: the page slides, a fold opens at its edge with
+    /// the next leaf's title in it.
+    case slide
+
+    public var id: String { rawValue }
+
+    public var label: LocalizedStringKey {
+        switch self {
+        case .curl:  return "Curl"
+        case .slide: return "Slide"
+        }
+    }
+}
+
 @MainActor
 @Observable
 public final class AppSettings {
@@ -531,9 +584,7 @@ public final class AppSettings {
                 }
             }()
             if let family = resolvedFamily, let f = UIFont(name: family, size: size) {
-                let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: effective.rawValue]
-                let descriptor = f.fontDescriptor.addingAttributes([.traits: traits])
-                return UIFont(descriptor: descriptor, size: size)
+                return f.withWeight(effective)
             }
             return UIFont.systemFont(ofSize: size, weight: effective)
         }
@@ -624,6 +675,7 @@ public final class AppSettings {
     private let readerLongPressEnabledKey  = "pinkha.settings.readerLongPressEnabled"
     private let readerFingerCountKey       = "pinkha.settings.readerLongPressFingerCount"
     private let readerHidesStatusBarKey    = "pinkha.settings.readerHidesStatusBar"
+    private let defaultReaderSettingsKey   = "pinkha.settings.defaultReaderSettings"
     private let hidesAccessoryOffRootKey   = "pinkha.settings.hidesAccessoryOutsideLibraryRoot"
     /// Public so `Haptic` can read the flag without an
     /// `AppSettings` env injection — it's polled from inside the
@@ -635,6 +687,27 @@ public final class AppSettings {
     /// `UIApplicationDelegate`.
     public static let rotationLockKey    = "pinkha.settings.rotationLocked"
     private let linkPreviewsKey          = "pinkha.settings.linkPreviewsEnabled"
+    private let bookPageTurnKey          = "pinkha.settings.bookPageTurn"
+    private let libraryBackendKey        = "pinkha.settings.libraryBackend"
+
+    /// Which library the app opens: the classic one by default, a vault of
+    /// Markdown files on opt-in (Settings › Advanced, PHASE-2-VAULT-APP
+    /// § 6.1). Changing it reconnects `PinkhaStore` (`ContentView`). Not
+    /// touched by « Reset all settings »: switching libraries under the
+    /// user is not a display preference.
+    public var libraryBackend: LibraryBackend {
+        didSet {
+            UserDefaults.standard.set(libraryBackend.storageValue, forKey: libraryBackendKey)
+        }
+    }
+
+    /// How a leaf opened from a book turns to its neighbours. Slide by
+    /// default — the swipe the author already reads with in ONT.
+    public var bookPageTurn: BookPageTurn {
+        didSet {
+            UserDefaults.standard.set(bookPageTurn.rawValue, forKey: bookPageTurnKey)
+        }
+    }
 
     /// When on, the text-input caret + selection highlight use the
     /// chosen accent color. Off by default (white, à la Notion) so
@@ -739,6 +812,22 @@ public final class AppSettings {
     public var readerHidesStatusBar: Bool {
         didSet {
             UserDefaults.standard.set(readerHidesStatusBar, forKey: readerHidesStatusBarKey)
+        }
+    }
+
+    /// The rendering every leaf uses unless it has its own: text size,
+    /// font, line / letter / word spacing, margins, justification.
+    ///
+    /// Kept per device, like the theme — an iPad and an iPhone may read at
+    /// different sizes. A leaf customised from its own sheet stores its own
+    /// bundle in the library and stops following this one until the user
+    /// picks "Use default rendering" (or « Apply to all leaves » in the
+    /// Customize Theme sheet, from a leaf or from Settings → Rendering).
+    public var defaultReaderSettings: LeafReaderSettings {
+        didSet {
+            if let data = try? JSONEncoder().encode(defaultReaderSettings) {
+                UserDefaults.standard.set(data, forKey: defaultReaderSettingsKey)
+            }
         }
     }
 
@@ -887,11 +976,18 @@ public final class AppSettings {
         let storedFingers = UserDefaults.standard.integer(forKey: readerFingerCountKey)
         self.readerLongPressFingerCount = (2...3).contains(storedFingers) ? storedFingers : 2
         self.readerHidesStatusBar = UserDefaults.standard.bool(forKey: readerHidesStatusBarKey)
+        self.defaultReaderSettings = UserDefaults.standard.data(forKey: defaultReaderSettingsKey)
+            .flatMap { try? JSONDecoder().decode(LeafReaderSettings.self, from: $0) }
+            ?? LeafReaderSettings()
         // Default OFF — the bubble stays visible everywhere by
         // default so fresh users always see the creation actions
         // one tap away. Power users opt in to quieter chrome in
         // Settings.
         self.hidesAccessoryOutsideLibraryRoot = UserDefaults.standard.bool(forKey: hidesAccessoryOffRootKey)
+        self.bookPageTurn = BookPageTurn(
+            rawValue: UserDefaults.standard.string(forKey: bookPageTurnKey) ?? "") ?? .slide
+        self.libraryBackend = LibraryBackend(
+            storageValue: UserDefaults.standard.string(forKey: libraryBackendKey))
     }
 
     public var accentColor: Color { accentChoice.color }
@@ -913,5 +1009,6 @@ public final class AppSettings {
         readerLongPressFingerCount = 2
         readerHidesStatusBar      = false
         hidesAccessoryOutsideLibraryRoot = false
+        bookPageTurn              = .slide
     }
 }

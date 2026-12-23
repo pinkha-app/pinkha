@@ -13,8 +13,9 @@ import PinkhaCore
 /// against the matching background — the earlier hard-coded `.white`
 /// rendered links unreadable in light mode.
 @MainActor
-public func resolvedSelectionTint(_ settings: AppSettings) -> UIColor {
-    settings.cursorFollowsAccent ? UIColor(settings.accentColor) : .label
+public func resolvedSelectionTint(_ settings: AppSettings?) -> UIColor {
+    guard let settings, settings.cursorFollowsAccent else { return .label }
+    return UIColor(settings.accentColor)
 }
 
 // ── Custom attribute keys ─────────────────────────────────────────────────────
@@ -29,6 +30,13 @@ public extension NSAttributedString.Key {
     static let pinkhaItalic = NSAttributedString.Key("com.pinkha.italic")
     /// Obliqueness value stored alongside italic for fonts where `withSymbolicTraits` fails.
     static let pinkhaObliqueness = NSAttributedString.Key("NSObliqueness")
+    /// Marks a run as `InlineStyleFfi.raw`: source text shown in monospace
+    /// and written back verbatim.
+    static let pinkhaRaw = NSAttributedString.Key("com.pinkha.raw")
+    /// Styles this build does not know, as a JSON array string. A string
+    /// (not a Swift array) so that UIKit compares runs by value and keeps
+    /// equal neighbours together.
+    static let pinkhaUnknownStyles = NSAttributedString.Key("com.pinkha.unknown-styles")
 }
 
 // ── Font utilities ────────────────────────────────────────────────────────────
@@ -39,6 +47,15 @@ public extension NSAttributedString.Key {
 public func fontWithTraits(_ base: UIFont, bold: Bool, italic: Bool) -> UIFont {
     let size = base.pointSize
     let traitsBase = base.fontDescriptor.symbolicTraits
+    var traits = traitsBase
+    if bold { traits.insert(.traitBold) }
+    if italic { traits.insert(.traitItalic) }
+    // Reader-selected families and weights are already present in `base`.
+    // Replacing every bold run with SF made the leaf differ from its preview.
+    if traits == traitsBase { return base }
+    if let descriptor = base.fontDescriptor.withSymbolicTraits(traits) {
+        return UIFont(descriptor: descriptor, size: size)
+    }
     let renduBold = bold || traitsBase.contains(.traitBold)
     let renduItalic = italic || traitsBase.contains(.traitItalic)
     switch (renduBold, renduItalic) {
@@ -79,4 +96,34 @@ public func uiColorFromName(_ nom: String) -> UIColor {
     case "gris", "gray":             return .systemGray
     default:                         return .label
     }
+}
+
+// ── Word spacing ──────────────────────────────────────────────────────────────
+
+/// Widens the spaces of `text` by the `.pinkhaWordSpacing` carried in
+/// `extras`: each space gets the letter kern plus the word spacing, every
+/// other character the letter kern alone.
+///
+/// Sets the kern of every character rather than adding to it, so it can run
+/// again after each keystroke: a letter typed after a space inherits the
+/// space's attributes, its kern included, and would otherwise be widened
+/// like a space.
+public func applyWordSpacing(_ extras: [NSAttributedString.Key: Any],
+                             to text: NSMutableAttributedString) {
+    guard let wordSpacing = extras[.pinkhaWordSpacing] as? CGFloat else { return }
+    let letterKern = extras[.kern] as? CGFloat
+    let characters = text.string as NSString
+    text.beginEditing()
+    for index in 0..<characters.length {
+        let range = NSRange(location: index, length: 1)
+        let character = characters.character(at: index)
+        if character == 0x20 || character == 0xA0 {
+            text.addAttribute(.kern, value: (letterKern ?? 0) + wordSpacing, range: range)
+        } else if let letterKern {
+            text.addAttribute(.kern, value: letterKern, range: range)
+        } else {
+            text.removeAttribute(.kern, range: range)
+        }
+    }
+    text.endEditing()
 }

@@ -1,19 +1,23 @@
 use crate::application::error::PinkhaError;
+use crate::application::text_fold::{Folded, fold_query};
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::leaf::{Block, BlockContent, LeafMeta};
 
-/// Case-insensitive search across leaf titles.
+/// Plain text of a rich title, all its runs joined: a word that spans a
+/// bold run and a plain one is still one word.
+fn title_text(title: &[crate::domain::leaf::InlineText]) -> String {
+    title.iter().map(|t| t.content.as_str()).collect()
+}
+
+/// Forgiving search across leaf titles (accents, apostrophes, case — see
+/// `text_fold`).
 pub fn search_leaves(uow: &dyn UnitOfWork, query: &str) -> Result<Vec<LeafMeta>, PinkhaError> {
-    let q = query.to_lowercase();
+    let q = fold_query(query);
     Ok(uow
         .leaves()
         .list()?
         .into_iter()
-        .filter(|m| {
-            m.title
-                .iter()
-                .any(|t| t.content.to_lowercase().contains(&q))
-        })
+        .filter(|m| Folded::new(&title_text(&m.title)).contains(&q))
         .collect())
 }
 
@@ -22,7 +26,7 @@ pub fn search_leaves(uow: &dyn UnitOfWork, query: &str) -> Result<Vec<LeafMeta>,
 /// Returns the metadata of leaves that contain at least one matching block.
 pub fn search_in_blocks(uow: &dyn UnitOfWork, query: &str) -> Result<Vec<LeafMeta>, PinkhaError> {
     let repo = uow.leaves();
-    let q = query.to_lowercase();
+    let q = fold_query(query);
     let metas = repo.list()?;
     let mut results = Vec::new();
     for meta in metas {
@@ -39,16 +43,12 @@ pub fn search_books(
     uow: &dyn UnitOfWork,
     query: &str,
 ) -> Result<Vec<crate::domain::book::BookMeta>, PinkhaError> {
-    let q = query.to_lowercase();
+    let q = fold_query(query);
     Ok(uow
         .books()
         .list_meta()?
         .into_iter()
-        .filter(|m| {
-            m.title
-                .iter()
-                .any(|t| t.content.to_lowercase().contains(&q))
-        })
+        .filter(|m| Folded::new(&title_text(&m.title)).contains(&q))
         .collect())
 }
 
@@ -62,6 +62,19 @@ pub struct BlockSearchHit {
     /// scroll directly to the match when opening the leaf.
     pub block_id: uuid::Uuid,
     pub snippet: String,
+    /// Where the match sits in `snippet`, in Unicode scalars (`char`s):
+    /// the UI bolds exactly that, even when the reader typed `davoir`
+    /// for `d’avoir` — something a client-side substring search cannot see.
+    pub match_start: u32,
+    pub match_len: u32,
+}
+
+/// A snippet and the place of the match inside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Snippet {
+    text: String,
+    match_start: u32,
+    match_len: u32,
 }
 
 /// Same scope as [`search_in_blocks`] but additionally extracts a small
@@ -72,7 +85,7 @@ pub fn search_in_blocks_with_snippets(
     query: &str,
 ) -> Result<Vec<BlockSearchHit>, PinkhaError> {
     let repo = uow.leaves();
-    let q = query.to_lowercase();
+    let q = fold_query(query);
     let metas = repo.list()?;
     let mut hits = Vec::new();
     for meta in metas {
@@ -83,7 +96,9 @@ pub fn search_in_blocks_with_snippets(
             hits.push(BlockSearchHit {
                 doc: meta.clone(),
                 block_id,
-                snippet,
+                snippet: snippet.text,
+                match_start: snippet.match_start,
+                match_len: snippet.match_len,
             });
         }
     }
@@ -94,7 +109,7 @@ pub fn search_in_blocks_with_snippets(
 /// every block whose plain text contains `query`. Used to surface one
 /// preview row per match so the user can pick the specific occurrence
 /// they meant in a doc that contains the term more than once.
-fn collect_block_snippets(blocks: &[Block], query: &str, out: &mut Vec<(uuid::Uuid, String)>) {
+fn collect_block_snippets(blocks: &[Block], query: &str, out: &mut Vec<(uuid::Uuid, Snippet)>) {
     for block in blocks {
         if let Some(text) = block_plain_text(&block.content)
             && let Some(snippet) = extract_snippet(&text, query)
@@ -112,40 +127,37 @@ fn block_plain_text(content: &BlockContent) -> Option<String> {
         | BlockContent::Quote { text: inlines, .. }
         | BlockContent::Todo { text: inlines, .. }
         | BlockContent::BulletedListItem(inlines)
-        | BlockContent::NumberedListItem(inlines) => Some(
+        | BlockContent::NumberedListItem(inlines)
+        | BlockContent::Image {
+            caption: inlines, ..
+        } => Some(
             inlines
                 .iter()
                 .map(|i| i.content.as_str())
                 .collect::<Vec<_>>()
                 .join(""),
         ),
-        BlockContent::Code { text, .. } => Some(text.clone()),
+        BlockContent::Code { text, .. } | BlockContent::Raw { markdown: text } => {
+            Some(text.clone())
+        }
+        BlockContent::Verse {
+            passage: Some(passage),
+            ..
+        } => Some(passage.plain_text()),
         _ => None,
     }
 }
 
-/// Returns a Unicode-safe window around the first case-insensitive
-/// occurrence of `query_lower` in `text`. Adds an ellipsis at each end
-/// that was truncated so the user sees the cut explicitly.
-fn extract_snippet(text: &str, query_lower: &str) -> Option<String> {
-    let lower = text.to_lowercase();
-    let byte_idx = lower.find(query_lower)?;
-    // Walk chars to find the char index matching `byte_idx`.
+/// A window around the first forgiving match of the folded `query` in
+/// `text`, cut from the ORIGINAL text so the snippet keeps the writer's
+/// spelling. Adds an ellipsis at each truncated end.
+fn extract_snippet(text: &str, query: &str) -> Option<Snippet> {
+    let (start_match, end_match) = Folded::new(text).find(query)?;
     let chars: Vec<char> = text.chars().collect();
-    let mut char_idx = 0;
-    let mut byte_acc = 0;
-    for (i, c) in chars.iter().enumerate() {
-        if byte_acc >= byte_idx {
-            char_idx = i;
-            break;
-        }
-        byte_acc += c.len_utf8();
-        char_idx = i + 1;
-    }
-    let query_chars = query_lower.chars().count();
-    let start = char_idx.saturating_sub(40);
-    let end = (char_idx + query_chars + 80).min(chars.len());
+    let start = start_match.saturating_sub(40);
+    let end = (end_match + 80).min(chars.len());
     let mut snippet = String::new();
+    let lead = usize::from(start > 0);
     if start > 0 {
         snippet.push('…');
     }
@@ -153,20 +165,24 @@ fn extract_snippet(text: &str, query_lower: &str) -> Option<String> {
     if end < chars.len() {
         snippet.push('…');
     }
-    Some(snippet)
+    Some(Snippet {
+        text: snippet,
+        match_start: (start_match - start + lead) as u32,
+        match_len: (end_match - start_match) as u32,
+    })
 }
 
-/// Case-insensitive search across shelf names.
+/// Forgiving search across shelf names.
 pub fn search_shelves(
     uow: &dyn UnitOfWork,
     query: &str,
 ) -> Result<Vec<crate::domain::shelf::ShelfMeta>, PinkhaError> {
-    let q = query.to_lowercase();
+    let q = fold_query(query);
     Ok(uow
         .shelves()
         .list()?
         .into_iter()
-        .filter(|m| m.name.to_lowercase().contains(&q))
+        .filter(|m| Folded::new(&m.name).contains(&q))
         .collect())
 }
 
@@ -220,10 +236,17 @@ fn block_contains(block: &Block, query: &str) -> bool {
         | BlockContent::Quote { text: inlines, .. }
         | BlockContent::Todo { text: inlines, .. }
         | BlockContent::BulletedListItem(inlines)
-        | BlockContent::NumberedListItem(inlines) => inlines
-            .iter()
-            .any(|i| i.content.to_lowercase().contains(query)),
-        BlockContent::Code { text, .. } => text.to_lowercase().contains(query),
+        | BlockContent::NumberedListItem(inlines)
+        | BlockContent::Image {
+            caption: inlines, ..
+        } => Folded::new(&title_text(inlines)).contains(query),
+        BlockContent::Code { text, .. } | BlockContent::Raw { markdown: text } => {
+            Folded::new(text).contains(query)
+        }
+        BlockContent::Verse {
+            passage: Some(passage),
+            ..
+        } => Folded::new(&passage.plain_text()).contains(query),
         _ => false,
     };
     matches_text || blocks_contain(&block.children, query)
@@ -410,9 +433,28 @@ mod tests {
         let suffix: String = "b".repeat(100);
         let text = format!("{prefix}NEEDLE{suffix}");
         let snippet = extract_snippet(&text, "needle").expect("match expected");
-        assert!(snippet.starts_with('…'));
-        assert!(snippet.ends_with('…'));
-        assert!(snippet.to_lowercase().contains("needle"));
+        assert!(snippet.text.starts_with('…'));
+        assert!(snippet.text.ends_with('…'));
+        // The reported span is exactly the match, ellipsis included.
+        let span: String = snippet
+            .text
+            .chars()
+            .skip(snippet.match_start as usize)
+            .take(snippet.match_len as usize)
+            .collect();
+        assert_eq!(span, "NEEDLE");
+    }
+
+    #[test]
+    fn the_span_covers_the_original_spelling() {
+        let snippet = extract_snippet("Au lieu d’avoir été là", "davoir ete").expect("match");
+        let span: String = snippet
+            .text
+            .chars()
+            .skip(snippet.match_start as usize)
+            .take(snippet.match_len as usize)
+            .collect();
+        assert_eq!(span, "d’avoir été");
     }
 
     #[test]
@@ -424,8 +466,9 @@ mod tests {
     fn extract_snippet_no_ellipsis_when_short_text() {
         // Short enough to fit entirely in the 40-before / 80-after window.
         let snippet = extract_snippet("Rust is great", "rust").unwrap();
-        assert!(!snippet.starts_with('…'));
-        assert!(!snippet.ends_with('…'));
+        assert!(!snippet.text.starts_with('…'));
+        assert!(!snippet.text.ends_with('…'));
+        assert_eq!((snippet.match_start, snippet.match_len), (0, 4));
     }
 
     #[test]
