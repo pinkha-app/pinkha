@@ -24,12 +24,14 @@ public struct RoundGlassButton: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
-                .foregroundStyle(isProminent ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+                .foregroundStyle(isProminent ? Color(uiColor: .systemBackground) : .primary)
                 .frame(width: diameter, height: diameter)
-                .background { if isProminent { Circle().fill(.primary) } }
+                // A plain colour: on glass, `.primary` is a pale vibrancy.
+                .background { if isProminent { Circle().fill(Color(uiColor: .label)) } }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: systemImage) }
         .pinkhaGlassCapsule(in: Circle())
     }
 }

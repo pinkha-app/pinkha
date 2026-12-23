@@ -245,6 +245,7 @@ public final class PinkhaStore {
             }
             if args.contains("--store-screenshots") {
                 demoLibrary = try api?.seedDemoLibrary()
+                if let api { try RecentsSeed.plantIfAsked(in: api) }
             }
             // Leaves long enough to scroll under the bars: the soft scroll
             // edge, and the leaf editor's inset loop, only show there.

@@ -51,21 +51,23 @@ public enum PinkhaMotion {
 
 public extension View {
     /// Comes in after the ones before it: a rise of 8 pt out of nothing.
-    /// Reduce Motion shows it at once.
-    func pinkhaAppears(rank: Int) -> some View { modifier(CascadingAppearance(rank: rank)) }
+    /// `nil`, and Reduce Motion: it is there at once.
+    func pinkhaAppears(rank: Int?) -> some View { modifier(CascadingAppearance(rank: rank)) }
 }
 
 private struct CascadingAppearance: ViewModifier {
-    let rank: Int
+    let rank: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
 
+    private var isShown: Bool { hasAppeared || reduceMotion || rank == nil }
+
     func body(content: Content) -> some View {
         content
-            .opacity(hasAppeared || reduceMotion ? 1 : 0)
-            .offset(y: hasAppeared || reduceMotion ? 0 : 8)
+            .opacity(isShown ? 1 : 0)
+            .offset(y: isShown ? 0 : 8)
             .onAppear {
-                guard !hasAppeared else { return }
+                guard !hasAppeared, let rank else { return }
                 withAnimation(PinkhaMotion.cascade(rank)) { hasAppeared = true }
             }
     }

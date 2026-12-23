@@ -4,6 +4,7 @@ import PinkhaFFI
 import PinkhaCore
 import PinkhaComposer
 import LeafFeature
+import RecentsFeature
 import SearchFeature
 import BookFeature
 import LibraryFeature
@@ -21,6 +22,7 @@ struct ContentView: View {
     @State private var tabManager = TabManager()
     /// The leaves kept open as cards; follows the library that is open.
     @State private var recents = RecentsModel()
+    @State private var cardPictures = CardPictures()
     @State private var readerMode = ReaderMode()
     /// Publishing leaves to the web (PUBLISH-API): App Attest, Keychain.
     @State private var publishing = PublishCenter.live()
@@ -205,6 +207,7 @@ struct ContentView: View {
             .environment(composer)
             .environment(tabManager)
             .environment(recents)
+            .environment(cardPictures)
             .onChange(of: store.loadGeneration, initial: true) { recents.reload(from: store.api) }
             .environment(store)
             .environment(publishing)
@@ -338,6 +341,8 @@ struct ContentView: View {
             composer.pendingOpenLeaf = store.demoLibrary?.showcaseLeafId
         case "book":
             composer.selectedTab = .books
+        case "recents":
+            composer.selectedTab = .recents
         default:
             break
         }
@@ -417,13 +422,15 @@ struct ContentView: View {
     /// home (inside a shelf / leaf / book). Always true when the user
     /// has opted out.
     private var shouldShowAccessory: Bool {
+        // The group bar is there, and its `+`.
+        guard composer.selectedTab != .recents else { return false }
         guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
         return composer.currentContext == .root
     }
 
     // ── Root tabs ────────────────────────────────────────────────────────
 
-    /// The 4-tab root. Extracted so the SwiftUI type-checker doesn't
+    /// The five tabs. Extracted so the SwiftUI type-checker doesn't
     /// blow up on `body` once every `.sheet` / `.alert` modifier piles
     /// up — we hit the "unable to type-check this expression in
     /// reasonable time" wall when both were inlined.
@@ -449,6 +456,9 @@ struct ContentView: View {
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
                 BooksHomeView(store: store, openOnAppear: screenshotBookId)
+            }
+            Tab("Recents", systemImage: "square.on.square", value: Composer.TabKind.recents) {
+                RecentsView()
             }
             Tab("Inbox",
                 systemImage: store.hasInboxNotification ? "tray.badge.fill" : "tray.fill",
@@ -489,6 +499,9 @@ struct ContentView: View {
     /// bottom of the screen, moving up, and the motion is dominantly
     /// vertical. Doesn't require past-threshold — that's the commit.
     private func isCandidateSwipeUp(_ value: DragGesture.Value) -> Bool {
+        // The cards are already what the switcher shows, and a finger near
+        // the bottom there scrolls them or carries one.
+        guard composer.selectedTab != .recents else { return false }
         // `UIScreen.main` is deprecated since iOS 16 — read the active
         // window scene's screen instead. Falls back to 0 (gesture never
         // qualifies) if no scene is foreground, which is the safer

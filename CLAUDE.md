@@ -63,7 +63,7 @@ cd crates/chaqaq && cargo publish
 
 ## Architecture (Clean Architecture côté Rust + multi-target SwiftPM côté Swift)
 
-Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 6 packages SwiftPM (10 targets).
+Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 6 packages SwiftPM (11 targets).
 
 ### Vue d'ensemble
 
@@ -79,7 +79,7 @@ pinkha/
 └── app/                     Application iOS SwiftUI
     ├── project.yml          Config xcodegen
     ├── Pinkha.xcodeproj/    Généré
-    ├── Packages/            6 packages SwiftPM (10 targets) (cf. section dédiée)
+    ├── Packages/            6 packages SwiftPM (11 targets) (cf. section dédiée)
     └── Sources/
         ├── App/             Composition root uniquement (PinkhaApp, ContentView, AppDelegate, SplashView, Composer+QuickActions)
         ├── Assets.xcassets
@@ -140,9 +140,9 @@ src/
 
 Règle de dépendance : `infrastructure` → `application` → `domain`. Le domaine ne sait rien du stockage.
 
-### Swift — `app/Packages/` (6 packages SwiftPM (10 targets))
+### Swift — `app/Packages/` (6 packages SwiftPM (11 targets))
 
-L'application iOS est éclatée en **6 packages SwiftPM (10 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
+L'application iOS est éclatée en **6 packages SwiftPM (11 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
 
 #### Packages plateforme (5)
 
@@ -189,10 +189,10 @@ PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
   └─ StandaloneStyle.swift           type partagé Leaf/Library (cover, icon, theme, publishedAt, customCoverData)
 ```
 
-#### Package features (PinkhaFeatures, 5 targets)
+#### Package features (PinkhaFeatures, 6 targets)
 
 ```
-PinkhaFeatures              5 cibles avec DAG : LeafFeature ← BookFeature ← {LibraryFeature, SearchFeature, ImportFeature}
+PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← {LibraryFeature, SearchFeature, ImportFeature} ; LeafFeature ← RecentsFeature
   ├─ LeafFeature            éditeur de leaf
   │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, ExpandingBlockFAB
   │   ├─ Blocks/BlockRows, BlockRowsExtra, EmbedRowView, EmbedMetadata
@@ -218,6 +218,12 @@ PinkhaFeatures              5 cibles avec DAG : LeafFeature ← BookFeature ← 
   │   ├─ BearImportView
   │   └─ CraftTextBundleImportView, CraftCombinedImportView
   │
+  ├─ RecentsFeature         ← LeafFeature : l'onglet « Recents », cartes et groupes
+  │   ├─ RecentsView (+Bars, +Actions, +Drag)   pages de groupes, grille, contour de la carte lue
+  │   ├─ RecentCardView, CardHost, LeftSwipe     la carte ; menu et glisser UIKit ; balayage qui ferme
+  │   ├─ GroupSwitcherBar, CardSearchBar, GroupsSheet
+  │   └─ CardActions        une action dite une fois, pour UIMenu, SwiftUI et VoiceOver
+  │
   └─ SearchFeature          ← LeafFeature + BookFeature + LibraryFeature
       └─ SearchView         hits leaves + books + shelves, NavigationLink direct vers Leaf/Book/Shelf
 ```
@@ -229,7 +235,7 @@ app/Sources/
 ├── App/
 │   ├── PinkhaApp.swift              @main — bootstrap @Observable Composer/AppSettings/TabManager/PinkhaStore
 │   ├── AppDelegate.swift            @UIApplicationDelegateAdaptor, drainage Quick Actions
-│   ├── ContentView.swift            TabView 4 onglets : Library | Books | Inbox | Search ; orchestre les sheets et alertes globales
+│   ├── ContentView.swift            TabView 5 onglets : Library | Books | Recents | Inbox | Search ; orchestre les sheets et alertes globales
 │   ├── SplashView.swift             écran d'ouverture (fade-in du logo)
 │   └── Composer+QuickActions.swift  extension qui lit AppDelegate.pendingShortcutType (app-side car AppDelegate ne peut pas vivre en package)
 ├── Assets.xcassets
@@ -398,7 +404,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
 **ContentView** (`app/Sources/App/`) :
-- 4 onglets iOS 26 `TabView` + `Tab` : Library | Books | Inbox | Search.
+- 5 onglets iOS 26 `TabView` + `Tab` : Library | Books | Recents | Inbox | Search.
 - Délègue le rendu à `LibraryView`, `BooksHomeView`, `InboxView`, `SearchView` (chacun dans son feature target).
 - Owner de `Composer`, `AppSettings`, `TabManager`, `PinkhaStore` via `@State`/`@StateObject`.
 - Hoste les sheets globaux (create, import, all-leaves switcher, trash, settings, attach-to-book).
@@ -1349,6 +1355,43 @@ Détail et normalisations : `utilities/docs/VAULT-FORMAT.md` § 21.
   instantané d'origine ; l'outil recopie de toute façon le fichier avant de
   l'ouvrir.
 
+### Onglet Recents : cartes, groupes et place de lecture (2026-12-23, #590)
+
+Une **carte** est une feuille gardée ouverte ; les cartes vivent dans des
+**groupes**. Règle centrale : *jamais deux cartes pour la même feuille dans un
+groupe*. Tout ce qui décide est en Rust (`domain/recents/`,
+`application/recents_use_cases.rs`, `ffi/recents.rs`) ; Swift ne garde que la
+dernière réponse (`RecentsModel`).
+
+- **Fichier à part** : `recents.db`, à côté de la bibliothèque, avec son propre
+  `user_version`. Les cartes sont l'état d'un appareil, pas du contenu : elles
+  ne partent ni dans un vault ni dans un instantané.
+- **Le groupe principal a un identifiant constant** (UUID nul). Tiré au sort,
+  il changeait à chaque lecture tant que rien n'était enregistré.
+- **Épingler une carte ≠ épingler une feuille** (`pinned_at`).
+- **La place de lecture** = un bloc + une distance dedans, jamais un décalage
+  en points : elle survit à une autre taille de texte, un autre thème, une
+  rotation. Elle appartient à la carte. Écrite quand la lecture se pose, à la
+  sortie, au changement de page, en arrière-plan — jamais par image.
+- **L'image d'une carte** (`Reading/CardPictures`, `PagePhotographer`) est prise
+  sur la vraie page à la sortie, ou dessinée hors écran, une à la fois, quand
+  la grille est immobile. Le défilement ne dessine jamais de page.
+
+Pièges payés :
+
+- la carte est portée par `CardHost` (UIKit) parce que SwiftUI ne laisse pas
+  choisir ce qui se soulève ni où ça retombe ;
+- `.environment(\.self, …)` posé sur la **racine** d'une vue hébergée retire
+  la carte de l'arbre d'accessibilité (VoiceOver et XCUITest ne la voient
+  plus) : la vue est enveloppée dans un `ZStack` ;
+- aux tailles de texte d'accessibilité, la grille passe à **une colonne** et
+  les barres s'arrêtent à `xxxLarge` : à deux colonnes il restait deux lettres
+  de chaque titre, et la barre de sélection sortait de l'écran ;
+- le contour de la carte lue est dessiné **une fois par la page**, pas par
+  carte (`matchedGeometryEffect` se perdait à la fermeture du menu) ;
+- « Set as reading » attend 400 ms : le contour ne se voit glisser qu'une fois
+  le menu refermé.
+
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
 « Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne
@@ -1748,7 +1791,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
 - **XCFramework** : `pinkha.xcframework` compilé (ios-arm64, ios-arm64-simulator, macos-arm64)
 - **Projet Xcode** : `app/Pinkha.xcodeproj` généré par xcodegen
 - **UI SwiftUI** :
-  - **Tab bar 4 onglets** (iOS 26 `TabView` + `Tab`) : Library | Books | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
+  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Books | Recents | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
   - **Notes** : salutation dynamique, strip horizontale "Récents" (5 derniers docs, cards Apple Music style), liste complète avec swipe-to-delete, FAB `square.and.pencil`
   - **Bases** : placeholder (backend Notion complet côté Rust, UI à venir)
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel
@@ -1764,7 +1807,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Undo/redo unifié (1000 niveaux) : pill bas-gauche + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
   - Perf : persist SQLite différé au flush burst, cache spans par bloc, cache état boutons undo
 - **CI** : GitHub Actions `cargo test` sur push/PR vers app-store/beta-test/dev (`macos-15`). Swift job suspendu en attendant Xcode 26 sur les runners
-- **Architecture modulaire Swift** : 6 packages SwiftPM (10 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
+- **Architecture modulaire Swift** : 6 packages SwiftPM (11 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
 - **Vocabulaire métier "Library/Leaf/Book/Shelf/Compost"** appliqué à tout le code (Rust + Swift + SQLite tables + i18n EN/FR + docs). Cf. `utilities/docs/VOCABULARY.md`.
 - **Sécurité repo** : branches protégées (PR obligatoire, force-push bloqué, suppression bloquée, Rust CI requise), Secret Scanning + Push Protection, Dependabot Alerts + Security Updates, Dependabot config mensuelle pour Cargo + Actions, job CI `cargo-audit --deny warnings` (scan CVE à chaque PR)
 - **Stockage secrets** : `Keychain.swift` (wrapper minimal `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, jamais synchronisé iCloud) pour les tokens d'API. Token Notion persisté après import réussi seulement. OAuth2 client secret JAMAIS embarqué dans le binaire iOS — `NotionOAuth2.tokenProxyUrl` pointe vers un backend proxy qui détient le secret.
