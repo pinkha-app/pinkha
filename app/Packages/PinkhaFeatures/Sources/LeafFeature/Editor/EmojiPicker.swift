@@ -118,7 +118,7 @@ public struct EmojiPickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .pinkhaSoftScrollEdges()
     }
 
@@ -176,8 +176,7 @@ public struct EmojiPickerSheet: View {
     private func section(title: LocalizedStringKey, handle: String, cells: [GridCell]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(.title3.weight(.semibold))
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGridCell.side), spacing: 12)], spacing: 12) {
                 ForEach(cells) { cell in

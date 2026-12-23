@@ -45,7 +45,7 @@ public struct BookHeaderView: View {
             }
 
             if !vm.locked {
-                HStack(spacing: 10) {
+                HStack(spacing: 22) {
                     changeCoverButton
                     changeIconButton
                 }

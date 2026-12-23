@@ -133,6 +133,7 @@ public struct CoverPickerSheet: View {
 }
 
 /// The removal of a cover or an icon, always in sight at the foot of a sheet.
+/// Opaque: glass let the pictures under it run through its words.
 struct RemoveButton: View {
     let title: LocalizedStringKey
     let action: () -> Void
@@ -141,11 +142,12 @@ struct RemoveButton: View {
         Button(role: .destructive, action: action) {
             Label(title, systemImage: "trash")
                 .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Color(uiColor: .secondarySystemBackground), in: .capsule)
+                .contentShape(.capsule)
         }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .tint(.red)
+        .buttonStyle(.plain)
         .padding(.horizontal, 20)
         .padding(.bottom, 8)
     }

@@ -29,6 +29,8 @@ public struct HeaderActionButtonStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline)
+            // A list row sets a label's words far from its icon.
+            .labelIconToTitleSpacing(6)
             .padding(.vertical, Self.reach)
             .contentShape(.rect)
             .padding(.vertical, -Self.reach)

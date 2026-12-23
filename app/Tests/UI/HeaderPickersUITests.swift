@@ -65,4 +65,23 @@ final class HeaderPickersUITests: XCTestCase {
         tap("Remove icon", in: app)
         XCTAssertTrue(app.buttons["Add icon"].firstMatch.waitForExistence(timeout: 5))
     }
+
+    func testABookPicksItsCoverAndIconTheSameWay() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-book", "--ui-test-cover-menu"]
+        app.launch()
+        app.buttons["Books"].firstMatch.tap()
+        let book = app.staticTexts.byLabel("Seeded Book")
+        XCTAssertTrue(book.waitForExistence(timeout: 8))
+        book.tap()
+        tap("Add icon", in: app)
+        XCTAssertTrue(app.navigationBars["Icon"].waitForExistence(timeout: 5))
+        tap("icon-recent-sf:book.closed.fill", in: app)
+        XCTAssertTrue(app.buttons["Change icon"].firstMatch.waitForExistence(timeout: 5))
+        tap("Add cover", in: app)
+        XCTAssertTrue(app.navigationBars["Cover"].waitForExistence(timeout: 5))
+        tap("Recent cover 1", in: app)
+        XCTAssertTrue(app.buttons["Change cover"].firstMatch.waitForExistence(timeout: 5))
+        keep("book-header", app)
+    }
 }

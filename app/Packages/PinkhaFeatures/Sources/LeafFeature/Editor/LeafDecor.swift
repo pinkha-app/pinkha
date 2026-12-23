@@ -49,7 +49,7 @@ public struct LeafDecorView: View {
             // A locked leaf keeps the room of the row it hides: the lock opens
             // and closes while the leaf is being read, and the text under it
             // must not move.
-            HStack(spacing: 10) {
+            HStack(spacing: 22) {
                 coverButton
                 iconButton
             }
