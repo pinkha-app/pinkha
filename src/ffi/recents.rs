@@ -399,9 +399,9 @@ fn parsed(change: RecentChangeFfi) -> Result<Change, PinkhaError> {
     })
 }
 
-/// Milliseconds: two leaves opened in the same second still have an order.
+/// Microseconds: two leaves opened one right after the other have an order.
 fn now() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
 }
 
 fn recents_to_ffi(view: RecentsView) -> RecentsFfi {

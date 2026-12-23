@@ -132,6 +132,15 @@ impl RecentGroup {
         }
     }
 
+    /// The main group has one identity, everywhere and from before the first
+    /// save: read twice, a library without cards must answer the same.
+    fn main(now: &str) -> Self {
+        Self {
+            id: Uuid::nil(),
+            ..Self::new("", now)
+        }
+    }
+
     pub fn is_main(&self) -> bool {
         self.name.is_empty()
     }
@@ -213,7 +222,7 @@ pub struct Recents {
 impl Recents {
     /// One group, the main one, without a card.
     pub fn new(now: &str) -> Self {
-        let main = RecentGroup::new("", now);
+        let main = RecentGroup::main(now);
         Self {
             current_group_id: main.id,
             groups: vec![main],
@@ -234,7 +243,7 @@ impl Recents {
                 let main = groups.remove(at);
                 groups.insert(0, main);
             }
-            None => groups.insert(0, RecentGroup::new("", now)),
+            None => groups.insert(0, RecentGroup::main(now)),
         }
         for group in &mut groups {
             let mut seen = HashSet::new();

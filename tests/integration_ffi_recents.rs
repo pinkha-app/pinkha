@@ -442,6 +442,26 @@ fn every_change_answers_with_the_tab_as_it_is_after() {
 }
 
 #[test]
+fn the_main_group_is_the_same_before_and_after_the_first_card() {
+    let folder = Folder::new();
+    let api = classic(&folder);
+    let main = api.recents().expect("recents").current_group_id;
+    assert_eq!(api.recents().expect("recents").current_group_id, main);
+
+    api.open_recent(leaf(&api, "First")).expect("open");
+    let away = RecentChangeFfi::AddGroup {
+        name: "Aside".to_string(),
+    };
+    api.change_recents(away).expect("group");
+    let back = RecentChangeFfi::SelectGroup {
+        group_id: main.clone(),
+    };
+    let recents = api.change_recents(back).expect("back");
+    assert_eq!(recents.current_group_id, main);
+    assert_eq!(titles(&recents), ["First"]);
+}
+
+#[test]
 fn what_is_refused() {
     let folder = Folder::new();
     let api = PinkhaApi::new(":memory:".into()).expect("api");
