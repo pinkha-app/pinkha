@@ -46,14 +46,15 @@ extension LeafViewModel {
 
     /// Pasted in a text, it reads `Leaf > Heading`; "Convert to embed" then
     /// shows the passage itself.
-    func copyLink(toHeading block: EditableBlock) {
+    func copyLink(toHeading block: EditableBlock, on pasteboard: UIPasteboard = .general) {
         let words = block.spans.filter { !$0.styles.contains(.comment) && !$0.styles.contains(.note) }
             .map(\.content).joined()
         do {
             let url = try linkToHeading(leafId: leafId, words: words)
             let leaf = try api.getLeafMeta(id: leafId).titlePlain
             let label = [leaf, leafLink(url: url)?.heading ?? ""].filter { !$0.isEmpty }.joined(separator: " > ")
-            RunsPasteboard.copy([InlineTextFfi(content: label.isEmpty ? url : label, styles: [.link(url)])], source: url)
+            RunsPasteboard.copy(
+                [InlineTextFfi(content: label.isEmpty ? url : label, styles: [.link(url)])], source: url, to: pasteboard)
         } catch { report(error) }
     }
 }

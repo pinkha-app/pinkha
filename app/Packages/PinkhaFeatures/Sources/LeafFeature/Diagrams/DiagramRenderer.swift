@@ -105,7 +105,7 @@ public final class DiagramRenderer: NSObject {
             await previous?.value
             try Task.checkCancellation()
             if let known = drawings[key] { return known }
-            let drawing = try await draw(key)
+            let drawing = try await drawPatiently(key)
             keep(drawing, for: key)
             return drawing
         }
@@ -124,6 +124,15 @@ public final class DiagramRenderer: NSObject {
         drawings[key] = drawing
         order.append(key)
         if order.count > Self.mostKept { drawings[order.removeFirst()] = nil }
+    }
+
+    /// The first diagram waits for WebKit to start as well: on a busy device
+    /// that alone can take longer than a diagram is given.
+    private func drawPatiently(_ key: Key) async throws -> Drawing {
+        let isStarting = webView == nil
+        do { return try await draw(key) } catch Failure.unavailable where isStarting && !Task.isCancelled {
+            return try await draw(key)
+        }
     }
 
     private func draw(_ key: Key) async throws -> Drawing {

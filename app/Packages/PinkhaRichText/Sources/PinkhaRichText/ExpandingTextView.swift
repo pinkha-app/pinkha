@@ -198,14 +198,14 @@ public enum RunsPasteboard {
     static let type = "com.gloiiire.pinkha.runs"
 
     @discardableResult
-    public static func copy(_ runs: [InlineTextFfi], source: String) -> Bool {
+    public static func copy(_ runs: [InlineTextFfi], source: String, to pasteboard: UIPasteboard = .general) -> Bool {
         guard let data = try? JSONEncoder().encode(runs) else { return false }
         let copied = NSItemProvider(object: source as NSString)
         copied.registerDataRepresentation(forTypeIdentifier: type, visibility: .ownProcess) { take in
             take(data, nil)
             return nil
         }
-        UIPasteboard.general.itemProviders = [copied]
+        pasteboard.itemProviders = [copied]
         return true
     }
 }

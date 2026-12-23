@@ -46,8 +46,10 @@ struct LeafPlacesIntegrationTests {
 
     @Test func aCopiedLinkBecomesThePassage() throws {
         let harness = try TypingHarness(text: "C# | draft", type: .title2)
-        harness.vm.copyLink(toHeading: try #require(harness.vm.blocks.first))
-        let url = try #require(UIPasteboard.general.string)
+        // Not the shared one, which other tests write in at the same time.
+        let pasteboard = UIPasteboard.withUniqueName()
+        harness.vm.copyLink(toHeading: try #require(harness.vm.blocks.first), on: pasteboard)
+        let url = try #require(pasteboard.string)
         #expect(harness.vm.section(at: url).blocks.map(\.id) == [harness.blockId])
 
         let mention = InlineTextFfi(content: "Test > C draft", styles: [.link(url)])
