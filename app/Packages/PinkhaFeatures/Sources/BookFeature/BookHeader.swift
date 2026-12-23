@@ -10,7 +10,7 @@ import PinkhaDesignSystem
 /// through the view model — no direct FFI call inside the view.
 public struct BookHeaderView: View {
     @Bindable var vm: BookViewModel
-    let recentEmojis: [String]
+    @State private var recentEmojis = loadRecentEmojis()
 
     @State private var photoSelection: PhotosPickerItem?
     @State private var photosPickerOpen = false
@@ -131,10 +131,9 @@ public struct BookHeaderView: View {
                 }
             }
         }
+        .task(id: vm.cover) { await RecentCoverPreviews.shared.refresh() }
         .sheet(isPresented: $emojiPickerOpen) {
-            EmojiPickerSheet(selection: vm.icon, recents: recentEmojis) { emoji in
-                vm.saveIcon(emoji)
-            }
+            EmojiPickerSheet(selection: vm.icon, recents: recentEmojis, onSelect: pickIcon)
         }
     }
 
@@ -166,42 +165,19 @@ public struct BookHeaderView: View {
         }
     }
 
-    @ViewBuilder
     private var coverMenuContent: some View {
-        CoverSourceButtons(onPhotos: { photosPickerOpen = true },
-                           onFiles: { filePickerOpen = true })
-        Divider()
-        ForEach(CoverPreset.all) { preset in
-            Button(preset.label) { vm.saveCover(preset.id) }
-        }
-        if vm.cover != nil {
-            Divider()
-            Button(role: .destructive) { vm.saveCover(nil) } label: {
-                Label("Remove cover", systemImage: "trash")
-            }
-            .tint(.red)
-        }
+        CoverMenuContent(cover: vm.cover, onPhotos: { photosPickerOpen = true },
+                         onFiles: { filePickerOpen = true }, onPick: { vm.saveCover($0) })
     }
 
-    @ViewBuilder
     private var iconMenuContent: some View {
-        Button { emojiPickerOpen = true } label: {
-            Label("All emojis", systemImage: "face.smiling")
-        }
-        .tint(.primary)
-        if !recentEmojis.isEmpty {
-            Divider()
-            ForEach(recentEmojis.prefix(8), id: \.self) { emoji in
-                Button(emoji) { vm.saveIcon(emoji) }
-            }
-        }
-        if vm.icon != nil {
-            Divider()
-            Button(role: .destructive) { vm.saveIcon(nil) } label: {
-                Label("Remove icon", systemImage: "trash")
-            }
-            .tint(.red)
-        }
+        IconMenuContent(icon: vm.icon, recents: recentEmojis,
+                        onAll: { emojiPickerOpen = true }, onPick: pickIcon)
+    }
+
+    private func pickIcon(_ icon: String?) {
+        vm.saveIcon(icon)
+        if let icon { recentEmojis = saveRecentEmoji(icon) }
     }
 
     // ── Cover rendering ──────────────────────────────────────────────────────

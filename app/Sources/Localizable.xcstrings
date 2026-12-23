@@ -640,6 +640,23 @@
         }
       }
     },
+    "All icons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All icons"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes les icônes"
+          }
+        }
+      }
+    },
     "All leaves": {
       "comment": "Overflow menu item — opens the Safari-tab-style switcher.",
       "extractionState": "manual",
@@ -4239,6 +4256,23 @@
         }
       }
     },
+    "Included": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Included"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fournies"
+          }
+        }
+      }
+    },
     "Recent": {
       "extractionState": "manual",
       "localizations": {
@@ -4286,6 +4320,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nombre de notes récentes"
+          }
+        }
+      }
+    },
+    "Recent cover %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent cover %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couverture récente %lld"
           }
         }
       }

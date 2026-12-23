@@ -238,6 +238,9 @@ public final class PinkhaStore {
             }
             // Leaves long enough to scroll under the bars: the soft scroll
             // edge, and the leaf editor's inset loop, only show there.
+            if isUITest, args.contains("--ui-test-cover-menu") {
+                try UITestCoverSeed.plant()
+            }
             if isUITest, args.contains("--ui-test-long-leaves"), let api {
                 try Self.seedLongLeaves(api: api)
             }

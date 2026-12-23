@@ -82,6 +82,7 @@ public struct LeafDecorView: View {
                 }
             }
         }
+        .task(id: cover) { await RecentCoverPreviews.shared.refresh() }
         .sheet(isPresented: $emojiPickerOuvert) {
             EmojiPickerSheet(selection: icone, recents: recentEmojis) { emoji in
                 onIcone(emoji)
@@ -119,44 +120,14 @@ public struct LeafDecorView: View {
         }
     }
 
-    @ViewBuilder
     private var coverMenuContenu: some View {
-        CoverSourceButtons(onPhotos: { photosPickerOuvert = true },
-                           onFiles: { fichierOuvert = true })
-        Divider()
-        ForEach(CoverPreset.all) { preset in
-            Button(preset.label) { onCouverture(preset.id) }
-        }
-        if cover != nil {
-            Divider()
-            Button(role: .destructive) { onCouverture(nil) } label: {
-                Label("Remove cover", systemImage: "trash")
-            }
-            .tint(.red)
-        }
+        CoverMenuContent(cover: cover, onPhotos: { photosPickerOuvert = true },
+                         onFiles: { fichierOuvert = true }, onPick: onCouverture)
     }
 
-    @ViewBuilder
     private var iconMenuContenu: some View {
-        Button {
-            emojiPickerOuvert = true
-        } label: {
-            Label("All emojis", systemImage: "face.smiling")
-        }
-        .tint(.primary)
-        if !recentEmojis.isEmpty {
-            Divider()
-            ForEach(recentEmojis.prefix(8), id: \.self) { emoji in
-                Button(emoji) { onIcone(emoji) }
-            }
-        }
-        if icone != nil {
-            Divider()
-            Button(role: .destructive) { onIcone(nil) } label: {
-                Label("Remove icon", systemImage: "trash")
-            }
-            .tint(.red)
-        }
+        IconMenuContent(icon: icone, recents: recentEmojis,
+                        onAll: { emojiPickerOuvert = true }, onPick: onIcone)
     }
 
     @ViewBuilder
