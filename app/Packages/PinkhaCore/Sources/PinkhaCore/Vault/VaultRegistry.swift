@@ -320,7 +320,7 @@ public struct VaultRegistry: Sendable {
         switch kind {
         case .pinkhaCloud:
             guard fileManager.ubiquityIdentityToken != nil,
-                  let container = ICloudContainer.url(fileManager)
+                  let container = ICloudContainer.sharedURL(fileManager)
             else { return nil }
             return container.appendingPathComponent("Documents/Library", isDirectory: true)
         case .pinkhaLocal:

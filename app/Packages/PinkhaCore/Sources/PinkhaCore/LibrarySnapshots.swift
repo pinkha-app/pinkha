@@ -153,7 +153,7 @@ public enum LibrarySnapshots {
     /// create one, least of all inside a vault the user picked there.
     static func cloudDirectory(for series: SnapshotSeries = .classic, create: Bool = true) -> URL? {
         guard let components = series.folderComponents,
-              let conteneur = ICloudContainer.url()
+              let conteneur = series == .classic ? ICloudContainer.url() : ICloudContainer.sharedURL()
         else { return nil }
         let snapshots = conteneur
             .appendingPathComponent("Documents", isDirectory: true)

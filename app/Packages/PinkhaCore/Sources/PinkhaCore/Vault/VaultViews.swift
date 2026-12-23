@@ -14,7 +14,12 @@ enum VaultChoice {
     /// Pinkha's own folder: in iCloud when it is there, else on the device.
     static func pinkhaFolder() async throws -> LibraryBackend {
         let record = try await Task.detached(priority: .userInitiated) {
-            try VaultRegistry.standard().pinkhaVault(iCloudAvailable: VaultRegistry.iCloudAvailable)
+            #if targetEnvironment(macCatalyst)
+            guard let shared = VaultRegistry.systemPinkhaRoot(.pinkhaCloud),
+                  FileManager.default.fileExists(atPath: shared.path)
+            else { throw SharedLibraryMissing() }
+            #endif
+            return try VaultRegistry.standard().pinkhaVault(iCloudAvailable: VaultRegistry.iCloudAvailable)
         }.value
         return .vault(key: record.key)
     }
@@ -26,6 +31,14 @@ enum VaultChoice {
             try VaultRegistry.standard().addPicked(url: url)
         }.value
         return .vault(key: record.key)
+    }
+}
+
+/// The Mac joins the library in iCloud, it does not start it: a leaf written
+/// in an empty one would stop the iPhone from converting its own there.
+struct SharedLibraryMissing: LocalizedError {
+    var errorDescription: String? {
+        String(localized: "There is no Pinkha library in iCloud yet. On your iPhone, open Settings ▸ Advanced ▸ Library in files, and convert your library first.")
     }
 }
 
