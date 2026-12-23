@@ -747,29 +747,30 @@ private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
 
 // ── Heading ───────────────────────────────────────────────────────────────────
 
-/// How a heading of each level looks. No level is smaller than the body text:
-/// the last ones are told apart by weight and slant, not by shrinking.
+/// How a heading of each level looks. The levels are told apart by their size
+/// first, then by weight and by the space above; never by a paler colour.
 enum HeadingFace {
-    /// Sizes for the system's default text size, grown with the reader's own.
-    static func size(level: Int, body: CGFloat = UIFont.preferredFont(forTextStyle: .body).pointSize) -> CGFloat {
-        let defaultBody: CGFloat = 17
-        let atDefault: CGFloat = switch level {
-        case ...1: 26
-        case 2:    22
-        case 3:    18
-        default:   defaultBody
-        }
-        return atDefault * body / defaultBody
+    /// The leaf's own title, above every heading.
+    static let title = 0
+
+    /// `body` is the size of the text around, the reader's own scale included.
+    /// The last level has it; each one above is a clear step larger. The step
+    /// shrinks as the text grows, or a title would no longer fit a phone.
+    static func size(level: Int, body: CGFloat) -> CGFloat {
+        let step = min(max(1.15 - (body - 17) * 0.0015, 1.1), 1.15)
+        return body * pow(step, CGFloat(6 - min(max(level, title), 6)))
     }
 
-    static func weight(level: Int) -> UIFont.Weight {
+    static func weight(level: Int) -> UIFont.Weight { level < 4 ? .bold : .semibold }
+
+    static func spaceAbove(level: Int) -> CGFloat {
         switch level {
-        case ...1, 4: return .bold
-        default:      return .semibold
+        case ...1: return 24
+        case 2:    return 20
+        case 3:    return 16
+        default:   return 12
         }
     }
-
-    static func isItalic(level: Int) -> Bool { level > 5 }
 }
 
 private struct HeadingRowView: View {
@@ -783,7 +784,8 @@ private struct HeadingRowView: View {
     @Environment(\.readerTypography) private var typography
 
     private var uiFont: UIFont {
-        let effectiveSize = HeadingFace.size(level: level) * fontScale
+        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let effectiveSize = HeadingFace.size(level: level, body: body)
         let baseWeight = HeadingFace.weight(level: level)
         // Headings stay bold/semibold regardless of the body's bold
         // toggle ; the toggle only nudges them when the user wants
@@ -797,9 +799,7 @@ private struct HeadingRowView: View {
         let resolved = typo.resolvedFont(theme: theme, size: effectiveSize)
         // resolvedFont uses .bold or .regular ; a semibold-only heading
         // takes its family's face nearest semibold.
-        let upright = heavier == .bold ? resolved : resolved.withWeight(heavier)
-        return HeadingFace.isItalic(level: level)
-            ? fontWithTraits(upright, bold: false, italic: true) : upright
+        return heavier == .bold ? resolved : resolved.withWeight(heavier)
     }
 
     public var body: some View {
@@ -807,7 +807,7 @@ private struct HeadingRowView: View {
                        placeholder: "Heading…", baseFont: uiFont,
                        extraAttrs: typography.attributedAttributes(baseFontSize: uiFont.pointSize).nilIfEmpty,
                        cb: cb)
-            .padding(.top, level == 1 ? 16 : 10)
+            .padding(.top, HeadingFace.spaceAbove(level: level))
             .padding(.bottom, 4)
     }
 }

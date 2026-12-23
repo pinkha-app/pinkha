@@ -32,20 +32,20 @@ struct TypedInlineCodeRangeTests {
 @Suite("Headings — six levels that can be told apart")
 struct HeadingFaceTests {
 
-    @Test func noLevelIsSmallerThanTheBody() {
-        for body in [CGFloat(17), 23, 53] {
-            let sizes = (1...6).map { HeadingFace.size(level: $0, body: body) }
-            #expect(sizes == sizes.sorted(by: >))
-            #expect(sizes.allSatisfy { $0 >= body }, "at \(body)")
+    /// From the smallest text to the largest accessibility size.
+    @Test(arguments: [CGFloat(14), 17, 23, 34, 53])
+    func eachLevelIsAStepLargerThanTheNext(body: CGFloat) {
+        let sizes = (0...6).map { HeadingFace.size(level: $0, body: body) }
+        #expect(sizes[6] == body)
+        for (larger, smaller) in zip(sizes, sizes.dropFirst()) {
+            #expect(larger / smaller >= 1.099, "at \(body)")
         }
-        #expect((1...3).map { HeadingFace.size(level: $0, body: 17) } == [26, 22, 18])
+        #expect(sizes[0] <= 96, "a word still fits a phone")
     }
 
-    @Test func twoLevelsNeverLookTheSame() {
-        let faces = (1...6).map {
-            "\(HeadingFace.size(level: $0, body: 17)) \(HeadingFace.weight(level: $0).rawValue) \(HeadingFace.isItalic(level: $0))"
-        }
-        #expect(Set(faces).count == 6)
+    @Test func atTheDefaultSizeTheStepIsAtLeastTwoPoints() {
+        let sizes = (1...6).map { HeadingFace.size(level: $0, body: 17).rounded() }
+        #expect(sizes == [34, 30, 26, 22, 20, 17])
     }
 }
 

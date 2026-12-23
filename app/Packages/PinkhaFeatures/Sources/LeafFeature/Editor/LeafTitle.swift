@@ -50,11 +50,13 @@ private struct TitleEditor: UIViewRepresentable {
 
     /// Title font — routed through `typography.resolvedFont` so the
     /// user's custom font choice (Personnaliser → Police picker)
-    /// wins over the theme's default. Always bold + 32 pt × fontScale.
+    /// wins over the theme's default. Always bold, a step above level 1.
     private var police: UIFont {
         var typo = typography
         typo.bold = true
-        return typo.resolvedFont(theme: theme, size: 32 * fontScale)
+        return typo.resolvedFont(theme: theme, size: HeadingFace.size(
+            level: HeadingFace.title,
+            body: UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale))
     }
 
     /// Resolves the foreground colour for the title — theme override
