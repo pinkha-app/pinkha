@@ -43,6 +43,7 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
         }
         /// Tells a reveal that was overtaken from the one in progress.
         private var reveals = 0
+        private let firstTouch = FirstTouch()
         private var isOnScreen = false
         /// Kept for the way out, when the leaf may already be detached.
         private weak var tabs: UITabBarController?
@@ -92,6 +93,7 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
             // Towards the edge it stands at: the top on iPad.
             let away: CGFloat = tabs.traitCollection.userInterfaceIdiom == .pad ? -1 : 1
             reveals += 1
+            firstTouch.removeFromSuperview()
             // The bar and the create bubble share one container, beside the
             // selected screen; on iPad it holds the floating bar at the top,
             // which `tabBar` does not name.
@@ -125,7 +127,8 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
         }
 
         /// Fades the part in on screen while its alpha stays at 0, then hands
-        /// over to the alpha.
+        /// over to the alpha. UIKit gives no touch to a view at 0: whoever is
+        /// quicker than the fade gets the bars at once, blur and all.
         private func reveal(_ part: UIView) {
             let current = reveals
             let fade = CABasicAnimation(keyPath: "opacity")
@@ -141,9 +144,30 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
                       part.layer.animation(forKey: Self.revealKey) != nil else { return }
                 UIView.performWithoutAnimation { part.alpha = 1 }
                 part.layer.removeAnimation(forKey: Self.revealKey)
+                self.firstTouch.removeFromSuperview()
             }
             part.layer.add(fade, forKey: Self.revealKey)
             CATransaction.commit()
+            guard let window = part.window else { return }
+            firstTouch.frame = window.bounds
+            firstTouch.revealed.append(part)
+            window.addSubview(firstTouch)
+        }
+    }
+
+    /// Lies over the window while the bars fade in, takes no touch, and gives
+    /// them their alpha back just before UIKit looks for who takes the first.
+    private final class FirstTouch: UIView {
+        var revealed: [UIView] = []
+
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            UIView.performWithoutAnimation { revealed.forEach { $0.alpha = 1 } }
+            return nil
+        }
+
+        override func removeFromSuperview() {
+            super.removeFromSuperview()
+            revealed = []
         }
     }
 }

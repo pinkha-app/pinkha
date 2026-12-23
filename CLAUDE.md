@@ -789,7 +789,9 @@ le bord, contre 189 sous la barre ouverte et la bulle, 126 sous la barre réduit
   n'interpole pas un `UIViewRepresentable` directement ;
 - les barres comptent pour le flou dès que leur opacité passe 0,01, donc à la
   première image d'un fondu. Au retour, `ReaderChromeFade.reveal` les montre
-  par une animation de calque et ne rend leur opacité qu'à la fin ;
+  par une animation de calque et ne rend leur opacité qu'à la fin. UIKit ne
+  donne aucun toucher à une vue à 0 : pendant ces 350 ms, `FirstTouch` la rend
+  dès le premier toucher, sans quoi un appui sur un onglet se perd ;
 - la bande part de la hauteur exacte des barres et reste 150 ms après leur
   retour, pour que le flou ne soit jamais sans l'une ni l'autre.
 
