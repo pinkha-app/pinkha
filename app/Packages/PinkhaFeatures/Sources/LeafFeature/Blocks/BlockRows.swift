@@ -49,7 +49,6 @@ public struct BlockCallbacks {
     public var onNavigatePrevious: (() -> Void)? = nil
     public var onNavigateNext: (() -> Void)? = nil
     public var onStopNavigationRepeat: (() -> Void)? = nil
-    public var onLongPressSelection: (() -> Void)? = nil
     public var onFocus: (() -> Void)? = nil
     // Atomic mutations with undo: routed via the VM (toggleBlockDone, etc.)
     // so the inverse is registered on the undo stack.
@@ -149,7 +148,6 @@ public struct BlockTextEditor: View {
             onDeleteBloc: cb.onDelete,
             onMergeAvecPrecedent: cb.onMerge,
             onConvert: convertible ? { content in cb.onConvertContent?(content) } : nil,
-            onLongPressSelection: cb.onLongPressSelection,
             onNavigatePrevious: cb.onNavigatePrevious,
             onNavigateNext: cb.onNavigateNext,
             onStopNavigationRepeat: cb.onStopNavigationRepeat,
@@ -237,6 +235,7 @@ public struct BlockRowView: View {
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
     public let cb: BlockCallbacks
+    var offersMenu = true
 
     public var body: some View {
         Group {
@@ -299,193 +298,196 @@ public struct BlockRowView: View {
                 } ?? .clear)
                 .padding(.horizontal, -8)
         )
-        .contextMenu {
-            // "Convert to embed" — appears when the block contains
-            // exactly one URL (inline link or plain-text URL). Swaps
-            // the text block for an `.embed` block that renders as
-            // a rich preview card.
-            if let urlForEmbed = extractEmbedURL(from: block) {
-                Button {
-                    cb.onConvertContent?(.embed(url: urlForEmbed))
-                } label: {
-                    Label {
-                        Text("Convert to embed")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("rectangle.on.rectangle"))
-                    }
-                }
-            }
-            if let onDuplicate = cb.onDuplicate {
-                Button {
-                    Haptic.tap()
-                    onDuplicate()
-                } label: {
-                    Label {
-                        Text("Duplicate")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("plus.square.on.square"))
-                    }
-                }
-            }
-            // "Change to" — convert the existing block to another
-            // type while preserving its inline content (text spans).
-            // Routes through the same FFI as markdown shortcuts.
-            // Withheld from verbatim blocks: they have no spans, so a
-            // conversion would replace their source with an empty block.
-            if !block.content.isPreservedVerbatim {
-                Menu {
-                    ForEach(NewBlockType.convertible) { type in
-                        Button {
-                            cb.onConvertContent?(
-                                blockContent(for: type, preserving: block.spans)
-                            )
-                        } label: {
-                            Label {
-                                Text(type.displayName)
-                            } icon: {
-                                Image(uiImage: Self.neutralIcon(type.icone))
-                            }
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text("Change to")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("arrow.triangle.2.circlepath"))
-                    }
-                }
-            }
-            // "Color" — paints the whole block in one of the palette
-            // colors. Inline color styles on individual spans always
-            // win, so this only repaints text that has no per-span
-            // color of its own (matches the Rust render contract).
-            // Rendered as a `Picker(.inline)` rather than plain
-            // Buttons — that's the only Menu construct iOS 26
-            // actually colours the icons inside (verified pattern
-            // from `LibraryView` sort menu).
-            if let onSetColor = cb.onSetBlockColor {
-                Menu {
-                    // Plain Buttons + UIImage circles : iOS 26 strips
-                    // `foregroundStyle` from icon Images inside both
-                    // Menus and inline Pickers (only the *selected*
-                    // row of an inline Picker keeps the tint). A
-                    // pre-rendered UIImage with the color burned into
-                    // the pixels survives the strip — the renderer
-                    // treats it as opaque content, not a tintable
-                    // template.
-                    Button {
-                        onSetColor(nil)
-                    } label: {
-                        Label {
-                            Text("Default")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("circle.dashed"))
-                        }
-                    }
-                    ForEach(BlockColorOption.palette) { option in
-                        Button {
-                            onSetColor(option.name)
-                        } label: {
-                            Label {
-                                Text(option.displayName)
-                            } icon: {
-                                Image(uiImage: option.swatchImage)
-                            }
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text("Color")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("paintpalette"))
-                    }
-                }
-            }
-            // "Text direction" — per-block override of the leaf's
-            // default writing direction. `Default` clears so the block
-            // inherits; LTR / RTL force a specific direction.
-            if let onSetDir = cb.onSetBlockTextDirection {
-                Menu {
-                    Button {
-                        onSetDir(nil)
-                    } label: {
-                        Label {
-                            Text("Default")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("circle.dashed"))
-                        }
-                    }
-                    Button {
-                        onSetDir("ltr")
-                    } label: {
-                        Label {
-                            Text("Left to right")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("text.alignleft"))
-                        }
-                    }
-                    Button {
-                        onSetDir("rtl")
-                    } label: {
-                        Label {
-                            Text("Right to left")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("text.alignright"))
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text("Text direction")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("text.justify"))
-                    }
-                }
-            }
-            // "Background" — soft tinted band painted behind the
-            // whole block (Craft / Notion highlight). Mirror of the
-            // Color picker right above, persisted via a separate FFI.
-            if let onSetBg = cb.onSetBlockBackgroundColor {
-                Menu {
-                    Button {
-                        onSetBg(nil)
-                    } label: {
-                        Label {
-                            Text("Default")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("circle.dashed"))
-                        }
-                    }
-                    ForEach(BlockColorOption.palette) { option in
-                        Button {
-                            onSetBg(option.name)
-                        } label: {
-                            Label {
-                                Text(option.displayName)
-                            } icon: {
-                                Image(uiImage: option.swatchImage)
-                            }
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text("Background")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("highlighter"))
-                    }
-                }
-            }
-            Divider()
-            // Destructive role colours the text red on its own.
-            // The icon, however, gets re-tinted to the menu's default
-            // even with `role: .destructive` in iOS 26 — same root
-            // cause as the colour swatches above. A pre-tinted UIImage
-            // with `.alwaysOriginal` rendering survives the strip.
-            Button(role: .destructive, action: cb.onDelete) {
+        .contextMenu { if offersMenu { menu } }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        // "Convert to embed" — appears when the block contains
+        // exactly one URL (inline link or plain-text URL). Swaps
+        // the text block for an `.embed` block that renders as
+        // a rich preview card.
+        if let urlForEmbed = extractEmbedURL(from: block) {
+            Button {
+                cb.onConvertContent?(.embed(url: urlForEmbed))
+            } label: {
                 Label {
-                    Text("Delete block")
+                    Text("Convert to embed")
                 } icon: {
-                    Image(uiImage: Self.trashIcon)
+                    Image(uiImage: Self.neutralIcon("rectangle.on.rectangle"))
                 }
+            }
+        }
+        if let onDuplicate = cb.onDuplicate {
+            Button {
+                Haptic.tap()
+                onDuplicate()
+            } label: {
+                Label {
+                    Text("Duplicate")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("plus.square.on.square"))
+                }
+            }
+        }
+        // "Change to" — convert the existing block to another
+        // type while preserving its inline content (text spans).
+        // Routes through the same FFI as markdown shortcuts.
+        // Withheld from verbatim blocks: they have no spans, so a
+        // conversion would replace their source with an empty block.
+        if !block.content.isPreservedVerbatim {
+            Menu {
+                ForEach(NewBlockType.convertible) { type in
+                    Button {
+                        cb.onConvertContent?(
+                            blockContent(for: type, preserving: block.spans)
+                        )
+                    } label: {
+                        Label {
+                            Text(type.displayName)
+                        } icon: {
+                            Image(uiImage: Self.neutralIcon(type.icone))
+                        }
+                    }
+                }
+            } label: {
+                Label {
+                    Text("Change to")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("arrow.triangle.2.circlepath"))
+                }
+            }
+        }
+        // "Color" — paints the whole block in one of the palette
+        // colors. Inline color styles on individual spans always
+        // win, so this only repaints text that has no per-span
+        // color of its own (matches the Rust render contract).
+        // Rendered as a `Picker(.inline)` rather than plain
+        // Buttons — that's the only Menu construct iOS 26
+        // actually colours the icons inside (verified pattern
+        // from `LibraryView` sort menu).
+        if let onSetColor = cb.onSetBlockColor {
+            Menu {
+                // Plain Buttons + UIImage circles : iOS 26 strips
+                // `foregroundStyle` from icon Images inside both
+                // Menus and inline Pickers (only the *selected*
+                // row of an inline Picker keeps the tint). A
+                // pre-rendered UIImage with the color burned into
+                // the pixels survives the strip — the renderer
+                // treats it as opaque content, not a tintable
+                // template.
+                Button {
+                    onSetColor(nil)
+                } label: {
+                    Label {
+                        Text("Default")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("circle.dashed"))
+                    }
+                }
+                ForEach(BlockColorOption.palette) { option in
+                    Button {
+                        onSetColor(option.name)
+                    } label: {
+                        Label {
+                            Text(option.displayName)
+                        } icon: {
+                            Image(uiImage: option.swatchImage)
+                        }
+                    }
+                }
+            } label: {
+                Label {
+                    Text("Color")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("paintpalette"))
+                }
+            }
+        }
+        // "Text direction" — per-block override of the leaf's
+        // default writing direction. `Default` clears so the block
+        // inherits; LTR / RTL force a specific direction.
+        if let onSetDir = cb.onSetBlockTextDirection {
+            Menu {
+                Button {
+                    onSetDir(nil)
+                } label: {
+                    Label {
+                        Text("Default")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("circle.dashed"))
+                    }
+                }
+                Button {
+                    onSetDir("ltr")
+                } label: {
+                    Label {
+                        Text("Left to right")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("text.alignleft"))
+                    }
+                }
+                Button {
+                    onSetDir("rtl")
+                } label: {
+                    Label {
+                        Text("Right to left")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("text.alignright"))
+                    }
+                }
+            } label: {
+                Label {
+                    Text("Text direction")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("text.justify"))
+                }
+            }
+        }
+        // "Background" — soft tinted band painted behind the
+        // whole block (Craft / Notion highlight). Mirror of the
+        // Color picker right above, persisted via a separate FFI.
+        if let onSetBg = cb.onSetBlockBackgroundColor {
+            Menu {
+                Button {
+                    onSetBg(nil)
+                } label: {
+                    Label {
+                        Text("Default")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("circle.dashed"))
+                    }
+                }
+                ForEach(BlockColorOption.palette) { option in
+                    Button {
+                        onSetBg(option.name)
+                    } label: {
+                        Label {
+                            Text(option.displayName)
+                        } icon: {
+                            Image(uiImage: option.swatchImage)
+                        }
+                    }
+                }
+            } label: {
+                Label {
+                    Text("Background")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("highlighter"))
+                }
+            }
+        }
+        Divider()
+        // Destructive role colours the text red on its own.
+        // The icon, however, gets re-tinted to the menu's default
+        // even with `role: .destructive` in iOS 26 — same root
+        // cause as the colour swatches above. A pre-tinted UIImage
+        // with `.alwaysOriginal` rendering survives the strip.
+        Button(role: .destructive, action: cb.onDelete) {
+            Label {
+                Text("Delete block")
+            } icon: {
+                Image(uiImage: Self.trashIcon)
             }
         }
     }

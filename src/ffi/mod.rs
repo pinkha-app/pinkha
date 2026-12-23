@@ -15,6 +15,7 @@
 //!   Keychain behind foreign traits)
 //! - [`vault_backup`] — a vault's snapshots, restore and launch census
 
+mod block_selection;
 mod books;
 mod books_order;
 mod demo;
@@ -33,6 +34,7 @@ mod vault_backup;
 pub mod vault_files;
 mod verses;
 
+pub use block_selection::{BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
 pub use migration::{

@@ -41,7 +41,6 @@ public struct RichTextEditor: UIViewRepresentable {
     var onDeleteBloc: (() -> Void)?
     var onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)?
     var onConvert: ((BlockContentFfi) -> Void)?
-    var onLongPressSelection: (() -> Void)? = nil
     var onNavigatePrevious: (() -> Void)? = nil
     var onNavigateNext: (() -> Void)? = nil
     var onStopNavigationRepeat: (() -> Void)? = nil
@@ -126,7 +125,6 @@ public struct RichTextEditor: UIViewRepresentable {
         onDeleteBloc: (() -> Void)? = nil,
         onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
         onConvert: ((BlockContentFfi) -> Void)? = nil,
-        onLongPressSelection: (() -> Void)? = nil,
         onNavigatePrevious: (() -> Void)? = nil,
         onNavigateNext: (() -> Void)? = nil,
         onStopNavigationRepeat: (() -> Void)? = nil,
@@ -159,7 +157,6 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onDeleteBloc = onDeleteBloc
         self.onMergeAvecPrecedent = onMergeAvecPrecedent
         self.onConvert = onConvert
-        self.onLongPressSelection = onLongPressSelection
         self.onNavigatePrevious = onNavigatePrevious
         self.onNavigateNext = onNavigateNext
         self.onStopNavigationRepeat = onStopNavigationRepeat
@@ -209,13 +206,6 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.onNavigatePrevious  = { [weak coord] in coord?.parent.onNavigatePrevious?() }
         tv.onNavigateNext      = { [weak coord] in coord?.parent.onNavigateNext?() }
         tv.onStopNavigationRepeat = { [weak coord] in coord?.parent.onStopNavigationRepeat?() }
-        let longPress = UILongPressGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(RichTextEditorCoordinator.handleLongPressSelection(_:)))
-        longPress.minimumPressDuration = 0.35
-        longPress.cancelsTouchesInView = false
-        longPress.delegate = context.coordinator
-        tv.addGestureRecognizer(longPress)
         if spans.isEmpty { tv.attributedText = context.coordinator.placeholder() }
         else { tv.attributedText = withExtras(spansToAttributed(spans, police: baseFont, blockColor: blockColor, themeForeground: themeForegroundColor)) }
         return tv

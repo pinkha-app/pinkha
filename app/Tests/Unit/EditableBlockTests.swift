@@ -46,7 +46,6 @@ struct BlockCallbacksTests {
         #expect(cb.onNavigatePrevious == nil)
         #expect(cb.onNavigateNext == nil)
         #expect(cb.onStopNavigationRepeat == nil)
-        #expect(cb.onLongPressSelection == nil)
         #expect(cb.onFocus == nil)
     }
 

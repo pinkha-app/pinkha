@@ -7,7 +7,7 @@ import PinkhaCore
 
 /// Coordinator for `RichTextEditor`: UITextView delegate + pill toolbar manager.
 /// Defined at module level to allow extensions in separate files.
-public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
 
     var parent: RichTextEditor
     weak var tv: ExpandingTextView?
@@ -151,16 +151,6 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
 
     /// Lecture sans traverser la frontière de processus.
     var cachedPasteboardHasStrings: Bool { pasteboardHasStrings }
-
-    @objc func handleLongPressSelection(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
-        parent.onLongPressSelection?()
-    }
-
-    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        true
-    }
 
     func placeholder() -> NSAttributedString {
         guard parent.isEnabled else { return NSAttributedString(string: "") }
