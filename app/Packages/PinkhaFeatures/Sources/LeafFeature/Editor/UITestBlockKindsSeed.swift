@@ -8,7 +8,11 @@ import PinkhaCore
 /// `--ui-test-data` / `--ui-test-preview-parity`.
 enum UITestBlockKindsSeed {
     static var isRequested: Bool {
-        ProcessInfo.processInfo.arguments.contains("--ui-test-every-block") || isMarkdownRequested
+        ProcessInfo.processInfo.arguments.contains("--ui-test-every-block")
+            || isMarkdownRequested || areQuotesRequested
+    }
+    private static var areQuotesRequested: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-quotes")
     }
     /// `--ui-test-markdown`: what Markdown adds, on its own. The other seed
     /// keeps its length, which the drag tests measure against the screen.
@@ -49,9 +53,26 @@ enum UITestBlockKindsSeed {
         ]
     }
 
+    /// `--ui-test-quotes`: a quote holding a list, a heading and a quote, and
+    /// a list that starts at 5.
+    private static func quoteBlocks() -> [BlockFfi] {
+        let five = BlockFfi(id: UUID().uuidString.lowercased(),
+                            content: .numberedListItem(spans("Fifth step")), listStart: 5)
+        return [
+            block(.quote(icon: "", text: spans("What the gardener said:")), [
+                bullet("Water in the evening", [bullet("never at noon")]),
+                block(.heading(level: 3, text: spans("In winter"))),
+                block(.quote(icon: "", text: spans("Nothing at all."))),
+            ]),
+            five,
+            number("Sixth step"),
+        ]
+    }
+
     /// Lists first: they are what the reorder tests drag.
     static func blocks() -> [BlockFfi] {
         if isMarkdownRequested { return markdownBlocks() }
+        if areQuotesRequested { return quoteBlocks() }
         let verse = VersePassageFfi(
             bookTitle: "Sample", bookFrench: nil, unitNumber: 1,
             verses: [PassageVerseFfi(n: 1, runs: [

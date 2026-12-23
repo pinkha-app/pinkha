@@ -675,6 +675,11 @@ section, et ne peut que monter.
   toucher et un tableau large ne défile plus.
 - **Coller** passe d'abord par `paste_markdown` : du Markdown ou des lignes de
   tableur deviennent des blocs, la prose reste dans la ligne.
+- **La barre d'une citation court le long des blocs qu'elle contient**
+  (`enclosingQuoteDepths`, dessinée par `LeafBlockRow`).
+- **Le numéro d'une liste** vient de `list_numbers` (Rust) et de
+  `numberedListOrdinal` (Swift), qui lisent tous deux `list_start` : changer
+  l'un, c'est changer l'autre.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

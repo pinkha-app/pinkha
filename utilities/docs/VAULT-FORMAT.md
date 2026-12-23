@@ -80,6 +80,8 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N11 | **Dates-heures** comparées comme **instants à la seconde** : `+00:00` ≡ `Z`, les fractions de seconde ignorées | `Utc::now().to_rfc3339()` écrit des microsecondes qu'aucun écran ne montre ; le fichier garde la forme courte |
 | N12 | **Saut de ligne dans du code en ligne** : il sort du style ; `a⏎b` en code ≡ deux segments de code séparés d'un saut | un *code span* ne tient pas de saut : Markdown le lit comme une espace |
 | N13 | **Une source brute vaut sa lecture** : un bloc `Raw` ≡ le bloc que son Markdown donne aujourd'hui | une bibliothèque peut garder brut ce qu'une version récente sait lire ; le fichier, relu, donne le vrai bloc |
+| N14 | **Début de liste** : `list_start: 1` sur le premier élément d'une liste ≡ absent ; un début sur un bloc non numéroté ne compte pas | une liste commence à 1 toute seule |
+| N15 | **Titre sans lien ni image** : ne compte pas | rien ne le montrerait |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -2372,7 +2374,7 @@ dans `tests/fixtures/markdown/`. Trois propriétés :
 |---|---|---|
 | `write(parse(s)) = s` : un fichier non modifié ressort octet pour octet | 695 / 695 | 695 / 695 |
 | `parse(write(f)) ≅ f` : réécrit de zéro, il se relit pareil | 695 / 695 | 695 / 695 |
-| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **343** (293 au départ, 323 après le lot 1) |
+| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **471** (293 au départ, 323 après le lot 1, 343 après le lot 2) |
 
 Les deux premières tiennent depuis la phase 1. La troisième est l'objet de ce
 chantier. « Compris autrement » est le cas à craindre : le fichier est intact
@@ -2400,28 +2402,30 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 | … collés à un mot, imbriqués, ambigus (`foo**bar**baz`, `***a** b*`) | souvent autrement : pas l'algorithme de CommonMark | — | — | 5 |
 | Titres 1 à 3 | `Heading` | oui | oui | fait |
 | Titres 4 à 6 | `Heading` | oui | oui | fait |
-| Titres soulignés (`===`, `---`) | brut | non | — | 5 |
+| Titres soulignés (`===`, `---`) | `Heading`, réécrit en `#` | oui | — | fait |
 | Code en ligne | style `Code` | oui | oui | fait |
 | Bloc de code | `Code` | oui, langage compris | oui | fait |
-| … clôture indentée, jamais fermée, ou par 4 espaces | brut | non | — | 5 |
+| … clôture indentée, jamais fermée, ou par 4 espaces | `Code`, réécrit entre clôtures | oui | — | fait |
 | Séparateur | `Divider` | oui | oui | fait |
 | Citation d'un paragraphe | `Quote` | oui | oui | fait |
-| Citation qui **commence** par une liste, un titre, du code, une citation | brut | non | non | 3 |
-| Citation dont la suite n'a plus de `>` (*lazy continuation*) | coupée en deux | — | — | 5 |
+| Citation qui **commence** par une liste, un titre, du code, une citation | `Quote` sans texte, ses blocs dedans | oui | oui (mettre en retrait) | fait |
+| Citation dont la suite n'a plus de `>` (*lazy continuation*) | entière | oui | — | fait |
 | Liste à puces, numérotée, à cocher | élément de liste | oui | oui | fait |
-| … sous-liste indentée de **2 ou 3 espaces** | aplatie : l'enfant devient un frère | — | — | 5 |
-| … second paragraphe, code ou citation dans un élément, indentés de 2 ou 3 | sortis de la liste | — | — | 5 |
-| … qui commence à un autre numéro que 1 | renumérotée à partir de 1 | — | non | 3 |
+| … sous-liste indentée de **2 ou 3 espaces** | imbriquée | oui | oui | fait |
+| … second paragraphe, code ou citation dans un élément, indentés de 2 ou 3 | enfants de l'élément | oui | oui | fait |
+| … qui commence à un autre numéro que 1 | `list_start` | oui | oui (menu du bloc) | fait |
 | Tableau | `Table` (§ 24.4) | oui | oui | fait |
 | Lien `[texte](url)` | style `Link` | oui | oui | fait |
-| … avec un titre (`[a](u "titre")`), par référence (`[a][b]`, `[a]`) | texte | abîmé si modifié | — | 5 |
+| … avec un titre (`[a](u "titre")`) | `Link` + `Title` | oui, titre gardé | non | fait |
+| … par référence (`[a][b]`, `[a]`) | texte | abîmé si modifié | — | 5 |
 | Lien nu : `<https://…>` | `Link`, ou `Embed` seul sur sa ligne | oui | oui | fait |
 | … `https://…`, `www.…`, `a@b.fr` sans chevrons (GFM) | texte | oui, le texte est intact | — | 5 |
 | Image seule `![[_assets/…]]` | `Image` | oui | oui | fait |
-| Image `![alt](url)` dans le texte | segment brut | non | non | 3 |
+| Image `![alt](url)` seule sur sa ligne | `Image` | oui | — | fait |
+| … dans le texte | style `Image`, montré par sa description | oui | oui, en la tapant | fait |
 | Note de bas de page | brut | non | non | 4 |
 | Échappements `\*` | texte | oui | — | fait |
-| Entités (`&copy;`, `&ouml;`) | les cinq de XML et les numériques ; le reste brut | non | — | 5 |
+| Entités (`&copy;`, `&ouml;`) | le caractère | oui | — | fait |
 | Tabulations, lignes vides | conservées | oui | — | fait |
 
 ### 24.3 Ce qui reste brut, et c'est voulu
@@ -2459,3 +2463,27 @@ l'interprète pas : brut aussi, sauf ce que Pinkha écrit lui-même (`<u>`,
   effacerait ces cellules.
 - L'en-tête doit avoir une **vraie** barre : `\|` au-dessus de `-` reste du
   texte.
+
+### 24.5 Conteneurs, listes et images (2026-12-23, #564)
+
+- **Un élément contient ce qui est indenté jusqu'à son contenu** (2 colonnes
+  pour `- `, 3 pour `1. `), comme CommonMark. Une **tabulation** compte pour un
+  niveau quelle que soit la largeur du marqueur : c'est ce qu'écrivent
+  Obsidian et Pinkha.
+- **Écart voulu** : dans un élément, un marqueur ouvre toujours une sous-liste,
+  même vide (`-`) ou à un autre numéro (`2.`). CommonMark y lit du texte, et
+  `-` sous un texte en fait même un titre ; Pinkha les a toujours écrits ainsi.
+- **`Block.list_start`** : le numéro où commence la liste. Deux listes
+  numérotées qui se touchent se distinguent par leur délimiteur (`1.` puis
+  `1)`), la seule façon qu'a Markdown de le dire.
+- **Une liste garde ses marques** (`*`, `1)`) quand un de ses éléments change.
+- **Une citation qui n'a pas de texte à elle** s'écrit par son premier bloc
+  (`> - a`), sans `&nbsp;`.
+- **Images.** `![[…]]` pour un fichier du vault ; `![description|300](adresse)`
+  pour une image du web, avec la largeur d'Obsidian. Seule sur sa ligne, c'est
+  un bloc. Un *paragraphe* qui ne contient qu'une image écrit son adresse entre
+  chevrons, `![x](<adresse>)`, pour rester un paragraphe.
+- **Sur une page publiée, une image du web est un lien** vers elle : la page ne
+  charge rien d'ailleurs.
+- **Restes** : deux listes à puces qui se touchent (`-` puis `+`) n'en font
+  qu'une ; une tabulation coupée en deux perd ses espaces dans du code.

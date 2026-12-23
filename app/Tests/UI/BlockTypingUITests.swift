@@ -112,6 +112,37 @@ final class BlockTypingUITests: XCTestCase {
         attach(app, "headings-and-code")
     }
 
+    func testAQuoteHoldsItsBlocksAndAListIsRenumbered() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-quotes"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let item = app.textViews.matching(NSPredicate(format: "value == %@", "Fifth step")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 15))
+        XCTAssertTrue(marker(app, "5."))
+        XCTAssertTrue(marker(app, "6."))
+        attach(app, "quote-with-blocks")
+
+        item.press(forDuration: 1.2)
+        let start = app.buttons.byLabel("Start the list at…")
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(XCUIKeyboardKey.delete.rawValue + "12")
+        attach(app, "list-start-alert")
+        XCTAssertEqual(field.value as? String, "12")
+        let apply = app.alerts.buttons["Apply"].firstMatch
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        apply.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5), "Apply left the alert open")
+        XCTAssertTrue(marker(app, "12."))
+        XCTAssertTrue(marker(app, "13."), "the list goes on from there")
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")

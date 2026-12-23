@@ -1206,6 +1206,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_set_leaf_pinned(uint64_t ptr, RustBuffer 
 void uniffi_pinkha_fn_method_pinkhaapi_set_leaves_manual_order(uint64_t ptr, RustBuffer ordered_ids, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_LIST_START
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_LIST_START
+void uniffi_pinkha_fn_method_pinkhaapi_set_list_start(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer start, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PUBLISHED_AT_SOURCE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PUBLISHED_AT_SOURCE
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_set_published_at_source(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustCallStatus *_Nonnull out_status
@@ -2723,6 +2728,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_leaf_pinned(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_LEAVES_MANUAL_ORDER
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_LEAVES_MANUAL_ORDER
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_leaves_manual_order(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_LIST_START
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_LIST_START
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_list_start(void
     
 );
 #endif

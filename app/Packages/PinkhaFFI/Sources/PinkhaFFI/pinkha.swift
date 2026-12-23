@@ -1906,6 +1906,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func setLeavesManualOrder(orderedIds: [String]) throws 
     
     /**
+     * The number a numbered item's list starts at; null goes on with the
+     * list before it.
+     */
+    func setListStart(leafId: String, blockId: String, start: UInt32?) throws 
+    
+    /**
      * Sets (or clears with null) the Date column that drives every
      * row's published_at. Adopting backfills all rows and their backing
      * leaves; clearing resets them to "follow created_at". Returns
@@ -4053,6 +4059,21 @@ open func setLeavesManualOrder(orderedIds: [String])throws   {try rustCallWithEr
     uniffi_pinkha_fn_method_pinkhaapi_set_leaves_manual_order(
             self.uniffiCloneHandle(),
         FfiConverterSequenceString.lower(orderedIds),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The number a numbered item's list starts at; null goes on with the
+     * list before it.
+     */
+open func setListStart(leafId: String, blockId: String, start: UInt32?)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_list_start(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blockId),
+        FfiConverterOptionUInt32.lower(start),uniffiCallStatus
     )
 }
 }
@@ -11341,6 +11362,30 @@ public func FfiConverterTypeVaultLaunchVerdictFfi_lower(_ value: VaultLaunchVerd
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
     typealias SwiftType = Int32?
 
@@ -12793,6 +12838,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_leaves_manual_order() != 2270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_list_start() != 64353) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_published_at_source() != 3810) {
