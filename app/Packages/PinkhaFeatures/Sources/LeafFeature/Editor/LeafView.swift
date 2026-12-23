@@ -46,6 +46,7 @@ public struct LeafView: View {
     @State var showingBlockPicker = false
     /// The image sources dialog (Photos, camera, Files, paste).
     @State var showingImageInsertion = false
+    @State var showingPDFInsertion = false
     /// The passage picker for a verse of La Bible ONT.
     @State var showingVerseInsertion = false
     @State var editMode: EditMode = .inactive
@@ -65,7 +66,7 @@ public struct LeafView: View {
     /// editor. The `navigationDestination` below pushes a new
     /// `LeafView` whenever this becomes non-nil — the mention link
     /// resolves to an internal navigation rather than an external URL open.
-    @State var pushedLeafId: String? = nil
+    @State var pushedLeaf: PushedLeaf? = nil
     /// Drives the morphing block FAB on the right. When true, the
     /// pencil button has stretched into the quick-insert capsule;
     /// the UndoRedoPill on the left hides itself to give the morph
@@ -250,7 +251,7 @@ public struct LeafView: View {
         .sheet(item: $openedTag) { tag in
             TagLeavesSheet(tag: tag.name, api: vm.api) { leafId in
                 openedTag = nil
-                if leafId != vm.leafId { pushedLeafId = leafId }
+                if leafId != vm.leafId { pushedLeaf = PushedLeaf(id: leafId) }
             }
         }
         // Read by `LeafPager` to paint around the page it turns.
@@ -774,7 +775,7 @@ public struct LeafView: View {
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in
             // Breadcrumb tapped an ancestor. We need to clear
-            // `pushedLeafId` on:
+            // `pushedLeaf` on:
             //  - the target itself (so the NavStack pops the
             //    descendant chain rooted at its `navigationDestination`
             //    binding), AND
@@ -786,7 +787,7 @@ public struct LeafView: View {
             guard let target = note.userInfo?["leafId"] as? String
             else { return }
             if target == vm.leafId || isDescendant(of: target) {
-                pushedLeafId = nil
+                pushedLeaf = nil
             }
         }
         .onReceive(NotificationCenter.default.publisher(
@@ -913,6 +914,14 @@ public struct LeafView: View {
             },
             onError: { vm.errorMessage = $0 }
         )
+        .pdfInsertion(
+            isPresented: $showingPDFInsertion,
+            onPicked: { source in
+                let afterId = vm.activeBlockId
+                Task { await vm.addPDF(source, afterId: afterId) }
+            },
+            onError: { vm.errorMessage = $0 }
+        )
         .sheet(isPresented: $showingBlockPicker) {
             BlockPickerSheet { type in insertBlock(type) }
         }
@@ -1001,9 +1010,9 @@ public struct LeafView: View {
         // a block pushes a fresh LeafView onto the same NavigationStack.
         // The destination view runs through `onAppear { vm.load() }`, so the
         // target leaf loads from SQLite without any extra plumbing.
-        .navigationDestination(item: $pushedLeafId) { leafId in
+        .navigationDestination(item: $pushedLeaf) { pushed in
             // A sub-page or a mention may itself be a leaf of a book.
-            OpenedLeaf(leafId: leafId, api: vm.api)
+            OpenedLeaf(leafId: pushed.id, api: vm.api, scrollToBlockId: pushed.blockId)
                 // Mention-link pushes are editorial navigation — a Books-style
                 // crossfade reads better than a hard slide. The list-driven
                 // push in `LibraryView` keeps its zoom (Notes-style tile

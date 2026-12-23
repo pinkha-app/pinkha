@@ -57,6 +57,7 @@ use yaml_rust2::Yaml;
 
 use crate::application::error::PinkhaError;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use crate::domain::pdf;
 use crate::domain::tag;
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
@@ -478,6 +479,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             | BlockContent::Math { tex: text } => text.clone(),
             BlockContent::Raw { markdown } => markdown.clone(),
             BlockContent::Embed { url } => url.clone(),
+            BlockContent::Pdf { file, .. } => pdf::title(file).to_string(),
             BlockContent::Verse { reference, .. } => reference.clone(),
             BlockContent::Divider
             | BlockContent::Breadcrumb
@@ -495,7 +497,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
 
 /// Every leaf and book a block tree points to: the backlinks of § 5.4.
 pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
-    use crate::infrastructure::vault::leaf_format::leaf_link_id;
+    use crate::domain::place::linked_leaf;
     let push = |id: Uuid, out: &mut Vec<Uuid>| {
         if !out.contains(&id) {
             out.push(id);
@@ -505,7 +507,7 @@ pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
         for run in block.content.rich_texts().into_iter().flatten() {
             for style in &run.styles {
                 if let InlineStyle::Link(url) = style
-                    && let Some(id) = leaf_link_id(url)
+                    && let Some(id) = linked_leaf(url)
                 {
                     push(id, out);
                 }
@@ -514,7 +516,7 @@ pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
         match &block.content {
             BlockContent::Leaf { id } | BlockContent::Book { id } => push(*id, out),
             BlockContent::Embed { url } => {
-                if let Some(id) = leaf_link_id(url) {
+                if let Some(id) = linked_leaf(url) {
                     push(id, out);
                 }
             }

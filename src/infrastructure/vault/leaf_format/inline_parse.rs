@@ -14,10 +14,44 @@ use crate::domain::aside;
 use crate::domain::highlight;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
 use crate::domain::math;
+use crate::domain::place::{LeafLink, percent_decode};
 
 use super::addresses::{address_at, is_address_of};
 use super::emphasis::{self, Delimiter, Item};
-use super::{LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
+use super::{SeenLink, VaultLinks, colors};
+
+/// The leaf and the place `[[target]]` names, and the leaf's title. `None`
+/// when the vault has no such leaf.
+pub(crate) fn resolve_wikilink(
+    target: &str,
+    links: &dyn VaultLinks,
+    seen: &mut Vec<SeenLink>,
+) -> Option<(LeafLink, String)> {
+    let (path, place) = match target.split_once('#') {
+        Some((path, place)) => (path, Some(place)),
+        None => (target, None),
+    };
+    // `[[Leaf#]]` points nowhere; Obsidian trims the blanks we would lose.
+    if path.contains('^') || place.is_some_and(|place| place.is_empty() || place != place.trim()) {
+        return None;
+    }
+    let place = place.map(str::to_string);
+    if path.is_empty() {
+        return Some((LeafLink { leaf: None, place }, String::new()));
+    }
+    let leaf = links.leaf_by_target(path)?;
+    seen.push(SeenLink::Leaf {
+        target: path.to_string(),
+        id: leaf.id,
+    });
+    Some((
+        LeafLink {
+            leaf: Some(leaf.id),
+            place,
+        },
+        leaf.title,
+    ))
+}
 
 /// Reads inline Markdown. `seen` collects the link targets resolved on the way.
 pub(crate) fn parse_inline(
@@ -705,27 +739,14 @@ impl<'a, 'b> Reader<'a, 'b> {
             Some((target, alias)) => (target, Some(alias)),
             None => (inner.as_str(), None),
         };
-        // A link to a heading or a block (`#`, `^`) has no Pinkha form.
-        let resolved = if target.contains(['#', '^']) {
-            None
-        } else {
-            self.links.leaf_by_target(target)
-        };
-        let Some(leaf) = resolved else {
+        let Some((link, title)) = resolve_wikilink(target, self.links, self.seen) else {
             return self.take_raw(frame, end + 2);
         };
-        self.seen.push(SeenLink::Leaf {
-            target: target.to_string(),
-            id: leaf.id,
-        });
         let content = match alias {
             Some(alias) if !alias.is_empty() => alias.to_string(),
-            _ => leaf.title,
+            _ => link.label(&title),
         };
-        frame.push(
-            content,
-            [InlineStyle::Link(format!("{LEAF_LINK_PREFIX}{}", leaf.id))],
-        );
+        frame.push(content, [InlineStyle::Link(link.url())]);
         self.pos = end + 2;
         true
     }
@@ -919,10 +940,14 @@ impl<'a, 'b> Reader<'a, 'b> {
         let has_scheme = destination
             .split_once(':')
             .is_some_and(|(scheme, _)| !scheme.is_empty() && !scheme.contains('/'));
-        if has_scheme || !destination.to_ascii_lowercase().ends_with(".md") {
+        let (file, place) = match destination.split_once('#') {
+            Some((file, place)) => (file, Some(percent_decode(place))),
+            None => (destination, None),
+        };
+        if has_scheme || !file.to_ascii_lowercase().ends_with(".md") {
             return destination.to_string();
         }
-        let decoded = percent_decode(destination);
+        let decoded = percent_decode(file);
         let path = &decoded[..decoded.len() - 3];
         match self.links.leaf_by_target(path) {
             Some(leaf) => {
@@ -930,7 +955,11 @@ impl<'a, 'b> Reader<'a, 'b> {
                     target: path.to_string(),
                     id: leaf.id,
                 });
-                format!("{LEAF_LINK_PREFIX}{}", leaf.id)
+                LeafLink {
+                    leaf: Some(leaf.id),
+                    place: place.filter(|place| !place.is_empty()),
+                }
+                .url()
             }
             None => destination.to_string(),
         }
@@ -1215,25 +1244,6 @@ pub(crate) fn unescape(text: &str) -> String {
     reader.unescaped(0, reader.chars.len())
 }
 
-pub(crate) fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && let Some(hex) = text.get(i + 1..i + 3)
-            && let Ok(byte) = u8::from_str_radix(hex, 16)
-        {
-            out.push(byte);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// Neighbouring runs with the same styles become one.
 fn merge(runs: Vec<InlineText>) -> Vec<InlineText> {
     let mut out: Vec<InlineText> = Vec::with_capacity(runs.len());
@@ -1360,6 +1370,8 @@ mod tests {
             ("x ![[img.png]] y", "![[img.png]]"),
             ("x [[Note#^abc|t]] y", "[[Note#^abc|t]]"),
             ("x [[Missing]] y", "[[Missing]]"),
+            ("x [[Note^abc]] y", "[[Note^abc]]"),
+            ("x [[#]] y", "[[#]]"),
         ] {
             let runs = read(source);
             assert_eq!(runs.len(), 3, "{source}: {runs:?}");

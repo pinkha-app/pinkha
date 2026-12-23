@@ -28,6 +28,7 @@ mod leaf_binding;
 mod leaves;
 mod library;
 mod migration;
+mod places;
 mod publish;
 mod share;
 mod shelves;
@@ -50,6 +51,7 @@ pub use migration::{
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
 };
+pub use places::{fresh_pdf_name, leaf_link, link_to_heading, pdf_title};
 pub use publish::{
     AppAttestProvider, AttestError, CleanImage, DiagramDrawer, DiagramPictureFfi, ImageCleanError,
     KeychainError, PagePreviewFfi, PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode,
@@ -63,9 +65,9 @@ pub use tables::{
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,
     DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi,
-    LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi, LibrarySnapshotFfi,
-    NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi, ShelfMetaFfi,
-    SuperSearchResultsFfi, TagFfi, TagRangeFfi,
+    LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi,
+    LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
+    ShelfMetaFfi, SuperSearchResultsFfi, TagFfi, TagRangeFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

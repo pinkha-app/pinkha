@@ -248,6 +248,16 @@ impl From<crate::domain::tag::TagCount> for TagFfi {
     }
 }
 
+/// Where a link to a leaf leads.
+#[derive(Debug, Clone)]
+pub struct LeafLinkFfi {
+    /// `None` for the leaf the link is in.
+    pub leaf_id: Option<String>,
+    pub place: Option<String>,
+    /// The place in words; `None` for a block, which has no name.
+    pub heading: Option<String>,
+}
+
 /// Where a tag is in a text, in UTF-16 units, as UIKit counts.
 #[derive(Debug, Clone)]
 pub struct TagRangeFfi {

@@ -1721,6 +1721,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func leafContextInBook(leafId: String, bookId: String) throws  -> LeafBookContextFfi?
     
     /**
+     * The blocks a link's place holds (JSON of `[Block]`): a heading and all
+     * that is under it, or one block. Empty when there is no such place.
+     */
+    func leafSectionJson(leafId: String, place: String) throws  -> String
+    
+    /**
      * The leaves that have a tag, or one nested in it.
      */
     func leavesWithTag(name: String) throws  -> [LeafMetaFfi]
@@ -3283,6 +3289,21 @@ open func leafContextInBook(leafId: String, bookId: String)throws  -> LeafBookCo
             self.uniffiCloneHandle(),
         FfiConverterString.lower(leafId),
         FfiConverterString.lower(bookId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The blocks a link's place holds (JSON of `[Block]`): a heading and all
+     * that is under it, or one block. Empty when there is no such place.
+     */
+open func leafSectionJson(leafId: String, place: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_leaf_section_json(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(place),uniffiCallStatus
     )
 })
 }
@@ -7578,6 +7599,79 @@ public func FfiConverterTypeLeafBookContextFfi_lower(_ value: LeafBookContextFfi
 
 
 /**
+ * Where a tag is in a text, in UTF-16 units.
+ */
+public struct LeafLinkFfi: Equatable, Hashable {
+    /**
+     * Null for the leaf the link is in.
+     */
+    public var leafId: String?
+    public var place: String?
+    /**
+     * The place in words; null for a block, which has no name.
+     */
+    public var heading: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Null for the leaf the link is in.
+         */leafId: String?, place: String?, 
+        /**
+         * The place in words; null for a block, which has no name.
+         */heading: String?) {
+        self.leafId = leafId
+        self.place = place
+        self.heading = heading
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafLinkFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafLinkFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafLinkFfi {
+        return
+            try LeafLinkFfi(
+                leafId: FfiConverterOptionString.read(from: &buf), 
+                place: FfiConverterOptionString.read(from: &buf), 
+                heading: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafLinkFfi, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.leafId, into: &buf)
+        FfiConverterOptionString.write(value.place, into: &buf)
+        FfiConverterOptionString.write(value.heading, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafLinkFfi_lift(_ buf: RustBuffer) throws -> LeafLinkFfi {
+    return try FfiConverterTypeLeafLinkFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafLinkFfi_lower(_ value: LeafLinkFfi) -> RustBuffer {
+    return FfiConverterTypeLeafLinkFfi.lower(value)
+}
+
+
+/**
  * Lightweight leaf metadata (no blocks).
  */
 public struct LeafMetaFfi: Equatable, Hashable {
@@ -9394,9 +9488,6 @@ public func FfiConverterTypeTagFfi_lower(_ value: TagFfi) -> RustBuffer {
 }
 
 
-/**
- * Where a tag is in a text, in UTF-16 units.
- */
 public struct TagRangeFfi: Equatable, Hashable {
     public var start: UInt32
     public var length: UInt32
@@ -12164,6 +12255,30 @@ fileprivate struct FfiConverterOptionTypeLeafBookContextFfi: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLeafLinkFfi: FfiConverterRustBuffer {
+    typealias SwiftType = LeafLinkFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLeafLinkFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLeafLinkFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePublicationFfi: FfiConverterRustBuffer {
     typealias SwiftType = PublicationFfi?
 
@@ -13001,6 +13116,51 @@ public func formulaIsReadable(tex: String) -> Bool  {
 })
 }
 /**
+ * The file name a PDF is kept under, from the one it came with.
+ */
+public func freshPdfName(original: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_fresh_pdf_name(
+        FfiConverterString.lower(original),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where a link to a leaf leads; null for any other URL.
+ */
+public func leafLink(url: String) -> LeafLinkFfi?  {
+    return try!  FfiConverterOptionTypeLeafLinkFfi.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_leaf_link(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The URL of a link to the heading that reads `words`.
+ */
+public func linkToHeading(leafId: String, words: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_link_to_heading(
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(words),uniffiCallStatus
+    )
+})
+}
+/**
+ * The name a PDF is shown under, from its file's.
+ */
+public func pdfTitle(file: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_pdf_title(
+        FfiConverterString.lower(file),uniffiCallStatus
+    )
+})
+}
+/**
  * A formula (TeX) in words, for VoiceOver.
  */
 public func spokenFormula(tex: String, inFrench: Bool) -> String  {
@@ -13067,6 +13227,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_formula_is_readable() != 1223) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_fresh_pdf_name() != 42515) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_leaf_link() != 24518) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_link_to_heading() != 18188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_pdf_title() != 3441) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_spoken_formula() != 35568) {
@@ -13277,6 +13449,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book() != 40222) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_section_json() != 41283) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_leaves_with_tag() != 39199) {

@@ -217,6 +217,12 @@ Les variables d'Obsidian que le vault écrit (`var(--color-red)`,
 `var(--text-muted)`) sont définies par la page sur ses propres valeurs : un
 `<span style>` venu d'Obsidian suit donc le schéma clair ou sombre.
 
+Le corps de la page, lui, ne pose d'`id` que là où **ses propres liens**
+mènent (`place-1`, `place-2`…) : jamais les mots d'un titre, qui viennent de
+l'auteur. Un passage intégré d'une autre feuille est un lien vers la page de
+celle-ci, sans son texte ; d'une feuille non publiée, il ne reste rien, pas même
+son nom. Un PDF est publié comme son nom : le fichier ne part pas.
+
 ## 8. Contraste
 
 Règle de l'auteur (basse vision) : **7:1** pour tout texte que la page écrit

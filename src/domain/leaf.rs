@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+
 pub use chaqaq::{InlineStyle, InlineText};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
@@ -117,6 +119,15 @@ pub enum BlockContent {
         #[serde(flatten)]
         width: ImageWidth,
     },
+    /// A PDF, kept where pictures are. `page` is the one shown first, `height`
+    /// the most it may take on screen, in points: Obsidian's settings.
+    Pdf {
+        file: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<NonZeroU32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<NonZeroU32>,
+    },
     /// Verses of the ONT Bible. `reference` is the passage in the site's
     /// own form (`bereshit/bereshit-1?v=1-3`, see [`VerseReference`]);
     /// `passage` is the text as last fetched, so the block reads offline.
@@ -171,6 +182,7 @@ impl BlockContent {
             | Self::Comment { .. }
             | Self::Leaf { .. }
             | Self::Embed { .. }
+            | Self::Pdf { .. }
             | Self::Verse { .. }
             | Self::Raw { .. } => vec![],
         }
@@ -197,6 +209,7 @@ impl BlockContent {
             | Self::Comment { .. }
             | Self::Leaf { .. }
             | Self::Embed { .. }
+            | Self::Pdf { .. }
             | Self::Verse { .. }
             | Self::Raw { .. } => vec![],
         }

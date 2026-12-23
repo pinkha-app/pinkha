@@ -39,7 +39,7 @@ public extension LeafViewModel {
     func applySlashCommand(_ type: NewBlockType, to id: String, pick: SlashPick) {
         let keepsText = pick.remaining.contains { !$0.content.isEmpty }
         switch type {
-        case .image, .verse:
+        case .image, .pdf, .verse:
             removeSlashQuery(from: id, pick: pick)
         case .footnote:
             guard settleTyping(id: id, typed: pick.typed) else { return }

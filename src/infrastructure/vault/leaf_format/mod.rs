@@ -67,7 +67,7 @@ pub(crate) const BLANKS: [char; 2] = [' ', '\t'];
 pub const ASSETS_DIR: &str = "_assets";
 
 /// The URL the domain uses for a link to a leaf.
-pub const LEAF_LINK_PREFIX: &str = "pinkha://leaf/";
+pub use crate::domain::place::LEAF_LINK_PREFIX;
 
 /// A leaf a wikilink resolves to, as the reader sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -642,15 +642,6 @@ impl InlineMarkdown for LeafInline<'_> {
     fn runs_of(&self, markdown: &str) -> Vec<crate::domain::leaf::InlineText> {
         inline_parse::parse_inline(markdown, self.links, &mut Vec::new())
     }
-}
-
-/// The leaf id inside a `pinkha://leaf/<uuid>` URL (the older
-/// `pinkha://doc/<uuid>` form is read too).
-pub(crate) fn leaf_link_id(url: &str) -> Option<Uuid> {
-    let rest = url
-        .strip_prefix(LEAF_LINK_PREFIX)
-        .or_else(|| url.strip_prefix("pinkha://doc/"))?;
-    Uuid::parse_str(rest).ok()
 }
 
 #[cfg(test)]

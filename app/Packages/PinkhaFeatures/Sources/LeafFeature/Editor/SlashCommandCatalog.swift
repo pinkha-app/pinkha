@@ -38,6 +38,7 @@ extension NewBlockType {
         case .footnote: return ["Footnote", "Note de bas de page", "Reference", "Référence"]
         case .divider:  return ["Divider", "Séparateur", "Line", "Ligne"]
         case .image:    return ["Image", "Photo", "Picture"]
+        case .pdf:      return ["PDF", "Document", "File", "Fichier"]
         case .verse:    return ["ONT Bible verse", "La Bible ONT", "Verset"]
         }
     }

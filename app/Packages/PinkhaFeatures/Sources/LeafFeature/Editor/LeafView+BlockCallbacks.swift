@@ -268,7 +268,7 @@ public extension LeafView {
             onSlashCommand: { pick in
                 guard let type = NewBlockType(rawValue: pick.command.id) else { return }
                 vm.applySlashCommand(type, to: block.id, pick: pick)
-                if type == .image || type == .verse {
+                if type.comesFromAPicker {
                     vm.activeBlockId = block.id
                     insertBlock(type)
                 }
@@ -304,7 +304,12 @@ public extension LeafView {
             accentColor: effectiveAccentColor,
             themeForegroundColor: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant),
             keyboardAppearance: effectiveKeyboardAppearance,
-            onOpenInternalLeaf: { leafId in pushedLeafId = leafId },
+            onOpenInternalLeaf: { leafId in pushedLeaf = PushedLeaf(id: leafId) },
+            onOpenLeafLink: { url in openLeafLink(url) },
+            onLinkToHeading: {
+                vm.copyLink(toHeading: block)
+            },
+            loadSection: { url in vm.section(at: url) },
             resolveChildLeaf: { childId in
                 // The child-page row needs a title + optional icon. We load
                 // the leaf JSON synchronously off the SQLite store —

@@ -12,6 +12,7 @@ use crate::domain::aside;
 use crate::domain::highlight;
 use crate::domain::leaf::{InlineStyle, InlineText};
 use crate::domain::math;
+use crate::domain::place::{LeafLink, linked_leaf, percent_encode};
 use crate::domain::tag::tag_at;
 
 use std::collections::HashSet;
@@ -19,7 +20,7 @@ use std::collections::HashSet;
 use super::addresses::{is_address_of, split_addresses};
 use super::block_write::protect_line;
 use super::inline_parse::parse_inline;
-use super::{LEAF_LINK_PREFIX, VaultLinks, colors, leaf_link_id};
+use super::{VaultLinks, colors};
 
 /// The styles of a run, one field per kind: what the writer nests and what
 /// N2 compares (a set, so order and duplicates vanish).
@@ -515,7 +516,7 @@ fn visible(style: &Style) -> (bool, bool, bool, Option<&str>, Option<&str>) {
     let web_link = style
         .link
         .as_deref()
-        .filter(|url| leaf_link_id(url).is_none());
+        .filter(|url| linked_leaf(url).is_none());
     (
         style.bold,
         style.italic,
@@ -531,38 +532,66 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
     };
     // The title of a linked picture is the picture's.
     let title = style.title.clone().filter(|_| style.image.is_none());
-    let Some(id) = leaf_link_id(url) else {
+    let Some(link) = LeafLink::parse(url) else {
         return LinkMode::Markdown {
             url: url.clone(),
             title,
         };
     };
+    let is_words = !style.raw && !style.code && !style.math && style.image.is_none();
+    let is_unsafe = |text: &str| style.note && text.contains(BRACKET_TROUBLE);
+    let wikilink = |path: &str| {
+        let path = wikilink_target(path, link.place.as_deref())?;
+        (is_words && title.is_none() && !is_unsafe(&path)).then_some(path)
+    };
+    let Some(id) = link.leaf else {
+        // `[words](#heading)` is what other apps write: only a link with no
+        // words of its own needs the wikilink.
+        return match wikilink("").filter(|_| *url == link.url() && text == link.label("")) {
+            Some(path) => LinkMode::Wiki { path, alias: None },
+            None => LinkMode::Markdown {
+                url: url.clone(),
+                title,
+            },
+        };
+    };
     let Some(target) = links.leaf_target(id) else {
         // A broken link stays readable and keeps its target (§ 5.3).
         return LinkMode::Markdown {
-            url: format!("{LEAF_LINK_PREFIX}{id}"),
+            url: link.url(),
             title,
         };
     };
-    let is_words = !style.raw && !style.code && !style.math && style.image.is_none();
-    if is_words && title.is_none() {
-        let is_unsafe = |text: &str| style.note && text.contains(BRACKET_TROUBLE);
-        if text == target.title && !is_unsafe(&target.path) {
-            return LinkMode::Wiki {
-                path: target.path,
-                alias: None,
-            };
+    if let Some(path) = wikilink(&target.path) {
+        if text == link.label(&target.title) {
+            return LinkMode::Wiki { path, alias: None };
         }
-        if alias_is_safe(text) && !is_unsafe(text) && !is_unsafe(&target.path) {
+        if alias_is_safe(text) && !is_unsafe(text) {
             return LinkMode::Wiki {
-                path: target.path,
+                path,
                 alias: Some(text.to_string()),
             };
         }
     }
+    let place = link
+        .place
+        .as_deref()
+        .map(|place| format!("#{}", percent_encode(place)));
     LinkMode::Markdown {
-        url: format!("{}.md", percent_encode_path(&target.path)),
+        url: format!(
+            "{}.md{}",
+            percent_encode(&target.path),
+            place.unwrap_or_default()
+        ),
         title,
+    }
+}
+
+/// `path#place`, when a wikilink can hold it.
+pub(crate) fn wikilink_target(path: &str, place: Option<&str>) -> Option<String> {
+    match place {
+        None => Some(path.to_string()),
+        Some(place) => alias_is_safe(place).then(|| format!("{path}#{place}")),
     }
 }
 
@@ -579,18 +608,6 @@ pub(crate) fn alias_is_safe(text: &str) -> bool {
         && !text.contains('\n')
         && !text.ends_with(']')
         && text.trim() == text
-}
-
-fn percent_encode_path(path: &str) -> String {
-    let mut out = String::new();
-    for byte in path.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
 }
 
 /// `&name;` or `&#n;` at the start of `text`.

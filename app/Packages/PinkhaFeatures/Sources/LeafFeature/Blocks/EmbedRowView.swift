@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaCore
+import PinkhaFFI
 import PinkhaDesignSystem
 
 // ── Embed row ────────────────────────────────────────────────────────────────
@@ -9,7 +10,8 @@ import PinkhaDesignSystem
 //
 //   • `pinkha://leaf/{uuid}` → resolves the target leaf via the
 //     `BlockCallbacks.resolveChildLeaf` closure (same path used by the
-//     Page-block row) and shows the doc's title + icon instantly.
+//     Page-block row) and shows the doc's title + icon instantly. With a
+//     place (`#Heading`, `#^block`), what is there is shown: `LeafSectionCard`.
 //   • Any `http(s)://` URL → asynchronously fetches OpenGraph tags
 //     via `EmbedMetadataStore`. Falls back to host + URL while
 //     loading or when the fetch fails.
@@ -29,9 +31,12 @@ public struct EmbedRowView: View {
 
     public var body: some View {
         Group {
-            if let parsed = URL(string: url),
-               parsed.scheme == "pinkha", parsed.host == "leaf" {
-                internalCard(leafId: String(parsed.path.dropFirst()))
+            if let link = leafLink(url: url) {
+                if let leafId = link.leafId, link.place == nil {
+                    internalCard(leafId: leafId)
+                } else {
+                    LeafSectionCard(url: url, cb: cb)
+                }
             } else {
                 externalCard
             }

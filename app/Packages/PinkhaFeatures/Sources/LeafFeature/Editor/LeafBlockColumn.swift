@@ -138,6 +138,7 @@ extension BlockCallbacks {
         copy.keyboardAppearance = keyboardAppearance
         copy.effectiveTextDirection = effectiveTextDirection
         copy.resolveChildLeaf = resolveChildLeaf
+        copy.loadSection = loadSection
         return copy
     }
 

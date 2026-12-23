@@ -267,7 +267,7 @@ Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 
 ### `domain/leaf.rs`
 Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkha-spécifiques :
-- `BlockContent` — **16 variants** : Text, Heading { level, text }, Quote { icon, text }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Verse, Table, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq). Les miroirs Swift ne connaissent pas encore `Raw`.
+- `BlockContent` — **21 variants** : Text, Heading { level, text }, Quote { icon, text }, Callout { kind, title, fold }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Pdf { file, page, height }, Verse, Table, Footnote, Math { tex }, Comment { text }, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq).
 - `Block { id: Uuid, content: BlockContent, children: Vec<Block>, color, background_color, text_direction }` — nœud récursif
 - `Leaf { id, cover, icon, title: Vec<InlineText>, blocks: Vec<Block>, shelf_id, parent_leaf_id, locked, created_at, accent_color, text_direction, theme, published_at, pinned_at, manual_order }` — **15 champs**
 - `LeafMeta { id, cover, icon, title, updated_at, created_at, published_at, shelf_id, parent_leaf_id, pinned_at, manual_order }` — vue légère sans blocks pour `list()`, construite **depuis les colonnes SQLite** (pas depuis le blob JSON)
@@ -713,6 +713,15 @@ section, et ne peut que monter.
   (`Aside`) : comme pour le surlignage, ce qu'UIKit garde à la frappe.
 - **L'état d'une tâche** se change par `set_task_state`, qui tient `done` et
   `task_mark` d'accord. `update_block` efface la marque quand `done` change.
+- **Un lien vers une feuille se lit par `domain::place::LeafLink`**, jamais en
+  découpant l'URL (`leafLink(url:)` en Swift) : il peut finir par un endroit
+  (`#Titre`, `#^id`), ou n'être qu'un endroit de la feuille même. Un nouvel
+  écran qui montre des liens passe par `onOpenLeafLink`.
+- **Un passage intégré** (`LeafSectionCard`) réemploie `LeafBlockRow` avec les
+  callbacks `readOnly` ; `isInsideSection` empêche un passage d'en montrer un
+  autre, sans quoi deux feuilles qui se citent ne finiraient jamais.
+- **Un PDF en sombre** est inversé puis tourné de 180° de teinte (`PDFPaper`),
+  réglage `pdfDarkPages`, allumé par défaut.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

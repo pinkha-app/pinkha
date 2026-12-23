@@ -37,6 +37,8 @@ public extension LeafViewModel {
             case .divider:  content = .divider
             // Images come with a file: `addImage(_:afterId:)`.
             case .image:    return nil
+            // Same: `addPDF(_:afterId:)`.
+            case .pdf:      return nil
             // Verses come with a passage: `addVerse(_:afterId:)`.
             case .verse:    return nil
             }
@@ -125,6 +127,17 @@ public extension LeafViewModel {
                 return try ImageStorage.save(prepared.data, fileExtension: prepared.fileExtension)
             }.value
             try insertNewBlock(.image(file: file, caption: [], width: .full), afterId: afterId)
+        } catch { report(error) }
+    }
+
+    func addPDF(_ source: URL, afterId: String?) async {
+        do {
+            let file = try await Task.detached(priority: .userInitiated) {
+                let scoped = source.startAccessingSecurityScopedResource()
+                defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+                return try ImageStorage.savePDF(from: source)
+            }.value
+            try insertNewBlock(.pdf(PDFFfi(file: file)), afterId: afterId)
         } catch { report(error) }
     }
 

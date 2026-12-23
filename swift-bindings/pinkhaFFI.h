@@ -867,6 +867,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_book_context(uint64_t ptr, Rus
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_context_in_book(uint64_t ptr, RustBuffer leaf_id, RustBuffer book_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_SECTION_JSON
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_SECTION_JSON
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_section_json(uint64_t ptr, RustBuffer leaf_id, RustBuffer place, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAVES_WITH_TAG
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAVES_WITH_TAG
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaves_with_tag(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
@@ -1667,6 +1672,26 @@ RustBuffer uniffi_pinkha_fn_func_formula_from_typed(RustBuffer source, RustCallS
 int8_t uniffi_pinkha_fn_func_formula_is_readable(RustBuffer tex, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_FRESH_PDF_NAME
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_FRESH_PDF_NAME
+RustBuffer uniffi_pinkha_fn_func_fresh_pdf_name(RustBuffer original, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_LEAF_LINK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_LEAF_LINK
+RustBuffer uniffi_pinkha_fn_func_leaf_link(RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_LINK_TO_HEADING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_LINK_TO_HEADING
+RustBuffer uniffi_pinkha_fn_func_link_to_heading(RustBuffer leaf_id, RustBuffer words, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_PDF_TITLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_PDF_TITLE
+RustBuffer uniffi_pinkha_fn_func_pdf_title(RustBuffer file, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_SPOKEN_FORMULA
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_SPOKEN_FORMULA
 RustBuffer uniffi_pinkha_fn_func_spoken_formula(RustBuffer tex, int8_t in_french, RustCallStatus *_Nonnull out_status
@@ -1975,6 +2000,30 @@ uint16_t uniffi_pinkha_checksum_func_formula_from_typed(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FORMULA_IS_READABLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FORMULA_IS_READABLE
 uint16_t uniffi_pinkha_checksum_func_formula_is_readable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FRESH_PDF_NAME
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FRESH_PDF_NAME
+uint16_t uniffi_pinkha_checksum_func_fresh_pdf_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_LEAF_LINK
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_LEAF_LINK
+uint16_t uniffi_pinkha_checksum_func_leaf_link(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_LINK_TO_HEADING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_LINK_TO_HEADING
+uint16_t uniffi_pinkha_checksum_func_link_to_heading(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_PDF_TITLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_PDF_TITLE
+uint16_t uniffi_pinkha_checksum_func_pdf_title(void
     
 );
 #endif
@@ -2395,6 +2444,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_book_context(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_CONTEXT_IN_BOOK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_CONTEXT_IN_BOOK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_SECTION_JSON
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_SECTION_JSON
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_section_json(void
     
 );
 #endif

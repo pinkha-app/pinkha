@@ -30,6 +30,19 @@ namespace pinkha {
     /// A formula written by hand, without the dollars around it.
     string formula_from_typed(string source);
 
+    /// Where a link to a leaf leads; null for any other URL.
+    LeafLinkFfi? leaf_link(string url);
+
+    /// The URL of a link to the heading that reads `words`.
+    [Throws=PinkhaError]
+    string link_to_heading(string leaf_id, string words);
+
+    /// The name a PDF is shown under, from its file's.
+    string pdf_title(string file);
+
+    /// The file name a PDF is kept under, from the one it came with.
+    string fresh_pdf_name(string original);
+
     /// A block's content as Markdown, to copy it.
     [Throws=PinkhaError]
     string content_markdown(string content_json);
@@ -448,6 +461,14 @@ dictionary TagFfi {
 };
 
 /// Where a tag is in a text, in UTF-16 units.
+dictionary LeafLinkFfi {
+    /// Null for the leaf the link is in.
+    string? leaf_id;
+    string? place;
+    /// The place in words; null for a block, which has no name.
+    string? heading;
+};
+
 dictionary TagRangeFfi {
     u32 start;
     u32 length;
@@ -808,6 +829,10 @@ interface PinkhaApi {
     /// list before it.
     [Throws=PinkhaError]
     void set_list_start(string leaf_id, string block_id, u32? start);
+    /// The blocks a link's place holds (JSON of `[Block]`): a heading and all
+    /// that is under it, or one block. Empty when there is no such place.
+    [Throws=PinkhaError]
+    string leaf_section_json(string leaf_id, string place);
     /// What is in a task's box, as in Markdown: " ", "x", "/", "-"…
     [Throws=PinkhaError]
     void set_task_state(string leaf_id, string block_id, string state);

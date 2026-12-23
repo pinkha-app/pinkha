@@ -8,6 +8,8 @@ pub mod highlight;
 pub mod leaf;
 pub mod math;
 pub mod parser;
+pub mod pdf;
+pub mod place;
 pub mod rich_text;
 pub mod shelf;
 pub mod table;

@@ -68,7 +68,7 @@ extension BlockContentFfi {
     var canHoldFootnoteMarks: Bool {
         switch self {
         case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .image, .footnote: return true
-        case .code, .comment, .divider, .breadcrumb, .book, .leaf, .embed, .verse, .table, .math, .raw, .unknown:      return false
+        case .code, .comment, .divider, .breadcrumb, .book, .leaf, .embed, .pdf, .verse, .table, .math, .raw, .unknown:      return false
         }
     }
 }

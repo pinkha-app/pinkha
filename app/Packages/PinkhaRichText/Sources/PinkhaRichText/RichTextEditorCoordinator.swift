@@ -371,11 +371,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                   in characterRange: NSRange,
                   interaction: UITextItemInteraction) -> Bool {
         guard interaction == .invokeDefaultAction else { return true }
-        if url.scheme == "pinkha", url.host == "leaf" {
-            // Path format: `/{uuid}` — strip the leading slash.
-            let uuid = url.path.dropFirst()
-            guard !uuid.isEmpty else { return true }
-            parent.onOpenInternalLeaf?(String(uuid))
+        if leafLink(url: url.absoluteString) != nil {
+            parent.onOpenLeafLink?(url.absoluteString)
             return false
         }
         if let label = FootnoteLink.label(of: url) {
@@ -405,7 +402,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// Handles taps on inline text items. On iOS 17+ this is the
     /// only path that fires inside an *editable* UITextView — the
     /// older `shouldInteractWith` delegate is silent. We route:
-    ///   - `pinkha://leaf/{uuid}` → parent's `onOpenInternalLeaf`
+    ///   - a link to a leaf, or to a place in one → parent's `onOpenLeafLink`
     ///   - any other URL → `UIApplication.shared.open` (Safari)
     /// Non-link text items (data detectors, etc.) keep their
     /// default action.
@@ -417,11 +414,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             return UIAction { [weak self] _ in self?.editFormula(in: range) }
         }
         if case .link(let url) = textItem.content {
-            if url.scheme == "pinkha", url.host == "leaf" {
-                let uuid = String(url.path.dropFirst())
-                guard !uuid.isEmpty else { return defaultAction }
+            if leafLink(url: url.absoluteString) != nil {
                 return UIAction { [weak self] _ in
-                    self?.parent.onOpenInternalLeaf?(uuid)
+                    self?.parent.onOpenLeafLink?(url.absoluteString)
                 }
             }
             if let label = FootnoteLink.label(of: url) {

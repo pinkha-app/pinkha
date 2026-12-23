@@ -8,12 +8,15 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use std::num::NonZeroU32;
+
 use crate::domain::aside;
 use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, is_web_address, list_numbers,
 };
 use crate::domain::math;
+use crate::domain::place::LeafLink;
 use crate::domain::task;
 use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
@@ -21,13 +24,15 @@ use crate::domain::verse::{
 
 use super::block_parse::image_extension;
 use super::block_parse::is_icon;
+use super::block_parse::is_pdf;
 use super::inline_parse::lone_image;
 use super::inline_write::{
-    Style, alias_is_safe, link_destination, normalize, starts_entity, write_cell, write_inline,
+    Style, alias_is_safe, link_destination, normalize, starts_entity, wikilink_target, write_cell,
+    write_inline,
 };
 use super::markers::write_marker;
 use super::tables::table_lines;
-use super::{ASSETS_DIR, Separation, VaultLinks, colors, leaf_link_id};
+use super::{ASSETS_DIR, Separation, VaultLinks, colors};
 
 pub(crate) struct Env<'a> {
     pub links: &'a dyn VaultLinks,
@@ -242,6 +247,7 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
             _ => write_marker("leaf", &[("id", &id.to_string())]),
         }),
         BlockContent::Embed { url } => lines.push(embed(url, env)),
+        BlockContent::Pdf { file, page, height } => lines.push(pdf(file, *page, *height)),
         BlockContent::Image {
             file,
             caption,
@@ -678,13 +684,51 @@ pub(crate) fn is_autolink(url: &str) -> bool {
 }
 
 fn embed(url: &str, env: &Env<'_>) -> String {
-    if let Some(target) = leaf_link_id(url).and_then(|id| env.links.leaf_target(id)) {
-        return format!("![[{}]]", target.path);
+    if let Some(link) = LeafLink::parse(url)
+        && let Some(target) = embedded_leaf(&link, env)
+    {
+        return format!("![[{target}]]");
     }
     if is_autolink(url) {
         return format!("<{url}>");
     }
     write_marker("embed", &[("url", url)])
+}
+
+fn embedded_leaf(link: &LeafLink, env: &Env<'_>) -> Option<String> {
+    let path = match link.leaf {
+        Some(id) => env.links.leaf_target(id)?.path,
+        None => String::new(),
+    };
+    wikilink_target(&path, link.place.as_deref())
+}
+
+/// A name no wikilink can hold is kept by a marker.
+fn pdf(file: &str, page: Option<NonZeroU32>, height: Option<NonZeroU32>) -> String {
+    let settings: Vec<(&str, String)> = [("page", page), ("height", height)]
+        .into_iter()
+        .filter_map(|(name, value)| Some((name, value?.to_string())))
+        .collect();
+    if !is_pdf(file) || file.contains(['|', '[', ']', '#', '^', '\n']) {
+        let mut attributes = vec![("file", file)];
+        attributes.extend(settings.iter().map(|(name, value)| (*name, value.as_str())));
+        return write_marker("pdf", &attributes);
+    }
+    let path = if file.contains('/') {
+        file.to_string()
+    } else {
+        format!("{ASSETS_DIR}/{file}")
+    };
+    let settings: Vec<String> = settings
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    let settings = if settings.is_empty() {
+        String::new()
+    } else {
+        format!("#{}", settings.join("&"))
+    };
+    format!("![[{path}{settings}]]")
 }
 
 fn verse(reference: &str, passage: Option<&VersePassage>, env: &Env<'_>) -> Vec<String> {

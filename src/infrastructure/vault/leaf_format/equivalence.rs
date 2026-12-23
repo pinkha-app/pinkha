@@ -241,6 +241,7 @@ pub fn content_kind(content: &BlockContent) -> &'static str {
         BlockContent::Leaf { .. } => "Leaf",
         BlockContent::Embed { .. } => "Embed",
         BlockContent::Image { .. } => "Image",
+        BlockContent::Pdf { .. } => "Pdf",
         BlockContent::Verse { .. } => "Verse",
         BlockContent::Table(_) => "Table",
         BlockContent::Footnote { .. } => "Footnote",

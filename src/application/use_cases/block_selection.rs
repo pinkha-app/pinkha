@@ -351,6 +351,7 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
         | BlockContent::Book { .. }
         | BlockContent::Leaf { .. }
         | BlockContent::Embed { .. }
+        | BlockContent::Pdf { .. }
         | BlockContent::Image { .. }
         | BlockContent::Table(_)
         // Its label would be lost, and its marks would point nowhere.

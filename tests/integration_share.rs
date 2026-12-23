@@ -450,3 +450,93 @@ fn a_comment_never_leaves_the_library() {
         .expect("search");
     assert_eq!(hits.len(), 1, "their author still finds them");
 }
+
+#[test]
+fn a_link_to_a_place_follows_the_copy() {
+    let s = sender();
+    let place = |id: &str, place: &str| format!("pinkha://leaf/{id}#{place}");
+    s.api
+        .add_block(
+            s.root.clone(),
+            link("dough", &place(&s.child, "The%20dough")),
+        )
+        .expect("link");
+    s.api
+        .add_block(
+            s.root.clone(),
+            json!({"Embed": {"url": place(&s.child, "%5Ep1")}}).to_string(),
+        )
+        .expect("embed");
+    let file = share(&s);
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 11);
+
+    let recipient = api();
+    let dir = scratch();
+    let root = recipient
+        .import_leaf_bundle(path(&file), path(&dir), path(&dir))
+        .expect("import");
+    let child = &recipient.list_child_leaves(root.clone()).expect("child")[0].id;
+    let copy = leaf(&recipient, &root);
+    assert_eq!(
+        copy["blocks"][4]["content"]["Text"][0]["styles"][0]["Link"],
+        json!(place(child, "The%20dough"))
+    );
+    assert_eq!(
+        copy["blocks"][5]["content"]["Embed"]["url"],
+        json!(place(child, "%5Ep1"))
+    );
+}
+
+#[test]
+fn a_pdf_travels_with_its_name_and_never_over_another() {
+    let sender = api();
+    let id = sender.create_leaf("Papers".into()).expect("leaf");
+    let files = scratch();
+    fs::write(files.join("Report-1f3a9c02.pdf"), b"%PDF-1").expect("file");
+    let pdf = json!({"Pdf": {"file": "Report-1f3a9c02.pdf", "page": 3}});
+    sender.add_block(id.clone(), pdf.to_string()).expect("pdf");
+    let shared = scratch().join("Papers.pinkha");
+    sender
+        .export_leaf_bundle(id.clone(), path(&shared), path(&files), path(&files))
+        .expect("export");
+    assert_eq!(
+        sender.export_leaf_markdown(id).expect("text").trim_end(),
+        "# Papers\n\n📄 Report"
+    );
+
+    let root = sender
+        .import_leaf_bundle(path(&shared), path(&files), path(&files))
+        .expect("import");
+    let content = &leaf(&sender, &root)["blocks"][0]["content"]["Pdf"];
+    let name = content["file"].as_str().expect("name");
+    assert_eq!(content["page"], 3);
+    assert_ne!(name, "Report-1f3a9c02.pdf");
+    assert_eq!(pinkha::pdf_title(name.into()), "Report");
+    assert_eq!(fs::read(files.join(name)).expect("bytes"), b"%PDF-1");
+}
+
+#[test]
+fn a_section_is_read_from_another_leaf() {
+    let api = api();
+    let id = api.create_leaf("Bread".into()).expect("leaf");
+    for (level, words) in [(1, "Dough"), (2, "Rest"), (1, "Oven")] {
+        let heading =
+            json!({"Heading": {"level": level, "text": [{"content": words, "styles": []}]}});
+        api.add_block(id.clone(), heading.to_string())
+            .expect("heading");
+    }
+    let section = |place: &str| -> Vec<Value> {
+        let json = api
+            .leaf_section_json(id.clone(), place.into())
+            .expect("section");
+        serde_json::from_str(&json).expect("json")
+    };
+    assert_eq!(section("dough").len(), 2);
+    assert_eq!(section("Missing").len(), 0);
+    let link = pinkha::leaf_link(format!("pinkha://leaf/{id}#Dough%23Rest")).expect("link");
+    assert_eq!(link.leaf_id.as_deref(), Some(id.as_str()));
+    assert_eq!(link.place.as_deref(), Some("Dough#Rest"));
+    assert_eq!(link.heading.as_deref(), Some("Dough > Rest"));
+    assert!(pinkha::leaf_link("https://pinkha.app#a".into()).is_none());
+}

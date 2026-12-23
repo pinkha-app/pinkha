@@ -17,7 +17,7 @@ use crate::infrastructure::vault::leaf_format::{
 
 /// The `user_version` of the last release that taught the codec a construct.
 /// Raise it, and the libraries are read again once.
-pub(super) const READER_VERSION: i32 = 32;
+pub(super) const READER_VERSION: i32 = 33;
 
 /// The leaf's `updated_at` stays: this is not an edit. A blob that does not
 /// parse is left alone rather than failing the opening of the whole library.

@@ -25,6 +25,8 @@ public enum BlockContentFfi: Codable, Equatable {
     /// `file` is the name in `ImageStorage.directory()`; the caption is
     /// edited like any block's text (`spansOrEmpty` / `withSpans`).
     case image(file: String, caption: [InlineTextFfi], width: ImageWidthFfi)
+    /// A PDF kept with the pictures. Mirrors Rust `BlockContent::Pdf`.
+    case pdf(PDFFfi)
     /// Verses of the ONT Bible. Mirrors Rust `BlockContent::Verse`.
     /// `reference` is the passage in the ONT site's form
     /// (`bereshit/bereshit-1?v=1-3`); `passage` is the text last fetched,
@@ -51,7 +53,7 @@ public enum BlockContentFfi: Codable, Equatable {
     case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Callout, Math, Comment, Raw
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Pdf, Verse, Table, Footnote, Callout, Math, Comment, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -101,6 +103,7 @@ public enum BlockContentFfi: Codable, Equatable {
                           width: v.pixels.map(ImageWidthFfi.init(pixels:)) ?? ImageWidthFfi(step: v.width ?? .full))
             return
         }
+        if let v = try? c.decode(PDFFfi.self,          forKey: .Pdf)              { self = .pdf(v); return }
         if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
         if let v = try? c.decode(TableFfi.self,        forKey: .Table)            { self = .table(v); return }
         if let v = try? c.decode(PayloadFootnote.self, forKey: .Footnote)         { self = .footnote(label: v.label, text: v.text); return }
@@ -155,6 +158,8 @@ public enum BlockContentFfi: Codable, Equatable {
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadImage(file: file, caption: caption, width: width.nearestStep,
                                       pixels: width.freePixels), forKey: .Image)
+        case .pdf(let pdf):
+            var c = encoder.container(keyedBy: K.self); try c.encode(pdf, forKey: .Pdf)
         case .verse(let reference, let passage):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadVerse(reference: reference, passage: passage), forKey: .Verse)
@@ -189,6 +194,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem(let s):  return s.map(\.content).joined()
         case .code(_, let t), .comment(let t): return t
         case .math(let tex):            return tex
+        case .pdf(let pdf):             return pdf.title
         case .image(_, let s, _):       return s.map(\.content).joined()
         case .footnote(_, let s):       return s.map(\.content).joined()
         case .table(let table):
@@ -226,7 +232,7 @@ public enum BlockContentFfi: Codable, Equatable {
         switch self {
         case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .code, .math, .comment:
             return true
-        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .table, .footnote, .raw, .unknown:
+        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .pdf, .verse, .table, .footnote, .raw, .unknown:
             return false
         }
     }
@@ -277,7 +283,7 @@ public enum BlockContentFfi: Codable, Equatable {
     public var isNavigationTarget: Bool {
         switch self {
         // A verse's link and glosses open on tap, locked or not.
-        case .leaf, .embed, .verse: return true
+        case .leaf, .embed, .verse, .pdf: return true
         default:            return false
         }
     }
@@ -319,6 +325,24 @@ public enum BlockContentFfi: Codable, Equatable {
         default:                        return self
         }
     }
+}
+
+/// Mirrors the fields of Rust `BlockContent::Pdf`.
+public struct PDFFfi: Codable, Equatable, Hashable, Sendable {
+    /// The name in the pictures' folder.
+    public let file: String
+    /// The page shown first, from 1.
+    public let page: Int?
+    /// The most it may take on screen, in points.
+    public let height: Int?
+
+    public init(file: String, page: Int? = nil, height: Int? = nil) {
+        self.file = file
+        self.page = page
+        self.height = height
+    }
+
+    public var title: String { pdfTitle(file: file) }
 }
 
 /// How wide an image block renders: one of three steps, or any width in

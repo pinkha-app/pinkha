@@ -519,6 +519,61 @@ fn links_to_leaves_follow_publication() {
 }
 
 #[test]
+fn a_link_leads_to_its_place_only_when_the_page_has_it() {
+    let mut heading = block(BlockContent::Heading {
+        level: 2,
+        text: vec![piece("La pâte", vec![])],
+    });
+    heading.id = Uuid::from_u128(1);
+    let (published, private) = (Uuid::from_u128(10), Uuid::from_u128(11));
+    let mut r = resources();
+    r.pages.insert(published, OTHER_PAGE_URL.into());
+    r.titles.insert(published, "Publiée".into());
+    r.titles.insert(private, "Titre privé".into());
+    let link = |text: &str, url: String| piece(text, vec![InlineStyle::Link(url)]);
+    let embed = |url: String| block(BlockContent::Embed { url });
+    let leaf = leaf_with(vec![
+        block(BlockContent::Text(vec![
+            link("ici", "#La%20p%C3%A2te".into()),
+            link(" nulle part", "#Absent".into()),
+            link(" secret", format!("pinkha://leaf/{private}#Plan")),
+        ])),
+        embed("#La%20p%C3%A2te".into()),
+        embed("#Absent".into()),
+        embed(format!("pinkha://leaf/{published}#Four")),
+        embed(format!("pinkha://leaf/{published}#^p1")),
+        embed(format!("pinkha://leaf/{private}#Plan")),
+        heading,
+    ]);
+    let html = render(&leaf, &r);
+    let href = OTHER_PAGE_URL;
+    assert_eq!(
+        body(&html),
+        format!(
+            "<p dir=\"auto\"><a href=\"#place-1\" rel=\"noopener noreferrer\">ici</a> nulle part</p>\n\
+<p class=\"subpage\" dir=\"auto\"><a href=\"#place-1\" rel=\"noopener noreferrer\">La pâte</a></p>\n\
+<p class=\"subpage\" dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">Publiée &gt; Four</a></p>\n\
+<p class=\"subpage\" dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">Publiée</a></p>\n\
+<h3 id=\"place-1\" dir=\"auto\">La pâte</h3>\n"
+        )
+    );
+    assert!(!html.contains("Plan") && !html.contains("Titre privé"));
+}
+
+#[test]
+fn a_pdf_is_published_as_its_name() {
+    let leaf = leaf_with(vec![block(BlockContent::Pdf {
+        file: "Rapport <1>-1f3a9c02.pdf".into(),
+        page: None,
+        height: None,
+    })]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p class=\"placeholder\" dir=\"auto\">PDF — Rapport &lt;1&gt;</p>\n"
+    );
+}
+
+#[test]
 fn books_and_breadcrumbs_and_raw_blocks() {
     let leaf = leaf_with(vec![
         block(BlockContent::Breadcrumb),
@@ -1270,6 +1325,8 @@ fn arbitrary_url() -> impl Strategy<Value = String> {
         Just("mailto:a@b.c".to_string()),
         Just(format!("pinkha://leaf/{}", Uuid::from_u128(10))),
         Just(format!("pinkha://leaf/{}", Uuid::from_u128(11))),
+        Just(format!("pinkha://leaf/{}#A", Uuid::from_u128(11))),
+        Just("#\"><script>".to_string()),
         Just("javascript:alert(1)".to_string()),
         arbitrary_text(),
     ]

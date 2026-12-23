@@ -1,6 +1,7 @@
 import Foundation
 import PinkhaFFI
 import PinkhaCore
+import UIKit
 
 /// `--ui-test-every-block`: the opened leaf receives one block of every
 /// kind, with nested bulleted and numbered lists. Used by the reorder and
@@ -10,12 +11,16 @@ enum UITestBlockKindsSeed {
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-every-block")
             || isMarkdownRequested || areQuotesRequested || areFormulasRequested || areDiagramsRequested || areAsidesRequested
+            || arePlacesRequested
     }
     private static var areQuotesRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-quotes")
     }
     private static var areAsidesRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-asides")
+    }
+    static var arePlacesRequested: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-places")
     }
     private static var areDiagramsRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-diagrams")
@@ -118,6 +123,48 @@ enum UITestBlockKindsSeed {
         ]
     }
 
+    /// The other leaf of `--ui-test-places`.
+    static func breadBlocks() -> [BlockFfi] {
+        (1...12).map { block(.text(spans("Before the dough, line \($0)."))) } + [
+            block(.heading(level: 2, text: spans("The dough"))),
+            block(.text(spans("Flour, water, salt."))),
+            bullet("Knead for ten minutes", [bullet("by hand")]),
+            block(.heading(level: 2, text: spans("The oven"))),
+            block(.text(spans("Very hot."))),
+        ]
+    }
+
+    /// `--ui-test-places`: a passage of another leaf, one of this leaf, one
+    /// that is gone, a link to a heading, and a PDF.
+    static func placeBlocks(bread: String, pdf: String) -> [BlockFfi] {
+        let dough = "pinkha://leaf/\(bread)#The%20dough"
+        return [
+            block(.text(spans("See ") + [InlineTextFfi(content: "Bread > The dough", styles: [.link(dough)])])),
+            block(.embed(url: dough)),
+            block(.pdf(PDFFfi(file: pdf, page: 2, height: 260))),
+            block(.embed(url: "pinkha://leaf/\(bread)#Gone")),
+            block(.heading(level: 2, text: spans("Shopping list"))),
+            block(.text(spans("Yeast."))),
+            block(.heading(level: 2, text: spans("Again"))),
+            block(.embed(url: "#Shopping%20list")),
+        ]
+    }
+
+    static func writePDF() throws -> String {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("Seeded report.pdf")
+        let page = CGRect(x: 0, y: 0, width: 420, height: 595)
+        try UIGraphicsPDFRenderer(bounds: page).writePDF(to: source) { context in
+            for number in 1...3 {
+                context.beginPage()
+                ("Page \(number)" as NSString).draw(at: CGPoint(x: 40, y: 40), withAttributes: [
+                    .font: UIFont.boldSystemFont(ofSize: 40), .foregroundColor: UIColor.black])
+                UIColor.systemBlue.setFill()
+                context.fill(CGRect(x: 40, y: 120, width: 200, height: 60))
+            }
+        }
+        return try ImageStorage.savePDF(from: source)
+    }
+
     /// `--ui-test-quotes`: a quote holding a list, a heading and a quote, and
     /// a list that starts at 5.
     private static func quoteBlocks() -> [BlockFfi] {
@@ -171,13 +218,23 @@ extension LeafViewModel {
     func seedEveryBlockKind() async {
         guard blocks.isEmpty else { return }
         do {
-            for (index, block) in UITestBlockKindsSeed.blocks().enumerated() {
-                let json = String(decoding: try JSONEncoder().encode(block), as: UTF8.self)
-                try api.insertBlockTree(leafId: leafId, blockJson: json, parentId: nil, index: UInt32(index))
+            var seeded = UITestBlockKindsSeed.blocks()
+            if UITestBlockKindsSeed.arePlacesRequested {
+                let bread = try api.createLeaf(title: "Bread")
+                try insert(UITestBlockKindsSeed.breadBlocks(), in: bread)
+                seeded = UITestBlockKindsSeed.placeBlocks(bread: bread, pdf: try UITestBlockKindsSeed.writePDF())
             }
+            try insert(seeded, in: leafId)
         } catch { report(error) }
         load()
         if let photo = UITestImageSeed.heicPhoto() { await addImage(photo, afterId: nil) }
         undoMgr.removeAllActions()
+    }
+
+    private func insert(_ blocks: [BlockFfi], in leaf: String) throws {
+        for (index, block) in blocks.enumerated() {
+            let json = String(decoding: try JSONEncoder().encode(block), as: UTF8.self)
+            try api.insertBlockTree(leafId: leaf, blockJson: json, parentId: nil, index: UInt32(index))
+        }
     }
 }

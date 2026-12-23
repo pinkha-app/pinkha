@@ -23,6 +23,12 @@ public extension PinkhaApi {
         return try LeafFfi.decode(fromJson: json)
     }
 
+    /// What a link's place holds; empty when there is no such place.
+    func leafSection(leafId: String, place: String) throws -> [BlockFfi] {
+        let json = try leafSectionJson(leafId: leafId, place: place)
+        return try JSONDecoder().decode([BlockFfi].self, from: Data(json.utf8))
+    }
+
     /// Full book (with entries and views) decoded from the JSON-returning FFI.
     func getBook(id: String) throws -> BookFfi {
         let json = try getBookJson(id: id)

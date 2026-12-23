@@ -162,7 +162,7 @@ public struct RichTextEditor: UIViewRepresentable {
     /// the URL in Safari. Notion mentions rewritten at import time
     /// (`feat: 2-pass Notion mention rewrite`) are the main producer of
     /// these URLs.
-    var onOpenInternalLeaf: ((String) -> Void)? = nil
+    var onOpenLeafLink: ((String) -> Void)? = nil
 
     public init(
         spans: Binding<[InlineTextFfi]>,
@@ -209,7 +209,7 @@ public struct RichTextEditor: UIViewRepresentable {
         themeForegroundColor: UIColor? = nil,
         keyboardAppearance: UIKeyboardAppearance = .default,
         onMentionLookup: (() -> [MentionCandidate])? = nil,
-        onOpenInternalLeaf: ((String) -> Void)? = nil
+        onOpenLeafLink: ((String) -> Void)? = nil
     ) {
         self._spans = spans
         self._isFocused = isFocused
@@ -255,7 +255,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self.themeForegroundColor = themeForegroundColor
         self.keyboardAppearance = keyboardAppearance
         self.onMentionLookup = onMentionLookup
-        self.onOpenInternalLeaf = onOpenInternalLeaf
+        self.onOpenLeafLink = onOpenLeafLink
     }
 
     public func makeUIView(context: Context) -> ExpandingTextView {

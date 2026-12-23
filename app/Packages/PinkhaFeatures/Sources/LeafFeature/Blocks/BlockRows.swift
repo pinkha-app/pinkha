@@ -152,6 +152,12 @@ public struct BlockCallbacks {
     /// parent navigates to that leaf. Set by `LeafView` and read by
     /// `RichTextEditor`.
     public var onOpenInternalLeaf: ((String) -> Void)? = nil
+    /// A link to a leaf, or to a place in one, was tapped (`leafLink(url:)`).
+    public var onOpenLeafLink: ((String) -> Void)? = nil
+    /// Copies a link to this heading.
+    public var onLinkToHeading: (() -> Void)? = nil
+    /// What the place a link names holds, to show it.
+    var loadSection: ((String) -> LeafSection)? = nil
     /// Resolves a child-page block to a display title + optional icon. Used
     /// by `ChildLeafRowView` to surface the embedded page's name without
     /// loading the entire child leaf. Returns `nil` for a deleted or
@@ -228,7 +234,7 @@ public struct BlockTextEditor: View {
             themeForegroundColor: cb.themeForegroundColor.map(UIColor.init),
             keyboardAppearance: cb.keyboardAppearance,
             onMentionLookup: isCode ? nil : cb.onMentionLookup,
-            onOpenInternalLeaf: cb.onOpenInternalLeaf)
+            onOpenLeafLink: cb.onOpenLeafLink)
         .autoFocusIfNeeded(blockId: block.id, autoFocusId: $autoFocusId,
                               autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused,
                               isBeingReplaced: { rowKind.map { $0 != BlockRowKind(block.content) } ?? false })
@@ -276,7 +282,7 @@ func blockContent(for type: NewBlockType,
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
-    case .image:    return .text(spans)
+    case .image, .pdf: return .text(spans)
     // Same: a verse needs a passage, chosen in its own sheet.
     case .verse:    return .text(spans)
     }
@@ -300,6 +306,8 @@ func extractEmbedURL(from block: EditableBlock) -> String? {
     let words = block.spans.filter { !$0.content.allSatisfy(\.isWhitespace) }
     let links = Set(words.map(\.linkURL))
     if links.count == 1, let link = links.first, let url = link {
+        // A place can be shown where it is named; a leaf has its own card.
+        if let leaf = leafLink(url: url) { return leaf.place == nil ? nil : url }
         return url.hasPrefix("pinkha://") ? nil : url
     }
     let plain = block.spans.map(\.content).joined()
@@ -417,6 +425,8 @@ public struct BlockRowView: View {
             case .image(let file, _, let width):
                 ImageRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                              file: file, width: width, cb: cb)
+            case .pdf(let pdf):
+                PDFRowView(pdf: pdf)
             case .verse(let reference, let passage):
                 VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses)
             case .raw(let markdown):
@@ -666,6 +676,18 @@ public struct BlockRowView: View {
                 }
             }
             Divider()
+        }
+        if case .heading = block.content, let onLink = cb.onLinkToHeading {
+            Button {
+                Haptic.tap()
+                onLink()
+            } label: {
+                Label {
+                    Text("Copy link to heading")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("link"))
+                }
+            }
         }
         if block.content.isTodo, let onSet = cb.onSetTaskState {
             Section("Task") {

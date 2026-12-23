@@ -11,10 +11,13 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use std::num::NonZeroU32;
+
 use crate::domain::aside;
 use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText, is_web_address};
 use crate::domain::math;
+use crate::domain::place::percent_decode;
 use crate::domain::task;
 use crate::domain::verse::SITE_PASSAGE_ROOT;
 
@@ -22,11 +25,11 @@ use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
 use super::inline_parse::{
     Definitions, definition_at, formula_end, is_footnote_label, lone_image, opens_formula,
-    parse_inline_in, percent_decode, unescape,
+    parse_inline_in, resolve_wikilink, unescape,
 };
 use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
 use super::tables::{starts_table, table_at};
-use super::{ASSETS_DIR, BLANKS, LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
+use super::{ASSETS_DIR, BLANKS, SeenLink, VaultLinks, colors};
 
 /// A body read: its top-level blocks with their exact source.
 pub(crate) struct ParsedBody {
@@ -790,6 +793,10 @@ impl Scanner<'_> {
                 },
                 None => return Node::raw(lines, i, i),
             },
+            "pdf" => match pdf_marker(&marker) {
+                Some(content) => content,
+                None => return Node::raw(lines, i, i),
+            },
             // A marker from a later version, or one out of place: kept as is.
             _ => return Node::raw(lines, i, i),
         };
@@ -1211,6 +1218,13 @@ impl Scanner<'_> {
     /// description and its caption on the lines below: an image block.
     fn markdown_image(&self, lines: &[&str], i: usize, end: usize) -> Option<Node> {
         let (label, address) = lone_image(lines[i].trim_matches(BLANKS))?;
+        if label.is_empty()
+            && i == end
+            && !is_web_address(&address)
+            && let Some(content) = pdf(&percent_decode(&address))
+        {
+            return Some(Node::new(content, i, end));
+        }
         let (description, size) = match label.rsplit_once('|') {
             Some((before, size)) if !ends_with_escape(before) && size.parse::<u32>().is_ok() => {
                 (before, size.parse().ok())
@@ -1292,8 +1306,11 @@ impl Scanner<'_> {
             node.links = links;
             return node;
         }
-        if end != i || parts.len() != 1 || path.contains(['#', '^']) {
+        if end != i || parts.len() != 1 {
             return Node::raw(lines, i, end);
+        }
+        if let Some(content) = pdf(path) {
+            return Node::new(content, i, i);
         }
         if path.to_ascii_lowercase().ends_with(".base") {
             return match self.links.book_by_target(path) {
@@ -1308,24 +1325,65 @@ impl Scanner<'_> {
                 None => Node::raw(lines, i, i),
             };
         }
-        match self.links.leaf_by_target(path) {
-            Some(leaf) => {
-                let mut node = Node::new(
-                    BlockContent::Embed {
-                        url: format!("{LEAF_LINK_PREFIX}{}", leaf.id),
-                    },
-                    i,
-                    i,
-                );
-                node.links.push(SeenLink::Leaf {
-                    target: path.to_string(),
-                    id: leaf.id,
-                });
+        let mut links = Vec::new();
+        match resolve_wikilink(path, self.links, &mut links) {
+            Some((link, _)) => {
+                let mut node = Node::new(BlockContent::Embed { url: link.url() }, i, i);
+                node.links = links;
                 node
             }
             None => Node::raw(lines, i, i),
         }
     }
+}
+
+/// `file.pdf#page=3&height=400`. A setting Pinkha does not know keeps the
+/// line as source.
+fn pdf(target: &str) -> Option<BlockContent> {
+    let (path, settings) = target.split_once('#').unwrap_or((target, ""));
+    if !is_pdf(path) {
+        return None;
+    }
+    let (mut page, mut height) = (None, None);
+    for setting in settings.split('&').filter(|setting| !setting.is_empty()) {
+        let (name, value) = setting.split_once('=')?;
+        let place = match name {
+            "page" => &mut page,
+            "height" => &mut height,
+            _ => return None,
+        };
+        let value = value.parse::<NonZeroU32>().ok()?;
+        if place.replace(value).is_some() {
+            return None;
+        }
+    }
+    let file = match path.strip_prefix(&format!("{ASSETS_DIR}/")) {
+        Some(name) if !name.contains('/') => name,
+        _ => path,
+    };
+    Some(BlockContent::Pdf {
+        file: file.to_string(),
+        page,
+        height,
+    })
+}
+
+fn pdf_marker(marker: &Marker) -> Option<BlockContent> {
+    let number = |name: &str| match marker.attribute(name) {
+        Some(value) => value.parse::<NonZeroU32>().map(Some).ok(),
+        None => Some(None),
+    };
+    Some(BlockContent::Pdf {
+        file: marker.attribute("file")?.to_string(),
+        page: number("page")?,
+        height: number("height")?,
+    })
+}
+
+pub(crate) fn is_pdf(path: &str) -> bool {
+    let stem = path.len().checked_sub(4).filter(|stem| *stem > 0);
+    stem.and_then(|stem| path.get(stem..))
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(".pdf"))
 }
 
 /// The TeX of the block whose `$$` opens `lines[at]`, and its last line. A

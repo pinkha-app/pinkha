@@ -1,5 +1,7 @@
 //! The document itself: header, blocks, inline runs, verses.
 
+use std::collections::BTreeSet;
+
 use math_core::MathDisplay;
 use publish_api::{AssetEntry, AssetKind, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
@@ -12,6 +14,8 @@ use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, footnote_labels,
     is_symbol_icon, is_web_address, same_footnote,
 };
+use crate::domain::pdf;
+use crate::domain::place::{self, LeafLink, leaf_links};
 use crate::domain::table::{Cell, ColumnAlignment, Table};
 use crate::domain::task;
 use crate::domain::text_colour;
@@ -24,8 +28,6 @@ use super::palette::Theme;
 use super::sanitize::{Flow, is_safe_href, sanitize};
 use super::style::stylesheet;
 use super::{Language, PageContext, RenderError, RenderedPage};
-
-const LEAF_LINK_PREFIXES: [&str; 2] = ["pinkha://leaf/", "pinkha://doc/"];
 
 /// The words the page writes by itself.
 struct Strings {
@@ -169,6 +171,7 @@ struct Renderer<'a, 'c> {
     theme: Theme,
     /// The footnotes' labels, in the order the page numbers them.
     note_order: Vec<String>,
+    places: Places<'a>,
     notes: Vec<Note>,
 }
 
@@ -191,6 +194,7 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
         theme: Theme::from_name(leaf.theme.as_deref()),
         note_order: footnote_labels(&leaf.blocks),
         notes: Vec::new(),
+        places: Places::of(leaf),
     };
     let mut main = String::new();
     renderer.header(leaf, &mut main)?;
@@ -346,6 +350,9 @@ impl Renderer<'_, '_> {
             classes.push(format!("bg-{name}"));
         }
         let mut out = String::new();
+        if let Some(anchor) = self.places.anchor(block.id) {
+            out.push_str(&format!(" id=\"{anchor}\""));
+        }
         if !classes.is_empty() {
             out.push_str(&format!(" class=\"{}\"", classes.join(" ")));
         }
@@ -530,8 +537,21 @@ impl Renderer<'_, '_> {
                     text(code)
                 ));
             }
-            BlockContent::Leaf { id } => self.subpage(block, *id, out),
+            BlockContent::Leaf { id } => self.subpage(
+                block,
+                &LeafLink {
+                    leaf: Some(*id),
+                    place: None,
+                },
+                out,
+            ),
             BlockContent::Embed { url } => self.embed(block, url, out),
+            // A page holds no viewer: the reader learns what is there.
+            BlockContent::Pdf { file, .. } => out.push_str(&format!(
+                "<p{}>PDF — {}</p>\n",
+                self.attributes(block, &["placeholder"], true),
+                text(pdf::title(file))
+            )),
             BlockContent::Image {
                 file,
                 caption,
@@ -754,7 +774,10 @@ impl Renderer<'_, '_> {
     /// A published sub-page is a link under its title. An unpublished one
     /// is **nothing** — no title, no placeholder: a title can be private
     /// (Gloire, 2026-12-16).
-    fn subpage(&self, block: &Block, id: Uuid, out: &mut String) {
+    fn subpage(&self, block: &Block, link: &LeafLink, out: &mut String) {
+        let Some(id) = link.leaf else {
+            return self.place_of_this_page(block, link, out);
+        };
         let Some(href) = self.published_href(id) else {
             return;
         };
@@ -768,7 +791,20 @@ impl Renderer<'_, '_> {
         out.push_str(&format!(
             "<p{attributes}><a href=\"{}\" rel=\"noopener noreferrer\">{}</a></p>\n",
             attr(&href),
-            text(title.as_deref().unwrap_or(self.strings.untitled))
+            text(&link.title(title.as_deref().unwrap_or(self.strings.untitled)))
+        ));
+    }
+
+    /// A passage of this very page, shown again in the app: here, a link to it.
+    fn place_of_this_page(&self, block: &Block, link: &LeafLink, out: &mut String) {
+        let (Some(href), Some(words)) = (self.places.href(link), self.places.words(link)) else {
+            return;
+        };
+        out.push_str(&format!(
+            "<p{}><a href=\"{}\" rel=\"noopener noreferrer\">{}</a></p>\n",
+            self.attributes(block, &["subpage"], true),
+            attr(&href),
+            text(&words)
         ));
     }
 
@@ -785,8 +821,8 @@ impl Renderer<'_, '_> {
     }
 
     fn embed(&self, block: &Block, url: &str, out: &mut String) {
-        if let Some(id) = leaf_link(url) {
-            self.subpage(block, id, out);
+        if let Some(link) = LeafLink::parse(url) {
+            self.subpage(block, &link, out);
             return;
         }
         let attributes = self.attributes(block, &["embed"], false);
@@ -843,9 +879,7 @@ impl Renderer<'_, '_> {
                 .or(picture);
             // A mention of an unpublished leaf usually reads as its title:
             // the whole run goes, not only its link.
-            if href.is_some_and(|url| {
-                leaf_link(url).is_some_and(|id| self.published_href(id).is_none())
-            }) {
+            if href.is_some_and(|url| self.leads_to_unpublished(url)) {
                 continue;
             }
             if let Some(href) = href.and_then(|url| self.link_href(url)) {
@@ -895,10 +929,20 @@ impl Renderer<'_, '_> {
     }
 
     fn link_href(&self, url: &str) -> Option<String> {
-        match leaf_link(url) {
-            Some(id) => self.published_href(id),
-            None => external_href(url).map(str::to_string),
-        }
+        let Some(link) = LeafLink::parse(url) else {
+            return external_href(url).map(str::to_string);
+        };
+        self.places
+            .href(&link)
+            .or_else(|| self.published_href(link.leaf?))
+    }
+
+    fn leads_to_unpublished(&self, url: &str) -> bool {
+        LeafLink::parse(url).is_some_and(|link| {
+            link.leaf
+                .is_some_and(|id| self.published_href(id).is_none())
+                && self.places.href(&link).is_none()
+        })
     }
 
     // ── Verses ───────────────────────────────────────────────────────────────
@@ -1032,42 +1076,87 @@ fn note_anchor(number: usize) -> String {
 /// Every leaf this leaf's page would link to, published or not: sub-page
 /// blocks, leaf embeds and inline mentions, in the title and at any depth.
 /// When one of them is published or unpublished, this page changes.
-pub fn linked_leaves(leaf: &Leaf) -> std::collections::BTreeSet<Uuid> {
-    fn runs(out: &mut std::collections::BTreeSet<Uuid>, runs: &[InlineText]) {
-        for run in runs {
-            for style in &run.styles {
-                if let InlineStyle::Link(url) = style
-                    && let Some(id) = leaf_link(url)
-                {
-                    out.insert(id);
-                }
+pub fn linked_leaves(leaf: &Leaf) -> BTreeSet<Uuid> {
+    fn sub_pages(blocks: &[Block], out: &mut BTreeSet<Uuid>) {
+        for block in blocks {
+            if let BlockContent::Leaf { id } = &block.content {
+                out.insert(*id);
             }
+            sub_pages(&block.children, out);
         }
     }
-    fn blocks(out: &mut std::collections::BTreeSet<Uuid>, list: &[Block]) {
-        for block in list {
-            for text in block.content.rich_texts() {
-                runs(out, text);
-            }
-            match &block.content {
-                BlockContent::Leaf { id } => {
-                    out.insert(*id);
-                }
-                BlockContent::Embed { url } => {
-                    if let Some(id) = leaf_link(url) {
-                        out.insert(id);
-                    }
-                }
-                _ => {}
-            }
-            blocks(out, &block.children);
-        }
-    }
-    let mut out = std::collections::BTreeSet::new();
-    runs(&mut out, &leaf.title);
-    blocks(&mut out, &leaf.blocks);
+    let mut out: BTreeSet<Uuid> = leaf_links(leaf)
+        .into_iter()
+        .filter_map(|link| link.leaf)
+        .collect();
+    sub_pages(&leaf.blocks, &mut out);
     out.remove(&leaf.id);
     out
+}
+
+/// The blocks of the page its own links lead to, in the order they are met.
+/// Only they carry an anchor.
+struct Places<'a> {
+    leaf: &'a Leaf,
+    targets: Vec<Uuid>,
+}
+
+impl<'a> Places<'a> {
+    fn of(leaf: &'a Leaf) -> Self {
+        let mut places = Self {
+            leaf,
+            targets: Vec::new(),
+        };
+        for link in leaf_links(leaf) {
+            if let Some(target) = places.target(&link)
+                && !places.targets.contains(&target)
+            {
+                places.targets.push(target);
+            }
+        }
+        places
+    }
+
+    fn target(&self, link: &LeafLink) -> Option<Uuid> {
+        if link.leaf.is_some_and(|id| id != self.leaf.id) {
+            return None;
+        }
+        let blocks = place::section(&self.leaf.blocks, self.leaf.id, link.place.as_deref()?);
+        blocks.first().map(|block| block.id)
+    }
+
+    /// The heading's words, or the first ones of a block that has no name.
+    fn words(&self, link: &LeafLink) -> Option<String> {
+        const LONGEST: usize = 80;
+        if link.reference().is_none() {
+            return Some(link.title(""));
+        }
+        let blocks = place::section(&self.leaf.blocks, self.leaf.id, link.place.as_deref()?);
+        let words: String = blocks
+            .first()?
+            .content
+            .rich_texts()
+            .into_iter()
+            .flatten()
+            .map(|run| run.content.as_str())
+            .collect();
+        let mut start: String = words.chars().take(LONGEST).collect();
+        if start.len() < words.len() {
+            start.push('…');
+        }
+        (!start.trim().is_empty()).then_some(start)
+    }
+
+    fn anchor(&self, block: Uuid) -> Option<String> {
+        let position = self.targets.iter().position(|target| *target == block)?;
+        Some(format!("place-{}", position + 1))
+    }
+
+    fn href(&self, link: &LeafLink) -> Option<String> {
+        self.target(link)
+            .and_then(|block| self.anchor(block))
+            .map(|anchor| format!("#{anchor}"))
+    }
 }
 
 /// A page URL as the server builds them: `http(s)://<host>/<page id>`, with
@@ -1088,14 +1177,6 @@ fn is_page_url(url: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '/' | '_'))
         && is_safe_href(url)
-}
-
-/// The leaf a `pinkha://leaf/<uuid>` (or legacy `pinkha://doc/`) URL names.
-fn leaf_link(url: &str) -> Option<Uuid> {
-    LEAF_LINK_PREFIXES
-        .iter()
-        .find_map(|prefix| url.strip_prefix(prefix))
-        .and_then(|rest| Uuid::parse_str(rest.trim_end_matches('/')).ok())
 }
 
 /// An external link the page may carry: `http(s):` or `mailto:` only. A
@@ -1177,15 +1258,6 @@ mod tests {
         assert!(!is_local_file("📕"));
         assert!(!is_local_file("a b.png"));
         assert!(!is_local_file(".png"));
-    }
-
-    #[test]
-    fn leaf_links_read_both_schemes() {
-        let id = Uuid::new_v4();
-        assert_eq!(leaf_link(&format!("pinkha://leaf/{id}")), Some(id));
-        assert_eq!(leaf_link(&format!("pinkha://doc/{id}/")), Some(id));
-        assert_eq!(leaf_link("pinkha://leaf/nope"), None);
-        assert_eq!(leaf_link("https://pinkha.app"), None);
     }
 
     #[test]

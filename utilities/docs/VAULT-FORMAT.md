@@ -36,6 +36,7 @@
 22. L'ordre de l'onglet Livres
 23. Livre suivant, livre précédent
 24. Tout Markdown, modifiable — l'audit et la cible
+25. Les extras d'Obsidian
 
 ---
 
@@ -473,6 +474,7 @@ Pinkha, renommé ailleurs — rien ne le référençait.
 | même lien, autre texte | `[[Cible\|texte]]` |
 | texte qui contient `]]` ou `\|` | lien Markdown : `[texte](Chemin%20encod%C3%A9.md)` |
 | cible introuvable (lien cassé) | `[texte](pinkha://leaf/<uuid>)` — lisible, et le lien survit |
+| lien vers un **endroit** d'une feuille, `pinkha://leaf/<uuid>#<endroit>` | `[[Cible#Titre]]`, `[[Cible#^id\|texte]]` ; dans la feuille même, § 25.9 |
 | lien externe `https://…` | `[texte](https://…)` |
 | texte = l'URL, lien externe | `[https://…](https://…)` (pas `<https://…>`, réservé à O5) |
 
@@ -534,6 +536,7 @@ son `id`.
 | `Leaf { id }` (sous-page) | `[[Sous-page]]` **seul sur sa ligne** | voir 6.3 |
 | `Embed { url }` | **O5** | |
 | `Image { file, caption, width }` | **O6** | |
+| `Pdf { file, page, height }` | `![[_assets/nom.pdf#page=3&height=400]]` | § 25.9 |
 | `Verse { reference, passage }` | **O4** | |
 | `Comment { text }` | `%%` … `%%`, chacun sur sa ligne | § 25.6 |
 | *(inconnu)* | bloc brut | § 6.8 |
@@ -700,11 +703,10 @@ Un bloc porte un `^id` dans le fichier **si et seulement si** :
 2. il portait déjà un `^id` à la lecture — Pinkha **ne retire jamais** un
    `^id` existant (un lien extérieur au vault, une extension, une autre app
    peuvent le viser) ; **ou**
-3. Pinkha crée un lien profond vers lui (« Copier le lien du bloc », à venir).
+3. Pinkha crée un lien profond vers lui (à venir).
 
-Aujourd'hui l'app ne crée **aucun** lien vers un bloc (la recherche et le
-focus utilisent des identifiants de session, tirés de l'index) : un vault
-écrit par Pinkha seul n'a donc **aucun** `^id`.
+Aujourd'hui l'app ne crée de lien que vers un **titre** (§ 25.9), jamais vers
+un bloc : un vault écrit par Pinkha seul n'a donc **aucun** `^id`.
 
 ### 8.2 Génération
 
@@ -2434,8 +2436,17 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 
 ### 24.3 Ce qui reste brut, et c'est voulu
 
-Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
-comme source : intégrations d'un titre, d'un bloc ou d'un PDF. Dataview est un bloc de code :
+Gardé et réécrit octet pour octet, affiché comme source :
+
+- un lien ou une intégration vers une **feuille absente** du vault ;
+- une intégration avec un **alias** (`![[Note|texte]]`) ou au milieu d'une
+  phrase, sauf une image ;
+- un **lien** (sans `!`) vers un fichier : `[[Rapport.pdf]]` ;
+- l'intégration d'un **son**, d'une **vidéo**, d'un **canvas**, d'une recherche
+  (bloc `query`, lui, est un bloc de code), et un réglage de PDF autre que
+  `page` et `height`.
+
+Dataview, et ce qu'ajoute toute autre extension, est un bloc de code :
 modifiable, sans rendu.
 
 Le **HTML** (bloc et en ligne) fait partie de CommonMark, mais Pinkha ne
@@ -2694,3 +2705,45 @@ sur plusieurs lignes.
 - `x` et `-` comptent comme finis (`done`), les autres comme à faire : une
   version d'avant, qui ignore `task_mark`, montre donc la bonne case.
 - Cocher une case marquée la fait passer à `x`, et la décocher à vide.
+
+### 25.9 Endroits d'une feuille, et PDF (#597)
+
+**Un endroit** est ce que suit le `#` : un titre (`Titre`, ou `Titre#Sous-titre`)
+ou un bloc (`^id`).
+
+- **Dans le modèle**, il finit l'URL du lien ou de l'`Embed` :
+  `pinkha://leaf/<uuid>#<endroit encodé>` ; dans la feuille même, `#<endroit>`.
+  Un seul lecteur : `domain::place`.
+- **Un titre se reconnaît à ses lettres et chiffres**, sans casse : la forme
+  d'Obsidian (ponctuation retirée) et celle de GitHub (`#mon-titre`) mènent au
+  même. Le premier qui convient l'emporte, comme dans Obsidian.
+- **Ce qu'il tient** : un titre va jusqu'au prochain titre de même niveau ou
+  au-dessus ; un bloc vient avec ce qu'il contient.
+- **`^id` se résout dans un vault seulement** : c'est là que l'identifiant d'un
+  bloc en est tiré (§ 8.2). Ailleurs, le lien ouvre la feuille en haut.
+- **Le texte d'un lien sans alias** est `Cible > Titre > Sous-titre`, ce
+  qu'Obsidian montre ; il n'est donc pas réécrit en alias.
+- **Dans la feuille même**, un lien qui a ses propres mots s'écrit
+  `[mots](#titre)`, que tout Markdown comprend ; sans mots à lui, `[[#Titre]]`.
+  `[mots](Note.md#Titre)` se lit aussi.
+- **Renommer un titre ne change pas les liens** qui y mènent : ils ouvrent la
+  feuille en haut, et l'intégration dit que le passage n'y est plus.
+- **Intégrer** (`![[Note#Titre]]`) : Pinkha montre le passage, en lecture ; un
+  toucher ouvre la feuille là. Un passage intégré dans un passage ne montre que
+  son nom : deux qui se citent ne finiraient jamais.
+
+**Un PDF** est `Pdf { file, page, height }`, `page` et `height` absents par
+défaut.
+
+- Le fichier est rangé dans `_assets/` sous **le nom qu'il avait**, suivi de
+  huit chiffres hexadécimaux : `Rapport-1f3a9c02.pdf`. Le nom montré retire ces
+  huit chiffres.
+- `![](Rapport.pdf)` se lit de même ; un PDF du web (`![](https://…)`) reste une
+  image, comme Obsidian la lit.
+- Un nom qu'aucun wikilien ne peut tenir (`|`, `[`, `#`…) passe par le marqueur
+  `<!-- pinkha:pdf file="…" -->`.
+
+**Hors du vault.** Une page publiée ouvre ses propres liens à leur endroit ;
+l'intégration d'un passage y est un lien vers la page de sa feuille, si elle est
+publiée, et rien sinon ; un PDF y est son nom. Un fichier `.pinkha` emporte les
+PDF ; le texte partagé les nomme.

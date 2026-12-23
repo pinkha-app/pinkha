@@ -8,12 +8,14 @@
 mod vault_support;
 
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU32;
 
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeZone, Utc};
 use pinkha::domain::callout::CalloutFold;
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
+use pinkha::domain::place::LeafLink;
 use pinkha::domain::table::{ColumnAlignment, Table};
 use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
 use pinkha::infrastructure::vault::dates::WallClockZone;
@@ -86,12 +88,45 @@ fn colour() -> impl Strategy<Value = String> {
     .prop_map(str::to_string)
 }
 
+fn place() -> impl Strategy<Value = String> {
+    prop::sample::select(vec![
+        "Heading",
+        "Été & #1%",
+        "A#B",
+        "^p4k9x2",
+        "#odd",
+        "a|b",
+        "a]]b",
+        " blanks ",
+        "**bold** `x`",
+    ])
+    .prop_map(str::to_string)
+}
+
+fn url_of(leaf: Option<Uuid>, place: String) -> String {
+    LeafLink {
+        leaf,
+        place: Some(place),
+    }
+    .url()
+}
+
+fn place_in(leaf: Uuid) -> impl Strategy<Value = String> {
+    place().prop_map(move |place| url_of(Some(leaf), place))
+}
+
 fn link() -> impl Strategy<Value = String> {
     prop_oneof![
         Just(format!("pinkha://leaf/{KNOWN}")),
         Just(format!("pinkha://leaf/{SUBPAGE}")),
         Just(format!("pinkha://leaf/{DEEP}")),
         Just(format!("pinkha://leaf/{UNKNOWN}")),
+        place_in(KNOWN),
+        place_in(DEEP),
+        place_in(UNKNOWN),
+        place().prop_map(|place| url_of(None, place)),
+        Just("#a b".to_string()),
+        Just("#é".to_string()),
         Just("https://example.org/a?b=1".to_string()),
         Just("https://example.org/a b (c) <d> \\e".to_string()),
         Just(String::new()),
@@ -454,6 +489,23 @@ fn content() -> impl Strategy<Value = BlockContent> {
         1 => prop::sample::select(vec![BOOK, UNKNOWN]).prop_map(|id| BlockContent::Book { id }),
         1 => prop::sample::select(vec![SUBPAGE, KNOWN, UNKNOWN])
             .prop_map(|id| BlockContent::Leaf { id }),
+        1 => prop_oneof![place_in(KNOWN), place_in(UNKNOWN), place().prop_map(|p| url_of(None, p))]
+            .prop_map(|url| BlockContent::Embed { url }),
+        1 => (
+            prop::sample::select(vec![
+                "Rapport 2024-1f3a9c02.pdf",
+                "Papers/a.PDF",
+                "a [1]#2.pdf",
+                "not a pdf",
+            ]),
+            prop::option::of(1_u32..500),
+            prop::option::of(1_u32..2000),
+        )
+            .prop_map(|(file, page, height)| BlockContent::Pdf {
+                file: file.into(),
+                page: page.and_then(NonZeroU32::new),
+                height: height.and_then(NonZeroU32::new),
+            }),
         1 => prop::sample::select(vec![
             "https://www.youtube.com/watch?v=1".to_string(),
             format!("pinkha://leaf/{KNOWN}"),
@@ -806,7 +858,7 @@ proptest! {
                     prop::sample::select(vec![
                         "> ", "> [!note] 💡", "> [!verse] x", "- [ ] ", "\t", "    ", "# ", "```",
                         "~~~", "---\n", "<!-- pinkha:block color=\"red\" -->",
-                        "<!-- pinkha:children -->", "<!-- /pinkha:children -->", "![[a.png|240]]",
+                        "<!-- pinkha:children -->", "<!-- /pinkha:children -->", "![[a.png|240]]", "[[Pain blanc#A#B]]", "[[#A]]", "![[#^x]]", "![[_assets/a.pdf#page=2]]",
                         "[[Sous page]]", "<https://e.org>", "^abc", "| a |", "$$", "1. ", "\r",
                     ]).prop_map(str::to_string),
                 ],

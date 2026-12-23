@@ -26,8 +26,8 @@ pub use ffi::{
     BookNeighboursFfi, BookSortKeyFfi, BulkOutcomeFfi, CleanImage, ColumnAlignmentFfi,
     DemoLibraryFfi, DiagramDrawer, DiagramPictureFfi, DuplicateGroupFfi, DuplicateMemberFfi,
     DuplicateReportFfi, ImageCleanError, ImportResultFfi, KeychainError, LeafBindingPreviewFfi,
-    LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, LeftBehindCellFfi, LibraryCensusFfi,
-    LibraryOrderItemFfi, LibrarySnapshotFfi, LinkedBooksFfi, MigrationAssetsFfi,
+    LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi, LeftBehindCellFfi,
+    LibraryCensusFfi, LibraryOrderItemFfi, LibrarySnapshotFfi, LinkedBooksFfi, MigrationAssetsFfi,
     MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi, MigrationMismatchFfi,
     MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi,
     MigrationSourcesFfi, MigrationStepFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,
@@ -38,7 +38,8 @@ pub use ffi::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
     VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, callout_shown_as,
     content_markdown, edit_table, evaluate_vault_launch, formula_from_typed, formula_is_readable,
-    spoken_formula, table_from_header, tags_in_text,
+    fresh_pdf_name, leaf_link, link_to_heading, pdf_title, spoken_formula, table_from_header,
+    tags_in_text,
 };
 
 uniffi::include_scaffolding!("pinkha");

@@ -48,8 +48,8 @@ struct TableRowView: View {
                 cb.onOpenFootnote?(label)
             } else if let name = TagLink.name(of: url) {
                 cb.onOpenTag?(name)
-            } else if url.scheme == "pinkha", url.host() == "leaf" {
-                cb.onOpenInternalLeaf?(url.lastPathComponent)
+            } else if leafLink(url: url.absoluteString) != nil {
+                cb.onOpenLeafLink?(url.absoluteString)
             } else {
                 return .systemAction
             }
@@ -177,7 +177,7 @@ struct TableRowView: View {
             themeForegroundColor: cb.themeForegroundColor.map(UIColor.init),
             keyboardAppearance: cb.keyboardAppearance,
             onMentionLookup: cb.onMentionLookup,
-            onOpenInternalLeaf: cb.onOpenInternalLeaf)
+            onOpenLeafLink: cb.onOpenLeafLink)
         .accessibilityLabel(Text("Cell"))
         .accessibilityHint(position(of: place))
     }

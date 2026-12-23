@@ -80,7 +80,7 @@ struct NewBlockTypeTests {
     @Test func enumHasExpectedCount() {
         // text, title1 to title6, quote, callout, todo, bulleted,
         // numbered, code, formula, diagram, comment, table, footnote, titled callout, divider, image, verse = 22
-        #expect(NewBlockType.allCases.count == 22)
+        #expect(NewBlockType.allCases.count == 23)
         // An image needs a file and a verse a passage, and a divider would
         // drop the text: never offered as a conversion target.
         #expect(NewBlockType.convertible.count == 13)
@@ -123,5 +123,11 @@ struct ExtractEmbedURLTests {
                     as: .image(file: "p.jpg", caption: [], width: .full)) == nil)
         #expect(url(of: [InlineTextFfi(content: "A leaf", styles: [.link("pinkha://leaf/1")])]) == nil)
         #expect(url(of: []) == nil)
+    }
+
+    @Test func aPlaceInALeafCanBeShown() {
+        let leaf = "pinkha://leaf/6f9619ff-8b86-4011-b42d-00c04fc964ff"
+        #expect(url(of: [InlineTextFfi(content: "Bread > Dough", styles: [.link(leaf + "#Dough")])]) == leaf + "#Dough")
+        #expect(url(of: [InlineTextFfi(content: "Bread", styles: [.link(leaf)])]) == nil)
     }
 }

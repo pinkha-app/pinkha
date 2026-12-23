@@ -51,7 +51,6 @@ public final class ExpandingTextView: UITextView {
     /// The runs of a copied text, and what takes them back.
     var runsToCopy: ((NSAttributedString) -> [InlineTextFfi])?
     var onPasteRuns: (([InlineTextFfi]) -> Bool)?
-    private static let runsType = "com.gloiiire.pinkha.runs"
 
     public override func copy(_ sender: Any?) {
         if !copyFormulas() { super.copy(sender) }
@@ -67,15 +66,8 @@ public final class ExpandingTextView: UITextView {
     private func copyFormulas() -> Bool {
         let selected = attributedText.attributedSubstring(from: selectedRange)
         let source = selected.sourceText
-        guard source != selected.string, let runs = runsToCopy?(selected),
-              let data = try? JSONEncoder().encode(runs) else { return false }
-        let copied = NSItemProvider(object: source as NSString)
-        copied.registerDataRepresentation(forTypeIdentifier: Self.runsType, visibility: .ownProcess) { take in
-            take(data, nil)
-            return nil
-        }
-        UIPasteboard.general.itemProviders = [copied]
-        return true
+        guard source != selected.string, let runs = runsToCopy?(selected) else { return false }
+        return RunsPasteboard.copy(runs, source: source)
     }
 
     /// VoiceOver reads the formulas in words, and says what is an aside.
@@ -89,7 +81,7 @@ public final class ExpandingTextView: UITextView {
     }
 
     public override func paste(_ sender: Any?) {
-        if let data = UIPasteboard.general.data(forPasteboardType: Self.runsType),
+        if let data = UIPasteboard.general.data(forPasteboardType: RunsPasteboard.type),
            let runs = try? JSONDecoder().decode([InlineTextFfi].self, from: data),
            onPasteRuns?(runs) == true { return }
         // Over a selection, a paste replaces words: it stays in the line.
@@ -197,5 +189,23 @@ public final class ExpandingTextView: UITextView {
         let caret = caretRect(for: pos)
         let last  = caretRect(for: endOfDocument)
         return abs(caret.minY - last.minY) < 2
+    }
+}
+
+/// Styled text on the pasteboard: the runs for this app, their source for the
+/// others.
+public enum RunsPasteboard {
+    static let type = "com.gloiiire.pinkha.runs"
+
+    @discardableResult
+    public static func copy(_ runs: [InlineTextFfi], source: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(runs) else { return false }
+        let copied = NSItemProvider(object: source as NSString)
+        copied.registerDataRepresentation(forTypeIdentifier: type, visibility: .ownProcess) { take in
+            take(data, nil)
+            return nil
+        }
+        UIPasteboard.general.itemProviders = [copied]
+        return true
     }
 }

@@ -85,7 +85,7 @@ struct SlashMenuTests {
 
     @Test func aNameStartingWithTheQueryComesBeforeALaterWord() {
         // « Photo » starts with it, « Liste à puces » only has a word that does.
-        #expect(found("p") == ["Text", "Image", "Bulleted list", "Footnote"])
+        #expect(found("p") == ["Text", "Image", "PDF", "Bulleted list", "Footnote"])
     }
 
     // MARK: - Removing
