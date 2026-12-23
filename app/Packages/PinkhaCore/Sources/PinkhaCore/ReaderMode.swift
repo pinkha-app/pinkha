@@ -11,7 +11,7 @@ import UIKit
 @MainActor
 @Observable
 public final class ReaderMode {
-    public var isActive: Bool = false
+    public private(set) var isActive: Bool = false
 
     /// Effective color scheme of the currently-open leaf when it
     /// overrides the global appearance via its Books-style theme.
@@ -26,52 +26,98 @@ public final class ReaderMode {
     public var activeLeafColorScheme: ColorScheme? = nil
 
     /// The locked leaf that brought reader mode on by itself (« Full text
-    /// when locked »); `nil` when the user asked for it. What came by itself
-    /// leaves by itself, with that leaf; what the user asked for stays until
-    /// they say otherwise.
-    public private(set) var automaticLeafId: String?
+    /// when locked »), and how to unlock it; `nil` when the user asked for
+    /// reader mode. What came by itself leaves by itself, with that leaf;
+    /// what the user asked for stays until they say otherwise.
+    private var automatic: (leafId: String, unlock: @MainActor () -> Void)?
+
+    public var automaticLeafId: String? { automatic?.leafId }
 
     public init() {}
 
-    /// Flips reader mode on / off with a haptic cue.
+    // MARK: - The transition
+
+    /// The one timing of full text. Every way in or out goes through
+    /// `setActive`, so whatever reads `isActive` moves together: the system
+    /// bars (`ReaderChromeFade`), the floating controls, the status bar.
+    /// Curves without overshoot: the page comes forward, nothing bounces.
+    private static let entering: Animation = .easeInOut(duration: 0.5)
+    /// Quicker: the reader asked for the controls and is waiting for them.
+    public static let leaving: Animation = .easeOut(duration: 0.35)
+
+    /// The exit button comes once the bars have mostly gone, and goes before
+    /// they are back: it stands where the leaf's own buttons are.
+    public static let exitButtonArrival: Animation = .easeOut(duration: 0.35).delay(0.35)
+    public static let exitButtonDeparture: Animation = .easeOut(duration: 0.15)
+
+    private func setActive(_ active: Bool) {
+        withAnimation(active ? Self.entering : Self.leaving) { isActive = active }
+    }
+
+    /// The user asks for reader mode, or for its end, with a haptic cue.
     public func toggle() {
-        automaticLeafId = nil
-        isActive.toggle()
+        guard !isActive else { return exit() }
+        automatic = nil
+        setActive(true)
         Haptic.soft()
     }
 
-    /// Forces reader mode off — used by the floating exit button so a
-    /// repeated tap doesn't accidentally re-enter the mode.
-    public func deactivate() {
-        automaticLeafId = nil
+    /// The user turns reader mode off: the glasses button, the multi-finger
+    /// press. When a lock had brought it on, the lock opens in the same
+    /// gesture and the same transition: the two came together, they go
+    /// together. The bars come back whether or not the leaf could be
+    /// unlocked.
+    public func exit() {
         guard isActive else { return }
-        isActive = false
+        let unlock = automatic?.unlock
+        automatic = nil
+        // Before the bars come back, and not animated: they come back with
+        // the lock already open.
+        unlock?()
+        setActive(false)
+        Haptic.soft()
+    }
+
+    /// The leaf on screen was unlocked: nothing left to read in full text.
+    public func leafUnlocked() {
+        automatic = nil
+        guard isActive else { return }
+        setActive(false)
         Haptic.soft()
     }
 
     /// A locked leaf is on screen and asks for full text. Silent: the user
     /// did not touch anything, so there is nothing to confirm by touch.
     /// Reader mode the user turned on stays theirs.
-    public func activateAutomatically(for leafId: String) {
-        guard !isActive || automaticLeafId != nil else { return }
-        automaticLeafId = leafId
-        isActive = true
+    public func activateAutomatically(for leafId: String, unlock: @escaping @MainActor () -> Void) {
+        guard !isActive || automatic != nil else { return }
+        automatic = (leafId, unlock)
+        setActive(true)
     }
 
-    /// `leafId` left the screen: gives back the chrome it had hidden. Does
-    /// nothing when another leaf has taken over since — SwiftUI announces
-    /// the leaf that arrives before the one that leaves.
+    /// A locked leaf arrived where another had brought reader mode on — the
+    /// next page of a book. It answers for it at once: turning reader mode
+    /// off must unlock the leaf being read, never the one just left.
+    public func lockedLeafArrived(_ leafId: String, unlock: @escaping @MainActor () -> Void) {
+        guard automatic != nil else { return }
+        automatic = (leafId, unlock)
+    }
+
+    /// `leafId` left the screen: gives back the chrome it had hidden, and
+    /// leaves its lock alone. Does nothing when another leaf has taken over
+    /// since — SwiftUI announces the leaf that arrives before the one that
+    /// leaves.
     public func leafLeft(_ leafId: String) {
         guard automaticLeafId == leafId else { return }
-        automaticLeafId = nil
-        isActive = false
+        automatic = nil
+        setActive(false)
     }
 
     /// An unlocked leaf arrived where a locked one had hidden the chrome.
     public func unlockedLeafArrived() {
-        guard automaticLeafId != nil else { return }
-        automaticLeafId = nil
-        isActive = false
+        guard automatic != nil else { return }
+        automatic = nil
+        setActive(false)
     }
 }
 

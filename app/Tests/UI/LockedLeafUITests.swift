@@ -30,7 +30,9 @@ final class LockedLeafUITests: XCTestCase {
 
     private func lock(_ app: XCUIApplication) -> XCUIElement { app.buttons["Lock"].firstMatch }
     private func unlock(_ app: XCUIApplication) -> XCUIElement { app.buttons["Unlock"].firstMatch }
-    private func exitFullText(_ app: XCUIApplication) -> XCUIElement { app.buttons["Exit reader mode"] }
+    private func exitFullText(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Exit reader mode")).firstMatch
+    }
 
     private func goBack(_ app: XCUIApplication) {
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -101,11 +103,11 @@ final class LockedLeafUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars.buttons["Unlock"].exists)
         keep("full-text")
 
+        // The lock had brought full text on: it opens with it (#568).
+        XCTAssertEqual(exitFullText(app).label, "Exit reader mode and unlock the leaf")
         exitFullText(app).tap()
-        XCTAssertTrue(unlock(app).waitForExistence(timeout: 4))
-        // The leaf is still locked: the reader asked for the controls, they stay.
-        XCTAssertFalse(exitFullText(app).waitForExistence(timeout: 1.5))
-        unlock(app).tap()
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 4), "leaving full text did not unlock")
+        XCTAssertFalse(exitFullText(app).waitForExistence(timeout: 1.5), "full text came back by itself")
         XCTAssertTrue(app.buttons["Add block"].waitForExistence(timeout: 4), "unlocking did not bring the editor back")
         keep("unlocked")
     }
@@ -120,11 +122,256 @@ final class LockedLeafUITests: XCTestCase {
         keep("opened-locked")
 
         exitFullText(app).tap()
-        XCTAssertTrue(unlock(app).waitForExistence(timeout: 4))
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 4), "leaving full text did not unlock")
         goBack(app)
         XCTAssertTrue(app.staticTexts["Seeded Leaf 2"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(exitFullText(app).exists)
         XCTAssertTrue(app.tabBars.firstMatch.exists)
+        open("Seeded Leaf 1", in: app)
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 5), "the leaf did not lock again on the way out")
+    }
+
+    // MARK: - The transition (#568)
+
+    private func launchLongLeaves(fullText: Bool = true, arguments: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-test-clean", "--ui-test-long-leaves",
+            "-pinkha.settings.locksLeafOnLeaving", "NO",
+            "-pinkha.settings.readsLockedLeavesInFullText", fullText ? "YES" : "NO",
+        ] + arguments
+        app.launch()
+        return app
+    }
+
+    /// Two fingers held on the text: reader mode by hand, on or off.
+    private func pressWithTwoFingers(_ app: XCUIApplication) throws {
+        let window = app.windows.firstMatch.frame
+        try MultiTouch.press([CGPoint(x: window.midX - 60, y: window.midY),
+                              CGPoint(x: window.midX + 60, y: window.midY + 60)], for: 0.8)
+    }
+
+    /// A touch sent at once: XCUITest's own taps wait for the animation to
+    /// end, and these tests are about what happens during it.
+    private func touchNow(_ point: CGPoint) throws { try MultiTouch.press([point], for: 0.05) }
+
+    private func drag(_ app: XCUIApplication, from: Double, to: Double) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
+            forDuration: 0.05,
+            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+            withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
+    /// Where each paragraph on screen stands.
+    private func paragraphPositions(_ app: XCUIApplication) -> [String: CGFloat] {
+        let texts = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Paragraph"))
+        var positions: [String: CGFloat] = [:]
+        for text in texts.allElementsBoundByIndex where text.isHittable {
+            positions[text.value as? String ?? ""] = text.frame.minY
+        }
+        return positions
+    }
+
+    private func assertTheTextStaysPut(in app: XCUIApplication, _ place: String) throws {
+        let before = paragraphPositions(app)
+        XCTAssertGreaterThan(before.count, 3, place)
+        for direction in ["in", "out"] {
+            try pressWithTwoFingers(app)
+            XCTAssertTrue(direction == "in" ? exitFullText(app).waitForExistence(timeout: 4)
+                                            : exitFullText(app).waitForNonExistence(timeout: 4), place)
+            assertSamePositions(before, paragraphPositions(app), "\(place), \(direction)")
+        }
+    }
+
+    func testTheTextStaysPutAtTheTopScrolledAndAtTheEnd() throws {
+        for leaf in ["Long Leaf", "Long Covered Leaf"] {
+            let app = launchLongLeaves(fullText: false)
+            open(leaf, in: app)
+            XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+            // Locked: on an open leaf, a press also puts the cursor down.
+            lock(app).tap()
+            XCTAssertTrue(unlock(app).waitForExistence(timeout: 3))
+            try assertTheTextStaysPut(in: app, "\(leaf), top")
+            drag(app, from: 0.7, to: 0.3)
+            try assertTheTextStaysPut(in: app, "\(leaf), scrolled")
+            for _ in 0..<5 { app.swipeUp(velocity: .fast) }
+            try assertTheTextStaysPut(in: app, "\(leaf), end")
+            keep("\(leaf)-end")
+        }
+    }
+
+    /// The whole of what the setting does: the lock closes, full text comes,
+    /// then both go in one gesture.
+    func testTheTextStaysPutWhileTheLockClosesAndOpens() {
+        for leaf in ["Long Leaf", "Long Covered Leaf"] {
+            let app = launchLongLeaves()
+            open(leaf, in: app)
+            XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+            let before = paragraphPositions(app)
+            lock(app).tap()
+            XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+            assertSamePositions(before, paragraphPositions(app), "\(leaf), locked")
+            exitFullText(app).tap()
+            XCTAssertTrue(lock(app).waitForExistence(timeout: 4))
+            assertSamePositions(before, paragraphPositions(app), "\(leaf), unlocked")
+        }
+    }
+
+    private func assertSamePositions(_ before: [String: CGFloat], _ after: [String: CGFloat], _ moment: String) {
+        for (text, y) in before {
+            guard let moved = after[text] else { continue }
+            XCTAssertEqual(moved, y, accuracy: 0.1, "\(moment): \(text.prefix(13)) moved")
+        }
+        XCTAssertGreaterThan(Set(before.keys).intersection(after.keys).count, 3, moment)
+    }
+
+    func testReaderModeAskedForByHandLeavesTheLockAlone() throws {
+        let app = launchLongLeaves(fullText: false)
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        lock(app).tap()
+        XCTAssertTrue(unlock(app).waitForExistence(timeout: 3))
+        try pressWithTwoFingers(app)
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        XCTAssertEqual(exitFullText(app).label, "Exit reader mode")
+        XCTAssertFalse(unlock(app).exists, "a hidden bar is still read out")
+        exitFullText(app).tap()
+        XCTAssertTrue(unlock(app).waitForExistence(timeout: 4), "leaving reader mode touched the lock")
+    }
+
+    func testTheTwoFingerPressAlsoUnlocksWhatTheLockBroughtOn() throws {
+        let app = launchLongLeaves()
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        try pressWithTwoFingers(app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 4), "the press did not unlock")
+        XCTAssertFalse(exitFullText(app).waitForExistence(timeout: 1.5), "full text came back by itself")
+    }
+
+    /// The gestures that once froze the app, in the middle of a transition.
+    func testTogglesAndATabSwitchDuringTheTransition() throws {
+        let app = launchLongLeaves()
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        let lockPoint = center(lock(app)), books = center(app.tabBars.buttons["Books"].firstMatch)
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        let exitPoint = center(exitFullText(app))
+
+        for _ in 0..<6 {
+            try touchNow(exitPoint)
+            try touchNow(lockPoint)
+            Thread.sleep(forTimeInterval: 0.75)
+        }
+        if !exitFullText(app).waitForExistence(timeout: 2) {
+            lock(app).tap()
+            XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        }
+
+        // The bars are on their way back; the tab is tapped at once.
+        try touchNow(exitPoint)
+        Thread.sleep(forTimeInterval: 0.1)
+        try touchNow(books)
+        XCTAssertTrue(app.navigationBars["Books"].waitForExistence(timeout: 5), "the tab did not open")
+        XCTAssertTrue(app.tabBars.buttons["Library"].firstMatch.isHittable)
+        app.tabBars.buttons["Library"].firstMatch.tap()
+
+        // And before the bars have left: full text must not follow the reader.
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 5))
+        try touchNow(lockPoint)
+        try touchNow(books)
+        // A slow machine lands the second touch after the 500 ms: the bars no
+        // longer take it, and the leaf stays in full text.
+        if app.navigationBars["Books"].waitForExistence(timeout: 3) {
+            XCTAssertFalse(exitFullText(app).waitForExistence(timeout: 1.5))
+            XCTAssertTrue(app.tabBars.buttons["Library"].firstMatch.isHittable)
+        } else {
+            XCTAssertTrue(exitFullText(app).exists)
+        }
+        keep("books-after-switch")
+    }
+
+    /// Scrolling hides the navigation bar on its own; the reader who then
+    /// leaves full text asked for the controls, and gets them.
+    func testTheControlsComeBackAfterScrollingInFullText() throws {
+        let app = launchLongLeaves()
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        let library = center(app.tabBars.buttons["Library"].firstMatch)
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        drag(app, from: 0.7, to: 0.3)
+        keep("full-text-scrolled")
+        exitFullText(app).tap()
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 4))
+        XCTAssertTrue(lock(app).isHittable, "the controls did not come back")
+        keep("controls-back")
+
+        // A tab switched from there, the bars still on their way back.
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        try touchNow(center(exitFullText(app)))
+        try touchNow(library)
+        Thread.sleep(forTimeInterval: 0.3)
+        try touchNow(CGPoint(x: app.windows.firstMatch.frame.midX - 30, y: library.y))
+        XCTAssertTrue(app.navigationBars["Books"].waitForExistence(timeout: 5), "the app stopped answering")
+    }
+
+    /// A page turned in full text: the next locked page keeps it, an open one
+    /// brings the bars back, and neither turn unlocks anything.
+    func testTurningPagesInFullText() {
+        let app = launch(seed: "--ui-test-book", fullText: true)
+        open("Page One", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        turn(app, from: 0.99, to: 0.2)
+        XCTAssertTrue(title("Page Two", app).waitForExistence(timeout: 5))
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        turn(app, from: 0.01, to: 0.8)
+        XCTAssertTrue(title("Page One", app).waitForExistence(timeout: 5))
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 4), "an open page kept full text")
+
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        turn(app, from: 0.99, to: 0.2)
+        XCTAssertTrue(title("Page Two", app).waitForExistence(timeout: 5))
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4), "turning the page unlocked it")
+        exitFullText(app).tap()
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 4))
+        turn(app, from: 0.01, to: 0.8)
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4), "the page left behind was unlocked")
+    }
+
+    private func center(_ element: XCUIElement) -> CGPoint {
+        CGPoint(x: element.frame.midX, y: element.frame.midY)
+    }
+
+    /// The bars come back with the Library, under the finger.
+    func testSwipingBackOutOfFullText() {
+        let app = launchLongLeaves()
+        open("Long Leaf", in: app)
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        swipeBack(app, to: 0.3, holding: 0.5)
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4), "an abandoned swipe left full text")
+        XCTAssertFalse(app.tabBars.buttons["Books"].exists, "an abandoned swipe brought the bars back")
+        swipeBack(app, to: 0.9, holding: 0.1)
+        XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Books"].firstMatch.isHittable)
+        XCTAssertFalse(exitFullText(app).exists)
+        open("Long Leaf", in: app)
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 5), "swiping back unlocked the leaf")
+    }
+
+    private func swipeBack(_ app: XCUIApplication, to end: Double, holding: TimeInterval) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5)).press(
+            forDuration: 0.05,
+            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: holding)
     }
 
     private func title(_ text: String, _ app: XCUIApplication) -> XCUIElement {

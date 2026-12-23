@@ -26,15 +26,21 @@ public struct LockToolbarButton: View {
     /// re-locks an already-locked button (shouldn't happen, but…)
     /// still replays the animation instead of being short-circuited.
     @State private var clickCount: Int = 0
+    /// The shackle only moves under the finger. A lock that opens on its own
+    /// — with reader mode, while the bar is still out of sight — is simply
+    /// open when the bar comes back.
+    @State private var isBeingTurned = false
+    private static let turnDuration: Duration = .milliseconds(600)
 
     public var body: some View {
         Button {
             clickCount &+= 1
+            isBeingTurned = true
             onTap()
         } label: {
             Image(systemName: locked ? "lock.fill" : "lock.open.fill")
                 .contentTransition(
-                    .symbolEffect(.replace.magic(fallback: .replace.downUp))
+                    isBeingTurned ? .symbolEffect(.replace.magic(fallback: .replace.downUp)) : .identity
                 )
                 .keyframeAnimator(
                     initialValue: AnimState(scale: 1, rotation: 0),
@@ -61,6 +67,11 @@ public struct LockToolbarButton: View {
                         )
                     }
                 }
+        }
+        .task(id: clickCount) {
+            guard isBeingTurned else { return }
+            try? await Task.sleep(for: Self.turnDuration)
+            if !Task.isCancelled { isBeingTurned = false }
         }
         .tint(locked ? accent : .primary)
         .accessibilityLabel(locked ? "Unlock" : "Lock")

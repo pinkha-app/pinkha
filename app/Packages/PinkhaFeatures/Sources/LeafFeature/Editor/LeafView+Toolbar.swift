@@ -439,6 +439,10 @@ public extension LeafView {
         }
     }
 
+    private var floatingButtonTransition: AnyTransition {
+        reduceMotion ? .opacity : .scale.combined(with: .opacity)
+    }
+
     @ViewBuilder
     var overlayButtons: some View {
         // Reader mode hides every chrome surface — the floating block
@@ -475,7 +479,7 @@ public extension LeafView {
                 )
                 .padding(.trailing, 24)
                 .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                .transition(.scale.combined(with: .opacity))
+                .transition(floatingButtonTransition)
             }
             // UndoRedoPill steps aside while the right FAB is morphed
             // into its expanded capsule, so the two floating chunks
@@ -486,7 +490,7 @@ public extension LeafView {
                     .padding(.leading, 24)
                     .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(floatingButtonTransition)
             }
         }
     }

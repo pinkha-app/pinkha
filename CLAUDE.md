@@ -736,12 +736,49 @@ Ce qui est établi et ce qui ne l'est pas :
   une feuille déjà verrouillée et n'entre pas dans la pile d'annulation. Côté
   Rust, `update_leaf_locked` ne fait rien quand l'état est déjà le bon.
 - **Plein texte une fois verrouillée** (`readsLockedLeavesInFullText`) : le mode
-  lecture (`ReaderMode`), 250 ms après. `automaticLeafId` retient la feuille qui
+  lecture (`ReaderMode`), 500 ms après. `automaticLeafId` retient la feuille qui
   l'a allumé : il s'éteint avec elle, alors que celui que l'utilisateur a choisi
   reste.
+- **Éteindre un plein texte venu tout seul déverrouille la feuille** (#568), par
+  le bouton lunettes comme par l'appui à plusieurs doigts : `ReaderMode.exit()`.
+  Quitter la feuille, tourner la page ou changer d'onglet ne déverrouille rien,
+  et un mode lecture demandé à la main ne touche pas au cadenas. Entre deux
+  pages verrouillées, `lockedLeafArrived` passe aussitôt la main à la page
+  affichée : c'est elle qu'on déverrouille, jamais celle qu'on vient de quitter.
 - Le feuilletage en *curl* monte la page suivante dès le début du geste.
   `PageGlimpse` dit qu'elle n'est qu'entrevue : rien ne se verrouille ni ne passe
   en plein texte tant que la page n'est pas tournée.
+
+### Mode lecture : les barres s'effacent sur place, elles ne partent pas (#568)
+
+`ReaderChromeFade` fond la barre de navigation, la barre d'onglets et la bulle
+de création sans les retirer. **Ne pas revenir à `.toolbar(.hidden)`** : la barre
+quitte la mise en page d'un coup, sans animation, la zone sûre bouge et le texte
+avec, et le flou des deux bords — dessiné là où une barre recouvre la liste —
+disparaît. Comme aucune zone sûre ne change, la boucle du gel décrite plus haut
+n'a rien à se mettre sous la dent.
+
+- **On fond le contenu des barres, pas les barres.** Mesuré sur iOS 27.3 :
+  `navigationBar.alpha` à 0 sort la barre de la zone sûre (saut de 54 pt), et
+  UIKit la remet à 1 quand la barre d'état se cache.
+- **Opacité 0,011, pas 0.** Sous 0,01, la liste perd son flou. À 0,011 personne
+  ne voit la barre, mais le doigt et VoiceOver l'atteindraient encore :
+  l'interaction et l'accessibilité se coupent donc explicitement.
+- **Le glissement de 10 pt passe par `sublayerTransform`** : déplacer la barre
+  elle-même déplacerait la zone sûre. Rien ne glisse avec Mouvement réduit.
+- **Le rythme vit dans `ReaderMode`** (0,5 s à l'aller, 0,35 s au retour), posé
+  par `withAnimation` ; `context.animate` le porte jusqu'à UIKit.
+- `LeafNavBarMinimizationModifier` ne se retire **jamais** : son ancien
+  `active: false` changeait de branche, reconstruisait la liste et renvoyait le
+  lecteur en haut de la feuille. Même raison pour les rangées « Ajouter un
+  bloc » et « Ajouter une couverture / une icône », qui deviennent invisibles au
+  lieu de partir.
+- Défiler en plein texte minimise la barre sans qu'on le voie :
+  `controlsReturning` la rouvre au retour des commandes, et seulement là (à
+  l'aller, elle réapparaîtrait d'un coup avant de fondre).
+- Limite connue, **iPad seulement** : avec « masquer la barre d'état »
+  (éteint par défaut), iPadOS retire la hauteur de cette barre de la zone sûre et
+  le texte bouge d'autant. Rien de tel sur iPhone.
 
 ### Quand deux hypothèses tombent, instrumenter
 
