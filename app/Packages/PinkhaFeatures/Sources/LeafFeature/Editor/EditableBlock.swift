@@ -20,6 +20,9 @@ public struct EditableBlock: Identifiable, Equatable {
     /// Per-block writing direction (`"ltr"` / `"rtl"`). `nil` inherits
     /// the leaf-level direction. Matches `Block.text_direction`.
     public var textDirection: String? = nil
+    /// For a numbered item, the number its list starts at. Matches
+    /// `Block.list_start`.
+    public var listStart: UInt32? = nil
     /// Nesting depth (0 = top-level). The Rust domain models nesting as a
     /// recursive `Block.children` tree, but the editor UI renders a flat
     /// list — we flatten the tree at load time and use this depth to apply a

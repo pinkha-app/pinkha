@@ -40,6 +40,8 @@ public func spansToAttributed(
             case .link(let url):     if let u = URL(string: url) { attrs[.link] = u }
             case .raw:               isRaw = true
             case .code:              isCode = true
+            case .image(let url):    attrs[.pinkhaImage] = url
+            case .title(let title):  attrs[.pinkhaTitle] = title
             case .unknown(let json): unknownStyles.append(json)
             }
         }
@@ -52,6 +54,12 @@ public func spansToAttributed(
             }
         } else {
             attrs[.font] = fontWithTraits(police, bold: isBold, italic: isItalic)
+        }
+        if let image = attrs[.pinkhaImage] as? String {
+            // Seen as a picture's place, and opening it when tapped — unless
+            // the picture is itself a link, which then wins.
+            attrs[.backgroundColor] = inlineCodeBackground
+            if attrs[.link] == nil, let url = URL(string: image) { attrs[.link] = url }
         }
         if let encoded = encodeUnknownStyles(unknownStyles) {
             attrs[.pinkhaUnknownStyles] = encoded
@@ -114,7 +122,12 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if (attrs[.underlineStyle]     as? Int) != nil { styles.append(.underline) }
         if (attrs[.strikethroughStyle] as? Int) != nil { styles.append(.strikethrough) }
         if let nom = attrs[.pinkhaColor] as? String    { styles.append(.color(nom)) }
-        if let url = attrs[.link]        as? URL       { styles.append(.link(url.absoluteString)) }
+        let image = attrs[.pinkhaImage] as? String
+        if let url = attrs[.link] as? URL, url != image.flatMap(URL.init(string:)) {
+            styles.append(.link(url.absoluteString))
+        }
+        if let image { styles.append(.image(image)) }
+        if let title = attrs[.pinkhaTitle] as? String { styles.append(.title(title)) }
         if (attrs[.pinkhaRaw] as? Bool) == true         { styles.append(.raw) }
         if attributesAreCode(attrs, baseFont: police)   { styles.append(.code) }
         if let json = attrs[.pinkhaUnknownStyles] as? String {

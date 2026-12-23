@@ -35,6 +35,10 @@ public extension NSAttributedString.Key {
     static let pinkhaRaw = NSAttributedString.Key("com.pinkha.raw")
     /// Marks a run as `InlineStyleFfi.code`.
     static let pinkhaCode = NSAttributedString.Key("com.pinkha.code")
+    /// The address of the picture a run stands for (`InlineStyleFfi.image`).
+    static let pinkhaImage = NSAttributedString.Key("com.pinkha.image")
+    /// The title of the link or picture a run is.
+    static let pinkhaTitle = NSAttributedString.Key("com.pinkha.title")
     /// Styles this build does not know, as a JSON array string. A string
     /// (not a Swift array) so that UIKit compares runs by value and keeps
     /// equal neighbours together.

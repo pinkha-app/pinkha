@@ -265,9 +265,13 @@ public struct BlockFfi: Codable, Identifiable {
     /// Per-block writing direction (`"ltr"` / `"rtl"`). `nil`
     /// inherits the leaf-level direction.
     public let textDirection: String?
+    /// For a numbered item, the number its list starts at. `nil`: 1, or the
+    /// one after the item before it.
+    public let listStart: UInt32?
 
     enum CodingKeys: String, CodingKey {
         case id, content, children, color
+        case listStart = "list_start"
         case backgroundColor = "background_color"
         case textDirection = "text_direction"
     }
@@ -278,7 +282,8 @@ public struct BlockFfi: Codable, Identifiable {
         children: [BlockFfi] = [],
         color: String? = nil,
         backgroundColor: String? = nil,
-        textDirection: String? = nil
+        textDirection: String? = nil,
+        listStart: UInt32? = nil
     ) {
         self.id = id
         self.content = content
@@ -286,6 +291,7 @@ public struct BlockFfi: Codable, Identifiable {
         self.color = color
         self.backgroundColor = backgroundColor
         self.textDirection = textDirection
+        self.listStart = listStart
     }
 }
 
@@ -310,11 +316,16 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
     /// `Inline code`: the run's `content` is literal. Mirrors chaqaq
     /// `InlineStyle::Code`.
     case code
+    /// A picture in the text, shown by the run's `content`, its description.
+    /// Mirrors chaqaq `InlineStyle::Image`.
+    case image(String)
+    /// The title of the link or of the picture the run is.
+    case title(String)
     /// A style this build does not know, kept as the JSON it arrived in so
     /// that saving the run writes it back unchanged.
     case unknown(JSONValueFfi)
 
-    private enum K: String, CodingKey { case Bold, Italic, Underline, Strikethrough, Color, Link }
+    private enum K: String, CodingKey { case Bold, Italic, Underline, Strikethrough, Color, Link, Image, Title }
 
     public init(from decoder: Decoder) throws {
         // Unit variants are serialized as plain strings by serde.
@@ -333,6 +344,8 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
         if let c = try? decoder.container(keyedBy: K.self) {
             if let v = try? c.decode(String.self, forKey: .Color) { self = .color(v); return }
             if let v = try? c.decode(String.self, forKey: .Link)  { self = .link(v);  return }
+            if let v = try? c.decode(String.self, forKey: .Image) { self = .image(v); return }
+            if let v = try? c.decode(String.self, forKey: .Title) { self = .title(v); return }
         }
         // A style from a newer core must not make the whole leaf unreadable.
         self = .unknown(try JSONValueFfi.unknownVariant(from: decoder, of: "InlineStyle"))
@@ -346,6 +359,8 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
         case .strikethrough:var c = encoder.singleValueContainer(); try c.encode("Strikethrough")
         case .color(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Color)
         case .link(let v):  var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Link)
+        case .image(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Image)
+        case .title(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Title)
         case .raw:          var c = encoder.singleValueContainer(); try c.encode("Raw")
         case .code:         var c = encoder.singleValueContainer(); try c.encode("Code")
         case .unknown(let json): var c = encoder.singleValueContainer(); try c.encode(json)

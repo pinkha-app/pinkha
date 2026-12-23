@@ -82,6 +82,11 @@ public extension LeafViewModel {
         return blocks.numberedListOrdinal(at: index)
     }
 
+    internal func enclosingQuoteDepths(of block: EditableBlock) -> [Int] {
+        guard block.depth > 0, let index = blocks.firstIndex(where: { $0.id == block.id }) else { return [] }
+        return blocks.enclosingQuoteDepths(at: index)
+    }
+
     /// Saves a picked image and inserts an image block for it after
     /// `afterId` (or at the end). Off the main thread, `VaultImageEncoder`
     /// re-encodes what Obsidian cannot show (HEIC → JPEG) and removes any
@@ -154,7 +159,8 @@ public extension LeafViewModel {
             children: children,
             color: root.color,
             backgroundColor: root.backgroundColor,
-            textDirection: root.textDirection
+            textDirection: root.textDirection,
+            listStart: root.listStart
         )
     }
 
@@ -390,6 +396,22 @@ public extension LeafViewModel {
         undoMgr.registerUndo(withTarget: self) { vm in
             vm.setBlockTextDirection(id: id, direction: previous)
         }
+    }
+
+    /// Starts a list at `start` with this numbered item, or goes on with the
+    /// list before it (`nil`).
+    func setListStart(id: String, _ start: UInt32?) {
+        guard let idx = blocks.firstIndex(where: { $0.id == id }), blocks[idx].listStart != start else { return }
+        flushBurst(blockId: id)
+        let previous = blocks[idx].listStart
+        do {
+            try api.setListStart(leafId: leafId, blockId: id, start: start)
+        } catch {
+            report(error)
+            return
+        }
+        blocks[idx].listStart = start
+        undoMgr.registerUndo(withTarget: self) { vm in vm.setListStart(id: id, previous) }
     }
 
     /// Applies (or clears with `nil`) the block-level *background* color

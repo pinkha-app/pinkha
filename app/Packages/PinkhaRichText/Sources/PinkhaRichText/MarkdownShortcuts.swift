@@ -70,6 +70,42 @@ func typedInlineCodeRange(previous: String, current: String, caret: Int) -> NSRa
     return NSRange(location: open, length: close - open + 1)
 }
 
+/// `[text](url)` or `![text](url)`, as typed (UTF-16 ranges).
+struct TypedMarkdownLink: Equatable {
+    let whole: NSRange
+    let label: NSRange
+    let url: String
+    let isImage: Bool
+}
+
+/// The link or picture going from `previous` to `current` closed by typing
+/// `)`. The label is not empty and holds no bracket, the address no blank:
+/// anything richer is pasted, not typed.
+func typedMarkdownLink(previous: String, current: String, caret: Int) -> TypedMarkdownLink? {
+    let text = current as NSString
+    let close = caret - 1
+    guard close > 3, close < text.length, text.character(at: close) == 0x29,
+          text.replacingCharacters(in: NSRange(location: close, length: 1), with: "") == previous,
+          let pattern = try? NSRegularExpression(pattern: #"(!?)\[([^\[\]\n]+)\]\(([^\s()]+)\)$"#),
+          let match = pattern.firstMatch(in: text.substring(to: caret), range: NSRange(location: 0, length: caret)),
+          let url = URL(string: text.substring(with: match.range(at: 3)))
+    else { return nil }
+    return TypedMarkdownLink(whole: match.range, label: match.range(at: 2),
+                             url: url.absoluteString, isImage: match.range(at: 1).length > 0)
+}
+
+public extension InlineTextFfi {
+    /// An address shown as code, or that is a picture's: never a page to embed.
+    var isQuotedAddress: Bool {
+        styles.contains { style in
+            switch style {
+            case .code, .image: return true
+            default:            return false
+            }
+        }
+    }
+}
+
 /// Converts a markdown shortcut found at the START of `text` into its
 /// `BlockContentFfi` equivalent. Whatever follows the prefix is kept, with its
 /// inline styles, so `# **Hello**` becomes an H1 with the bold preserved.

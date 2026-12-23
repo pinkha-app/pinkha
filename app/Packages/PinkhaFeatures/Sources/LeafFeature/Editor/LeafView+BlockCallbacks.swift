@@ -62,6 +62,7 @@ public extension LeafView {
             autoFocusOffset: $vm.autoFocusOffset,
             cb: blockCallbacks(for: b),
             ordinal: vm.numberedListOrdinal(of: b),
+            quoteDepths: vm.enclosingQuoteDepths(of: b),
             // A table is told it is read-only instead (`isReadOnly`): under
             // `.disabled` it would get no touch, and a wide one could not be
             // scrolled on the locked leaf where it is read.
@@ -238,6 +239,7 @@ public extension LeafView {
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
             onChangeKind: { kind in vm.editBlocks([block.id], .changeKind(kind: kind)) },
             onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
+            onSetListStart: { start in vm.setListStart(id: block.id, start) },
             onSaveTable: { table in vm.saveTable(id: block.id, table) },
             onEndUndoStep: { vm.endUndoStep() },
             onPasteText: { text in vm.pasteBlocks(text, at: block.id) },

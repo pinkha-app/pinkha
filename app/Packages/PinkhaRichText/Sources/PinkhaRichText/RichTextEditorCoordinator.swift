@@ -419,7 +419,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // (marked text): touching the storage would disturb the IME.
         if tv.markedTextRange == nil {
             applyWordSpacing(parent.extraAttrs ?? [:], to: tv.textStorage)
-            if !parent.isCode { markMonospacedRuns(in: tv.textStorage) }
+            if !parent.isCode {
+                markMonospacedRuns(in: tv.textStorage)
+                rejoinPictures(in: tv.textStorage)
+            }
         }
 
         // Extract styled spans up front so the shortcut path can keep
@@ -441,7 +444,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // attribute. Inline rewrite keeps the typing flow uninterrupted
         // — no popups, no extra keystrokes — and round-trips back to
         // `InlineStyle::Link(String)` via `attributedToSpans`.
-        if convertTypedInlineCode(tv, previousText: previousText) || linkifyWordEndingAtCursor(tv) {
+        if convertTypedInlineCode(tv, previousText: previousText) || convertTypedLink(tv, previousText: previousText)
+            || linkifyWordEndingAtCursor(tv) {
             currentSpans = spans(of: tv.attributedText)
         }
 
@@ -731,7 +735,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // should stay inline.
         let plain = spans.map(\.content).joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !plain.isEmpty, !spans.contains(where: { $0.styles.contains(.code) }),
+        guard !plain.isEmpty, !spans.contains(where: \.isQuotedAddress),
               !plain.hasPrefix("pinkha://"),
               let parsed = URL(string: plain),
               parsed.scheme == "http" || parsed.scheme == "https",
@@ -793,6 +797,45 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                                       range: range)
             }
         }
+    }
+
+    /// The same loss, inside the description of a picture: letters typed in
+    /// the middle of it still belong to it.
+    private func rejoinPictures(in storage: NSTextStorage) {
+        var strays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
+        storage.enumerateAttribute(.pinkhaImage, in: NSRange(location: 0, length: storage.length)) { image, range, _ in
+            guard image == nil, range.location > 0, NSMaxRange(range) < storage.length else { return }
+            let before = storage.attributes(at: range.location - 1, effectiveRange: nil)
+            let after = storage.attribute(.pinkhaImage, at: NSMaxRange(range), effectiveRange: nil) as? String
+            // Typed text took the picture's link; other text between two
+            // copies of one picture did not.
+            let link = storage.attribute(.link, at: range.location, effectiveRange: nil) as? URL
+            if let picture = before[.pinkhaImage] as? String, picture == after, link != nil {
+                strays.append((range, before))
+            }
+        }
+        for stray in strays { storage.setAttributes(stray.attributes, range: stray.range) }
+    }
+
+    /// Turns what `)` has just closed, `[text](url)` or `![text](url)`, into a
+    /// link or a picture. Same undo as inline code.
+    private func convertTypedLink(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, tv.markedTextRange == nil,
+              let typed = typedMarkdownLink(previous: previousText, current: tv.text ?? "",
+                                            caret: tv.selectedRange.location) else { return false }
+        settle(spans(of: tv.attributedText))
+        let label = tv.attributedText.attributedSubstring(from: typed.label)
+        let styled = attributedToSpans(label, police: parent.baseFont).map {
+            InlineTextFfi(content: $0.content, styles: $0.styles + [typed.isImage ? .image(typed.url) : .link(typed.url)])
+        }
+        let outside = tv.typingAttributes
+        let replacement = spansToAttributed(styled, police: parent.baseFont, blockColor: parent.blockColor,
+                                            themeForeground: parent.themeForegroundColor)
+        tv.textStorage.replaceCharacters(in: typed.whole, with: replacement)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: typed.whole.location + replacement.length, length: 0)
+        tv.typingAttributes = outside
+        return true
     }
 
     /// Turns `` `text` `` into inline code when its closing backtick has just

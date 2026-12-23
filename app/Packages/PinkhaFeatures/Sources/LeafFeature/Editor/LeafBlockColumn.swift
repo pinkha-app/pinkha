@@ -23,6 +23,8 @@ struct LeafBlockRow<Accessory: View>: View {
     let cb: BlockCallbacks
     /// The block's number when it is a numbered item (`numberedListOrdinal`).
     var ordinal: Int? = nil
+    /// `enclosingQuoteDepths`: a quote's bar runs along the blocks it holds.
+    var quoteDepths: [Int] = []
     /// False renders the block as a locked leaf does: no placeholder in an
     /// empty block, nothing editable.
     let editable: Bool
@@ -56,6 +58,15 @@ struct LeafBlockRow<Accessory: View>: View {
                 // spacer here counted the stack's own spacing once more, for
                 // the first level only.
                 .padding(.leading, CGFloat(block.depth) * LeafBlockMetrics.indentStep)
+                .background(alignment: .leading) {
+                    ForEach(quoteDepths, id: \.self) { depth in
+                        Rectangle()
+                            .fill(Color.secondary.opacity(0.4))
+                            .frame(width: 3)
+                            .padding(.leading, CGFloat(depth) * LeafBlockMetrics.indentStep)
+                    }
+                    .accessibilityHidden(true)
+                }
         }
     }
 }

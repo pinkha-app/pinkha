@@ -65,6 +65,9 @@ public struct BlockCallbacks {
     /// A conversion triggered by typing in the block (markdown shortcut,
     /// auto-embed): unlike `onConvertContent`, the caret must survive it.
     public var onConvertTyped: ((TypedConversion) -> Void)? = nil
+    /// The number a numbered item starts its list at; `nil` goes on with the
+    /// list before it.
+    public var onSetListStart: ((UInt32?) -> Void)? = nil
     /// A cell of a table being typed in, with the whole table.
     public var onSaveTable: ((TableFfi) -> Void)? = nil
     public var onEndUndoStep: (() -> Void)? = nil
@@ -258,7 +261,7 @@ func blockContent(for type: NewBlockType,
 func extractEmbedURL(from block: EditableBlock) -> String? {
     // An address in code is an example, not a page to show.
     guard block.content.canChangeKind, !block.content.isCode,
-          !block.spans.contains(where: { $0.styles.contains(.code) }) else { return nil }
+          !block.spans.contains(where: \.isQuotedAddress) else { return nil }
     let words = block.spans.filter { !$0.content.allSatisfy(\.isWhitespace) }
     let links = Set(words.map(\.linkURL))
     if links.count == 1, let link = links.first, let url = link {
@@ -319,6 +322,8 @@ public struct BlockRowView: View {
     /// block's menu closes them all.
     @State private var openGlosses: Set<GlossKey> = []
     var offersMenu = true
+    @State private var isAskingListStart = false
+    @State private var typedListStart = ""
 
     public var body: some View {
         Group {
@@ -387,6 +392,13 @@ public struct BlockRowView: View {
                 .padding(.horizontal, -8)
         )
         .contextMenu { if offersMenu { menu } }
+        .alert("Start the list at", isPresented: $isAskingListStart) {
+            TextField("Number", text: $typedListStart).keyboardType(.numberPad)
+            Button("Cancel", role: .cancel) {}
+            Button("Apply") {
+                if let start = UInt32(typedListStart), start <= 999_999_999 { cb.onSetListStart?(start) }
+            }
+        }
     }
 
     @ViewBuilder
@@ -601,6 +613,30 @@ public struct BlockRowView: View {
                         Text("Add a caption")
                     } icon: {
                         Image(uiImage: Self.neutralIcon("text.below.photo"))
+                    }
+                }
+            }
+            Divider()
+        }
+        if case .numberedListItem = block.content, cb.onSetListStart != nil {
+            Button {
+                typedListStart = "\(ordinal ?? 1)"
+                isAskingListStart = true
+            } label: {
+                Label {
+                    Text("Start the list at…")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("textformat.123"))
+                }
+            }
+            if block.listStart != nil {
+                Button {
+                    cb.onSetListStart?(nil)
+                } label: {
+                    Label {
+                        Text("Number automatically")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("list.number"))
                     }
                 }
             }

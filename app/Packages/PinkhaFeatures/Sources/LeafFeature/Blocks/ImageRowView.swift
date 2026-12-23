@@ -74,7 +74,9 @@ struct ImageRowView: View {
 
     @ViewBuilder
     private var picture: some View {
-        if let sizing, !missing {
+        if let address = Self.webAddress(file) {
+            webPicture(address)
+        } else if let sizing, !missing {
             ImageFrame(sizing: sizing, width: draggedWidth ?? width) {
                 if let image {
                     Image(uiImage: image)
@@ -101,6 +103,34 @@ struct ImageRowView: View {
                 .frame(maxWidth: .infinity, minHeight: 80)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
         }
+    }
+
+    /// A picture on the web, as a Markdown note from elsewhere may hold. It is
+    /// loaded each time and never copied into the library.
+    static func webAddress(_ file: String) -> URL? {
+        guard let url = URL(string: file), let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return url
+    }
+
+    private func webPicture(_ address: URL) -> some View {
+        AsyncImage(url: address) { phase in
+            switch phase {
+            case .success(let picture):
+                picture.resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityLabel(block.content.plainText.isEmpty ? Text("Image") : Text(block.content.plainText))
+            case .failure:
+                Label("Picture not loaded: \(address.host() ?? file)", systemImage: "wifi.exclamationmark")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
+            default:
+                ProgressView().frame(maxWidth: .infinity, minHeight: 80)
+            }
+        }
+        .frame(width: columnWidth > 0 ? columnWidth * width.fraction : nil)
     }
 
     // ── Resizing ─────────────────────────────────────────────────────────
