@@ -117,8 +117,9 @@ public struct ShelfView: View {
                 }
                 .onMove(perform: subShelfMoveHandler(current: subShelves))
                 // Deleting a shelf asks what becomes of its contents: one at a
-                // time, from its own menu.
-                .selectionDisabled()
+                // time, from its own menu. Only while selecting: outside it,
+                // the modifier makes one tap push the shelf twice.
+                .selectionDisabled(selection.isActive)
 
                 Button {
                     newSubShelfName = ""
@@ -520,10 +521,12 @@ public struct ShelvesSectionView: View {
     /// no-op. The caller (LibraryView) owns the state + dialog at the
     /// List / NavigationStack level where presentation actually works.
     public var onDeleteRequest: (ShelfMetaFfi) -> Void
+    private let isSelecting: Bool
 
-    public init(store: PinkhaStore,
+    public init(store: PinkhaStore, isSelecting: Bool,
                 onDeleteRequest: @escaping (ShelfMetaFfi) -> Void) {
         self.store = store
+        self.isSelecting = isSelecting
         self.onDeleteRequest = onDeleteRequest
     }
 
@@ -554,7 +557,7 @@ public struct ShelvesSectionView: View {
             .onMove(perform: moveHandler)
             // Same rule as in a shelf. They could be ticked here, and the
             // deletion skipped them without a word.
-            .selectionDisabled()
+            .selectionDisabled(isSelecting)
 
             Button {
                 showingNewShelf = true
