@@ -3,7 +3,7 @@
 // Line-by-line parser for Bear's Markdown dialect.
 // No external parsing crates — plain char/string matching.
 
-use chaqaq::parse_inline;
+use crate::domain::parser::parse_inline;
 use chrono::{DateTime, TimeZone, Utc};
 
 use crate::domain::leaf::{BlockContent, InlineText};
@@ -200,7 +200,7 @@ pub fn parse_note_blocks(text: &str) -> Vec<ParsedBlock> {
     blocks
 }
 
-/// Parses inline markdown styles using `chaqaq::parse_inline`.
+/// Parses inline markdown styles using the shared inline parser.
 fn parse_inline_text(s: &str) -> Vec<InlineText> {
     parse_inline(s)
 }

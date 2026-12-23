@@ -258,7 +258,7 @@ Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 - **`EditorState { text, cursor, selection }`** : `insert`, `delete_before/after`, `move_left/right`, `go_to_start/end`, `select(range)`, `toggle_style(style)`
 - **`Command` trait** + `Insert`, `Delete`, `ApplyStyle` — chacun implémente `execute` / `undo`
 - **`History`** : pile undo/redo, capacité configurable (défaut 1 000), `apply` / `undo` / `redo` / `can_undo` / `can_redo`
-- **`parse_inline(input)`** : state machine sur `chars().peekable()`. `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, combinaisons.
+- **`parse_inline(input)`** : `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, combinaisons. **Seul un balisage complet est consommé ; tout le reste est du texte, rendu tel quel** (`[x]`, `{10:30}`, `____`, `snake_case`, un `**` non fermé). L'ancien parser jetait `[texte]` sans url : des titres y ont perdu des mots (#543). Un proptest (`no_visible_character_is_ever_lost`) tient la règle. `parse_inline_with(input, is_color)` laisse l'appelant dire quels noms sont des couleurs ; Pinkha passe par `domain::parser::parse_inline`, qui n'accepte que ses dix couleurs — ne pas appeler `chaqaq::parse_inline` directement.
 
 > **Note langue** : tous les commentaires et doc-comments sont en **anglais** — dans `crates/chaqaq` comme dans `pinkha`.
 
@@ -281,7 +281,7 @@ Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkh
 > **Icônes : emoji ou SF Symbol, dans le même champ.** `icon` (leaf, book, shelf, callout) vaut soit un emoji, soit `sf:<nom>` (`sf:book.closed.fill`). Côté Rust : `SYMBOL_ICON_PREFIX` / `is_symbol_icon` (`domain/leaf.rs`) — l'export Markdown omet une icône `sf:`. Côté Swift : `IconKind.parse` (PinkhaCore, pour que le `SafariSwitcher` UIKit y ait accès) et **`IconView`** (PinkhaDesignSystem) pour tout affichage. Ne jamais réécrire `Text(icon)` : un symbole s'y afficherait comme `sf:…` en toutes lettres. Un nom inconnu de l'OS retombe sur `doc`.
 
 ### `domain/parser.rs` / `rich_text.rs` / `editor.rs` / `commands.rs`
-Simples re-exports depuis `chaqaq` — aucune logique propre.
+Re-exports depuis `chaqaq` ; `parser.rs` y ajoute la liste des couleurs de Pinkha.
 
 ### `domain/book.rs`
 Moteur type Notion (défini dans pinkha, pas dans chaqaq) :
