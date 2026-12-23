@@ -44,6 +44,17 @@ public extension View {
         }
     }
 
+    /// The same glass on something that is not a button itself: a bar, a
+    /// badge. It does not answer to the touch.
+    @ViewBuilder
+    func pinkhaGlassPlate<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 27.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self.background(.regularMaterial, in: shape)
+        }
+    }
+
     /// Alert / sheet backdrop — the semi-opaque Liquid Glass panel used
     /// for modal presentations. Sets `.presentationBackground(.thinMaterial)`
     /// under the hood and disables the automatic dim so the sheet reads

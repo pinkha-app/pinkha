@@ -5,6 +5,11 @@ struct DSCatalogMotionSection: View {
     @State private var animateDefault = false
     @State private var animateEmphasized = false
     @State private var animateSmooth = false
+    @State private var animateSettle = false
+    @State private var animateUnfold = false
+    @State private var animateCloseRanks = false
+    @State private var animatePage = false
+    @State private var animateGlide = false
 
     var body: some View {
         ScrollView {
@@ -17,6 +22,11 @@ struct DSCatalogMotionSection: View {
                 motionRow("PinkhaMotion.default", $animateDefault, motion: PinkhaMotion.default)
                 motionRow("PinkhaMotion.emphasized", $animateEmphasized, motion: PinkhaMotion.emphasized)
                 motionRow("PinkhaMotion.smooth", $animateSmooth, motion: PinkhaMotion.smooth)
+                motionRow("PinkhaMotion.settle", $animateSettle, motion: PinkhaMotion.settle)
+                motionRow("PinkhaMotion.unfold", $animateUnfold, motion: PinkhaMotion.unfold)
+                motionRow("PinkhaMotion.closeRanks", $animateCloseRanks, motion: PinkhaMotion.closeRanks)
+                motionRow("PinkhaMotion.page", $animatePage, motion: PinkhaMotion.page)
+                motionRow("PinkhaMotion.glide", $animateGlide, motion: PinkhaMotion.glide)
             }
             .padding()
         }

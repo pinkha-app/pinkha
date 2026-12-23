@@ -155,6 +155,7 @@ public final class PinkhaStore {
             switch opening {
             case .opened(let api, let access, let watcher):
                 self.api = api
+                openRecents(of: api) { try DatabaseLocation.recentsPath(forVault: key) }
                 vaultAccess = access
                 vaultStatus = .open(access.record)
                 launchVerdict = LaunchCensus.recordVault(api: api, key: key)
@@ -165,6 +166,12 @@ public final class PinkhaStore {
                 launchVerdict = LaunchCensus.recordVaultUnreachable(key: key, reason: "\(failure)")
             }
         }
+    }
+
+    /// Opens the cards of the Recents tab. A failure leaves the tab empty and
+    /// is reported; the library itself opens all the same.
+    private func openRecents(of api: PinkhaApi, at path: () throws -> String) {
+        do { try api.openRecents(path: path()) } catch { Observability.capture(error) }
     }
 
     /// The classic library: opens the SQLite book and seeds it when running
@@ -205,6 +212,9 @@ public final class PinkhaStore {
             let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
             let disk = isUITest ? nil : LaunchCensus.measureDisk(in: dir)
             api = try PinkhaApi(dbPath: path)
+            if let api {
+                openRecents(of: api) { DatabaseLocation.recentsPath(besideDatabase: path) }
+            }
             if let disk, let api {
                 launchVerdict = LaunchCensus.record(
                     api: api, disk: disk, containerID: LaunchCensus.containerID(in: dir))

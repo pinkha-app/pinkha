@@ -19,6 +19,8 @@ struct ContentView: View {
     @State private var store = PinkhaStore()
     @State private var composer = Composer()
     @State private var tabManager = TabManager()
+    /// The leaves kept open as cards; follows the library that is open.
+    @State private var recents = RecentsModel()
     @State private var readerMode = ReaderMode()
     /// Publishing leaves to the web (PUBLISH-API): App Attest, Keychain.
     @State private var publishing = PublishCenter.live()
@@ -202,6 +204,8 @@ struct ContentView: View {
             // through every NavigationLink call site.
             .environment(composer)
             .environment(tabManager)
+            .environment(recents)
+            .onChange(of: store.loadGeneration, initial: true) { recents.reload(from: store.api) }
             .environment(store)
             .environment(publishing)
             // Reservations an interrupted publish left without content.

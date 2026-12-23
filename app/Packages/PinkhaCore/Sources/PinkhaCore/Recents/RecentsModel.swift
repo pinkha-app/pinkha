@@ -1,0 +1,138 @@
+import Foundation
+import Observation
+import PinkhaFFI
+
+/// The Recents tab as Rust says it is: groups of cards, each an open leaf.
+///
+/// Rust owns every rule (one card per leaf in a group, what becomes active
+/// when a card closes, where a card goes). This holds the last answer, so the
+/// screen draws one state, and turns a gesture into a change.
+@MainActor
+@Observable
+public final class RecentsModel {
+    public private(set) var groups: [RecentGroupFfi] = []
+    public private(set) var currentGroupId = ""
+    public var errorMessage: String?
+
+    @ObservationIgnored public private(set) var api: PinkhaApi?
+
+    public init() {}
+
+    /// The main group as it is before a library answers.
+    private static let empty = RecentGroupFfi(
+        id: "", name: "", isMain: true, cards: [], activeCardId: nil)
+
+    public var current: RecentGroupFfi {
+        groups.first { $0.id == currentGroupId } ?? groups.first ?? Self.empty
+    }
+
+    public var allCards: [RecentCardFfi] { groups.flatMap(\.cards) }
+
+    public func card(_ id: String) -> RecentCardFfi? {
+        for group in groups {
+            if let card = group.cards.first(where: { $0.id == id }) { return card }
+        }
+        return nil
+    }
+
+    /// Reads the cards of the library now open; none while none is.
+    public func reload(from api: PinkhaApi?) {
+        self.api = api
+        reload()
+    }
+
+    public func reload() {
+        guard let api else {
+            groups = []
+            currentGroupId = ""
+            return
+        }
+        // Not an alert: a leaf opens and reads as well without its card.
+        guard let read = try? api.recents() else { return }
+        show(read)
+    }
+
+    private func show(_ read: RecentsFfi) {
+        if groups != read.groups { groups = read.groups }
+        if currentGroupId != read.currentGroupId { currentGroupId = read.currentGroupId }
+    }
+
+    // MARK: - Changes
+
+    public func apply(_ change: RecentChangeFfi) {
+        guard let api else { return }
+        if let after = tryCatch(into: &errorMessage, { try api.changeRecents(change: change) }) {
+            show(after)
+        }
+    }
+
+    public func sort(by order: RecentOrderFfi) {
+        guard let api else { return }
+        if let after = tryCatch(into: &errorMessage, { try api.sortRecents(order: order) }) {
+            show(after)
+        }
+    }
+
+    public func activate(_ cardId: String) { apply(.activate(cardId: cardId)) }
+    public func close(_ cardIds: Set<String>) { apply(.closeSelection(cardIds: ordered(cardIds))) }
+    public func closeOthers(than cardId: String) { apply(.closeOthers(cardId: cardId)) }
+    public func closeAll() { apply(.closeAll) }
+    public func setPinned(_ cardIds: Set<String>, _ pinned: Bool) {
+        apply(.setPinned(cardIds: ordered(cardIds), pinned: pinned))
+    }
+    public func move(_ cardIds: Set<String>, toGroup groupId: String) {
+        apply(.moveToGroup(cardIds: ordered(cardIds), groupId: groupId))
+    }
+    public func duplicate(_ cardId: String, toGroup groupId: String) {
+        apply(.duplicateToGroup(cardIds: [cardId], groupId: groupId))
+    }
+    public func addGroup(named name: String) { apply(.addGroup(name: name)) }
+    /// A new group that takes `cardIds` with it. `opens`: the reader follows.
+    public func addGroup(named name: String, moving cardIds: Set<String>, opens: Bool = false) {
+        apply(.moveToNewGroup(cardIds: ordered(cardIds), name: name, opens: opens))
+    }
+    public func addGroup(named name: String, duplicating cardId: String) {
+        apply(.duplicateToNewGroup(cardIds: [cardId], name: name))
+    }
+    public func select(group groupId: String) {
+        guard groupId != currentGroupId else { return }
+        apply(.selectGroup(groupId: groupId))
+    }
+    public func rename(group groupId: String, to name: String) {
+        apply(.renameGroup(groupId: groupId, name: name))
+    }
+    public func delete(group groupId: String) { apply(.deleteGroup(groupId: groupId)) }
+    public func moveGroups(from source: IndexSet, to destination: Int) {
+        apply(.moveGroups(from: source.map { UInt32($0) }, destination: UInt32(destination)))
+    }
+
+    /// The cards of `ids` in the order they are shown, group after group.
+    public func ordered(_ ids: Set<String>) -> [String] {
+        allCards.map(\.id).filter(ids.contains)
+    }
+
+    /// The cards whose title holds `query`; `nil` when nothing is asked.
+    public func matches(_ query: String) -> Set<String>? {
+        guard !query.isEmpty, let api else { return nil }
+        return (try? api.findRecents(query: query)).map(Set.init) ?? []
+    }
+
+    // MARK: - A card held by the finger
+
+    /// Shows the held card at another place while the finger moves it. The
+    /// move is made for good by `dropHeld`, once, when the finger lets go: a
+    /// drag across the grid is one change, not thirty writes.
+    public func showHeld(_ cardId: String, at destination: Int) {
+        guard let group = groups.firstIndex(where: { $0.id == currentGroupId }),
+              let from = groups[group].cards.firstIndex(where: { $0.id == cardId }),
+              groups[group].cards.indices.contains(destination), from != destination
+        else { return }
+        let card = groups[group].cards.remove(at: from)
+        groups[group].cards.insert(card, at: destination)
+    }
+
+    public func dropHeld(_ cardId: String) {
+        guard let place = current.cards.firstIndex(where: { $0.id == cardId }) else { return }
+        apply(.move(cardId: cardId, destination: UInt32(place)))
+    }
+}

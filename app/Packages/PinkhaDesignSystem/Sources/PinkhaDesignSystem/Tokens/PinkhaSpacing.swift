@@ -31,3 +31,24 @@ public struct PinkhaSpacing: DynamicProperty {
 
     public init() {}
 }
+
+// MARK: - Bars drawn on the page
+
+public enum PinkhaLayout {
+    /// The system's margin beside a large title. Fixed: it does not follow the
+    /// text size, and a title drawn in the page must stand under the others.
+    public static let largeTitleMargin: CGFloat = 16
+}
+
+/// The round buttons of the system's navigation bar, for a screen that draws
+/// its own: 44 pt at the default text size, growing with it.
+public struct PinkhaBarButtonMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var growth: CGFloat = 7.2
+
+    public init() {}
+
+    public var size: CGFloat { 36.8 + growth }
+    /// What the button took beyond 44 pt. The system's grows around its
+    /// centre and leaves the title where it is.
+    public var growthBeyondBase: CGFloat { size - 44 }
+}

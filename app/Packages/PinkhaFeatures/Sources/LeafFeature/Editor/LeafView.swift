@@ -43,6 +43,9 @@ public struct LeafView: View {
     /// Drives the flush-on-background below.
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.readingSession) var readingSession
+    @Environment(\.dynamicTypeSize) var textSize
+    @State var readingPause = ReadingPause()
     @State var showingBlockPicker = false
     /// The image sources dialog (Photos, camera, Files, paste).
     @State var showingImageInsertion = false
@@ -478,11 +481,11 @@ public struct LeafView: View {
     var blockRows: some View {
         let chrome = LeafBlockRowChrome(margin: ReaderTypographyOverrides(vm.readerSettings).pageMargin)
         if #available(iOS 27.0, *) {
-            ForEach($vm.blocks) { $block in blockListRow($block) }
+            ForEach($vm.blocks) { $block in blockListRow($block).stillWhileSettling(readingPause) }
                 .reorderable()
                 .modifier(chrome)
         } else {
-            ForEach($vm.blocks) { $block in blockListRow($block) }
+            ForEach($vm.blocks) { $block in blockListRow($block).stillWhileSettling(readingPause) }
                 .onMove(perform: moveOnIOS26)
                 .modifier(chrome)
         }
@@ -736,6 +739,14 @@ public struct LeafView: View {
         // exactly when the editor is still on screen for the final
         // frame.
         .background(LeafSnapshotHook(leafId: vm.leafId).frame(width: 0, height: 0))
+        .background(ReadingPlaceHost(
+            vm: vm, session: readingSession, glimpse: glimpse,
+            opensElsewhere: scrollToBlockId != nil,
+            layout: ReadingLayout(theme: effectiveTheme, settings: vm.readerSettings, textSize: textSize),
+            pause: readingPause,
+            onLeaving: { _, _ in }
+        ).frame(width: 0, height: 0))
+        .onScrollPhaseChange { _, phase in if phase == .idle { readingPause.note() } }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in
             // Breadcrumb tapped an ancestor. We need to clear
@@ -838,6 +849,7 @@ public struct LeafView: View {
             guard phase != .active else { return }
             vm.flushAllBursts()
             vm.saveTitle()
+            readingPause.note()
             // Not on `.inactive`: that is a glance at the control centre,
             // or a call that is declined.
             if phase == .background { lockIfLeft() }
