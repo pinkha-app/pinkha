@@ -1702,6 +1702,30 @@ car l'API ne les expose pas : étiquettes **App Privacy**, statut de
 **commerçant** (DSA), puis captures (`app/Captures/iphone-6.9`, `ipad-13`) et
 relecture du **brouillon** de fiche dans `fiche.py`.
 
+### Récents : les cartes vivent dans leur propre fichier
+
+`recents.db`, à côté de `pinkha.db` (ou `recents-vault-<clé>.db` pour un
+coffre), avec **sa propre** `PRAGMA user_version` (1). Pas de table dans la
+base de la bibliothèque : les cartes sont l'état d'un appareil, pas du
+contenu, elles n'ont rien à faire dans un instantané ni dans un coffre — et
+elles existent pour les deux sortes de bibliothèque.
+
+- Tout est dans `domain/recents/` (type valeur `Recents`, sans stockage),
+  `application/recents_use_cases.rs`, `infrastructure/sqlite_recents_store.rs`
+  et `ffi/recents.rs`. Swift n'ordonne, ne déplace ni ne fusionne rien : il
+  envoie un `RecentChangeFfi` et affiche le `RecentsFfi` rendu.
+- **Invariant : un groupe ne tient jamais deux cartes pour la même leaf.**
+  Déplacer une carte vers un groupe qui a déjà la leaf fusionne les deux.
+- **L'épingle d'une carte n'est pas celle de la leaf** (`pinned_at`).
+- Une leaf compostée garde sa carte, masquée ; la purge seule l'efface.
+- **La position de lecture est une ancre, jamais une distance en points**
+  (`ReadingPlace`) : le bloc en haut de l'écran, le caractère qui commence sa
+  première ligne visible, une fraction de cette ligne. `resolve` la retrouve
+  dans la leaf telle qu'elle est devenue : même bloc, sinon même texte, sinon
+  plus proche bloc survivant, sinon même rang.
+- Un fichier illisible est mis de côté (`.unreadable-<date>`) et l'onglet
+  repart vide : il ne doit jamais empêcher l'app de s'ouvrir.
+
 ## Roadmap
 
 Ce qui est **fait** — backend Rust + UI SwiftUI :

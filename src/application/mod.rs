@@ -4,6 +4,8 @@ pub mod error;
 pub mod migration;
 pub mod page;
 pub mod publish;
+pub mod recents_repository;
+pub mod recents_use_cases;
 pub mod repository;
 pub mod resilience;
 pub mod shelf_repository;

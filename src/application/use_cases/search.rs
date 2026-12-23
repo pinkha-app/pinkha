@@ -120,7 +120,7 @@ fn collect_block_snippets(blocks: &[Block], query: &Query, out: &mut Vec<(uuid::
     }
 }
 
-fn block_plain_text(content: &BlockContent) -> Option<String> {
+pub(crate) fn block_plain_text(content: &BlockContent) -> Option<String> {
     match content {
         BlockContent::Text(inlines)
         | BlockContent::Heading { text: inlines, .. }

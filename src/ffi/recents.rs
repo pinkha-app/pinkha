@@ -1,0 +1,484 @@
+//! The Recents tab on the [`PinkhaApi`] facade.
+//!
+//! The cards are kept in a file of their own (`open_recents`), next to the
+//! library or outside the vault. Every change answers with the whole tab, so
+//! the screen draws one state, read in one crossing.
+
+use std::collections::HashSet;
+
+use uuid::Uuid;
+
+use crate::application::recents_repository::RecentsRepository;
+use crate::application::recents_use_cases::{self, RecentReading, RecentsView};
+use crate::domain::recents::{
+    BlockPlace, ReadingPlace, RecentCard, RecentOrder, Recents, ResolvedPlace,
+};
+use crate::infrastructure::sqlite_recents_store::SqliteRecentsStore;
+
+use super::types::{LeafMetaFfi, leaf_meta_to_ffi};
+use super::validation::{parse_uuid, parse_uuids, to_json, validate_string};
+use super::{PinkhaApi, PinkhaError};
+
+/// Every group of the tab, main group first.
+#[derive(Debug, Clone)]
+pub struct RecentsFfi {
+    pub groups: Vec<RecentGroupFfi>,
+    pub current_group_id: String,
+}
+
+/// A group. The main one has no name: Swift shows a translated one.
+#[derive(Debug, Clone)]
+pub struct RecentGroupFfi {
+    pub id: String,
+    pub name: String,
+    pub is_main: bool,
+    pub cards: Vec<RecentCardFfi>,
+    pub active_card_id: Option<String>,
+}
+
+/// A leaf kept open. `is_pinned` is the card's own pin, not the leaf's.
+#[derive(Debug, Clone)]
+pub struct RecentCardFfi {
+    pub id: String,
+    pub leaf: LeafMetaFfi,
+    pub is_pinned: bool,
+    pub opened_at: String,
+    /// Changes when the place in the leaf does: with `leaf.updated_at`, it
+    /// names the picture of what the card shows.
+    pub place_stamp: String,
+}
+
+/// Where the reader is in a leaf: what stands at the top of the visible
+/// area. See `ReadingPlace` in the domain for what each field survives.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReadingPlaceFfi {
+    pub block: Option<BlockPlaceFfi>,
+    pub shift: f64,
+}
+
+/// `character` and `quote` count and hold Unicode scalar values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockPlaceFfi {
+    pub id: String,
+    pub index: u32,
+    pub character: Option<u32>,
+    pub quote: String,
+    pub nearby: Vec<String>,
+}
+
+/// The place, found again in the leaf as it is now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedPlaceFfi {
+    pub block_id: Option<String>,
+    pub character: Option<u32>,
+    pub shift: f64,
+}
+
+/// The card that carries the leaf on screen, and where to open it.
+#[derive(Debug, Clone)]
+pub struct RecentReadingFfi {
+    pub card_id: String,
+    pub place: Option<ResolvedPlaceFfi>,
+}
+
+/// What a card shows when no picture of it was kept: `leaf_json` is a `Leaf`
+/// with only the blocks around the place.
+#[derive(Debug, Clone)]
+pub struct RecentPageFfi {
+    pub leaf_json: String,
+    pub place: Option<ResolvedPlaceFfi>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecentOrderFfi {
+    Book,
+    LastOpened,
+}
+
+/// A change to the cards or the groups. Without a group in its name, it
+/// applies to the current group — except a selection, taken in every group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecentChangeFfi {
+    Activate {
+        card_id: String,
+    },
+    Close {
+        card_id: String,
+    },
+    CloseSelection {
+        card_ids: Vec<String>,
+    },
+    CloseOthers {
+        card_id: String,
+    },
+    CloseAll,
+    SetPinned {
+        card_ids: Vec<String>,
+        pinned: bool,
+    },
+    Move {
+        card_id: String,
+        destination: u32,
+    },
+    MoveToGroup {
+        card_ids: Vec<String>,
+        group_id: String,
+    },
+    MoveToNewGroup {
+        card_ids: Vec<String>,
+        name: String,
+        opens: bool,
+    },
+    DuplicateToGroup {
+        card_ids: Vec<String>,
+        group_id: String,
+    },
+    DuplicateToNewGroup {
+        card_ids: Vec<String>,
+        name: String,
+    },
+    AddGroup {
+        name: String,
+    },
+    SelectGroup {
+        group_id: String,
+    },
+    RenameGroup {
+        group_id: String,
+        name: String,
+    },
+    MoveGroups {
+        from: Vec<u32>,
+        destination: u32,
+    },
+    DeleteGroup {
+        group_id: String,
+    },
+}
+
+impl PinkhaApi {
+    /// Opens the file the tab is kept in, or makes it.
+    pub fn open_recents(&self, path: String) -> Result<(), PinkhaError> {
+        validate_string(&path, "path")?;
+        let store = SqliteRecentsStore::new(&path).map_err(PinkhaError::from)?;
+        *self.recents_slot() = Some(store);
+        Ok(())
+    }
+
+    /// Every group and card, with what the library says of each leaf. A
+    /// leaf in the compost has no card here until it is restored.
+    pub fn recents(&self) -> Result<RecentsFfi, PinkhaError> {
+        self.with_recents(|store| recents_use_cases::recents(&self.uow(), store))
+            .map(recents_to_ffi)
+    }
+
+    /// A leaf is opened: the current group gets a card for it, or activates
+    /// the one it has.
+    pub fn open_recent(&self, leaf_id: String) -> Result<RecentReadingFfi, PinkhaError> {
+        let leaf = parse_uuid(&leaf_id)?;
+        self.with_recents(|store| recents_use_cases::open_recent(&self.uow(), store, leaf, &now()))
+            .map(Into::into)
+    }
+
+    /// The page turned: the card that carried the previous leaf follows.
+    pub fn follow_recent(
+        &self,
+        card_id: String,
+        leaf_id: String,
+    ) -> Result<RecentReadingFfi, PinkhaError> {
+        let (card, leaf) = (parse_uuid(&card_id)?, parse_uuid(&leaf_id)?);
+        self.with_recents(|store| {
+            recents_use_cases::follow_recent(&self.uow(), store, card, leaf, &now())
+        })
+        .map(Into::into)
+    }
+
+    /// Where `follow_recent` would open the leaf. Changes nothing: a page
+    /// being curled shows it before the reader has decided.
+    pub fn glimpse_recent(
+        &self,
+        card_id: String,
+        leaf_id: String,
+    ) -> Result<Option<ResolvedPlaceFfi>, PinkhaError> {
+        let (card, leaf) = (parse_uuid(&card_id)?, parse_uuid(&leaf_id)?);
+        self.with_recents(|store| recents_use_cases::glimpse_recent(&self.uow(), store, card, leaf))
+            .map(|place| place.map(Into::into))
+    }
+
+    /// A page opened earlier is on screen again. Returns the card that
+    /// carries it now, or `None` when the current group reads another leaf.
+    pub fn resume_recent(
+        &self,
+        card_id: String,
+        leaf_id: String,
+    ) -> Result<Option<String>, PinkhaError> {
+        let (card, leaf) = (parse_uuid(&card_id)?, parse_uuid(&leaf_id)?);
+        self.with_recents(|store| {
+            recents_use_cases::resume_recent(&self.uow(), store, card, leaf, &now())
+        })
+        .map(|id| id.map(|id| id.to_string()))
+    }
+
+    /// Notes where the reader is; `None` at the top of the leaf.
+    pub fn save_recent_place(
+        &self,
+        card_id: String,
+        leaf_id: String,
+        place: Option<ReadingPlaceFfi>,
+    ) -> Result<(), PinkhaError> {
+        let (card, leaf) = (parse_uuid(&card_id)?, parse_uuid(&leaf_id)?);
+        let place = place.map(place_from_ffi).transpose()?;
+        self.with_recents(|store| {
+            recents_use_cases::save_recent_place(store, card, leaf, place.as_ref())
+        })
+    }
+
+    /// The part of its leaf a card shows, from where the reader left it.
+    pub fn recent_page(&self, card_id: String) -> Result<RecentPageFfi, PinkhaError> {
+        let card = parse_uuid(&card_id)?;
+        let page =
+            self.with_recents(|store| recents_use_cases::recent_page(&self.uow(), store, card))?;
+        Ok(RecentPageFfi {
+            leaf_json: to_json(&page.leaf)?,
+            place: page.place.map(Into::into),
+        })
+    }
+
+    /// Makes one change, and returns the tab as it is after.
+    pub fn change_recents(&self, change: RecentChangeFfi) -> Result<RecentsFfi, PinkhaError> {
+        let change = parsed(change)?;
+        self.with_recents(|store| {
+            recents_use_cases::change_recents(&self.uow(), store, change).map(|(_, view)| view)
+        })
+        .map(recents_to_ffi)
+    }
+
+    /// Sorts the current group once; the cards can be moved again after.
+    pub fn sort_recents(&self, order: RecentOrderFfi) -> Result<RecentsFfi, PinkhaError> {
+        let order = match order {
+            RecentOrderFfi::Book => RecentOrder::Book,
+            RecentOrderFfi::LastOpened => RecentOrder::LastOpened,
+        };
+        self.with_recents(|store| recents_use_cases::arrange_recents(&self.uow(), store, order))
+            .map(recents_to_ffi)
+    }
+
+    /// The cards of every group whose title holds `query`.
+    pub fn find_recents(&self, query: String) -> Result<Vec<String>, PinkhaError> {
+        validate_string(&query, "query")?;
+        let found =
+            self.with_recents(|store| recents_use_cases::find_recents(&self.uow(), store, &query))?;
+        Ok(found.into_iter().map(|id| id.to_string()).collect())
+    }
+
+    /// After a purge: the cards of leaves deleted for good go. Never fails
+    /// the purge, which is done.
+    pub(super) fn forget_purged_recents(&self) {
+        let slot = self.recents_slot();
+        if let Some(store) = slot.as_ref()
+            && let Err(error) = recents_use_cases::forget_purged_leaves(&self.uow(), store)
+        {
+            eprintln!("recents: cards of purged leaves not dropped: {error}");
+        }
+    }
+
+    /// Runs `work` alone: each change reads the tab, changes it and writes
+    /// it back.
+    fn with_recents<T>(
+        &self,
+        work: impl FnOnce(&dyn RecentsRepository) -> Result<T, crate::application::error::PinkhaError>,
+    ) -> Result<T, PinkhaError> {
+        let slot = self.recents_slot();
+        let store = slot.as_ref().ok_or_else(|| PinkhaError::InvalidOperation {
+            detail: "open_recents was not called on this API".to_string(),
+        })?;
+        work(store).map_err(PinkhaError::from)
+    }
+
+    fn recents_slot(&self) -> std::sync::MutexGuard<'_, Option<SqliteRecentsStore>> {
+        self.recents.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+type Change = Box<dyn FnOnce(&mut Recents)>;
+
+fn parsed(change: RecentChangeFfi) -> Result<Change, PinkhaError> {
+    use RecentChangeFfi as Ask;
+    let selection = |ids: Vec<String>| -> Result<HashSet<Uuid>, PinkhaError> {
+        Ok(parse_uuids(ids)?.into_iter().collect())
+    };
+    Ok(match change {
+        Ask::Activate { card_id } => {
+            let card = parse_uuid(&card_id)?;
+            Box::new(move |recents| recents.activate(card))
+        }
+        Ask::Close { card_id } => {
+            let card = parse_uuid(&card_id)?;
+            Box::new(move |recents| recents.close(card))
+        }
+        Ask::CloseSelection { card_ids } => {
+            let cards = selection(card_ids)?;
+            Box::new(move |recents| recents.close_selection(&cards))
+        }
+        Ask::CloseOthers { card_id } => {
+            let card = parse_uuid(&card_id)?;
+            Box::new(move |recents| recents.close_others(card))
+        }
+        Ask::CloseAll => Box::new(Recents::close_all),
+        Ask::SetPinned { card_ids, pinned } => {
+            let cards = selection(card_ids)?;
+            Box::new(move |recents| {
+                for card in cards {
+                    recents.set_pinned(card, pinned);
+                }
+            })
+        }
+        Ask::Move {
+            card_id,
+            destination,
+        } => {
+            let card = parse_uuid(&card_id)?;
+            Box::new(move |recents| recents.move_to(card, destination as usize))
+        }
+        Ask::MoveToGroup { card_ids, group_id } => {
+            let (cards, group) = (selection(card_ids)?, parse_uuid(&group_id)?);
+            Box::new(move |recents| recents.move_to_group(&cards, group))
+        }
+        Ask::MoveToNewGroup {
+            card_ids,
+            name,
+            opens,
+        } => {
+            validate_string(&name, "name")?;
+            let cards = selection(card_ids)?;
+            Box::new(move |recents| {
+                if let Some(group) = recents.add_group_aside(&name, &now()) {
+                    recents.move_to_group(&cards, group);
+                    if opens {
+                        recents.select_group(group);
+                    }
+                }
+            })
+        }
+        Ask::DuplicateToGroup { card_ids, group_id } => {
+            let (cards, group) = (selection(card_ids)?, parse_uuid(&group_id)?);
+            Box::new(move |recents| recents.duplicate_to_group(&cards, group, &now()))
+        }
+        Ask::DuplicateToNewGroup { card_ids, name } => {
+            validate_string(&name, "name")?;
+            let cards = selection(card_ids)?;
+            Box::new(move |recents| {
+                if let Some(group) = recents.add_group_aside(&name, &now()) {
+                    recents.duplicate_to_group(&cards, group, &now());
+                }
+            })
+        }
+        Ask::AddGroup { name } => {
+            validate_string(&name, "name")?;
+            Box::new(move |recents| {
+                recents.add_group(&name, &now());
+            })
+        }
+        Ask::SelectGroup { group_id } => {
+            let group = parse_uuid(&group_id)?;
+            Box::new(move |recents| recents.select_group(group))
+        }
+        Ask::RenameGroup { group_id, name } => {
+            validate_string(&name, "name")?;
+            let group = parse_uuid(&group_id)?;
+            Box::new(move |recents| recents.rename_group(group, &name))
+        }
+        Ask::MoveGroups { from, destination } => {
+            let from: Vec<usize> = from.into_iter().map(|at| at as usize).collect();
+            Box::new(move |recents| recents.move_groups(&from, destination as usize))
+        }
+        Ask::DeleteGroup { group_id } => {
+            let group = parse_uuid(&group_id)?;
+            Box::new(move |recents| recents.delete_group(group))
+        }
+    })
+}
+
+/// Milliseconds: two leaves opened in the same second still have an order.
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+fn recents_to_ffi(view: RecentsView) -> RecentsFfi {
+    let RecentsView { recents, leaves } = view;
+    let card_to_ffi = |card: &RecentCard| {
+        let leaf = leaves.get(&card.leaf_id)?.clone();
+        Some(RecentCardFfi {
+            id: card.id.to_string(),
+            leaf: leaf_meta_to_ffi(leaf),
+            is_pinned: card.is_pinned,
+            opened_at: card.opened_at.clone(),
+            place_stamp: card.place().map(stamp).unwrap_or_default(),
+        })
+    };
+    RecentsFfi {
+        current_group_id: recents.current_group_id().to_string(),
+        groups: recents
+            .groups()
+            .iter()
+            .map(|group| RecentGroupFfi {
+                id: group.id.to_string(),
+                name: group.name.clone(),
+                is_main: group.is_main(),
+                cards: group.visible_cards().filter_map(card_to_ffi).collect(),
+                active_card_id: group.active_card().map(|card| card.id.to_string()),
+            })
+            .collect(),
+    }
+}
+
+fn stamp(place: &ReadingPlace) -> String {
+    let block = place.block.as_ref().map_or(String::new(), |block| {
+        format!("{}@{}", block.id.simple(), block.character.unwrap_or(0))
+    });
+    format!("{block}+{:.3}", place.shift)
+}
+
+fn place_from_ffi(place: ReadingPlaceFfi) -> Result<ReadingPlace, PinkhaError> {
+    let block = place
+        .block
+        .map(|block| {
+            validate_string(&block.quote, "quote")?;
+            Ok::<_, PinkhaError>(BlockPlace {
+                id: parse_uuid(&block.id)?,
+                index: block.index,
+                character: block.character,
+                quote: block.quote,
+                nearby: parse_uuids(block.nearby)?,
+            })
+        })
+        .transpose()?;
+    Ok(ReadingPlace {
+        block,
+        // JSON has no spelling for it, and the file would not be read back.
+        shift: if place.shift.is_finite() {
+            place.shift
+        } else {
+            0.0
+        },
+    })
+}
+
+impl From<ResolvedPlace> for ResolvedPlaceFfi {
+    fn from(place: ResolvedPlace) -> Self {
+        Self {
+            block_id: place.block_id.map(|id| id.to_string()),
+            character: place.character,
+            shift: place.shift,
+        }
+    }
+}
+
+impl From<RecentReading> for RecentReadingFfi {
+    fn from(reading: RecentReading) -> Self {
+        Self {
+            card_id: reading.card_id.to_string(),
+            place: reading.place.map(Into::into),
+        }
+    }
+}
