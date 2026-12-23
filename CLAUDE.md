@@ -391,7 +391,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `RichTextEditor : UIViewRepresentable` — bindings `spans` / `isFocused`, init public à 33 paramètres (callbacks + accent + theme + keyboard appearance + mention lookup…).
 - `spansToAttributed` / `attributedToSpans` — conversion aller-retour avec `NSAttributedString.Key.pinkhaColor` pour préserver le nom de couleur (round-trip fiable).
 - `MenuButton : UIButton` — détecte la fermeture des menus déroulants (hide-on-menu façon Notes.app) via `contextMenuInteraction(_:willEndFor:)`.
-- Toolbar pill iOS 26 : `UIVisualEffectView(UIGlassEffect())`, ordre Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent / Return / Dismiss.
+- Toolbar pill iOS 26 : `UIVisualEffectView(UIGlassEffect())`, ordre Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, puis Return / Dismiss **épinglés** au bord droit (#531) : les outils défilent à côté d'eux, jamais dessous.
 - `markdownShortcut(for:)` (free function, testable) : `# `→H1, `## `→H2, `### `→H3, `> `→Quote, `!! `→Callout, `[ ] `→Todo, `---`→Divider.
 - Optim : `lastSyncedSpans` par Coordinator (skip recomputation sur blocs non modifiés), `lastCanUndo`/`lastCanRedo` (évite recréation UIImage des boutons toolbar).
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
@@ -652,6 +652,48 @@ de se disputer.
 Corollaire : il n'y a plus de défilement automatique quand un bloc prend le
 focus. UIKit révèle déjà le curseur seul. La version maison visait une ancre
 définie par cette zone sûre — retirée sur demande après l'avoir constaté.
+
+### La zone du clavier ne compte que s'il y a un clavier (#530)
+
+SwiftUI tient sa propre idée de la zone sûre du clavier, et elle peut lui
+survivre : la page reste courte, la pastille annuler et le bouton d'édition
+flottent au milieu de l'écran. UIKit, lui, a raison (`keyboardWillHide` est
+bien reçu, c'est ce qui fait revenir ces boutons). Défaut connu d'Apple, sous
+plusieurs déclencheurs : FB20749624, FB24706384,
+https://developer.apple.com/forums/thread/804413.
+
+`KeyboardRegionGate` ignore donc la région `.keyboard` tant que
+`keyboardVisible` est faux. Il se pose **à la racine** de `LeafView.body`, hors
+de tout ce qui se cale sur le bas. Clavier levé, rien ne change : la révélation
+du curseur a été mesurée identique avec et sans.
+
+Ce qui est établi et ce qui ne l'est pas :
+
+- sur la capture de l'auteur, l'écart vaut **488 pt**, soit clavier et
+  accessoire (408) plus l'accessoire une seconde fois (80). UIKit annonce
+  exactement ce cadre, un instant, quand l'édition passe d'un bloc à l'autre :
+  chaque bloc apporte sa propre barre ;
+- le blocage lui-même n'a **jamais** été reproduit sur simulateur (iOS 27.3) :
+  des centaines de fermetures, par la pastille, au doigt, pendant un changement
+  de bloc, avec mouvement réduit, rotation et passage en arrière-plan ;
+- SwiftUI ignore les notifications de clavier fabriquées : inutile d'essayer
+  d'en poster pour simuler le défaut.
+
+### Feuilles verrouillées : deux réglages, éteints par défaut (#532)
+
+- **Verrouiller en quittant** (`locksLeafOnLeaving`) : dès que la feuille quitte
+  l'écran (retour, page tournée, autre onglet, sous-page) et au passage en
+  arrière-plan (`.background`, jamais `.inactive`). `vm.lockOnLeaving()` écrit
+  d'abord la frappe en attente, renonce si elle n'a pas pu l'être, ne touche pas
+  une feuille déjà verrouillée et n'entre pas dans la pile d'annulation. Côté
+  Rust, `update_leaf_locked` ne fait rien quand l'état est déjà le bon.
+- **Plein texte une fois verrouillée** (`readsLockedLeavesInFullText`) : le mode
+  lecture (`ReaderMode`), 250 ms après. `automaticLeafId` retient la feuille qui
+  l'a allumé : il s'éteint avec elle, alors que celui que l'utilisateur a choisi
+  reste.
+- Le feuilletage en *curl* monte la page suivante dès le début du geste.
+  `PageGlimpse` dit qu'elle n'est qu'entrevue : rien ne se verrouille ni ne passe
+  en plein texte tant que la page n'est pas tournée.
 
 ### Quand deux hypothèses tombent, instrumenter
 
@@ -1544,7 +1586,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel
   - Éditeur de leaf : blocs Text, Heading (×3), Quote, Callout (Quote + emoji), Todo, Divider
   - Texte riche : gras, italique, souligné, barré, 9 couleurs (rouge, rose, orange, jaune, vert, cyan, bleu, violet, marron)
-  - Toolbar pill (style Notes.app) glass effect : Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent / Return / Dismiss — hide-on-menu façon Notes
+  - Toolbar pill (style Notes.app) glass effect : Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, Return et Dismiss épinglés à droite — hide-on-menu façon Notes
   - **Block color** : `Block.color: Option<String>` côté Rust, palette ¶ dans la toolbar (même palette que le highlighter), priorité inline > block au render (un span sans inline color hérite, un span avec inline color override) — toute la chaîne validée Rust + UI + import Notion + best-effort Craft
   - **Indent / outdent** : boutons `increase.quotelevel` / `decrease.quotelevel` dans la pill, FFI Rust dédié (`indent_block` / `outdent_block`) qui gère le positionnement (outdent place le bloc juste après l'ancien parent, pas en fin de liste)
   - Raccourcis markdown : `# `, `## `, `### `, `> `, `!! ` (callout), `[ ] `, `---`

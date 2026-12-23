@@ -38,6 +38,7 @@ import PinkhaCore
 public struct LeafPager: View {
     @Environment(TabManager.self) private var tabManager
     @Environment(AppSettings.self) private var settings
+    @Environment(ReaderMode.self) private var readerMode
     @Environment(\.layoutDirection) private var outerLayoutDirection
 
     private let order: LeafPageOrder
@@ -88,6 +89,8 @@ public struct LeafPager: View {
     @State private var size: CGSize = .zero
     @State private var surface: LeafPageSurface = .fallback
     @State private var link = PageEdgeLink()
+    /// True while a curl shows a leaf the reader has not turned to yet.
+    @State private var glimpse = PageGlimpse()
 
     public init(
         startVM: LeafViewModel,
@@ -141,7 +144,7 @@ public struct LeafPager: View {
 
             Group {
                 if let live {
-                    LeafView(vm: live, onDisappear: nil, scrollToBlockId: scrollTarget)
+                    LeafView(vm: live, onDisappear: nil, scrollToBlockId: scrollTarget, glimpse: glimpse)
                         .id(live.leafId)
                         .environment(\.layoutDirection, outerLayoutDirection)
                         // A lifted page does not scroll. ONT : « on tournait
@@ -220,7 +223,10 @@ public struct LeafPager: View {
         // language: the offsets above are computed by hand. The leaf inside
         // gets the outer direction back.
         .environment(\.layoutDirection, .leftToRight)
-        .onDisappear { onDisappear?() }
+        .onDisappear {
+            readerMode.leafLeft(currentLeafId)
+            onDisappear?()
+        }
     }
 
     // MARK: - What the gesture may do
@@ -325,18 +331,24 @@ public struct LeafPager: View {
         else { return }
         inTransition = true
         curlOrigin = origin
+        glimpse.isActive = true
         swapLive(to: tabManager.open(leafId: next.leafId, api: origin.api), bridge: nil, arrival: .still)
     }
 
     private func endCurl(committed: Bool) {
         if committed {
             arrivals += 1
+            // Only now has the first leaf been left: it could not say so
+            // itself when the curl took it off the screen.
+            if settings.locksLeafOnLeaving { curlOrigin?.lockOnLeaving() }
             curlOrigin = nil
+            glimpse.isActive = false
             inTransition = false
         } else if let origin = curlOrigin {
             curlOrigin = nil
             swapLive(to: origin, bridge: nil, arrival: .still)
         } else {
+            glimpse.isActive = false
             inTransition = false
         }
     }
@@ -398,7 +410,10 @@ public struct LeafPager: View {
                     }
                 }
             case .still:
-                if curlOrigin == nil { inTransition = false }
+                if curlOrigin == nil {
+                    glimpse.isActive = false
+                    inTransition = false
+                }
             case .none:
                 inTransition = false
             }

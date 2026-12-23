@@ -1185,6 +1185,23 @@ fn update_leaf_locked_roundtrip() {
     assert!(a.get_leaf_json(id).unwrap().contains("\"locked\":false"));
 }
 
+/// Auto-lock re-locks a leaf every time it is left: a leaf already locked
+/// must keep its place in « last modified ».
+#[test]
+fn relocking_a_locked_leaf_does_not_touch_updated_at() {
+    let a = api();
+    let id = a.create_leaf("Locked".to_string()).unwrap();
+    a.update_leaf_locked(id.clone(), true).unwrap();
+    let locked_at = a.get_leaf_meta(id.clone()).unwrap().updated_at;
+
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    a.update_leaf_locked(id.clone(), true).unwrap();
+    assert_eq!(a.get_leaf_meta(id.clone()).unwrap().updated_at, locked_at);
+
+    a.update_leaf_locked(id.clone(), false).unwrap();
+    assert_ne!(a.get_leaf_meta(id).unwrap().updated_at, locked_at);
+}
+
 #[test]
 fn update_leaf_theme_set_and_clear() {
     let a = api();

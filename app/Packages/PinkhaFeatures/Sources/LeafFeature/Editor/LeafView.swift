@@ -143,13 +143,16 @@ public struct LeafView: View {
     /// loading. Set by callers like the search view so a hit jumps
     /// straight to the matched block instead of the top of the doc.
     let scrollToBlockId: String?
+    /// Set by `LeafPager`: whether this page is only being glimpsed.
+    let glimpse: PageGlimpse?
 
     /// Build a LeafView around an existing VM (the typical path —
     /// callers fetch the VM from `TabManager.open(leafId:)` so the
     /// tab keeps its in-memory state).
     public init(vm: LeafViewModel,
          onDisappear: (() -> Void)? = nil,
-         scrollToBlockId: String? = nil) {
+         scrollToBlockId: String? = nil,
+         glimpse: PageGlimpse? = nil) {
         let leafId = vm.leafId
         let lockKey = Self.lockKeyFor(leafId: leafId)
         let iconKey = Self.iconKeyFor(leafId: leafId)
@@ -160,6 +163,7 @@ public struct LeafView: View {
         self.iconKey = iconKey
         self.onDisappear = onDisappear
         self.scrollToBlockId = scrollToBlockId
+        self.glimpse = glimpse
     }
 
     public var body: some View {
@@ -236,6 +240,8 @@ public struct LeafView: View {
                 }
             }
         }
+        .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
+        .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
         // Read by `LeafPager` to paint around the page it turns.
         .preference(key: LeafPageSurfaceKey.self, value: pageSurface)
     }
@@ -832,10 +838,14 @@ public struct LeafView: View {
             guard phase != .active else { return }
             vm.flushAllBursts()
             vm.saveTitle()
+            // Not on `.inactive`: that is a glance at the control centre,
+            // or a call that is declined.
+            if phase == .background { lockIfLeft() }
         }
         .onDisappear {
             vm.flushAllBursts()
             vm.saveTitle()
+            lockIfLeft()
             // Only reset the creation context to `.root` if it still
             // points at this doc. When the user pushes a sub-page,
             // SwiftUI may fire B.onAppear (set `.leaf(B)`)
