@@ -574,8 +574,15 @@ public struct LeafView: View {
 
     private var offersNewBlock: Bool { !vm.locked && !readerMode.isActive && !isSelecting }
 
+    /// About three lines of body text.
+    private static let roomUnderCaret: CGFloat = 72
+
     var documentList: some View {
         blockList
+        // UIKit scrolls the caret just inside the safe area, flush with the
+        // keyboard's bar. Raising that edge raises the caret; it ignores
+        // `contentMargins`, and a scroll of our own would fight UIKit's.
+        .safeAreaPadding(.bottom, keyboardVisible ? Self.roomUnderCaret : 0)
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
         .onScrollGeometryChange(for: CGFloat.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top
