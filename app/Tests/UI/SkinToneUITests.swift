@@ -24,7 +24,7 @@ final class SkinToneUITests: XCTestCase {
         let iconMenu = app.buttons.byLabel(menu)
         XCTAssertTrue(iconMenu.waitForExistence(timeout: 5), "\(menu) menu")
         iconMenu.tap()
-        let all = app.buttons.byLabel("All emojis")
+        let all = app.buttons.byLabel("All icons")
         XCTAssertTrue(all.waitForExistence(timeout: 3))
         all.tap()
         XCTAssertTrue(app.navigationBars["Icon"].waitForExistence(timeout: 5))
