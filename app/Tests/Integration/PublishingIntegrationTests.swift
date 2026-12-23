@@ -61,6 +61,7 @@ struct PublishingIntegrationTests {
         let center = try center(url: unreachable, attest: attest, keychain: MemoryPublishKeychain())
 
         #expect(center.availability == .attestUnavailable)
+        #expect(center.offersPublishing, "a page published elsewhere can still be removed")
         await #expect(throws: PublishError.AttestUnavailable) {
             _ = try await center.publish(api: api, leafId: leafId)
         }
@@ -74,11 +75,13 @@ struct PublishingIntegrationTests {
         let center = try center(url: "", attest: FakeAttest(supported: true), keychain: MemoryPublishKeychain())
 
         #expect(center.availability == .notConfigured)
+        #expect(!center.offersPublishing, "no server: the menu entry is left out")
         await #expect(throws: PublishError.NotConfigured) {
             _ = try await center.publish(api: api, leafId: leafId)
         }
         let none = PublishCenter(publisher: nil, attestSupported: true)
         #expect(none.availability == .notConfigured)
+        #expect(!none.offersPublishing)
         #expect(throws: PublishError.NotConfigured) { try none.forget(leafId: leafId) }
     }
 
@@ -90,6 +93,7 @@ struct PublishingIntegrationTests {
         let keychain = MemoryPublishKeychain()
         let center = try center(url: unreachable, attest: attest, keychain: keychain)
         #expect(center.availability == .ready)
+        #expect(center.offersPublishing)
 
         do {
             _ = try await center.publish(api: api, leafId: leafId)
