@@ -107,18 +107,6 @@ public extension LeafView {
                 // an extra body re-eval per scroll frame for nothing.
                 .transition(.opacity.combined(with: .offset(y: 8)))
         }
-        if editMode == .active && !selectedBlocks.isEmpty && !vm.locked {
-            ToolbarItem(placement: .primaryAction) {
-                Button(role: .destructive) { deleteSelectedBlocks() } label: {
-                    Image(systemName: "trash")
-                }
-                .accessibilityLabel("Delete selected blocks")
-            }
-            // iOS 26 : isolates the destructive contextual action into its
-            // own glass capsule so it doesn't visually fuse with the doc
-            // chrome (lock + edit + overflow). Matches Mail / Photos.
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-        }
         ToolbarItem(placement: .primaryAction) {
             LockToolbarButton(
                 locked: vm.locked,
@@ -131,7 +119,6 @@ public extension LeafView {
                     // round-trip — they only depend on `newLocked` and would
                     // race the observation re-render otherwise.
                     if newLocked {
-                        editMode = .inactive; selectedBlocks.removeAll()
                         focusTitle = false; showingBlockPicker = false
                         vm.stopNavigationRepeat()
                     }
@@ -144,13 +131,12 @@ public extension LeafView {
         ToolbarItem(placement: .primaryAction) {
             Button {
                 Haptic.toggle()
-                withAnimation {
-                    editMode = editMode == .active ? .inactive : .active
-                    if editMode != .active { selectedBlocks.removeAll() }
-                }
+                enterSelection()
             } label: {
-                Image(systemName: editMode == .active ? "checkmark" : "arrow.up.arrow.down")
+                Image(systemName: "arrow.up.arrow.down")
             }
+            .accessibilityLabel("Select and move blocks")
+            .accessibilityIdentifier("select-blocks")
             // Neutral chrome — override the TabView's accent that
             // propagates through the env.
             .tint(.primary)
@@ -169,6 +155,21 @@ public extension LeafView {
         // flip `isOverflowMenuOpen` precisely enough to hide the
         // FAB + UndoRedoPill while the popover is on screen — making
         // the menu render bright.
+        // A published leaf says so, quietly: a secondary globe that opens
+        // the Publish sheet.
+        if isPublishedToWeb {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showingPublishSheet = true
+                } label: {
+                    Image(systemName: "globe")
+                        .foregroundStyle(.secondary)
+                }
+                .tint(.primary)
+                .accessibilityLabel("Published to the web")
+                .accessibilityIdentifier("published-indicator")
+            }
+        }
         ToolbarItem(placement: .primaryAction) {
             let isPinned = (store.allLeaves
                 .first(where: { $0.id == vm.leafId })?.pinnedAt ?? "")
@@ -199,11 +200,35 @@ public extension LeafView {
                 onShareText: { sourceView in
                     presentTextShareSheet(sourceView: sourceView)
                 },
+                offersPublishing: publishing?.offersPublishing ?? false,
+                isPublished: isPublishedToWeb,
+                onShowPublish: { showingPublishSheet = true },
                 onMenuOpen: { isOverflowMenuOpen = true },
                 onMenuClose: { isOverflowMenuOpen = false }
             )
             .frame(width: 44, height: 44)
             .accessibilityLabel("Leaf options")
+        }
+    }
+
+    /// All that is left of the bar in reader mode: the way out, standing
+    /// where « … » stood. An item of the bar rather than a floating button, so
+    /// the system places it, and shrinks the group into it and grows it back.
+    @ToolbarContentBuilder
+    var readerToolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button { readerMode.exit() } label: {
+                // The bar draws its glass 8 pt wider than the item: 36 makes
+                // a circle of 44, and all of it answers to touch.
+                Image(systemName: "eyeglasses.slash")
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle().inset(by: -4))
+                    .contentShape(.accessibility, Circle().inset(by: -4))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(readerMode.automaticLeafId == nil
+                ? "Exit reader mode"
+                : "Exit reader mode and unlock the leaf")
         }
     }
 
@@ -229,6 +254,28 @@ public extension LeafView {
     /// = nil) + bold + line/letter/word spacing + margin + justify
     /// + custom-layout flag. Ignores `themeDarkVariant` since it's
     /// a separate axis (sun/moon toggle, not part of typography).
+    /// A theme picked from either reader sheet. The leaf stores it only
+    /// when it differs from the app-wide theme (`RenderingDefaults`), and
+    /// takes its typography, as Apple Books does — the size, the font and
+    /// the appearance stay the reader's.
+    func selectReaderTheme(_ choice: AppSettings.Theme) {
+        vm.saveTheme(RenderingDefaults.leafThemeKey(for: choice, appTheme: settings.theme))
+        vm.saveReaderSettings(vm.readerSettings.withFactoryTypography(of: choice))
+    }
+
+    /// « Apply to all leaves »: this leaf's rendering, as the Customize
+    /// Theme sheet shows it, becomes the default, and every leaf drops its
+    /// own. Read before anything changes, since setting the app-wide theme
+    /// moves `effectiveTheme` for a leaf that inherits it.
+    func applyRenderingToAllLeaves() -> UInt32? {
+        let theme = effectiveTheme
+        let shown = vm.readerSettings
+        let count = RenderingDefaults.applyToAllLeaves(
+            theme: theme, readerSettings: shown, settings: settings, store: store)
+        vm.followDefaultRenderingAfterReset(settings.defaultReaderSettings)
+        return count
+    }
+
     var isAtThemeFactoryDefaults: Bool {
         let s = vm.readerSettings
         let t = effectiveTheme
@@ -236,28 +283,12 @@ public extension LeafView {
             && s.fontFamily == nil
             && s.bold == t.defaultBold
             && s.lineSpacing == t.defaultLineSpacing
+            && s.paragraphSpacing == ReaderTypographyOverrides.defaultParagraphSpacing
             && s.letterSpacing == 0.0
             && s.wordSpacing == 0.0
             && s.marginScale == 0.0
             && s.justify == t.defaultJustify
             && s.customLayoutEnabled == t.defaultCustomLayoutEnabled
-    }
-
-    /// Snippet of the leaf's actual content surfaced in the
-    /// customize-theme sheet's live preview. Mirrors Apple Books'
-    /// behaviour of rendering the current book's prose in the
-    /// preview pane rather than canned sample text. We surface the
-    /// title (if any) + the first few text-bearing blocks.
-    func leafPreviewSnippet() -> String {
-        var pieces: [String] = []
-        let trimmedTitle = vm.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedTitle.isEmpty { pieces.append(trimmedTitle) }
-        for block in vm.blocks.prefix(8) {
-            let line = block.content.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !line.isEmpty { pieces.append(line) }
-            if pieces.joined(separator: " ").count > 280 { break }
-        }
-        return pieces.joined(separator: "\n\n")
     }
 
     /// Presents a `UIActivityViewController` rooted in the overflow
@@ -267,6 +298,11 @@ public extension LeafView {
     /// `.pinkha` file another Pinkha opens. It used to share a
     /// `pinkha://leaf/<id>` link, which only ever opened on the device
     /// that held the leaf: the recipient got a dead link.
+    /// This leaf has a public page (its token is in the Keychain).
+    var isPublishedToWeb: Bool {
+        publishing?.publication(for: vm.leafId) != nil
+    }
+
     func presentShareSheet(sourceView: UIView) {
         vm.flushAllBursts()
         let title = vm.title.isEmpty ? String(localized: "Untitled") : vm.title
@@ -424,6 +460,10 @@ public extension LeafView {
         }
     }
 
+    private var floatingButtonTransition: AnyTransition {
+        reduceMotion ? .opacity : .offset(y: ReaderChromeMotion.rise).combined(with: .opacity)
+    }
+
     @ViewBuilder
     var overlayButtons: some View {
         // Reader mode hides every chrome surface — the floating block
@@ -440,16 +480,27 @@ public extension LeafView {
         // UndoRedoPill while the overflow popover is on screen, which
         // is exactly when the dim would happen. The overlays restore
         // immediately on dismissal — short-lived flicker is invisible.
+        if isSelecting && !readerMode.isActive {
+            BlockSelectionBar(selectedCount: selectedBlocks.count,
+                              skippedCount: skippedBlockCount,
+                              onAction: applyToSelection)
+                // Out of the way of the finger: a drop needs the list under it.
+                .opacity(draggedBlock == nil ? 1 : 0)
+                .allowsHitTesting(draggedBlock == nil)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
+                .transition(.opacity)
+        }
         if !readerMode.isActive && !isOverflowMenuOpen {
             if !vm.locked && editMode == .inactive && !keyboardVisible {
                 ExpandingBlockFAB(
                     isExpanded: $blockFABExpanded,
-                    onSelect: { type in vm.addBlock(type: type, afterId: vm.activeBlockId) },
+                    onSelect: { type in insertBlock(type) },
                     onOpenFullPicker: { showingBlockPicker = true }
                 )
                 .padding(.trailing, 24)
                 .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                .transition(.scale.combined(with: .opacity))
+                .transition(floatingButtonTransition)
             }
             // UndoRedoPill steps aside while the right FAB is morphed
             // into its expanded capsule, so the two floating chunks
@@ -460,8 +511,25 @@ public extension LeafView {
                     .padding(.leading, 24)
                     .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(floatingButtonTransition)
             }
+        }
+    }
+}
+
+extension LeafView {
+    /// Every "add a block" entry point lands here. An image needs a source
+    /// first, so it opens the source dialog instead of an empty block.
+    func insertBlock(_ type: NewBlockType) {
+        guard type == .image || type == .verse else {
+            vm.addBlock(type: type, afterId: vm.activeBlockId)
+            return
+        }
+        // From the block picker sheet: let it finish dismissing before the
+        // next sheet presents, or UIKit drops the second presentation.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            if type == .image { showingImageInsertion = true } else { showingVerseInsertion = true }
         }
     }
 }

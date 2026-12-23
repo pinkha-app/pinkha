@@ -58,6 +58,7 @@ public struct CraftTextBundleImportView: View {
                 }
         }
         .presentationDetents([.large])
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Content ───────────────────────────────────────────────────────────────
@@ -76,7 +77,7 @@ public struct CraftTextBundleImportView: View {
                     showingShelfPicker = true
                 } label: {
                     HStack {
-                        Image(systemName: "shelf")
+                        Image(systemName: "folder")
                             .foregroundStyle(.tint)
                         VStack(alignment: .leading, spacing: 2) {
                             if let path = selectedPath {

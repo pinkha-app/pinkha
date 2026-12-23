@@ -8,7 +8,15 @@ public struct SettingsView: View {
     @Environment(AppSettings.self) var settings
     @Environment(\.dismiss) private var dismiss
     @State private var showingResetConfirm = false
-    public init() {}
+    @State private var showingRendering = false
+    /// Settings → Rendering: the leaf's Customize Theme sheet, set on the
+    /// app-wide default. Built by the caller because it lives in
+    /// LeafFeature, a package PinkhaCore cannot depend on.
+    private let renderingSheet: AnyView?
+
+    public init(renderingSheet: AnyView? = nil) {
+        self.renderingSheet = renderingSheet
+    }
 
     public var body: some View {
         NavigationStack {
@@ -33,6 +41,7 @@ public struct SettingsView: View {
         // and finally lets `.system` follow the OS again. Cheap : the
         // sheet only re-instantiates when the user flips this picker.
         .id(settings.appearance)
+        .pinkhaSoftScrollEdges()
     }
 
     private var form: some View {
@@ -86,6 +95,24 @@ public struct SettingsView: View {
                     Text("Theme")
                 } footer: {
                     Text("Books-style reading theme applied to every doc. Each doc can override via its \"…\" overflow menu.")
+                }
+
+                // A sheet, not a push: the Customize Theme sheet carries its
+                // own chrome (✕ / ✓ around a pinned preview), the same one a
+                // leaf presents. Pushed, it would sit under a back button
+                // that duplicates its ✕.
+                if renderingSheet != nil {
+                    Section {
+                        Button {
+                            showingRendering = true
+                        } label: {
+                            Label("Rendering", systemImage: "textformat.size")
+                        }
+                        .tint(.primary)
+                        .accessibilityIdentifier("settings-rendering")
+                    } footer: {
+                        Text("Text size, font and spacing used by every leaf. A leaf can still have its own, from its \"Aa\" sheet.")
+                    }
                 }
 
                 Section {
@@ -169,6 +196,22 @@ public struct SettingsView: View {
                 }
 
                 Section {
+                    Picker(selection: $settings.bookPageTurn) {
+                        ForEach(BookPageTurn.allCases) { style in
+                            Text(style.label).tag(style)
+                        }
+                    } label: {
+                        Text("Page turn in books")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: settings.bookPageTurn) { _, _ in Haptic.tap() }
+                } header: {
+                    Text("Page turn in books")
+                } footer: {
+                    Text("In a leaf opened from a book, swipe from the left or right edge of the screen to the previous or next leaf, in the order the book shows. Curl folds the page like Apple Books, following where you grab it. Slide moves the page aside and shows the next leaf's title.")
+                }
+
+                Section {
                     Toggle("Long-press gesture", isOn: $settings.readerLongPressEnabled)
                         .tint(settings.accentColor)
                         .onChange(of: settings.readerLongPressEnabled) { _, _ in Haptic.toggle() }
@@ -189,6 +232,52 @@ public struct SettingsView: View {
                 } footer: {
                     Text("Hides every chrome element (tab bar, accessory bubble, toolbar) so you can just read. Trigger with a multi-finger long-press anywhere, or via the eyeglasses entry in the bubble's ⋯ menu. A floating ⊘ button always brings the chrome back.")
                 }
+
+                Section {
+                    Toggle("Lock a leaf when leaving it", isOn: $settings.locksLeafOnLeaving)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.locksLeafOnLeaving) { _, _ in Haptic.toggle() }
+                    Toggle("Full text when locked", isOn: $settings.readsLockedLeavesInFullText)
+                        .tint(settings.accentColor)
+                        .onChange(of: settings.readsLockedLeavesInFullText) { _, _ in Haptic.toggle() }
+                } header: {
+                    Text("Locked leaves")
+                } footer: {
+                    Text("Leaving is going back, turning the page, switching tab or putting the app in the background. Full text turns reader mode on by itself as soon as a leaf is locked, or opened locked. The glasses button at the top right brings the controls back and unlocks the leaf.")
+                }
+
+                // Vault mode, phase 2 (PHASE-2-VAULT-APP § 6.1): opt-in,
+                // off by default. The classic library stays the default
+                // and is never touched by it.
+                Section {
+                    NavigationLink {
+                        VaultSettingsView()
+                    } label: {
+                        Label("Library in files (beta)", systemImage: "folder")
+                    }
+                    .tint(.primary)
+                } header: {
+                    Text("Advanced")
+                } footer: {
+                    Text("Keep your leaves as Markdown files in a folder — Pinkha's own in iCloud, or one you choose, such as an Obsidian vault.")
+                }
+
+                #if DEBUG
+                // Compiled out of release builds. Verbatim strings keep it out
+                // of the string catalog.
+                Section {
+                    NavigationLink {
+                        TrashProbeView()
+                    } label: {
+                        Label { Text(verbatim: "Trash probe (debug)") } icon: { Image(systemName: "trash.slash") }
+                    }
+                    .tint(.primary)
+                } header: {
+                    Text(verbatim: "Diagnostics")
+                } footer: {
+                    Text(verbatim: "Debug builds only. Measures what the system trash does with throwaway files (vault phase 2, check D1).")
+                }
+                #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -197,6 +286,11 @@ public struct SettingsView: View {
                     Button("Done") { dismiss() }
                         .tint(.primary)
                 }
+            }
+            // Injected explicitly: an iOS 26 sheet does not reliably pass
+            // on the environment of the view that presents it.
+            .sheet(isPresented: $showingRendering) {
+                renderingSheet?.environment(settings)
             }
             .confirmationDialog(
                 "Reset all settings to defaults?",

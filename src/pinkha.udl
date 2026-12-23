@@ -1,4 +1,8 @@
-namespace pinkha {};
+namespace pinkha {
+    /// Compares this launch of a vault with its previous one (none: the
+    /// first). Free: an unreachable vault has no `PinkhaApi` to ask.
+    VaultLaunchAssessmentFfi evaluate_vault_launch(VaultLaunchRecordFfi? previous, VaultLaunchRecordFfi current);
+};
 
 // ── Errors ────────────────────────────────────────────────────────────────────
 
@@ -7,6 +11,12 @@ interface PinkhaError {
     NotFound(string id);
     InvalidOperation(string detail);
     Storage(string detail);
+    /// A vault leaf changed elsewhere since it was loaded: nothing was
+    /// written. Reload it, or keep both (`keep_both_leaf`).
+    Conflict(string id);
+    /// A vault file is in iCloud but not on this device yet: nothing was
+    /// read or written, its download was asked for. Retry once it arrives.
+    NotDownloaded(string path);
 };
 
 // ── Returned types ────────────────────────────────────────────────────────────
@@ -47,6 +57,24 @@ dictionary BookMetaFfi {
     string? icon;
     string updated_at;
     string created_at;
+    /// The latest publish date among the book's rows; its creation date
+    /// while it has none.
+    string published_at;
+    /// Position in the Books tab's Manual sort; null until placed.
+    i32? manual_order;
+};
+
+/// What the Books tab sorts on. `Manual` ignores the direction.
+enum BookSortKeyFfi { "Manual", "Name", "Created", "Updated", "Published" };
+
+/// One Library item (a leaf or a book) as its sort sees it.
+dictionary LibraryOrderItemFfi {
+    string id;
+    string title;
+    string created_at;
+    string updated_at;
+    string published_at;
+    i32? manual_order;
 };
 
 /// One hit from a block-content search — the leaf metadata plus a
@@ -55,6 +83,8 @@ dictionary BlockSearchHitFfi {
     LeafMetaFfi doc;
     string block_id;
     string snippet;
+    u32 match_start;
+    u32 match_len;
 };
 
 /// Bundle of search results across every library surface, returned by
@@ -90,6 +120,68 @@ dictionary BulkOutcomeFfi {
     u32 skipped;
 };
 
+/// One leaf of a book, as the page turn announces it.
+dictionary LeafPageStopFfi {
+    string leaf_id;
+    string title;
+};
+
+/// The leaf a page turn lands on when it leaves one book for another.
+dictionary BookCrossingFfi {
+    string book_id;
+    string book_title;
+    LeafPageStopFfi stop;
+};
+
+/// Where a page turn goes past either end of a book: the last leaf of the
+/// book before, the first of the book after.
+dictionary BookCrossingsFfi {
+    BookCrossingFfi? previous;
+    BookCrossingFfi? next;
+};
+
+/// The book a leaf pages through: its leaves in its active view's order,
+/// the position of the asked leaf among them, and where the ends lead.
+dictionary LeafBookContextFfi {
+    string book_id;
+    sequence<LeafPageStopFfi> stops;
+    u32 index;
+    BookCrossingsFfi crossings;
+};
+
+/// The books read just before and just after one.
+dictionary BookNeighboursFfi {
+    BookMetaFfi? previous;
+    BookMetaFfi? next;
+};
+
+/// « `second` follows `first` », a link that exists now.
+dictionary LinkedBooksFfi {
+    BookMetaFfi first;
+    BookMetaFfi second;
+};
+
+/// What `link_books` would do: refuse, because the books would follow each
+/// other in a loop, or replace the links listed (none when it is empty).
+dictionary BookLinkEffectFfi {
+    boolean loops;
+    sequence<LinkedBooksFfi> replaced;
+};
+
+/// A cell the new book has no column for. `value_json` is a PropertyValue.
+dictionary LeftBehindCellFfi {
+    string column;
+    string value_json;
+};
+
+/// What binding a leaf to a book would do. `values_json` is the
+/// UUID -> PropertyValue map the row would start with.
+dictionary LeafBindingPreviewFfi {
+    boolean already_bound;
+    string values_json;
+    sequence<LeftBehindCellFfi> left_behind;
+};
+
 /// Everything the library screen renders, fetched in one FFI crossing.
 /// How many items a library holds. Counts only, never content.
 dictionary LibraryCensusFfi {
@@ -104,6 +196,183 @@ dictionary LibraryCensusFfi {
 dictionary RestoreOutcomeFfi {
     LibraryCensusFfi census;
     string safety_copy_path;
+};
+
+/// What a vault snapshot holds: its items (placeholders included), the
+/// files whose bytes it keeps, those listed without bytes, their size.
+dictionary VaultSnapshotCensusFfi {
+    LibraryCensusFfi census;
+    u32 files;
+    u32 without_bytes;
+    u64 bytes;
+    string created_at;
+};
+
+/// What « restore missing leaves » did. `restored`: vault paths written;
+/// `path_taken`: missing items whose place another file holds, left alone;
+/// `already_present`: items still in the vault (by id, or same bytes);
+/// `without_bytes`: entries the snapshot holds no bytes for; `damaged`:
+/// entries whose bytes no longer match their fingerprint.
+dictionary VaultRestoreOutcomeFfi {
+    sequence<string> restored;
+    sequence<string> path_taken;
+    u32 already_present;
+    u32 without_bytes;
+    u32 damaged;
+    LibraryCensusFfi census;
+    string safety_copy_path;
+};
+
+/// One launch of one vault, keyed by its bookmark key. Counts only.
+dictionary VaultLaunchRecordFfi {
+    string vault_key;
+    boolean reachable;
+    boolean container_marker_found;
+    LibraryCensusFfi census;
+    u32 placeholders;
+};
+
+enum VaultLaunchVerdictFfi {
+    "FirstLaunch",
+    "Normal",
+    "LibraryVanished",
+    "ContainerReset",
+    "VaultUnreachable",
+};
+
+/// The verdict of a vault's launch; `remember`: whether this launch's
+/// record replaces the previous one (never for an unreachable vault).
+dictionary VaultLaunchAssessmentFfi {
+    VaultLaunchVerdictFfi verdict;
+    boolean alarming;
+    boolean remember;
+};
+
+// ── Migration to a vault (PINKHA-CLOUD § 4) ───────────────────────────────
+
+/// What a destination folder holds: the migration runs only into `Empty`,
+/// `ObsidianOnly` (a `.obsidian/` left alone) or `Interrupted` (a run
+/// again continues it).
+enum MigrationDestinationFfi {
+    "Empty",
+    "ObsidianOnly",
+    "Interrupted",
+    "Migrated",
+    "NotEmpty",
+};
+
+enum MigrationStepFfi {
+    "Snapshot",
+    "Shelves",
+    "Books",
+    "Leaves",
+    "Bodies",
+    "Rows",
+    "Compost",
+    "Assets",
+    "Verify",
+};
+
+/// Where the classic library's snapshot goes (outside the vault) and where
+/// its covers and images are.
+dictionary MigrationSourcesFfi {
+    string snapshot_dir;
+    string covers_dir;
+    string images_dir;
+};
+
+dictionary MigrationCountsFfi {
+    u32 live_leaves;
+    u32 composted_leaves;
+    u32 live_books;
+    u32 composted_books;
+    u32 rows;
+    u32 live_shelves;
+    u32 composted_shelves;
+};
+
+dictionary MigrationAssetsFfi {
+    u32 copied;
+    u32 already_there;
+    u32 missing;
+    u32 different;
+    /// HEIC/HEIF copied unchanged: Obsidian does not display them. A
+    /// warning, with bare file names only.
+    u32 heic;
+    sequence<string> heic_files;
+};
+
+/// One item that did not read back as written: kind, id, field — no content.
+dictionary MigrationMismatchFfi {
+    string kind;
+    string id;
+    string field;
+    string category;
+};
+
+dictionary MigrationCategoryFfi {
+    string kind;
+    string category;
+    u32 count;
+};
+
+dictionary MigrationSkippedFfi {
+    string kind;
+    string id;
+    string reason;
+};
+
+/// N1–N11 (`equivalence`: met while comparing) or a change the migration
+/// made before writing (VAULT-FORMAT § 12, § 21).
+dictionary MigrationNormalisationFfi {
+    string code;
+    boolean equivalence;
+    u32 count;
+};
+
+/// What a migration did. `clean`: the vault reads back as the library, item
+/// by item — the only state in which switching is offered.
+dictionary MigrationReportFfi {
+    boolean clean;
+    boolean resumed;
+    string snapshot_path;
+    MigrationCountsFfi source;
+    MigrationCountsFfi vault;
+    MigrationAssetsFfi assets;
+    sequence<MigrationCategoryFfi> mismatch_categories;
+    sequence<MigrationMismatchFfi> mismatches;
+    sequence<MigrationSkippedFfi> skipped;
+    sequence<MigrationNormalisationFfi> normalisations;
+    string text;
+};
+
+/// A block type a selection can be turned into.
+enum BlockKindFfi {
+    "Text", "Heading1", "Heading2", "Heading3", "Quote", "Callout",
+    "Todo", "Bulleted", "Numbered",
+};
+
+/// What to do with the selected blocks of a leaf. A null colour returns to
+/// the default.
+[Enum]
+interface BlockSelectionActionFfi {
+    ChangeKind(BlockKindFfi kind);
+    SetTextColor(string? color);
+    SetBackgroundColor(string? color);
+    Indent();
+    Outdent();
+    Duplicate();
+    Delete();
+};
+
+/// `skipped` counts the selected blocks the action could not apply to; they
+/// keep their content. The JSON fields are arrays of Block.
+dictionary BlockSelectionOutcomeFfi {
+    u32 changed;
+    u32 skipped;
+    sequence<string> created_ids;
+    string blocks_json;
+    string previous_blocks_json;
 };
 
 /// What `seed_demo_library` created that the screenshots open.
@@ -161,12 +430,228 @@ dictionary NotionPageSummaryFfi {
     string last_edited;
 };
 
+// ── The vault's files, implemented by the host (PHASE-2-VAULT-APP § 1) ──────
+
+/// What a path names.
+enum VaultEntryKind { "File", "Dir" };
+
+/// Whether a file's bytes are on this device (`ubiquitousItemDownloadingStatus`).
+enum VaultDownload { "Local", "Stale", "NotDownloaded", "NotUbiquitous" };
+
+/// What the host knows of an item without reading it.
+dictionary VaultStat {
+    VaultEntryKind kind;
+    /// Milliseconds since the Unix epoch.
+    i64? modified_ms;
+    /// Bytes; none for a folder.
+    u64? size;
+    VaultDownload download;
+    /// iCloud holds versions of this file that nobody chose between.
+    boolean has_conflicts;
+};
+
+/// One item of `list` or `walk`.
+dictionary VaultWalkEntry {
+    /// Relative to the vault, `/`-separated, no leading `/`. A placeholder
+    /// `.Note.md.icloud` is given under its real name, `Note.md`.
+    string path;
+    VaultStat stat;
+};
+
+/// One file of `read_many`: its bytes, or why not.
+dictionary VaultRead {
+    string path;
+    bytes? contents;
+    VaultIoError? failure;
+};
+
+/// What the host's file operations can answer, besides success.
+[Error]
+interface VaultIoError {
+    NotFound(string path);
+    AlreadyExists(string path);
+    PermissionDenied(string path, string detail);
+    /// A placeholder: the download was asked for, nothing was read or written.
+    NotDownloaded(string path);
+    /// `write_atomic`'s file no longer holds the expected fingerprint.
+    Changed(string path);
+    /// No such thing here (a trash, for instance): the item did not move.
+    Unsupported(string detail);
+    /// The coordination was cancelled (the app was suspended): retried.
+    Cancelled(string detail);
+    Other(string detail);
+};
+
+/// The files of one vault, as the host reaches them (on iOS: file
+/// coordination, security-scoped access). Every path is relative to the
+/// vault. Rust calls these on its own thread and waits: an implementation
+/// never blocks on the main thread, and never calls back into `PinkhaApi`.
+[Trait, WithForeign]
+interface VaultFiles {
+    /// The bytes of a file. A placeholder: start its download, throw `NotDownloaded`.
+    [Throws=VaultIoError]
+    bytes read(string path);
+
+    /// Many files, coordinated as one batch; each file fails alone.
+    [Throws=VaultIoError]
+    sequence<VaultRead> read_many(sequence<string> paths);
+
+    /// Replaces or creates a file in one step, creating its folders. With
+    /// `expected_fingerprint` (lowercase hex SHA-256 of the bytes Rust last
+    /// read), throws `Changed` — writing nothing — unless the file holds
+    /// exactly those bytes, checked inside the coordinated write. Never
+    /// writes over a placeholder (`NotDownloaded`).
+    [Throws=VaultIoError]
+    void write_atomic(string path, bytes contents, string? expected_fingerprint);
+
+    [Throws=VaultIoError]
+    void create_dir_all(string path);
+
+    /// The items directly in a folder.
+    [Throws=VaultIoError]
+    sequence<VaultWalkEntry> list(string dir);
+
+    /// Every item under a folder (`""`: the vault), at any depth, in one call.
+    [Throws=VaultIoError]
+    sequence<VaultWalkEntry> walk(string dir);
+
+    /// What is at `path`; none when nothing is there.
+    [Throws=VaultIoError]
+    VaultStat? stat(string path);
+
+    /// Moves a file or a folder, creating `to`'s folders; throws
+    /// `AlreadyExists` rather than replace anything.
+    [Throws=VaultIoError]
+    void rename(string from, string to);
+
+    /// Hands an item to the system trash; gives where it went, when known.
+    /// Throws `Unsupported` when there is no trash: the item stays.
+    [Throws=VaultIoError]
+    string? move_to_trash(string path);
+
+    /// Removes a folder only if it is empty (`rmdir`), never anything else.
+    [Throws=VaultIoError]
+    void remove_empty_dir(string path);
+};
+
+/// Told of each step of a migration, on the thread that runs it (never the
+/// main thread). An implementation never calls back into `PinkhaApi`.
+[Trait, WithForeign]
+interface MigrationProgressListener {
+    void on_progress(MigrationStepFfi step, u32 done, u32 total);
+};
+
 // ── Main facade ───────────────────────────────────────────────────────────────
 
 interface PinkhaApi {
     /// Opens (or creates) the SQLite book at the given path.
     [Throws=PinkhaError]
     constructor(string db_path);
+
+    /// Opens a vault of Markdown files instead (phase 2, opt-in): `files`
+    /// reaches them, the index lives at `index_path` (outside the vault),
+    /// and caches the app can refetch (verse passages) in `cache_dir`
+    /// (outside the vault too). Reading writes nothing in the vault. The
+    /// classic library is not opened.
+    [Name=open_vault, Throws=PinkhaError]
+    constructor(VaultFiles files, string index_path, string cache_dir);
+
+    // ── Vault (PHASE-2-VAULT-APP) ──────────────────────────
+
+    /// True when this API was opened on a vault.
+    boolean is_vault();
+
+    /// Catches the vault's index up with its files: the whole vault for
+    /// none, else the given paths. Gives the ids of the leaves whose record
+    /// changed, appeared or went away.
+    [Throws=PinkhaError]
+    sequence<string> refresh_vault(sequence<string>? paths);
+
+    /// Reads the whole vault again into a fresh index.
+    [Throws=PinkhaError]
+    void rebuild_vault_index();
+
+    /// What the vault holds, as counts (placeholders count as present).
+    [Throws=PinkhaError]
+    LibraryCensusFfi vault_census();
+
+    /// Leaves whose file is a placeholder (to grey out), by id.
+    [Throws=PinkhaError]
+    sequence<string> vault_unavailable_leaves();
+
+    /// Leaves whose file has unresolved iCloud conflict versions, by id.
+    [Throws=PinkhaError]
+    sequence<string> vault_conflicted_leaves();
+
+    /// Where leaf `id`'s file is, relative to the vault (none: unknown):
+    /// the host reaches its iCloud conflict versions through it.
+    [Throws=PinkhaError]
+    string? vault_leaf_path(string id);
+
+    /// « Keep both »: the leaf as the editor holds it (`leaf_json`) saved
+    /// beside the original as a new leaf, titled `title (suffix)`. Gives
+    /// its id.
+    [Throws=PinkhaError]
+    string keep_both_leaf(string leaf_json, string suffix);
+
+    /// « Keep both » for another version's text of leaf `id`: written
+    /// beside it byte for byte, with a new id and `title (suffix)`.
+    [Throws=PinkhaError]
+    string keep_version_copy(string id, string text, string suffix);
+
+    // ── Vault safety net (PHASE-2-VAULT-APP § 6.3, § 6.4) ───
+
+    /// Writes a snapshot of the vault's content (`vault-YYYYMMDD-HHMMSS.db`)
+    /// in `dir` — outside the vault — and keeps the `keep` most recent,
+    /// never dropping the last one with content. Gives the path written. A
+    /// cancelled read abandons it: no file, no rotation.
+    [Throws=PinkhaError]
+    string snapshot_vault(string dir, u32 keep);
+
+    /// The vault snapshots in `dir`, newest first. Works on either backend.
+    [Throws=PinkhaError]
+    sequence<string> list_vault_snapshots(string dir);
+
+    /// What the vault snapshot at `path` holds, opened read-only. Works on
+    /// either backend.
+    [Throws=PinkhaError]
+    VaultSnapshotCensusFfi inspect_vault_snapshot(string path);
+
+    /// « Restore missing leaves »: writes back from the snapshot at
+    /// `source_path` only the files missing from the vault, never replacing
+    /// one, after saving the vault as it is to `safety_dir`
+    /// (`…-before-restore`), so the restore can be undone.
+    [Throws=PinkhaError]
+    VaultRestoreOutcomeFfi restore_vault_missing(string source_path, string safety_dir);
+
+    /// Writes the files of the vault snapshot at `path` into `dest_dir` as
+    /// a plain folder; a file already there is kept. Gives how many were
+    /// written. Works on either backend.
+    [Throws=PinkhaError]
+    u32 export_vault_snapshot(string path, string dest_dir);
+
+    /// One snapshot of the vault written to `dest_path` (share sheet), no
+    /// rotation. Gives its size in bytes.
+    [Throws=PinkhaError]
+    u64 export_vault(string dest_path);
+
+    // ── Migration to a vault (PINKHA-CLOUD § 4) ────────────
+
+    /// What the folder behind `dest_files` holds (either backend).
+    [Throws=PinkhaError]
+    MigrationDestinationFfi migration_destination_state(VaultFiles dest_files);
+
+    /// Migrates the classic library into the vault behind `dest_files`:
+    /// snapshot first (in `sources.snapshot_dir`), then every item from that
+    /// snapshot, pictures copied, the vault re-read through a fresh index and
+    /// compared item by item. The classic library is never written. Blocking.
+    [Throws=PinkhaError]
+    MigrationReportFfi migrate_library_to_vault(VaultFiles dest_files, string index_path, string cache_dir, MigrationSourcesFfi sources, MigrationProgressListener? progress);
+
+    /// This launch of the vault under `vault_key`, for its launch census
+    /// (compare with `evaluate_vault_launch`). Placeholders count as present.
+    [Throws=PinkhaError]
+    VaultLaunchRecordFfi vault_launch_record(string vault_key, boolean container_marker_found);
 
     // ── Leaves ─────────────────────────────────────────────
 
@@ -279,6 +764,17 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void update_leaf_reader_settings(string id, string? settings_json);
 
+    /// Puts every leaf back on the app-wide default rendering; returns how
+    /// many leaves had their own reader settings.
+    [Throws=PinkhaError]
+    u32 reset_all_reader_settings();
+
+    /// « Apply to all leaves »: every leaf drops its own theme AND its own
+    /// reader settings, so it follows the app-wide default; returns how
+    /// many leaves had either.
+    [Throws=PinkhaError]
+    u32 reset_all_leaf_rendering();
+
     [Throws=PinkhaError]
     void delete_block(string leaf_id, string block_id);
 
@@ -315,6 +811,19 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void outdent_block(string leaf_id, string block_id);
 
+    /// Applies one action to several blocks, in one save.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi edit_blocks(string leaf_id, sequence<string> block_ids, BlockSelectionActionFfi action);
+
+    /// Moves blocks, each with its children, before the row `before_id` of
+    /// the leaf read top to bottom; null is the end.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi move_blocks(string leaf_id, sequence<string> block_ids, string? before_id);
+
+    /// Puts back the `previous_blocks_json` of an outcome: undo, then redo.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi restore_blocks(string leaf_id, string blocks_json);
+
     /// Case-insensitive search across leaf titles.
     [Throws=PinkhaError]
     sequence<LeafMetaFfi> search_leaves(string query);
@@ -343,6 +852,43 @@ interface PinkhaApi {
     /// Lightweight metadata for a single leaf (no block tree).
     [Throws=PinkhaError]
     LeafMetaFfi get_leaf_meta(string id);
+
+    /// The book a leaf turns the pages of, wherever it was opened from:
+    /// its leaves in the order the book shows them now (its last active
+    /// view, with that view's sort and filters). `null` for an unbound leaf.
+    /// A leaf in several books pages through the oldest one.
+    [Throws=PinkhaError]
+    LeafBookContextFfi? leaf_book_context(string leaf_id);
+
+    /// The same in one given book: the one a page turn just crossed into.
+    /// `null` when that book does not bind the leaf.
+    [Throws=PinkhaError]
+    LeafBookContextFfi? leaf_context_in_book(string leaf_id, string book_id);
+
+    /// Where the page turn goes past either end of a book, for a leaf whose
+    /// page order the book screen already has.
+    [Throws=PinkhaError]
+    BookCrossingsFfi book_crossings(string book_id);
+
+    /// The books linked before and after one, composted ones stepped over.
+    [Throws=PinkhaError]
+    BookNeighboursFfi book_neighbours(string book_id);
+
+    /// What `link_books(first_id, second_id)` would do. Writes nothing.
+    [Throws=PinkhaError]
+    BookLinkEffectFfi book_link_effect(string first_id, string second_id);
+
+    /// Makes `second_id` the next book of `first_id`, which is then its
+    /// previous one. Replaces the links they had on that side; a loop is
+    /// refused.
+    [Throws=PinkhaError]
+    void link_books(string first_id, string second_id);
+
+    [Throws=PinkhaError]
+    void unlink_next_book(string book_id);
+
+    [Throws=PinkhaError]
+    void unlink_previous_book(string book_id);
 
     /// Lists trashed leaves (soft-deleted), most recently deleted first.
     [Throws=PinkhaError]
@@ -378,15 +924,36 @@ interface PinkhaApi {
     /// Writes a leaf, its sub-pages and their covers to a `.pinkha` file
     /// that another Pinkha opens as a fresh copy.
     [Throws=PinkhaError]
-    void export_leaf_bundle(string leaf_id, string dest_path, string covers_dir);
+    void export_leaf_bundle(string leaf_id, string dest_path, string covers_dir, string images_dir);
 
     /// Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
     [Throws=PinkhaError]
-    string import_leaf_bundle(string source_path, string covers_dir);
+    string import_leaf_bundle(string source_path, string covers_dir, string images_dir);
 
     /// The leaf as Markdown, for apps that are not Pinkha.
     [Throws=PinkhaError]
     string export_leaf_markdown(string leaf_id);
+
+    // ── Verses of the ONT Bible ─────────────────────────────────────────
+    // May reach the network: call from `Task.detached`. `cache_dir` keeps
+    // corpus files between launches.
+
+    /// Quotable books and units, as JSON.
+    [Throws=PinkhaError]
+    string ont_verse_catalog(string cache_dir);
+
+    /// A new verse block's content for `reference`, as `add_block` JSON.
+    [Throws=PinkhaError]
+    string ont_verse_block(string reference, string cache_dir);
+
+    /// Refreshes the leaf's verse blocks; JSON `[{block_id, content}]` of
+    /// the ones that changed.
+    [Throws=PinkhaError]
+    string refresh_leaf_verses(string leaf_id, string cache_dir);
+
+    /// The passage's address on the ONT site.
+    [Throws=PinkhaError]
+    string ont_verse_web_url(string reference);
 
     /// Écrit un instantané horodaté dans `dir` et n'y garde que les `keep`
     /// plus récents. Renvoie le chemin écrit.
@@ -465,6 +1032,21 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     sequence<BookMetaFfi> list_books();
 
+    /// Every active book, sorted for the Books tab. Name sorting ignores
+    /// case and accents (#408); `ascending` is ignored by `Manual`.
+    [Throws=PinkhaError]
+    sequence<BookMetaFfi> list_books_sorted(BookSortKeyFfi key, boolean ascending);
+
+    /// The Library's items in the order `key` gives, ids first first: the
+    /// Books tab's rule, ties included (creation instant, manual order, id,
+    /// in the sort's direction).
+    [Throws=PinkhaError]
+    sequence<string> order_library_items(sequence<LibraryOrderItemFfi> items, BookSortKeyFfi key, boolean ascending);
+
+    /// Persists the Books tab's manual order: first id first.
+    [Throws=PinkhaError]
+    void set_books_manual_order(sequence<string> ordered_ids);
+
     /// Replaces the book's rich-text title.
     [Throws=PinkhaError]
     void update_book_title(string id, string new_title);
@@ -514,9 +1096,18 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     string create_leaf_in_book(string book_id, string title, string values_json);
 
-    /// Files an existing leaf as a row of an existing book.
+    /// The live books the leaf is a row of: one at most, but for old data.
+    [Throws=PinkhaError]
+    sequence<BookMetaFfi> books_of_leaf(string leaf_id);
+
+    /// What `attach_leaf_to_book` would do, without doing it.
+    [Throws=PinkhaError]
+    LeafBindingPreviewFfi preview_leaf_binding(string book_id, string leaf_id);
+
+    /// Makes an existing leaf a row of a book, moving it out of the book it
+    /// was in; bound there already, that row is returned as it is.
     /// `values_json` is the same UUID -> PropertyValue map as for
-    /// `add_entry`. Returns the new entry UUID.
+    /// `add_entry`. Returns the row's UUID.
     [Throws=PinkhaError]
     string attach_leaf_to_book(string book_id, string leaf_id, string values_json);
 
@@ -592,6 +1183,11 @@ interface PinkhaApi {
 
     [Throws=PinkhaError]
     void delete_view(string book_id, string view_id);
+
+    /// Remembers the view the reader has open in the book: the book
+    /// reopens on it, and `leaf_book_context` pages in its order.
+    [Throws=PinkhaError]
+    void set_active_view(string book_id, string view_id);
 
     /// Returns the filtered/sorted entries as JSON.
     [Throws=PinkhaError]
@@ -771,4 +1367,240 @@ interface PinkhaApi {
     /// the remaining pages use the realm content.
     [Async, Throws=PinkhaError]
     ImportResultFfi import_from_craft_combined(string realm_path, string textbundle_root);
+};
+
+// ── Publishing a leaf to the web (PUBLISH-API.md) ─────────────────────────────
+
+/// What `DCAppAttestService` can answer, besides success.
+[Error]
+interface AttestError {
+    /// No App Attest here (the simulator).
+    Unsupported();
+    /// The platform no longer knows this key (`DCError.invalidKey`).
+    InvalidKey(string detail);
+    Failed(string detail);
+};
+
+/// App Attest, implemented by the host with `DCAppAttestService`. Rust
+/// calls these off the main thread and waits; an implementation may block
+/// on Apple's completion handlers, and never calls back into Rust.
+[Trait, WithForeign]
+interface AppAttestProvider {
+    boolean is_supported();
+
+    /// A new key in the Secure Enclave; its id, standard base64.
+    [Throws=AttestError]
+    string generate_key();
+
+    /// The CBOR attestation object of `key_id` for this 32-byte hash.
+    [Throws=AttestError]
+    bytes attest_key(string key_id, bytes client_data_hash);
+
+    /// The assertion of `key_id` over this 32-byte hash.
+    [Throws=AttestError]
+    bytes generate_assertion(string key_id, bytes client_data_hash);
+};
+
+[Error]
+interface KeychainError {
+    Failed(string detail);
+};
+
+/// One page token. In the synchronized Keychain: service
+/// `app.pinkha.pages`, account = `page_id`, `kSecAttrGeneric` = `leaf_id`,
+/// label = `url`, comment = `meta`.
+dictionary StoredPublication {
+    string page_id;
+    string leaf_id;
+    string token;
+    string url;
+    /// The page's state (has content, published with which leaf, reserved
+    /// when), written and read by Rust only: the host stores it verbatim.
+    string meta;
+};
+
+/// The Keychain, implemented by the host. The App Attest key id lives on
+/// this device only; page tokens are synchronized (iCloud Keychain), so
+/// any device of the account can update or unpublish a page.
+[Trait, WithForeign]
+interface PublishKeychain {
+    [Throws=KeychainError]
+    string? attest_key_id();
+
+    /// None: forget the key id.
+    [Throws=KeychainError]
+    void set_attest_key_id(string? key_id);
+
+    [Throws=KeychainError]
+    sequence<StoredPublication> publications();
+
+    /// Creates or replaces the item of `publication.page_id`.
+    [Throws=KeychainError]
+    void save_publication(StoredPublication publication);
+
+    /// No-op when absent.
+    [Throws=KeychainError]
+    void remove_publication(string page_id);
+};
+
+/// The API's documented error codes (PUBLISH-API § 8).
+enum PublishErrorCode {
+    "PayloadInvalid",
+    "AttestRequired",
+    "AttestInvalid",
+    "AttestCounter",
+    "AttestKeyUnknown",
+    "AttestationInvalid",
+    "ChallengeInvalid",
+    "TokenInvalid",
+    "PageNotFound",
+    "TooLarge",
+    "UnsupportedType",
+    "QuotaExceeded",
+    "StorageFull",
+    "Internal",
+};
+
+[Error]
+interface PublishError {
+    /// This build has no API address (`PINKHA_API_URL`).
+    NotConfigured();
+    /// No App Attest on this device (the simulator).
+    AttestUnavailable();
+    Attest(string detail);
+    Keychain(string detail);
+    /// No answer from the server, after retries.
+    Network(string detail);
+    /// The service is busy (API Gateway throttling), after retries.
+    Throttled();
+    /// One of the API's documented errors.
+    Rejected(PublishErrorCode code, string detail);
+    /// Over a page limit; checked before asking.
+    PageTooLarge(string detail);
+    /// No token for this leaf on this device.
+    NotPublished();
+    Render(string detail);
+    /// An image of the leaf still says where it was taken, and that could
+    /// not be removed: nothing was uploaded.
+    ImageLocation(string file);
+    /// A response that breaks the contract.
+    Protocol(string detail);
+};
+
+[Error]
+interface ImageCleanError {
+    /// The image carries a location that could not be removed.
+    LocationNotRemovable();
+    Failed(string detail);
+};
+
+/// An image without location, in the format its bytes really have.
+dictionary CleanImage {
+    bytes data;
+    string file_extension;
+};
+
+/// Published pages are public: every image goes through the host's
+/// location check and strip before it is named and uploaded (on iOS,
+/// `VaultImageEncoder`). Called off the main thread; never calls back.
+[Trait, WithForeign]
+interface PublishImageCleaner {
+    [Throws=ImageCleanError]
+    CleanImage clean(bytes data, string file_extension);
+};
+
+dictionary PreviewAssetFfi {
+    string name;
+    bytes data;
+};
+
+/// A page as it would be published, rendered without the server.
+dictionary PagePreviewFfi {
+    string html;
+    sequence<PreviewAssetFfi> assets;
+};
+
+/// A published leaf (its token stays in Rust and the Keychain).
+dictionary PublicationFfi {
+    string leaf_id;
+    string page_id;
+    string url;
+};
+
+dictionary PublishOutcomeFfi {
+    string page_id;
+    string url;
+    /// This call reserved the page.
+    boolean first_publish;
+    u32 uploaded_images;
+    /// Images the server already held, not sent again.
+    u32 skipped_images;
+    /// False when the page's HTML had not changed.
+    boolean uploaded_html;
+    /// Sub-pages published or updated with it.
+    u32 subpages;
+};
+
+/// The pages that cite a changed leaf, republished.
+dictionary RepublishReportFfi {
+    u32 updated;
+    u32 failed;
+};
+
+/// Publishes leaves as public pages. The methods that reach the server
+/// block until done: call them off the main thread. One signed call at a
+/// time for the whole process (App Attest's counter).
+interface Publisher {
+    /// `base_url`: the API's address; empty when this build has none.
+    [Throws=PublishError]
+    constructor(string base_url, AppAttestProvider attest, PublishKeychain keychain, PublishImageCleaner cleaner);
+
+    boolean is_configured();
+
+    /// Publishes the leaf, or updates its page; with `with_subpages`, its
+    /// sub-page tree too, children first, each its own page. In the classic
+    /// library images are read from `images_dir`, covers and icons from
+    /// `covers_dir`; a vault reads its own `_assets/`. `language` is a tag.
+    [Throws=PublishError]
+    PublishOutcomeFfi publish(PinkhaApi api, string leaf_id, string images_dir, string covers_dir, string language, boolean with_subpages);
+
+    /// Sub-pages under the leaf, at any depth.
+    [Throws=PublishError]
+    u32 subpage_count(PinkhaApi api, string leaf_id);
+
+    /// Republishes, one after the other, the published pages that link to
+    /// one of `changed`. Blocks: call off the main thread.
+    [Throws=PublishError]
+    RepublishReportFfi republish_citing(PinkhaApi api, sequence<string> changed, string images_dir, string covers_dir, string language);
+
+    /// How many sub-pages were published together with the leaf.
+    [Throws=PublishError]
+    u32 published_with_count(string leaf_id);
+
+    /// Deletes reservations that never received content, older than an
+    /// hour. At launch, off the main thread.
+    [Throws=PublishError]
+    u32 sweep_abandoned();
+
+    /// The page as it would be published (images cleaned and named),
+    /// without the server.
+    [Throws=PublishError]
+    PagePreviewFfi preview_page(PinkhaApi api, string leaf_id, string images_dir, string covers_dir, string language);
+
+    /// Removes the page with its token only (no App Attest); with
+    /// `with_subpages`, the sub-pages published with it too. Returns how
+    /// many pages were removed.
+    [Throws=PublishError]
+    u32 unpublish(string leaf_id, boolean with_subpages);
+
+    [Throws=PublishError]
+    sequence<PublicationFfi> publications();
+
+    [Throws=PublishError]
+    PublicationFfi? publication_for_leaf(string leaf_id);
+
+    /// Drops the leaf's token without asking the server (after
+    /// `TokenInvalid`): the next publish reserves a new page.
+    [Throws=PublishError]
+    void forget_publication(string leaf_id);
 };

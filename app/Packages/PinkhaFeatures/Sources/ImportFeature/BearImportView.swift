@@ -67,6 +67,7 @@ public struct BearImportView: View {
                 }
         }
         .presentationDetents([.large])
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Content ───────────────────────────────────────────────────────────────
@@ -85,7 +86,7 @@ public struct BearImportView: View {
                     showingFilePicker = true
                 } label: {
                     HStack {
-                        Image(systemName: "shelf")
+                        Image(systemName: "folder")
                             .foregroundStyle(.tint)
                         if let path = selectedPath {
                             Text(URL(fileURLWithPath: path).lastPathComponent)

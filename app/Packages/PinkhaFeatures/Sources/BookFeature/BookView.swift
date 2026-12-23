@@ -20,8 +20,9 @@ public struct BookView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TabManager.self) private var tabManager
     @Environment(Composer.self) private var composer
+    @Environment(PinkhaStore.self) private var store
     @State private var searchVisible = false
-    @State private var recentEmojis: [String] = []
+    @State private var isOnScreen = false
 
     public init(bookId: String, api: PinkhaApi, onDisappear: (() -> Void)? = nil) {
         _vm = State(wrappedValue: BookViewModel(bookId: bookId, api: api))
@@ -32,7 +33,7 @@ public struct BookView: View {
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                BookHeaderView(vm: vm, recentEmojis: recentEmojis)
+                BookHeaderView(vm: vm)
                 Section {
                     body(for: vm.activeView?.type ?? .list)
                 } header: {
@@ -47,6 +48,9 @@ public struct BookView: View {
                 }
             }
         }
+        // Every row that opens a leaf hands it the order shown here, so the
+        // leaf can turn to its neighbours.
+        .environment(\.leafPageOrder, vm.pageOrder)
         // Dim base behind the cards so each row's
         // `.secondarySystemGroupedBackground` reads as elevated,
         // matching the inset-grouped vocabulary of `LibraryView`.
@@ -82,6 +86,7 @@ public struct BookView: View {
             }
         }
         .onAppear {
+            isOnScreen = true
             vm.load()
             // Track the open so the Library home Recent strip surfaces
             // recently-visited books alongside docs. MRU-only push
@@ -93,7 +98,15 @@ public struct BookView: View {
             // of a loose leaf at the library root.
             composer.currentContext = .book(id: vm.bookId)
         }
+        // The library changed while the book shows: a file of the vault
+        // edited elsewhere, a leaf renamed or moved. Off screen the rows are
+        // left alone — redrawing them would rebuild the link the open leaf
+        // was pushed from — and `onAppear` reads them again.
+        .onChange(of: store.loadGeneration) { _, _ in
+            if isOnScreen { vm.load() }
+        }
         .onDisappear {
+            isOnScreen = false
             onDisappear?()
             // Only flip back to root when WE are the current owner —
             // a deeper pushed leaf may have overridden the context

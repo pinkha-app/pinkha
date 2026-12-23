@@ -207,6 +207,59 @@ impl LeafRepository for SqliteLeafStore {
         })
     }
 
+    fn clear_all_reader_settings(&self) -> Result<u32, PinkhaError> {
+        let now = chrono::Utc::now().to_rfc3339();
+        retry_with_backoff(|| {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            // The column AND the blob, in one statement: the next `save()`
+            // serialises from the blob, so clearing only the column would
+            // bring the settings back (the denormalisation trap CLAUDE.md
+            // records, shipped twice). Live leaves only, like `list()`, so
+            // this stays substitutable with the trait's default.
+            let cleared = conn
+                .execute(
+                    "UPDATE leaves
+                        SET reader_settings_json = NULL,
+                            data = json_set(data, '$.reader_settings', json('null')),
+                            updated_at = ?1
+                      WHERE deleted_at IS NULL
+                        AND (reader_settings_json IS NOT NULL
+                             OR json_extract(data, '$.reader_settings') IS NOT NULL)",
+                    params![now],
+                )
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            Ok(cleared as u32)
+        })
+    }
+
+    fn clear_all_rendering_overrides(&self) -> Result<u32, PinkhaError> {
+        let now = chrono::Utc::now().to_rfc3339();
+        retry_with_backoff(|| {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            // One statement, so one implicit transaction: either every leaf
+            // follows the default afterwards, or none was touched. The
+            // reader settings live in a column AND in the blob (cleared
+            // together, as in `clear_all_reader_settings`); the theme only
+            // in the blob.
+            let cleared = conn
+                .execute(
+                    "UPDATE leaves
+                        SET reader_settings_json = NULL,
+                            data = json_set(data,
+                                            '$.reader_settings', json('null'),
+                                            '$.theme', json('null')),
+                            updated_at = ?1
+                      WHERE deleted_at IS NULL
+                        AND (reader_settings_json IS NOT NULL
+                             OR json_extract(data, '$.reader_settings') IS NOT NULL
+                             OR json_extract(data, '$.theme') IS NOT NULL)",
+                    params![now],
+                )
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            Ok(cleared as u32)
+        })
+    }
+
     fn set_pinned(&self, leaf_id: Uuid, pinned: bool) -> Result<(), PinkhaError> {
         let now = chrono::Utc::now().to_rfc3339();
         let pinned_at: Option<String> = if pinned { Some(now.clone()) } else { None };

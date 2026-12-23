@@ -24,6 +24,9 @@ public struct ShelfView: View {
     @Environment(Composer.self) private var composer
     @Environment(TabManager.self) private var tabManager
 
+    @State private var selection = RowSelection()
+    @State private var showingBulkDeleteConfirm = false
+    @Environment(AppSettings.self) private var settings
     @State private var showingNewSubShelf = false
     @State private var newSubShelfName = ""
     @State private var showingRename = false
@@ -94,7 +97,7 @@ public struct ShelfView: View {
                                      ascending: subShelfSortAsc)
         let docs = store.documentsInShelf(shelfId: shelf.id)
 
-        List {
+        List(selection: $selection.rows) {
             // ── Sub-shelves ───────────────────────────────────────────────
             Section {
                 ForEach(subShelves, id: \.id) { sub in
@@ -113,6 +116,9 @@ public struct ShelfView: View {
                     }
                 }
                 .onMove(perform: subShelfMoveHandler(current: subShelves))
+                // Deleting a shelf asks what becomes of its contents: one at a
+                // time, from its own menu.
+                .selectionDisabled()
 
                 Button {
                     newSubShelfName = ""
@@ -171,79 +177,28 @@ public struct ShelfView: View {
             }
         }
         .listStyle(.insetGrouped)
+        // The selection circles, readable: same as on the home. Out of
+        // selection the shelf stays neutral.
+        .tint(selection.isActive ? settings.accentColor : .primary)
+        .environment(\.editMode, $selection.editMode)
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.large)
+        // « Done » takes the place of the way back, as on the home.
+        .navigationBarBackButtonHidden(selection.isActive)
+        .deleteSelectionDialog(isPresented: $showingBulkDeleteConfirm, count: selection.ids.count) {
+            deleteSelected(among: docs)
+        }
         .toolbar {
-            // Overflow menu : rename, set/clear icon. The icon picker
-            // re-uses the same EmojiPickerSheet as leaves so the
-            // experience stays consistent across the library.
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        renameDraft = current.name
-                        showingRename = true
-                    } label: {
-                        Label("Rename", systemImage: "pencil")
-                    }
-                    .tint(.primary)
-                    Button {
-                        showingEmojiPicker = true
-                    } label: {
-                        Label(current.icon == nil ? "Set icon" : "Change icon",
-                              systemImage: "face.smiling")
-                    }
-                    .tint(.primary)
-                    if current.icon != nil {
-                        Button(role: .destructive) {
-                            store.updateShelfIcon(id: shelf.id, icon: nil)
-                        } label: {
-                            Label("Remove icon", systemImage: "xmark.circle")
-                        }
-                        .tint(.primary)
-                    }
-                    Divider()
-                    Menu {
-                        Button {
-                            withAnimation {
-                                store.moveShelf(id: shelf.id, newParentId: nil)
-                                store.load()
-                            }
-                        } label: {
-                            Label("Library root", systemImage: "books.vertical.fill")
-                        }
-                        .tint(.primary)
-                        Divider()
-                        let candidates = store.listShelves().filter { $0.id != shelf.id }
-                        if candidates.isEmpty {
-                            Text("No other shelves yet")
-                        } else {
-                            ForEach(candidates, id: \.id) { other in
-                                Button {
-                                    withAnimation {
-                                        store.moveShelf(id: shelf.id, newParentId: other.id)
-                                        store.load()
-                                    }
-                                } label: {
-                                    Label(other.name, systemImage: "books.vertical.fill")
-                                }
-                                .tint(.primary)
-                            }
-                        }
-                    } label: {
-                        Label("Move to…", systemImage: "arrow.uturn.right.circle")
-                    }
-                    .tint(.primary)
-                    Divider()
-                    Button(role: .destructive) {
-                        pendingShelfDeletion = current
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                    .tint(.red)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+            if selection.isActive {
+                ToolbarItem(placement: .topBarLeading) { SelectionModeButton(selection: $selection) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    DeleteSelectionButton(selection: selection) { showingBulkDeleteConfirm = true }
                 }
-                .accessibilityLabel("More actions")
+            } else {
+                if !docs.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) { SelectionModeButton(selection: $selection) }
+                }
+                ToolbarItem(placement: .topBarTrailing) { shelfMenu }
             }
         }
         .onAppear {
@@ -315,11 +270,93 @@ public struct ShelfView: View {
         }
     }
 
+    /// The selection goes first: a list refuses an update whose selection still
+    /// names rows that just left.
+    private func deleteSelected(among leaves: [LeafMetaFfi]) {
+        let ids = leaves.map(\.id).filter(selection.ids.contains)
+        withAnimation(.easeInOut(duration: 0.2)) { selection.leave() }
+        store.deleteItems(leafIds: ids, bookIds: [])
+    }
+
+    /// Overflow menu: rename, set/clear icon. The icon picker re-uses the same
+    /// EmojiPickerSheet as leaves so the experience stays consistent across
+    /// the library.
+    private var shelfMenu: some View {
+        Menu {
+            Button {
+                renameDraft = current.name
+                showingRename = true
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+            .tint(.primary)
+            Button {
+                showingEmojiPicker = true
+            } label: {
+                Label(current.icon == nil ? "Set icon" : "Change icon",
+                      systemImage: "face.smiling")
+            }
+            .tint(.primary)
+            if current.icon != nil {
+                Button(role: .destructive) {
+                    store.updateShelfIcon(id: shelf.id, icon: nil)
+                } label: {
+                    Label("Remove icon", systemImage: "xmark.circle")
+                }
+                .tint(.red)
+            }
+            Divider()
+            Menu {
+                Button {
+                    withAnimation {
+                        store.moveShelf(id: shelf.id, newParentId: nil)
+                        store.load()
+                    }
+                } label: {
+                    Label("Library root", systemImage: "books.vertical.fill")
+                }
+                .tint(.primary)
+                Divider()
+                let candidates = store.listShelves().filter { $0.id != shelf.id }
+                if candidates.isEmpty {
+                    Text("No other shelves yet")
+                } else {
+                    ForEach(candidates, id: \.id) { other in
+                        Button {
+                            withAnimation {
+                                store.moveShelf(id: shelf.id, newParentId: other.id)
+                                store.load()
+                            }
+                        } label: {
+                            Label(other.name, systemImage: "books.vertical.fill")
+                        }
+                        .tint(.primary)
+                    }
+                }
+            } label: {
+                Label("Move to…", systemImage: "arrow.uturn.right.circle")
+            }
+            .tint(.primary)
+            Divider()
+            Button(role: .destructive) {
+                pendingShelfDeletion = current
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            .tint(.red)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("More actions")
+    }
+
     /// Prepends the emoji to the navigation title when set, so the user
-    /// sees their chosen icon at the top of the shelf view too.
+    /// sees their chosen icon at the top of the shelf view too. A symbol
+    /// icon is left out: the title is a plain string, and an `sf:` name
+    /// spelled out there would read as garbage.
     private var displayTitle: String {
-        if let icon = current.icon, !icon.isEmpty {
-            return "\(icon)  \(current.name)"
+        if case .emoji(let emoji) = IconKind.parse(current.icon) {
+            return "\(emoji)  \(current.name)"
         }
         return current.name
     }
@@ -358,7 +395,7 @@ public struct ShelfRow: View {
     public var body: some View {
         HStack(spacing: 12) {
             if let icon = shelf.icon, !icon.isEmpty {
-                Text(icon).font(.title3).frame(width: 28)
+                IconView(icon: icon, textStyle: .title3).frame(width: 28)
             } else {
                 Image(systemName: "books.vertical").foregroundStyle(.tint).frame(width: 28)
             }
@@ -391,7 +428,7 @@ public struct ShelfRow: View {
                 } label: {
                     Label("Remove icon", systemImage: "xmark.circle")
                 }
-                .tint(.primary)
+                .tint(.red)
             }
             Divider()
             Menu {
@@ -515,6 +552,9 @@ public struct ShelvesSectionView: View {
                 }
             }
             .onMove(perform: moveHandler)
+            // Same rule as in a shelf. They could be ticked here, and the
+            // deletion skipped them without a word.
+            .selectionDisabled()
 
             Button {
                 showingNewShelf = true

@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaFFI
+import PinkhaCore
 
 /// Sheet to manage properties (columns) : add, rename, delete, choose
 /// which one drives the active view's group-by. Mirror of the Notion
@@ -56,9 +57,13 @@ public struct BookPropertiesSheet: View {
                 } footer: {
                     Text("List, Board and Gallery views are split by this property.")
                 }
+
+                BookChainSection(vm: vm)
             }
             .scrollDismissesKeyboard(.interactively)
+            .onAppear(perform: vm.loadBookLinks)
             .navigationTitle("Properties")
+            .navigationSubtitle(vm.shownTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -77,6 +82,7 @@ public struct BookPropertiesSheet: View {
                 } onCancel: { showAddColumn = false }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     private var dateProperties: [PropertyFfi] {

@@ -12,6 +12,18 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."   # → repo root (utilities/scripts/.. = utilities, ../.. = repo)
 
+# ── Fraîcheur du FFI — AVANT de chercher l'iPhone ─────────────────────────
+# Un xcframework désaccordé des bindings tue l'app au lancement
+# (`uniffiEnsurePinkhaInitialized` → fatalError). Vu en prod : Sentry
+# APPLE-IOS-1S. Cf. ensure-ffi-fresh.sh pour le détail.
+#
+# Et il doit précéder la détection : `xcodebuild -showdestinations` résout
+# les paquets SwiftPM, dont PinkhaFFI qui pointe sur `pinkha.xcframework`.
+# Dans un worktree neuf ce dossier n'existe pas encore, la résolution échoue,
+# et la détection concluait « iPhone introuvable — déverrouille-le » alors
+# que l'iPhone était là. Vu le 2026-12-15 : deux sessions trompées.
+./utilities/scripts/ensure-ffi-fresh.sh
+
 # ── DEVELOPER_DIR sanity ──────────────────────────────────────────────────
 # If the caller's shell has DEVELOPER_DIR pointing somewhere that doesn't
 # exist (Xcode-beta uninstalled, agents inheriting a stale value from a
@@ -42,37 +54,42 @@ fi
 # qui laisse croire à un problème d'appairage ou de provisioning alors que
 # la cible n'est simplement pas un appareil. Vu pour de vrai le 2026-08-10 :
 # un simulateur nommé "CoAsso" masquait l'iPhone.
-DEVICE_ID="${DEVICE_ID:-$(xcrun devicectl list devices --json-output - 2>/dev/null \
+# One record, both ids: `identifier` (CoreDevice, for devicectl) and
+# `hardwareProperties.udid` (for xcodebuild) of the SAME iPhone.
+IPHONE="$(xcrun devicectl list devices --json-output - 2>/dev/null \
     | jq -r '.result.devices[]
         | select((.connectionProperties.tunnelState == "connected"
                   or .connectionProperties.tunnelState == "disconnected")
                  and (.hardwareProperties.reality == "physical")
                  and (.hardwareProperties.productType // "" | startswith("iPhone")))
-        | .identifier' \
-    | head -1 || true)}"
+        | "\(.identifier) \(.hardwareProperties.udid // "")"' \
+    | head -1 || true)"
+DEVICE_ID="${DEVICE_ID:-${IPHONE%% *}}"
+IPHONE_UDID="${IPHONE#* }"
 if [[ -z "$DEVICE_ID" ]]; then
     echo "✗ No connected iPhone found (xcrun devicectl)." >&2
     exit 1
 fi
 
-# xcodebuild -showdestinations prints `id:UUID` somewhere in each line. We
-# match the iOS-platform line that does NOT mention Simulator/Placeholder/
-# Designed for (the latter is the "Mac Designed for iPad" variant) and pull
-# the UUID with a strict regex — pure regex avoids field-count issues caused
-# by emojis in device names.
+# xcodebuild needs the hardware UDID, which devicectl already gave us for the
+# iPhone it found. It used to take the FIRST non-simulator iOS line of
+# `xcodebuild -showdestinations` instead — a rank where a name was meant: on
+# 2026-12-15 that line was a locked iPad, and the build waited on the iPad
+# until it timed out ("needs to be unlocked") while the iPhone sat unlocked.
+#
+# Listing is still awaited, for THAT id: xcodebuild lists a connected iPhone
+# only intermittently (eligibility lags behind `devicectl`, notably right
+# after unlocking). One miss is not an absent device.
 #
 # `|| true` is load-bearing, not defensive noise. Under `set -euo pipefail`,
 # a substitution whose pipeline finds nothing exits non-zero and kills the
 # script AT THE ASSIGNMENT — so the explicit error below was unreachable and
 # the script died in total silence. It cost a debugging session.
-#
-# The retry is equally deliberate: xcodebuild lists a connected iPhone only
-# intermittently (eligibility lags behind `devicectl`, notably right after
-# unlocking). One miss is not an absent device.
 find_xcode_device_id() {
+    [[ -n "$IPHONE_UDID" ]] || return 0
     xcodebuild -project app/Pinkha.xcodeproj -scheme Pinkha -showdestinations 2>/dev/null \
         | grep 'platform:iOS,' \
-        | grep -v -E 'Simulator|Placeholder|Designed for' \
+        | grep -F "id:$IPHONE_UDID" \
         | head -1 \
         | sed -nE 's/.*id:([0-9A-Fa-f-]+).*/\1/p' || true
 }
@@ -103,12 +120,6 @@ fi
 find app -name "* [2-9].swift" -delete 2>/dev/null || true
 find app -name "* [2-9].xcodeproj" -type d -exec rm -rf {} + 2>/dev/null || true
 find utilities/scripts -name "* [2-9].sh" -delete 2>/dev/null || true
-
-# ── Fraîcheur du FFI ─────────────────────────────────────────────────────
-# Un xcframework désaccordé des bindings tue l'app au lancement
-# (`uniffiEnsurePinkhaInitialized` → fatalError). Vu en prod : Sentry
-# APPLE-IOS-1S. Cf. ensure-ffi-fresh.sh pour le détail.
-./utilities/scripts/ensure-ffi-fresh.sh
 
 echo "→ Regenerating Pinkha.xcodeproj (xcodegen)…"
 (cd app && xcodegen generate >/dev/null)

@@ -10,11 +10,16 @@ public extension View {
     /// Triggers focus and optionally positions the cursor at `autoFocusOffset` when
     /// `autoFocusId` matches `blockId`. Works both on `.onAppear` and on subsequent
     /// `onChange` updates (e.g. after reinsertion via undo).
+    ///
+    /// `isBeingReplaced` is asked before claiming the focus from `onChange`: a
+    /// block changing type swaps its row, and the outgoing one can hear the
+    /// request first. It would take it and leave, closing the keyboard.
     func autoFocusIfNeeded(blockId: String,
                               autoFocusId: Binding<String?>,
                               autoFocusOffset: Binding<Int?>,
                               cursorAt: Binding<Int?>,
-                              focused: Binding<Bool>) -> some View {
+                              focused: Binding<Bool>,
+                              isBeingReplaced: @escaping () -> Bool = { false }) -> some View {
         self
             .onAppear {
                 guard autoFocusId.wrappedValue == blockId else { return }
@@ -24,7 +29,7 @@ public extension View {
                 DispatchQueue.main.async { cursorAt.wrappedValue = off; focused.wrappedValue = true }
             }
             .onChange(of: autoFocusId.wrappedValue) { _, newId in
-                guard newId == blockId else { return }
+                guard newId == blockId, !isBeingReplaced() else { return }
                 autoFocusId.wrappedValue = nil
                 let off = autoFocusOffset.wrappedValue
                 autoFocusOffset.wrappedValue = nil
@@ -43,17 +48,27 @@ public struct BlockCallbacks {
     public var onSaveSpans: ([InlineTextFfi]) -> Void
     public var onDelete: () -> Void
     public var onNewBlock: ([InlineTextFfi]) -> Void
-    public var onMerge: (([InlineTextFfi]) -> Void)? = nil
+    /// Backspace at the start of a non-empty block, with its spans.
+    /// Returns whether the block was removed (merged away).
+    public var onMerge: (([InlineTextFfi]) -> Bool)? = nil
     public var onNavigatePrevious: (() -> Void)? = nil
     public var onNavigateNext: (() -> Void)? = nil
     public var onStopNavigationRepeat: (() -> Void)? = nil
-    public var onLongPressSelection: (() -> Void)? = nil
     public var onFocus: (() -> Void)? = nil
     // Atomic mutations with undo: routed via the VM (toggleBlockDone, etc.)
     // so the inverse is registered on the undo stack.
     public var onToggleDone: (() -> Void)? = nil
     public var onChangeIcon: ((String) -> Void)? = nil
     public var onConvertContent: ((BlockContentFfi) -> Void)? = nil
+    /// "Change to" in the block's menu. Rust decides what the block keeps.
+    public var onChangeKind: ((BlockKindFfi) -> Void)? = nil
+    /// A conversion triggered by typing in the block (markdown shortcut,
+    /// auto-embed): unlike `onConvertContent`, the caret must survive it.
+    public var onConvertTyped: ((TypedConversion) -> Void)? = nil
+    /// True for the row replacing the one being typed in.
+    public var takesKeyboardOnEntry = false
+    /// An entry picked in the `/` menu. `nil` disables the menu.
+    public var onSlashCommand: ((SlashPick) -> Void)? = nil
     // Undo/redo exposed in the keyboard pill. Live closures — the Coordinator
     // calls them in textViewDidChange/textViewDidChangeSelection + updateUIView,
     // covering typing, undo, redo and selection changes.
@@ -126,28 +141,39 @@ public struct BlockTextEditor: View {
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
     public let placeholder: String
+    public var placeholderTakesTextLayout = false
     public let baseFont: UIFont
     public var extraAttrs: [NSAttributedString.Key: Any]? = nil
+    /// False when the text only belongs to the block (an image's caption):
+    /// typing in it must never change the block's type.
     public var convertible: Bool = true
     public let cb: BlockCallbacks
+    public var onFocusChange: ((Bool) -> Void)? = nil
     @State private var focused = false
     @State private var cursorAt: Int?
+    /// The kind of row this editor was built for.
+    @State private var rowKind: BlockRowKind?
+
+    private var takesKeyboard: Bool { cb.takesKeyboardOnEntry && autoFocusId == block.id }
 
     public var body: some View {
         RichTextEditor(
             spans: $block.spans,
             isFocused: $focused,
             placeholder: placeholder,
+            placeholderTakesTextLayout: placeholderTakesTextLayout,
             baseFont: baseFont,
             extraAttrs: extraAttrs,
-            focusCursorAt: cursorAt,
+            focusCursorAt: takesKeyboard ? autoFocusOffset : cursorAt,
             onSave: cb.onSave,
             onSaveSpans: cb.onSaveSpans,
             onNewBlock: cb.onNewBlock,
             onDeleteBloc: cb.onDelete,
             onMergeAvecPrecedent: cb.onMerge,
-            onConvert: convertible ? { content in cb.onConvertContent?(content) } : nil,
-            onLongPressSelection: cb.onLongPressSelection,
+            onConvert: convertible ? cb.onConvertTyped : nil,
+            slashCommands: convertible && cb.onSlashCommand != nil ? NewBlockType.slashCommands : [],
+            onSlashCommand: cb.onSlashCommand,
+            takesKeyboardOnEntry: takesKeyboard,
             onNavigatePrevious: cb.onNavigatePrevious,
             onNavigateNext: cb.onNavigateNext,
             onStopNavigationRepeat: cb.onStopNavigationRepeat,
@@ -168,17 +194,21 @@ public struct BlockTextEditor: View {
             onMentionLookup: cb.onMentionLookup,
             onOpenInternalLeaf: cb.onOpenInternalLeaf)
         .autoFocusIfNeeded(blockId: block.id, autoFocusId: $autoFocusId,
-                              autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused)
-        .onChange(of: focused) { _, f in if f { cb.onFocus?() } }
+                              autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused,
+                              isBeingReplaced: { rowKind.map { $0 != BlockRowKind(block.content) } ?? false })
+        .onAppear { rowKind = BlockRowKind(block.content) }
+        .onChange(of: focused) { _, f in
+            if f { cb.onFocus?() }
+            onFocusChange?(f)
+        }
     }
 }
 
 // ── Block content factory ─────────────────────────────────────────────────────
 
 /// Builds a `BlockContentFfi` for the given `NewBlockType`, carrying
-/// over the supplied spans (inline text + styles) so a "Change to"
-/// conversion keeps what the user already wrote. `.divider` ignores
-/// the spans by definition.
+/// over the supplied spans (inline text + styles), so a `/` command keeps
+/// what is written around it. `.divider` ignores the spans by definition.
 func blockContent(for type: NewBlockType,
                   preserving spans: [InlineTextFfi]) -> BlockContentFfi {
     switch type {
@@ -192,20 +222,23 @@ func blockContent(for type: NewBlockType,
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
     case .divider:  return .divider
+    // `applySlashCommand` never comes here with these two: an image needs a
+    // file. Keep the text if it is ever reached.
+    case .image:    return .text(spans)
+    // Same: a verse needs a passage, chosen in its own sheet.
+    case .verse:    return .text(spans)
     }
 }
 
-/// Walks the block's spans looking for a URL we can promote to a
-/// `.embed` card : either an inline `.link(...)` style, or — when no
-/// link style is present — the block's plain text if it parses as a
-/// single URL. Returns `nil` when there's nothing embeddable.
+/// The URL a block is made of, which an `.embed` card can stand for: a link
+/// that covers all of its text, or a bare URL. `nil` when the card would
+/// replace anything else — a sentence around the link, a captioned picture.
 func extractEmbedURL(from block: EditableBlock) -> String? {
-    for span in block.spans {
-        for style in span.styles {
-            if case .link(let url) = style, !url.isEmpty {
-                return url
-            }
-        }
+    guard block.content.canChangeKind else { return nil }
+    let words = block.spans.filter { !$0.content.allSatisfy(\.isWhitespace) }
+    let links = Set(words.map(\.linkURL))
+    if links.count == 1, let link = links.first, let url = link {
+        return url.hasPrefix("pinkha://") ? nil : url
     }
     let plain = block.spans.map(\.content).joined()
         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -222,14 +255,44 @@ func extractEmbedURL(from block: EditableBlock) -> String? {
     return url.absoluteString
 }
 
+private extension InlineTextFfi {
+    var linkURL: String? {
+        for case .link(let url) in styles where !url.isEmpty { return url }
+        return nil
+    }
+}
+
 // ── Block row dispatcher ──────────────────────────────────────────────────────
+
+/// Which editable row `BlockRowView` builds. A block going from one to another
+/// gets a new view; within one (heading 1 to 2) it keeps the same.
+enum BlockRowKind: Equatable {
+    case text, heading, quote, callout, todo, bulleted, numbered, other
+
+    init(_ content: BlockContentFfi) {
+        switch content {
+        case .text:               self = .text
+        case .heading:            self = .heading
+        case .quote(let icon, _): self = icon.isEmpty ? .quote : .callout
+        case .todo:               self = .todo
+        case .bulletedListItem:   self = .bulleted
+        case .numberedListItem:   self = .numbered
+        default:                  self = .other
+        }
+    }
+}
 
 /// Routes each block to its dedicated row view based on the content type.
 public struct BlockRowView: View {
     @Binding var block: EditableBlock
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
+    var ordinal: Int? = nil
     public let cb: BlockCallbacks
+    /// Glosses the reader opened in a verse block. Held here because the
+    /// block's menu closes them all.
+    @State private var openGlosses: Set<GlossKey> = []
+    var offersMenu = true
 
     public var body: some View {
         Group {
@@ -259,14 +322,24 @@ public struct BlockRowView: View {
             case .bulletedListItem:
                 BulletedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
             case .numberedListItem:
-                NumberedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
+                NumberedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                                        ordinal: ordinal ?? 1, cb: cb)
             case .code(let language, let text):
                 CodeBlockEditorView(block: $block, language: language, text: text, cb: cb)
             case .leaf(let id):
                 ChildLeafRowView(childLeafId: id, cb: cb)
             case .embed(let url):
                 EmbedRowView(url: url, cb: cb)
-            default:
+            case .image(let file, _, let width):
+                ImageRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                             file: file, width: width, cb: cb)
+            case .verse(let reference, let passage):
+                VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses)
+            case .raw(let markdown):
+                RawBlockRowView(markdown: markdown, cb: cb)
+            case .unknown(let json):
+                UnknownBlockRowView(variantName: json.variantName)
+            case .book, .breadcrumb:
                 EmptyView()
             }
         }
@@ -283,43 +356,46 @@ public struct BlockRowView: View {
                 } ?? .clear)
                 .padding(.horizontal, -8)
         )
-        .contextMenu {
-            // "Convert to embed" — appears when the block contains
-            // exactly one URL (inline link or plain-text URL). Swaps
-            // the text block for an `.embed` block that renders as
-            // a rich preview card.
-            if let urlForEmbed = extractEmbedURL(from: block) {
-                Button {
-                    cb.onConvertContent?(.embed(url: urlForEmbed))
-                } label: {
-                    Label {
-                        Text("Convert to embed")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("rectangle.on.rectangle"))
-                    }
+        .contextMenu { if offersMenu { menu } }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        kindMenu
+        // "Convert to embed" — appears when the block is one URL and
+        // nothing else (`extractEmbedURL`). Swaps the text block for an
+        // `.embed` block that renders as a rich preview card.
+        if let urlForEmbed = extractEmbedURL(from: block) {
+            Button {
+                cb.onConvertContent?(.embed(url: urlForEmbed))
+            } label: {
+                Label {
+                    Text("Convert to embed")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("rectangle.on.rectangle"))
                 }
             }
-            if let onDuplicate = cb.onDuplicate {
-                Button {
-                    Haptic.tap()
-                    onDuplicate()
-                } label: {
-                    Label {
-                        Text("Duplicate")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("plus.square.on.square"))
-                    }
+        }
+        if let onDuplicate = cb.onDuplicate {
+            Button {
+                Haptic.tap()
+                onDuplicate()
+            } label: {
+                Label {
+                    Text("Duplicate")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("plus.square.on.square"))
                 }
             }
-            // "Change to" — convert the existing block to another
-            // type while preserving its inline content (text spans).
-            // Routes through the same FFI as markdown shortcuts.
+        }
+        // "Change to" — the same Rust action as the selection bar's. Offered
+        // only where it does something: a picture, a passage, a link or a
+        // source has no text another type could hold.
+        if block.content.canChangeKind, let onChangeKind = cb.onChangeKind {
             Menu {
-                ForEach(NewBlockType.allCases) { type in
+                ForEach(NewBlockType.convertible) { type in
                     Button {
-                        cb.onConvertContent?(
-                            blockContent(for: type, preserving: block.spans)
-                        )
+                        if let kind = type.blockKind { onChangeKind(kind) }
                     } label: {
                         Label {
                             Text(type.displayName)
@@ -335,138 +411,182 @@ public struct BlockRowView: View {
                     Image(uiImage: Self.neutralIcon("arrow.triangle.2.circlepath"))
                 }
             }
-            // "Color" — paints the whole block in one of the palette
-            // colors. Inline color styles on individual spans always
-            // win, so this only repaints text that has no per-span
-            // color of its own (matches the Rust render contract).
-            // Rendered as a `Picker(.inline)` rather than plain
-            // Buttons — that's the only Menu construct iOS 26
-            // actually colours the icons inside (verified pattern
-            // from `LibraryView` sort menu).
-            if let onSetColor = cb.onSetBlockColor {
-                Menu {
-                    // Plain Buttons + UIImage circles : iOS 26 strips
-                    // `foregroundStyle` from icon Images inside both
-                    // Menus and inline Pickers (only the *selected*
-                    // row of an inline Picker keeps the tint). A
-                    // pre-rendered UIImage with the color burned into
-                    // the pixels survives the strip — the renderer
-                    // treats it as opaque content, not a tintable
-                    // template.
-                    Button {
-                        onSetColor(nil)
-                    } label: {
-                        Label {
-                            Text("Default")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("circle.dashed"))
-                        }
-                    }
-                    ForEach(BlockColorOption.palette) { option in
-                        Button {
-                            onSetColor(option.name)
-                        } label: {
-                            Label {
-                                Text(option.displayName)
-                            } icon: {
-                                Image(uiImage: option.swatchImage)
-                            }
-                        }
-                    }
+        }
+        // "Color" — paints the whole block in one of the palette
+        // colors. Inline color styles on individual spans always
+        // win, so this only repaints text that has no per-span
+        // color of its own (matches the Rust render contract).
+        // Rendered as a `Picker(.inline)` rather than plain
+        // Buttons — that's the only Menu construct iOS 26
+        // actually colours the icons inside (verified pattern
+        // from `LibraryView` sort menu).
+        if let onSetColor = cb.onSetBlockColor {
+            Menu {
+                // Plain Buttons + UIImage circles : iOS 26 strips
+                // `foregroundStyle` from icon Images inside both
+                // Menus and inline Pickers (only the *selected*
+                // row of an inline Picker keeps the tint). A
+                // pre-rendered UIImage with the color burned into
+                // the pixels survives the strip — the renderer
+                // treats it as opaque content, not a tintable
+                // template.
+                Button {
+                    onSetColor(nil)
                 } label: {
                     Label {
-                        Text("Color")
+                        Text("Default")
                     } icon: {
-                        Image(uiImage: Self.neutralIcon("paintpalette"))
+                        Image(uiImage: Self.neutralIcon("circle.dashed"))
+                    }
+                }
+                ForEach(BlockColorOption.palette) { option in
+                    Button {
+                        onSetColor(option.name)
+                    } label: {
+                        Label {
+                            Text(option.displayName)
+                        } icon: {
+                            Image(uiImage: option.swatchImage)
+                        }
+                    }
+                }
+            } label: {
+                Label {
+                    Text("Color")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("paintpalette"))
+                }
+            }
+        }
+        // "Text direction" — per-block override of the leaf's
+        // default writing direction. `Default` clears so the block
+        // inherits; LTR / RTL force a specific direction.
+        if let onSetDir = cb.onSetBlockTextDirection {
+            Menu {
+                Button {
+                    onSetDir(nil)
+                } label: {
+                    Label {
+                        Text("Default")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("circle.dashed"))
+                    }
+                }
+                Button {
+                    onSetDir("ltr")
+                } label: {
+                    Label {
+                        Text("Left to right")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("text.alignleft"))
+                    }
+                }
+                Button {
+                    onSetDir("rtl")
+                } label: {
+                    Label {
+                        Text("Right to left")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("text.alignright"))
+                    }
+                }
+            } label: {
+                Label {
+                    Text("Text direction")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("text.justify"))
+                }
+            }
+        }
+        // "Background" — soft tinted band painted behind the
+        // whole block (Craft / Notion highlight). Mirror of the
+        // Color picker right above, persisted via a separate FFI.
+        if let onSetBg = cb.onSetBlockBackgroundColor {
+            Menu {
+                Button {
+                    onSetBg(nil)
+                } label: {
+                    Label {
+                        Text("Default")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("circle.dashed"))
+                    }
+                }
+                ForEach(BlockColorOption.palette) { option in
+                    Button {
+                        onSetBg(option.name)
+                    } label: {
+                        Label {
+                            Text(option.displayName)
+                        } icon: {
+                            Image(uiImage: option.swatchImage)
+                        }
+                    }
+                }
+            } label: {
+                Label {
+                    Text("Background")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("highlighter"))
+                }
+            }
+        }
+        Divider()
+        // Destructive role colours the text red on its own.
+        // The icon, however, gets re-tinted to the menu's default
+        // even with `role: .destructive` in iOS 26 — same root
+        // cause as the colour swatches above. A pre-tinted UIImage
+        // with `.alwaysOriginal` rendering survives the strip.
+        Button(role: .destructive, action: cb.onDelete) {
+            Label {
+                Text("Delete block")
+            } icon: {
+                Image(uiImage: Self.trashIcon)
+            }
+        }
+    }
+
+    /// The entries only an image or a verse has, above the common ones.
+    @ViewBuilder
+    private var kindMenu: some View {
+        if case .image(let file, _, let width) = block.content, let onConvert = cb.onConvertContent {
+            Section("Image size") {
+                ForEach(ImageWidthFfi.steps, id: \.self) { step in
+                    Button {
+                        onConvert(.image(file: file, caption: block.spans, width: step))
+                    } label: {
+                        Label {
+                            Text(step.label)
+                        } icon: {
+                            Image(uiImage: Self.neutralIcon(step == width ? "checkmark" : step.systemImage))
+                        }
                     }
                 }
             }
-            // "Text direction" — per-block override of the leaf's
-            // default writing direction. `Default` clears so the block
-            // inherits; LTR / RTL force a specific direction.
-            if let onSetDir = cb.onSetBlockTextDirection {
-                Menu {
-                    Button {
-                        onSetDir(nil)
-                    } label: {
-                        Label {
-                            Text("Default")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("circle.dashed"))
-                        }
-                    }
-                    Button {
-                        onSetDir("ltr")
-                    } label: {
-                        Label {
-                            Text("Left to right")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("text.alignleft"))
-                        }
-                    }
-                    Button {
-                        onSetDir("rtl")
-                    } label: {
-                        Label {
-                            Text("Right to left")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("text.alignright"))
-                        }
-                    }
+            if block.spans.isEmpty {
+                Button {
+                    autoFocusId = block.id
                 } label: {
                     Label {
-                        Text("Text direction")
+                        Text("Add a caption")
                     } icon: {
-                        Image(uiImage: Self.neutralIcon("text.justify"))
-                    }
-                }
-            }
-            // "Background" — soft tinted band painted behind the
-            // whole block (Craft / Notion highlight). Mirror of the
-            // Color picker right above, persisted via a separate FFI.
-            if let onSetBg = cb.onSetBlockBackgroundColor {
-                Menu {
-                    Button {
-                        onSetBg(nil)
-                    } label: {
-                        Label {
-                            Text("Default")
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon("circle.dashed"))
-                        }
-                    }
-                    ForEach(BlockColorOption.palette) { option in
-                        Button {
-                            onSetBg(option.name)
-                        } label: {
-                            Label {
-                                Text(option.displayName)
-                            } icon: {
-                                Image(uiImage: option.swatchImage)
-                            }
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text("Background")
-                    } icon: {
-                        Image(uiImage: Self.neutralIcon("highlighter"))
+                        Image(uiImage: Self.neutralIcon("text.below.photo"))
                     }
                 }
             }
             Divider()
-            // Destructive role colours the text red on its own.
-            // The icon, however, gets re-tinted to the menu's default
-            // even with `role: .destructive` in iOS 26 — same root
-            // cause as the colour swatches above. A pre-tinted UIImage
-            // with `.alwaysOriginal` rendering survives the strip.
-            Button(role: .destructive, action: cb.onDelete) {
+        }
+        if !openGlosses.isEmpty {
+            Button {
+                withAnimation(VerseRowView.glossAnimation) { openGlosses.removeAll() }
+            } label: {
                 Label {
-                    Text("Delete block")
+                    Text("Collapse all comments")
                 } icon: {
-                    Image(uiImage: Self.trashIcon)
+                    Image(uiImage: Self.neutralIcon("rectangle.compress.vertical"))
                 }
             }
+            Divider()
         }
     }
 
@@ -613,14 +733,9 @@ private struct HeadingRowView: View {
         var typo = typography
         typo.bold = (heavier == .bold)
         let resolved = typo.resolvedFont(theme: theme, size: effectiveSize)
-        // resolvedFont uses .bold or .regular ; for semibold-only
-        // headings, re-apply the exact weight via the descriptor.
-        if heavier != .bold {
-            let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: heavier.rawValue]
-            let descriptor = resolved.fontDescriptor.addingAttributes([.traits: traits])
-            return UIFont(descriptor: descriptor, size: effectiveSize)
-        }
-        return resolved
+        // resolvedFont uses .bold or .regular ; a semibold-only heading
+        // takes its family's face nearest semibold.
+        return heavier == .bold ? resolved : resolved.withWeight(heavier)
     }
 
     public var body: some View {
@@ -672,6 +787,7 @@ private struct NumberedListItemRowView: View {
     @Binding var block: EditableBlock
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
+    let ordinal: Int
     public let cb: BlockCallbacks
     @Environment(\.readerTheme) private var theme
     @Environment(\.readerFontScale) private var fontScale
@@ -680,9 +796,10 @@ private struct NumberedListItemRowView: View {
     public var body: some View {
         let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
         HStack(alignment: .top, spacing: 10) {
-            Text("1.")
-                .font(theme.font(size: baseSize))
+            Text(verbatim: "\(ordinal).")
+                .font(theme.font(size: baseSize).monospacedDigit())
                 .foregroundStyle(.secondary)
+                .fixedSize()
                 .padding(.top, 8)
             BlockTextEditor(
                 block: $block,
@@ -763,7 +880,7 @@ public struct ChildLeafRowView: View {
                     .fill(.secondary.opacity(0.10))
                     .frame(width: 30, height: 30)
                 if let icon = resolved?.icon, !icon.isEmpty {
-                    Text(icon).font(.title3)
+                    IconView(icon: icon, textStyle: .title3)
                 } else {
                     Image(systemName: "doc.text")
                         .font(.callout.weight(.medium))

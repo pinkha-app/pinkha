@@ -10,7 +10,7 @@ pub fn search_entries(
     book_id: Uuid,
     query: &str,
 ) -> Result<Vec<Entry>, PinkhaError> {
-    let db = uow.books().load(book_id)?;
+    let db = super::load_book_for_reading(uow, book_id)?;
     let q = query.to_lowercase();
     Ok(db
         .entries

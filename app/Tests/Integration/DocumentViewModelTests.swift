@@ -59,7 +59,9 @@ struct LeafViewModelTests {
         for type in NewBlockType.allCases {
             vm.addBlock(type: type)
         }
-        #expect(vm.blocks.count == NewBlockType.allCases.count)
+        // `.image` and `.verse` add nothing here: an image comes with a
+        // file (`addImage`), a verse with a passage (`addVerse`).
+        #expect(vm.blocks.count == NewBlockType.allCases.count - 2)
     }
 
     @Test func deleteBlockRemovesFromList() throws {

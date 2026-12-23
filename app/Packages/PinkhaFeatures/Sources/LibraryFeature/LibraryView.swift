@@ -36,12 +36,7 @@ public struct LibraryView: View {
     /// `.matchedTransitionSource(id:in:)`; the destination LeafView
     /// pairs it with `.navigationTransition(.zoom(sourceID:in:))`.
     @Namespace private var docZoom
-    /// Multi-select state for bulk delete. `editMode` flips between
-    /// `.inactive` and `.active` via the toolbar Select button; the
-    /// List binds `selection:` to `selectedIds` so the standard iOS
-    /// circle UI appears next to each row when active.
-    @State private var editMode: EditMode = .inactive
-    @State private var selectedIds: Set<String> = []
+    @State private var selection = RowSelection()
     @State private var showingBulkDeleteConfirm = false
     /// Doc currently being renamed via the contextMenu — drives the
     /// rename alert and `renameDraft` TextField below.
@@ -71,6 +66,20 @@ public struct LibraryView: View {
     /// The dedicated "Bases" tab still surfaces them — this flag only
     /// scopes the Library home view's mixed feed. Off by default.
     @AppStorage("leaves.hideBooks") var hideBooks: Bool = false
+    /// Hides the Pinned section of the Library. The leaves stay pinned —
+    /// pin order and the "Pinned" sort are kept — and they still appear
+    /// in the main list.
+    @AppStorage("leaves.hidePinnedSection") var hidePinnedSection: Bool = false
+    /// The Pinned section folded down to its title — tap "Pinned" to toggle.
+    /// Folding unpins nothing and keeps the order; remembered across launches.
+    @AppStorage("leaves.pinnedCollapsed") var pinnedCollapsedStored: Bool = false
+    /// What the section renders from. A change that goes through
+    /// `@AppStorage` (UserDefaults) can land outside `withAnimation`'s
+    /// transaction, so folding snapped instead of animating; this @State
+    /// animates, and is mirrored into storage on change.
+    /// Seeded from storage at creation, so a folded section does not flash
+    /// open on launch.
+    @State var pinnedCollapsed: Bool = UserDefaults.standard.bool(forKey: "leaves.pinnedCollapsed")
     /// Sort key for the PINNED section. Defaults to `.manual` so the
     /// drag-and-drop order is honoured ; users can pick any other key
     /// from the menu in the section header to fall back to a
@@ -149,7 +158,7 @@ public struct LibraryView: View {
         }
     }
 
-    enum SortKey: String, CaseIterable, Identifiable {
+    enum SortKey: String, CaseIterable, Identifiable, SortMenuKey {
         case lastOpened, name, createdAt, updatedAt, publishedAt
         var id: String { rawValue }
         var label: LocalizedStringKey {
@@ -195,11 +204,6 @@ public struct LibraryView: View {
             case .publishedAt: "paperplane"
             }
         }
-    }
-
-    private var bulkDeleteConfirmTitle: String {
-        let n = selectedIds.count
-        return "Delete \(n) item\(n == 1 ? "" : "s")?"
     }
 
     @ViewBuilder
@@ -282,40 +286,17 @@ public struct LibraryView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             if !store.items.isEmpty {
-                Button(editMode == .active ? "Done" : "Select") {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        if editMode == .active {
-                            editMode = .inactive
-                            selectedIds.removeAll()
-                        } else {
-                            editMode = .active
-                        }
-                    }
-                }
-                .tint(.primary)
+                SelectionModeButton(selection: $selection)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            if editMode != .active && !store.items.isEmpty {
+            if !selection.isActive && !store.items.isEmpty {
                 sortMenuButton
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            if editMode == .active {
-                // In edit mode the trailing slot becomes the
-                // primary bulk-delete action. Bottom-bar placement
-                // collides with the TabView's search bubble, so we
-                // surface the action up here.
-                Button(role: .destructive) {
-                    showingBulkDeleteConfirm = true
-                } label: {
-                    Label(
-                        selectedIds.isEmpty ? "Delete" : "Delete (\(selectedIds.count))",
-                        systemImage: "trash"
-                    )
-                }
-                .tint(.red)
-                .disabled(selectedIds.isEmpty)
+            if selection.isActive {
+                DeleteSelectionButton(selection: selection) { showingBulkDeleteConfirm = true }
             } else {
                 Button {
                     showingSettings = true
@@ -328,23 +309,6 @@ public struct LibraryView: View {
                 .accessibilityLabel("Settings")
             }
         }
-    }
-
-    /// Conditional selection binding — we only let the List track
-    /// selection while edit mode is active. Outside of it,
-    /// `selectedIds` is forced to empty (writes are dropped), which
-    /// prevents the iOS 26 default behaviour of leaving a
-    /// NavigationLink-pushed row visually "focused" after the user
-    /// pops back. Extracted as a computed property because inlining
-    /// the `Binding(get:set:)` in `List(selection:)` blows past Swift's
-    /// type-checker timeout budget on iOS 26 SDK.
-    private var selectionBinding: Binding<Set<String>> {
-        Binding(
-            get: { editMode == .active ? selectedIds : [] },
-            set: { newValue in
-                if editMode == .active { selectedIds = newValue }
-            }
-        )
     }
 
     /// Single binding for the "Bind to a book" sheet — needs to be a
@@ -366,7 +330,7 @@ public struct LibraryView: View {
     /// `onChange/onReceive` notifications.
     @ViewBuilder
     private var stackContent: some View {
-        List(selection: selectionBinding) {
+        List(selection: $selection.rows) {
             listContent
         }
         .listStyle(.insetGrouped)
@@ -375,13 +339,9 @@ public struct LibraryView: View {
         // inherit the `.tint(.primary)` set just before the rename
         // alert later in the chain and render white.
         .tint(settings.accentColor)
-        .environment(\.editMode, $editMode)
+        .environment(\.editMode, $selection.editMode)
         .navigationTitle(greeting)
         .navigationBarTitleDisplayMode(.large)
-        // iOS 26 : let the list edges fade under the large title and
-        // the bottom accessory bar so the chrome floats above the
-        // content instead of slamming a solid bar over it.
-        .scrollEdgeEffectStyle(.soft, for: .all)
         .databaseDeleteDialog(pending: $pendingBookDeletion, store: store)
         .shelfDeleteDialog(pending: $pendingShelfDeletion, store: store)
         .toolbar { toolbarContent }
@@ -390,7 +350,8 @@ public struct LibraryView: View {
         // présente, et la section de sauvegarde a besoin de l'API pour
         // écrire l'archive. Sans cette ligne le bouton reste grisé.
         .sheet(isPresented: $showingSettings) {
-            SettingsView().environment(store)
+            SettingsView(renderingSheet: AnyView(DefaultRenderingSheet().environment(store)))
+                .environment(store)
         }
         // Ouverture déterministe pour les tests UI : atteindre les réglages
         // demanderait sinon de traverser un menu déroulant, notoirement
@@ -412,19 +373,8 @@ public struct LibraryView: View {
                 .environment(store)
                 .presentationDetents([.large])
         }
-        // Native confirmation dialog before the bulk delete fires —
-        // matches the Apple Notes / Mail pattern (slide-up sheet
-        // anchored to the row that triggered it).
-        .confirmationDialog(
-            bulkDeleteConfirmTitle,
-            isPresented: $showingBulkDeleteConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Delete", role: .destructive) { deleteSelected() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("They'll move to the trash.")
-        }
+        .deleteSelectionDialog(isPresented: $showingBulkDeleteConfirm, count: selection.ids.count,
+                               delete: deleteSelected)
         // Single typed destination for both leaves and shelves so
         // every drill-in goes through `path` — previously shelves
         // were closure-pushed, which broke the swipe-back from a
@@ -435,8 +385,9 @@ public struct LibraryView: View {
             switch route {
             case .leaf(let leafId):
                 if let api = store.api {
-                    LeafView(vm: tabManager.open(leafId: leafId, api: api),
-                             onDisappear: store.load)
+                    // Home, recents, shelves, deep links and the tab
+                    // switcher all land here: a leaf of a book pages.
+                    OpenedLeaf(leafId: leafId, api: api, onDisappear: store.load)
                         .navigationTransition(.zoom(sourceID: leafId, in: docZoom))
                 }
             case .shelf(let shelfId):
@@ -500,8 +451,8 @@ public struct LibraryView: View {
             // push — otherwise the row that was just navigated to stays
             // visually "focused" (lighter background) until the next
             // unrelated tap.
-            if newPath.isEmpty && editMode != .active && !selectedIds.isEmpty {
-                selectedIds.removeAll()
+            if newPath.isEmpty && !selection.isActive && !selection.ids.isEmpty {
+                selection.ids.removeAll()
             }
         }
         // Rename alert — native iOS style. `.tint(.primary)` is
@@ -521,8 +472,8 @@ public struct LibraryView: View {
         // transitions; this catches the cases where SwiftUI rebuilt
         // the home with a non-empty selection already.
         .task {
-            if editMode != .active && !selectedIds.isEmpty {
-                selectedIds.removeAll()
+            if !selection.isActive && !selection.ids.isEmpty {
+                selection.ids.removeAll()
             }
         }
     }
@@ -542,6 +493,12 @@ public struct LibraryView: View {
     /// date in `markOpened`) and resolves each id against the live
     /// store metadata. Deleted docs naturally drop out of the strip.
     /// Capped at the user's recent-count setting.
+    /// The Pinned section shows when something is pinned and the user has
+    /// not hidden it from the Show menu.
+    static func showsPinnedSection(hasPinned: Bool, hiddenByUser: Bool) -> Bool {
+        hasPinned && !hiddenByUser
+    }
+
     /// The PINNED section, extracted out of `listContent` because the
     /// inline expression became too complex for the SwiftUI type
     /// checker once the section gained its own sort menu and
@@ -549,8 +506,11 @@ public struct LibraryView: View {
     /// `@ViewBuilder` flattens it cleanly.
     @ViewBuilder
     private var pinnedSection: some View {
-        if !sortedPinnedLeaves.isEmpty, store.api != nil {
+        if Self.showsPinnedSection(hasPinned: !sortedPinnedLeaves.isEmpty,
+                                   hiddenByUser: hidePinnedSection),
+           store.api != nil {
             Section {
+                if !pinnedCollapsed {
                 ForEach(sortedPinnedLeaves, id: \.id) { doc in
                     NavigationLink(value: LibraryRoute.leaf(doc.id)) {
                         LibraryRow(item: .leaf(doc), store: store)
@@ -573,9 +533,11 @@ public struct LibraryView: View {
                 // produce a reorder the next `load()` would immediately
                 // overwrite with the date / name ordering.
                 .onMove(perform: pinnedMoveHandler)
+                }
             } header: {
                 pinnedSectionHeader
             }
+            .onChange(of: pinnedCollapsed) { _, folded in pinnedCollapsedStored = folded }
         }
     }
 
@@ -644,8 +606,31 @@ public struct LibraryView: View {
     /// mode is marked with a checkmark.
     private var pinnedSectionHeader: some View {
         HStack {
-            SectionHeader(title: "Pinned")
+            Button {
+                Haptic.tap()
+                withAnimation(.smooth(duration: 0.35)) { pinnedCollapsed.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    SectionHeader(title: "Pinned")
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(pinnedCollapsed ? 0 : 90))
+                    if pinnedCollapsed {
+                        Text("\(sortedPinnedLeaves.count)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Pinned"))
+            .accessibilityValue(pinnedCollapsed ? Text("Collapsed") : Text("Expanded"))
+            .accessibilityHint(Text("Shows or hides the pinned leaves"))
             Spacer()
+            if !pinnedCollapsed {
             Menu {
                 Section("Sort by") {
                     ForEach(PinnedSortKey.allCases) { key in
@@ -687,6 +672,7 @@ public struct LibraryView: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
+            }
         }
     }
 
@@ -757,10 +743,9 @@ public struct LibraryView: View {
     }
 
     private func deleteSelected() {
-        let toDelete = store.items.filter { selectedIds.contains($0.id) }
+        let toDelete = store.items.filter { selection.ids.contains($0.id) }
         withAnimation(.easeInOut(duration: 0.2)) {
-            selectedIds.removeAll()
-            editMode = .inactive
+            selection.leave()
         }
         // One FFI call for the whole selection. Looping here meant a full
         // library reload per item — the list visibly stuttered its way

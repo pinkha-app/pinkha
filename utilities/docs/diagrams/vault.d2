@@ -1,0 +1,12 @@
+direction: down
+app: "The app\nSwiftUI over the same Rust core" {class: reader}
+store: "MarkdownVaultStore\nsame contract as the SQLite stores\nphase 1 · merged" {class: source}
+index: "SQLite\nan index only\nrebuilt from the files" {class: detail; shape: cylinder}
+vault: "The vault · a folder of Markdown\nShelf/Leaf.md · Book/*.base\n.trash/ is the Compost" {class: data; shape: page}
+sync: "iCloud Drive\nor a folder the user picks" {class: data; shape: cloud}
+obsidian: "Obsidian, a text editor,\nthe Files app" {class: person}
+app -> store: "phase 2 · in progress" {class: arrow}
+store -> vault: "writes;\nnever deletes" {class: arrow-gold}
+store -> index: "keeps current" {class: arrow}
+vault -> sync: "lives in" {class: arrow}
+obsidian -> vault: "same files" {class: arrow}

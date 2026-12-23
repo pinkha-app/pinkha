@@ -1,0 +1,23 @@
+direction: down
+app: "The app\nSwiftUI · iPhone and iPad\nsix Swift packages, no data logic" {class: reader}
+ffi: "UniFFI bridge\nPinkhaApi · one call per user action\nlarge values cross as JSON" {class: tool}
+core: "The Rust core" {
+  class: group
+  application: "Use cases\nleaves · books · shelves · search\nshare · trash · verses" {class: source}
+  domain: "Domain\nLeaf, Block, Book, Shelf\npure types, no storage" {class: data}
+  chaqaq: "chaqaq\nrich text engine\npublished on crates.io" {class: data}
+  application -> domain: "uses" {class: arrow}
+  domain -> chaqaq: "re-exports" {class: arrow}
+}
+db: "SQLite on the device\nthe library today\nWAL, soft delete, migrations" {class: data; shape: cylinder}
+icloud: "iCloud Drive\nsnapshots every 6 hours\nand the cover images" {class: data; shape: cloud}
+outside: "Outside services, all optional" {
+  class: group
+  proxy: "notion-proxy\nAWS Lambda · keeps the\nNotion secret out of the app" {class: detail}
+  ont: "ontbible.com/corpus/\nLa Bible ONT verses" {class: detail}
+}
+app -> ffi: "calls" {class: arrow}
+ffi -> core: "" {class: arrow}
+core -> db: "reads and writes" {class: arrow-gold}
+db -> icloud: "on going to the background" {class: arrow}
+core -> outside: "Notion import,\nverse blocks" {class: arrow}

@@ -29,6 +29,21 @@ public extension PinkhaApi {
         return try BookFfi.decode(fromJson: json)
     }
 
+    /// What binding the leaf to the book would do, its cells decoded.
+    func previewBinding(bookId: String, leafId: String) throws -> LeafBindingPreview {
+        let preview = try previewLeafBinding(bookId: bookId, leafId: leafId)
+        let decoder = JSONDecoder()
+        return LeafBindingPreview(
+            alreadyBound: preview.alreadyBound,
+            values: try decoder.decode(
+                [String: PropertyValueFfi].self, from: Data(preview.valuesJson.utf8)),
+            leftBehind: try preview.leftBehind.map { cell in
+                LeafBindingPreview.LeftBehind(
+                    column: cell.column,
+                    value: try decoder.decode(PropertyValueFfi.self, from: Data(cell.valueJson.utf8)))
+            })
+    }
+
     /// Entries returned by a view query (filters + sorts applied server-side).
     func queryBook(bookId: String, viewId: String) throws -> [EntryFfi] {
         let json = try queryBookJson(bookId: bookId, viewId: viewId)
@@ -109,7 +124,7 @@ public enum TypedFfiError {
     }
 }
 
-private extension Decodable {
+extension Decodable {
     /// Decodes `Self` from a JSON `String`. Maps both bad UTF-8 and decode
     /// failures to `PinkhaError.Storage` so callers can route them through
     /// the existing `tryCatch(into:)` / `errorAlert` path.
@@ -123,4 +138,23 @@ private extension Decodable {
             throw TypedFfiError.decodeFailure(error, type: Self.self)
         }
     }
+}
+
+/// `LeafBindingPreviewFfi` with its JSON decoded.
+public struct LeafBindingPreview: Equatable {
+    /// A cell of the current row the new book has no column for.
+    public struct LeftBehind: Equatable {
+        public let column: String
+        public let value: PropertyValueFfi
+
+        public init(column: String, value: PropertyValueFfi) {
+            self.column = column
+            self.value = value
+        }
+    }
+
+    public let alreadyBound: Bool
+    /// The cells the row would start with, keyed by the new book's columns.
+    public let values: [String: PropertyValueFfi]
+    public let leftBehind: [LeftBehind]
 }

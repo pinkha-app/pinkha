@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/chaqaq", "crates/realm-codec", "crates/pinkha-mcp"]
+members = [".", "crates/chaqaq", "crates/realm-codec", "crates/pinkha-mcp", "crates/publish-api"]
 resolver = "2"
 
 [package]
@@ -14,6 +14,8 @@ crate-type = ["staticlib", "cdylib", "lib"]
 [dependencies]
 chaqaq = { path = "crates/chaqaq" }
 realm-codec = { path = "crates/realm-codec" }
+# Wire contract with the publishing API (utilities/docs/PUBLISH-API.md).
+pinkha-publish-api = { path = "crates/publish-api" }
 chrono = { version = "0.4", features = ["serde"] }
 # Cover images inside a shared `.pinkha` leaf bundle (already in the lockfile).
 base64 = "0.22"
@@ -21,15 +23,36 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
-tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
 # Ordered concurrent page fetches during imports (`stream::buffered`).
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 uniffi = { version = "0.32", features = ["cli"] }
-uuid = { version = "1.23.2", features = ["serde", "v4"] }
+# v5: provisional ids for vault items Pinkha has not written yet (VAULT-FORMAT § 5.2).
+uuid = { version = "1.23.2", features = ["serde", "v4", "v5"] }
+# Search folds accents away (é → e, ḥ → h): Unicode decomposition (NFKD).
+unicode-normalization = "0.1"
+# Vault format: reads `.base` files and frontmatter (YAML 1.2 core schema).
+yaml-rust2 = "0.13"
+# SHA-256 fingerprints of vault files, which Swift recomputes with CryptoKit
+# (PHASE-2-VAULT-APP § 4.3). Already in the tree through rustls.
+ring = "0.17"
 
 [[bin]]
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 
+# The migration to a vault, on a Mac, for dry runs on a copy (PINKHA-CLOUD § 4).
+[[bin]]
+name = "pinkha-migrate"
+path = "src/bin/pinkha-migrate.rs"
+
 [build-dependencies]
 uniffi = { version = "0.32", features = ["build"] }
+
+[dev-dependencies]
+# Property tests for the vault codecs (round trips on arbitrary books and values).
+proptest = "1"
+# A local stand-in for the publishing API in tests (tests/support/publish_mock.rs).
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json"] }
+# Paused clock: retry backoffs run instantly in tests.
+tokio = { version = "1", default-features = false, features = ["test-util"] }

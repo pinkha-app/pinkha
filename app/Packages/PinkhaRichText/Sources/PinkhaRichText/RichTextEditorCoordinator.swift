@@ -7,7 +7,7 @@ import PinkhaCore
 
 /// Coordinator for `RichTextEditor`: UITextView delegate + pill toolbar manager.
 /// Defined at module level to allow extensions in separate files.
-public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
 
     var parent: RichTextEditor
     weak var tv: ExpandingTextView?
@@ -29,6 +29,13 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     /// deviennent des selections de mots et la correction arriere emporte des
     /// lignes entieres. Teste, constate, reverti.
     var refocusSuppressed = false
+    /// The text as the model last had it, during an edit. Ending the edit
+    /// saves only what differs: a row being replaced (an undo turns a list item
+    /// back into text) would otherwise write its old text over the new one.
+    var storedSpans: [InlineTextFfi]?
+    /// The text view took the keyboard before `isFocused` could say so
+    /// (`takesKeyboardOnEntry`): a refresh in between must not take it back.
+    var awaitsFocusBinding = false
     var shiftEnterTyped = false
     var lastSelection = NSRange(location: 0, length: 0)
     // Active typing color without a selection: UIKit resets typingAttributes
@@ -58,6 +65,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     /// Spans already synced with the text view — allows skipping the `spansToAttributed`
     /// recomputation during SwiftUI re-renders where this block's spans have not changed.
     var lastSyncedSpans: [InlineTextFfi]?
+    /// Rendering inputs that can change without any edit to the stored spans.
+    var lastSyncedBaseFont: UIFont?
+    var lastSyncedExtraAttrs: NSDictionary = [:]
     /// Mirror of `parent.blockColor` at last `updateUIView` recompute. Lets us
     /// detect "spans unchanged but block colour changed" — without this guard
     /// the user has to leave and re-enter the leaf for the new block colour to
@@ -89,9 +99,13 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     // The pill toolbar — animated to alpha 0 when a dropdown menu opens
     // (Notes.app style: the toolbar fades while the menu is visible).
     weak var toolbarPill: UIView?
-    /// Floating chip picker for `@`-mentions. Created on first
+    /// Floating chips for `@`-mentions and `/` commands. Created on first
     /// trigger, kept around (hidden) for subsequent triggers.
-    weak var mentionBar: MentionBar?
+    weak var suggestionBar: SuggestionBar?
+    var slashSession: SlashSession?
+    /// The text as the last edit or sync left it: what an edit is compared
+    /// with, to tell a shortcut being completed from text already there.
+    var knownText = ""
     /// Anchors the live mention session. `start` is the offset of
     /// the `@` character, the query is everything typed after it.
     /// `nil` when no mention is in progress.
@@ -149,21 +163,12 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     /// Lecture sans traverser la frontière de processus.
     var cachedPasteboardHasStrings: Bool { pasteboardHasStrings }
 
-    @objc func handleLongPressSelection(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
-        parent.onLongPressSelection?()
-    }
-
-    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        true
-    }
-
     func placeholder() -> NSAttributedString {
         guard parent.isEnabled else { return NSAttributedString(string: "") }
+        let layout = parent.placeholderTakesTextLayout ? parent.extraAttrs ?? [:] : [:]
         return NSAttributedString(string: parent.placeholder,
-                                  attributes: [.foregroundColor: UIColor.tertiaryLabel,
-                                               .font: parent.baseFont])
+                                  attributes: layout.merging([.foregroundColor: UIColor.tertiaryLabel,
+                                                              .font: parent.baseFont]) { _, own in own })
     }
 
     // ── UITextViewDelegate ────────────────────────────────────────────────────
@@ -173,7 +178,12 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
         // L'utilisateur revient dans un bloc : l'intention de fermeture est
         // caduque.
         refocusSuppressed = false
-        parent.isFocused = true
+        if awaitsFocusBinding {
+            // Inside a SwiftUI update, where a state write is dropped.
+            DispatchQueue.main.async { [weak self] in self?.parent.isFocused = true }
+        } else {
+            parent.isFocused = true
+        }
         rememberSelection(tv.selectedRange, length: tv.attributedText.length)
         // Default foreground: block-level colour when set, otherwise the
         // standard label colour. This is what newly typed text inherits.
@@ -188,7 +198,23 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
             ])
         }
         tv.typingAttributes = [.font: parent.baseFont, .foregroundColor: defaultForeground]
+        tv.typingAttributes.merge(parent.extraAttrs ?? [:]) { _, new in new }
+        knownText = tv.text ?? ""
+        storedSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
         updateToolbar()
+    }
+
+    /// See `RichTextEditor.takesKeyboardOnEntry`.
+    func takeKeyboard() {
+        guard let tv else { return }
+        awaitsFocusBinding = true
+        guard tv.becomeFirstResponder() else {
+            // The usual path (`isFocused`) will do it.
+            awaitsFocusBinding = false
+            return
+        }
+        let end = tv.textStorage.length
+        tv.selectedRange = NSRange(location: min(parent.focusCursorAt ?? end, end), length: 0)
     }
 
     public func textViewDidChangeSelection(_ tv: UITextView) {
@@ -198,6 +224,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
         } else {
             cleanRememberedIfStillEmpty(tv)
         }
+        closeSlashMenuIfCaretLeft(tv)
         updateToolbar()
         updateUndoRedoButtons()
         // If the user closed a menu (tap in text → selection changed),
@@ -209,6 +236,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     }
 
     public func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        if slashMenuConsumes(text, replacing: range) { return false }
         // Backspace on an empty block → delete the block
         if text.isEmpty, range == NSRange(location: 0, length: 0), tv.text.isEmpty {
             isDeleting = true
@@ -221,7 +249,12 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
             isDeleting = true
             let currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
             DispatchQueue.main.async { [weak self] in
-                self?.parent.onMergeAvecPrecedent?(currentSpans)
+                guard let self else { return }
+                let removed = self.parent.onMergeAvecPrecedent?(currentSpans) ?? false
+                // When the block stays (the merge was refused), it is still
+                // being edited: leaving the flag up would skip the save on
+                // the next end of editing.
+                if !removed { self.isDeleting = false }
             }
             return false
         }
@@ -260,6 +293,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     public func textViewDidEndEditing(_ tv: UITextView) {
         isEditing = false
         parent.isFocused = false
+        endSlashSession()
         guard !isDeleting else { return }
         // If the UITextView is being detached from the view hierarchy (a
         // structural mutation like indent/outdent shrank the parent's array
@@ -269,7 +303,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
         // placeholder restore in that case; the new view that replaces this
         // one will render the correct content from the fresh array.
         guard tv.window != nil else { return }
-        save(attributedToSpans(tv.attributedText, police: parent.baseFont))
+        let current = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        if current != storedSpans { save(current) }
         // Use the UITextView's own state instead of reading `parent.spans` —
         // the latter accesses an indexed Binding that may also be stale even
         // when the window check above let us through (e.g. SwiftUI between
@@ -350,13 +385,26 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
 
     public func textViewDidChange(_ tv: UITextView) {
         let text = tv.text ?? ""
+        let previousText = knownText
+        knownText = text
+        // A typed space must widen like the others, and a letter typed after
+        // a space must not inherit its width. Attribute-only: the selection
+        // stays, and no change notification follows. Not during a composition
+        // (marked text): touching the storage would disturb the IME.
+        if tv.markedTextRange == nil {
+            applyWordSpacing(parent.extraAttrs ?? [:], to: tv.textStorage)
+        }
 
         // Extract styled spans up front so the shortcut path can keep
         // bold/italic on the trailing content (e.g. `# **Hello**` →
         // H1 with the bold preserved).
         var currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
-        if let shortcut = markdownShortcut(for: text, spans: currentSpans) {
-            parent.onConvert?(shortcut)
+        if let convert = parent.onConvert, tv.markedTextRange == nil,
+           let shortcut = typedMarkdownShortcut(from: previousText, to: text, spans: currentSpans) {
+            endSlashSession()
+            let caret = max(0, tv.selectedRange.location - shortcut.prefixLength)
+            removeTypedCharacters(NSRange(location: 0, length: shortcut.prefixLength), from: tv, caret: caret)
+            convert(TypedConversion(typed: shortcut.typed, content: shortcut.content, caret: caret))
             return
         }
 
@@ -378,9 +426,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
         // block that has an external `pinkha://` link — those are
         // typed via the `@`-mention picker and we want them to stay
         // inline.
-        if let url = soleURLForAutoEmbed(in: currentSpans) {
+        if let convert = parent.onConvert, let url = soleURLForAutoEmbed(in: currentSpans) {
             Haptic.soft()
-            parent.onConvert?(.embed(url: url))
+            removeTypedCharacters(NSRange(location: 0, length: tv.textStorage.length), from: tv, caret: 0)
+            convert(TypedConversion(typed: currentSpans, content: .embed(url: url), caret: 0))
             return
         }
 
@@ -390,6 +439,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
         // doc replaces the `@` with a `pinkha://leaf/{id}` link
         // carrying the doc's title.
         offerMentionIfTriggered(tv)
+        updateSlashMenu(in: tv, previousText: previousText)
 
         // save() = update parent.spans + call onSaveSpans → vm.saveBlock → capture the burst anchor for undo.
         // Called on every keystroke so that canUndo is true from the first character.
@@ -477,7 +527,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
         mentionSession = MentionSession(
             start: cursor - 1, queryLength: 0, candidates: candidates,
         )
-        showMentionBar(with: candidates, in: tv)
+        showMentions(candidates)
     }
 
     /// Mirrors the user's editing on top of the session: extends the
@@ -518,7 +568,21 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
             queryLength: queryLength,
             candidates: session.candidates,
         )
-        mentionBar?.setCandidates(Array(filtered.prefix(20)))
+        showMentions(filtered)
+    }
+
+    /// At most 20 chips. None matching leaves the bar empty rather than
+    /// closed: deleting a letter brings the chips back.
+    private func showMentions(_ candidates: [MentionCandidate]) {
+        let shown = Array(candidates.prefix(20))
+        showSuggestionBar(
+            shown.map { .init(title: $0.title, symbol: "doc.text") },
+            highlighted: nil,
+            onPick: { [weak self] index in
+                guard shown.indices.contains(index) else { return }
+                self?.commitMention(shown[index])
+            },
+            onDismiss: { [weak self] in self?.endMentionSession() })
     }
 
     /// Installs (or reveals) the floating bar above the keyboard
@@ -529,39 +593,44 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     /// Living in the same window as the pill avoids the cross-
     /// window conversion mess we hit earlier (the keyboard's
     /// `UITextEffectsWindow` is opaque to the app window).
-    private func showMentionBar(with candidates: [MentionCandidate],
-                                 in tv: UITextView) {
+    func showSuggestionBar(_ chips: [SuggestionBar.Chip], highlighted: Int?,
+                           onPick: @escaping (Int) -> Void, onDismiss: @escaping () -> Void) {
         guard let pill = toolbarPill, let container = pill.superview else { return }
-        let bar: MentionBar
-        if let existing = mentionBar {
+        let bar: SuggestionBar
+        if let existing = suggestionBar {
             bar = existing
         } else {
-            let new = MentionBar()
-            new.translatesAutoresizingMaskIntoConstraints = true
-            new.autoresizingMask = [.flexibleWidth]
-            container.addSubview(new)
-            mentionBar = new
-            bar = new
+            bar = SuggestionBar()
+            bar.translatesAutoresizingMaskIntoConstraints = true
+            bar.isHidden = true
+            container.addSubview(bar)
+            suggestionBar = bar
         }
-        bar.onPick = { [weak self] candidate in
-            guard let self else { return }
-            self.commitMention(candidate)
-        }
-        bar.setCandidates(Array(candidates.prefix(20)))
-        // Position the bar just above the pill (which sits in the
-        // container with a small vertical margin). Height = 44.
-        let barHeight: CGFloat = 44
+        bar.onPick = onPick
+        bar.onDismiss = onDismiss
+        // Just above the pill, which sits in the container with a small margin.
         let gap: CGFloat = 4
         bar.frame = CGRect(
             x: 0,
-            y: pill.frame.minY - barHeight - gap,
+            y: pill.frame.minY - SuggestionBar.height - gap,
             width: container.bounds.width,
-            height: barHeight,
-        )
+            height: SuggestionBar.height)
+        bar.setChips(chips, highlighted: highlighted)
         container.bringSubviewToFront(bar)
+        guard bar.isHidden || bar.alpha < 1 else { return }
         bar.isHidden = false
-        bar.alpha = 0
         UIView.animate(withDuration: 0.15) { bar.alpha = 1 }
+    }
+
+    func hideSuggestionBar() {
+        guard let bar = suggestionBar, !bar.isHidden else { return }
+        UIView.animate(withDuration: 0.15) {
+            bar.alpha = 0
+        } completion: { [weak self] _ in
+            // Shown again before the fade ended.
+            guard self?.mentionSession == nil, self?.slashSession?.isOpen != true else { return }
+            bar.isHidden = true
+        }
     }
 
     /// Replaces the `@…` token by the candidate's title styled as a
@@ -601,6 +670,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
         tv.textStorage.beginEditing()
         tv.textStorage.setAttributedString(m)
         tv.textStorage.endEditing()
+        knownText = tv.text ?? ""
         let newCursor = replaceRange.location
             + (candidate.title as NSString).length
         tv.selectedRange = NSRange(location: newCursor, length: 0)
@@ -612,13 +682,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
 
     /// Tears down the active session and hides the bar.
     func endMentionSession() {
+        guard mentionSession != nil else { return }
         mentionSession = nil
-        guard let bar = mentionBar else { return }
-        UIView.animate(withDuration: 0.15) {
-            bar.alpha = 0
-        } completion: { _ in
-            bar.isHidden = true
-        }
+        hideSuggestionBar()
     }
 
     /// Returns the URL when the block's spans collapse to a single
@@ -674,6 +740,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate, UIGe
     // ── Save ──────────────────────────────────────────────────────────────────
 
     func save(_ spans: [InlineTextFfi]) {
+        storedSpans = spans
         // When `onSaveSpans` is wired (block editors), prefer the ID-safe
         // callback path: the VM looks up the block by ID, updates its `spans`,
         // and the observation re-renders the editor. Writing

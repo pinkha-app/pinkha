@@ -15,6 +15,15 @@ public struct BooksHomeView: View {
     @State private var pendingDeletion: BookMetaFfi?
 
     @Bindable public var store: PinkhaStore
+    @Environment(AppSettings.self) private var settings
+
+    /// The Books tab's sort, remembered apart from the Library's.
+    @AppStorage("books.sortKey") private var sortKeyRaw: String = BooksSortKey.default.rawValue
+    @AppStorage("books.sortAsc") private var sortAscending: Bool = false
+
+    private var sortKey: BooksSortKey {
+        BooksSortKey(rawValue: sortKeyRaw) ?? .default
+    }
 
     /// Book to open once the list is on screen — App Store screenshots
     /// only (`--store-screenshots --screen book`, PRO-164). The rows push
@@ -47,13 +56,13 @@ public struct BooksHomeView: View {
                     } else {
                         Section {
                             if let api = store.api {
-                                ForEach(store.books, id: \.id) { db in
+                                ForEach(sortedBooks, id: \.id) { db in
                                     NavigationLink(destination:
                                         BookView(bookId: db.id, api: api,
                                                      onDisappear: store.load)
                                             .navigationTransition(.zoom(sourceID: db.id, in: dbZoom))
                                     ) {
-                                        BookRow(db: db)
+                                        BookRow(db: db, dateIso: sortKey.displayDate(of: db))
                                     }
                                     .matchedTransitionSource(id: db.id, in: dbZoom)
                                     .swipeActions(edge: .trailing) {
@@ -65,6 +74,10 @@ public struct BooksHomeView: View {
                                         .tint(.red)
                                     }
                                 }
+                                // Drag to reorder exists only in Manual: under
+                                // any other key the next load would put the
+                                // row straight back.
+                                .onMove(perform: moveHandler)
                             } else {
                                 ProgressView()
                             }
@@ -76,9 +89,11 @@ public struct BooksHomeView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Books")
             .navigationBarTitleDisplayMode(.large)
-            // iOS 26 : soft edge fade under the large nav title and the tab
-            // accessory bar — matches the Library home and the system look.
-            .scrollEdgeEffectStyle(.soft, for: .all)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if !store.books.isEmpty { sortMenuButton }
+                }
+            }
             .databaseDeleteDialog(pending: $pendingDeletion, store: store)
             .navigationDestination(item: $openedBookId) { id in
                 if let api = store.api {
@@ -96,10 +111,48 @@ public struct BooksHomeView: View {
     }
 }
 
+// ── Sort ──────────────────────────────────────────────────────────────────────
+
+extension BooksHomeView {
+    /// The books in the chosen order, sorted by Rust.
+    private var sortedBooks: [BookMetaFfi] {
+        store.sortedBooks(by: sortKey.ffi, ascending: sortAscending)
+    }
+
+    private var moveHandler: ((IndexSet, Int) -> Void)? {
+        guard sortKey.allowsReordering else { return nil }
+        return { source, destination in
+            var ids = sortedBooks.map(\.id)
+            ids.move(fromOffsets: source, toOffset: destination)
+            store.setBooksManualOrder(orderedIds: ids)
+        }
+    }
+
+    /// The Library's sort menu, same place, same rows: the shared
+    /// `SortMenuSections`, without Group by (a book list has no groups).
+    private var sortMenuButton: some View {
+        Menu {
+            SortMenuSections(
+                key: Binding(get: { sortKey }, set: { sortKeyRaw = $0.rawValue }),
+                ascending: $sortAscending,
+                showsOrder: sortKey.hasDirection,
+                accent: settings.accentColor)
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+        }
+        // Neutral chrome, as the Library's: not the tab's accent.
+        .tint(.primary)
+        .accessibilityLabel("Sort")
+        .accessibilityIdentifier("booksSortMenu")
+    }
+}
+
 // ── Row ───────────────────────────────────────────────────────────────────────
 
 private struct BookRow: View {
     let db: BookMetaFfi
+    /// The date the list is sorted by (`BooksSortKey.displayDate`).
+    let dateIso: String
 
     public var body: some View {
         HStack(spacing: 12) {
@@ -109,7 +162,7 @@ private struct BookRow: View {
                     if db.titlePlain.isEmpty { Text("Untitled") } else { Text(db.titlePlain) }
                 }
                     .font(.body.weight(.medium))
-                if let date = formattedDate(db.updatedAt) {
+                if let date = formattedDate(dateIso) {
                     Text(date).font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -123,8 +176,7 @@ private struct BookRow: View {
     @ViewBuilder
     private var iconView: some View {
         if let icon = db.icon, !icon.isEmpty {
-            Text(icon)
-                .font(.title2)
+            IconView(icon: icon, textStyle: .title2)
                 .frame(width: 34, height: 34)
         } else {
             Image(systemName: "book")

@@ -8,15 +8,27 @@ import PinkhaCore
 // `ThemeOptionsViewModel` surface (cf.
 // `utilities/docs/BOOKS-READER-SETTINGS-RE.md`) :
 //   • Header : X (discard) — title — ✓ (commit)
-//   • Live preview (top ~30 %) rendered with every current setting
-//   • "Texte" section : Police picker row + Gras toggle
+//   • Live preview, PINNED above the controls (only the controls scroll),
+//     at most ~30 % of the sheet, set by the leaf's renderer
+//     (`ReaderThemePreview`) with every setting being edited
+//   • "Thèmes" section : one swatch per theme, in its paper and ink
+//   • "Texte" section : text size (a slider on the same value and grid as
+//     the « Themes & Settings » sheet's A− / A+), Police picker row + Gras
+//     toggle
 //   • "Accessibilité et options de présentation" section : master
 //     toggle gates 4 sliders (line / character / word spacing + margins)
 //   • Justifier le texte toggle
 //   • Reset Theme link (restores the snapshot taken on open)
+//   • « Apply to All Leaves » : what the sheet shows becomes the default,
+//     and every leaf's own customization is dropped (after a confirmation)
 //
-// All state is currently SwiftUI-local — Rust persistence on
-// `BookTheme`-mirror fields lands in a follow-up commit (PRO-62 step 5).
+// The size and the theme sit here, under the pinned preview, because
+// changing them anywhere else meant changing them blind.
+//
+// Two callers, named by `RenderingScope`: a leaf's « Aa » sheet (LeafView,
+// bindings persisted on the leaf through the Rust reader settings API) and
+// Settings → Rendering (`DefaultRenderingSheet`, bindings on the app-wide
+// default in AppSettings).
 
 public struct ReaderThemeCustomizationSheet: View {
 
@@ -25,17 +37,20 @@ public struct ReaderThemeCustomizationSheet: View {
     @Binding var fontFamily: String
     @Binding var bold: Bool
     @Binding var lineSpacing: Double     // 0.8 … 2.4 (default 1.4)
+    @Binding var paragraphSpacing: Double // 0.0 … 1.5 em (default 0.6)
     @Binding var letterSpacing: Double   // -0.05 … +0.20 (default 0.0)
     @Binding var wordSpacing: Double     // -0.10 … +0.30 (default 0.0)
     @Binding var marginScale: Double     // 0.0 … 0.6 (default 0.0)
     @Binding var justify: Bool
     @Binding var customLayoutEnabled: Bool
+    @Binding var fontScale: Double        // 0.7 … 1.6 (default 1.0)
 
-    /// Plain-text sample rendered in the live preview. Apple Books
-    /// uses the current book's actual prose ; we pass the leaf's
-    /// title + first paragraphs. Falls back to the canned sample
-    /// when the leaf is empty.
-    let leafPreviewText: String
+    /// A leaf or the app-wide default: the title, the line saying what a
+    /// change reaches, and the preview's paragraphs (the leaf's own prose as
+    /// Apple Books shows the book's, or the sample when there is no leaf).
+    let scope: RenderingScope
+    /// The blocks the preview renders; the sample when `nil`.
+    let previewContent: ReaderPreviewContent?
     /// True when the current settings differ from the theme's
     /// factory defaults — drives the Reset button's enabled state
     /// (Apple Books pattern : Reset is greyed out when there's
@@ -58,6 +73,22 @@ public struct ReaderThemeCustomizationSheet: View {
     /// Text", "San Francisco") when the user hasn't picked a custom
     /// font, else the custom font's name.
     let themeFontDisplayName: String
+    /// The theme the preview renders — the leaf's own, or the one it
+    /// inherits — and so the swatch that wears the ring.
+    let readerTheme: AppSettings.Theme
+    /// True when the leaf renders its themes' dark palettes: the swatches
+    /// show the palette a choice would actually give.
+    let themeIsDarkVariant: Bool
+    let themeOptions: [ReaderThemeOption]
+    /// `nil` hides the Themes section.
+    let onSelectTheme: ((AppSettings.Theme) -> Void)?
+
+    /// How many leaves « Apply to All Leaves » would reach, for its
+    /// confirmation.
+    let applyToAllLeafCount: Int
+    /// Makes the shown settings the default and drops every leaf's own;
+    /// returns how many leaves had some. `nil` hides the button.
+    let onApplyToAll: (() -> UInt32?)?
 
     let availableFonts: [String]
     let onCommit: () -> Void
@@ -65,20 +96,29 @@ public struct ReaderThemeCustomizationSheet: View {
     let onReset: () -> Void
 
     public init(
+        scope: RenderingScope,
+        previewContent: ReaderPreviewContent? = nil,
         fontFamily: Binding<String>,
         bold: Binding<Bool>,
         lineSpacing: Binding<Double>,
+        paragraphSpacing: Binding<Double>,
         letterSpacing: Binding<Double>,
         wordSpacing: Binding<Double>,
         marginScale: Binding<Double>,
         justify: Binding<Bool>,
         customLayoutEnabled: Binding<Bool>,
-        leafPreviewText: String,
         canReset: Bool,
         previewBackground: Color,
         previewForeground: Color,
         themeFontFamily: String? = nil,
         themeFontDisplayName: String = "System",
+        fontScale: Binding<Double> = .constant(1),
+        readerTheme: AppSettings.Theme = .original,
+        themeIsDarkVariant: Bool = false,
+        themeOptions: [ReaderThemeOption] = [],
+        onSelectTheme: ((AppSettings.Theme) -> Void)? = nil,
+        applyToAllLeafCount: Int = 0,
+        onApplyToAll: (() -> UInt32?)? = nil,
         availableFonts: [String] = ReaderThemeCustomizationSheet.bundledFonts,
         onCommit: @escaping () -> Void,
         onDiscard: @escaping () -> Void,
@@ -87,17 +127,26 @@ public struct ReaderThemeCustomizationSheet: View {
         self._fontFamily = fontFamily
         self._bold = bold
         self._lineSpacing = lineSpacing
+        self._paragraphSpacing = paragraphSpacing
         self._letterSpacing = letterSpacing
         self._wordSpacing = wordSpacing
         self._marginScale = marginScale
         self._justify = justify
         self._customLayoutEnabled = customLayoutEnabled
-        self.leafPreviewText = leafPreviewText
+        self.scope = scope
+        self.previewContent = previewContent
         self.canReset = canReset
         self.previewBackground = previewBackground
         self.previewForeground = previewForeground
         self.themeFontFamily = themeFontFamily
         self.themeFontDisplayName = themeFontDisplayName
+        self._fontScale = fontScale
+        self.readerTheme = readerTheme
+        self.themeIsDarkVariant = themeIsDarkVariant
+        self.themeOptions = themeOptions
+        self.onSelectTheme = onSelectTheme
+        self.applyToAllLeafCount = applyToAllLeafCount
+        self.onApplyToAll = onApplyToAll
         self.availableFonts = availableFonts
         self.onCommit = onCommit
         self.onDiscard = onDiscard
@@ -107,43 +156,62 @@ public struct ReaderThemeCustomizationSheet: View {
     /// Le sélecteur se déplie DANS la carte, comme Books : pas d'écran
     /// poussé ni de sheet. Le chevron pivote de « › » à « ⌄ ».
     @State private var fontPickerExpanded = false
+    @State private var confirmingApplyToAll = false
+    /// What the last « Apply to All Leaves » reset, shown under the button.
+    @State private var lastAppliedCount: UInt32?
 
     public var body: some View {
-        // Apple Books pattern : the preview surface and the header
-        // sit on the THEME's background colour, extending edge-to-
-        // edge from the top of the sheet down to the first section.
-        // The rest of the sheet (Texte / Accessibilité / Reset) uses
-        // a separate, neutral background. We achieve this by giving
-        // the preview area a `.background(previewBackground)` that
-        // ignores horizontal safe area, then a divider into the
-        // sections area which sits on `systemBackground`.
-        VStack(spacing: 0) {
+        // The preview sits OUTSIDE the scroll view, so it is pinned. Inside,
+        // it scrolled away with the settings and vanished at the very moment
+        // the slider that changes it was being moved. A preview one has to
+        // scroll back up to see is not a preview.
+        GeometryReader { proxy in
             VStack(spacing: 0) {
-                header
-                preview
-                    .padding(.bottom, 18)
-            }
-            .background(previewBackground.ignoresSafeArea(edges: .top))
-            ScrollView {
-                VStack(spacing: 24) {
-                    textSection
-                    accessibilitySection
-                    justifyRow
-                    resetButton
+                VStack(spacing: 0) {
+                    header
+                    preview
+                        .frame(height: ReaderThemePreview.height(inSheetOfHeight: proxy.size.height))
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 18)
-                .padding(.bottom, 28)
+                .background(previewBackground.ignoresSafeArea(edges: .top))
+                Divider()
+                controls
             }
-            // Fond GROUPÉ, pas `.systemBackground`. Mesuré sur Books :
-            // #F3F2F7 en clair et #1C1C1D en sombre — soit exactement
-            // `systemGroupedBackground` dans sa résolution « elevated »,
-            // celle qu'iOS applique aux présentations modales. Les cartes
-            // sont alors blanches PAR-DESSUS ce gris. Nous avions les deux
-            // à l'envers (page blanche, cartes grises), donc les cartes ne
-            // se détachaient pas du fond.
-            .background(Color(.systemGroupedBackground))
         }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    /// The settings, which scroll under the pinned preview.
+    private var controls: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                if let reach = scope.reach {
+                    Text(reach)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, -8)
+                        .accessibilityIdentifier("reader-scope-reach")
+                }
+                if onSelectTheme != nil { themesSection }
+                textSection
+                accessibilitySection
+                justifyRow
+                resetButton
+                if onApplyToAll != nil { applyToAllSection }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
+        }
+        .accessibilityIdentifier("reader-theme-controls")
+        // Fond GROUPÉ, pas `.systemBackground`. Mesuré sur Books :
+        // #F3F2F7 en clair et #1C1C1D en sombre — soit exactement
+        // `systemGroupedBackground` dans sa résolution « elevated »,
+        // celle qu'iOS applique aux présentations modales. Les cartes
+        // sont alors blanches PAR-DESSUS ce gris. Nous avions les deux
+        // à l'envers (page blanche, cartes grises), donc les cartes ne
+        // se détachaient pas du fond.
         .background(Color(.systemGroupedBackground))
     }
 
@@ -162,7 +230,7 @@ public struct ReaderThemeCustomizationSheet: View {
         //                  couleur d'avant-plan du thème ; c'est faux —
         //                  celle de Calme vaut #32281E, un brun.
         ZStack {
-            Text("Customize Theme")
+            Text(scope.title)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(previewForeground)
             HStack {
@@ -211,115 +279,27 @@ public struct ReaderThemeCustomizationSheet: View {
 
     // ── Live preview ──────────────────────────────────────────────────────
 
-    /// Sample paragraph rendered live with every current setting
-    /// applied. iOS Books uses a `BEThemePreviewWKWebView` (WKWebView
-    /// inheriting the book's CSS body) — we render the same effect
-    /// via SwiftUI Text + AttributedString, mapping each setting to
-    /// its visual equivalent : font-family → AttributedString.font ;
-    /// font-weight → font descriptor weight ; line-height →
-    /// `.lineSpacing(_:)` ; letter-spacing → `.kern` ; word-spacing →
-    /// `.tracking` ; text-align: justify → `.multilineTextAlignment` ;
-    /// background + colour → theme's bg/fg passed in via init.
+    /// The settings being edited, as the leaf's block rows receive them.
+    var editedTypography: ReaderTypographyOverrides {
+        ReaderTypographyOverrides(
+            bold: bold, lineSpacingMultiple: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            letterSpacing: letterSpacing, wordSpacing: wordSpacing,
+            marginScale: marginScale, justify: justify,
+            customLayoutEnabled: customLayoutEnabled,
+            // `nil` for « Original », exactly as the leaf stores it: the
+            // block rows then resolve the theme's own font, through the same
+            // path as on the page.
+            fontFamily: fontFamily == "System" || fontFamily.isEmpty ? nil : fontFamily)
+    }
+
     private var preview: some View {
-        let baseSize: CGFloat = 17
-        let weight: UIFont.Weight = bold ? .bold : .regular
-        // Resolve the active font family : the picker's "System"
-        // sentinel means "inherit from theme", so we fall back to the
-        // `themeFontFamily` argument before defaulting to system SF.
-        let effectiveFamily: String? = {
-            if fontFamily == "System" || fontFamily.isEmpty {
-                return themeFontFamily
-            }
-            return fontFamily
-        }()
-        // Walk the same PostScript-name fallback chains the active
-        // theme uses (Publico → PublicoText-Roman, Canela →
-        // CanelaText-Regular, Proxima Nova → AvenirNext-Regular …)
-        // — `UIFont(name:)` requires a PostScript name, not a
-        // family name, so passing "Canela" or "Publico" returns nil
-        // and the preview falls back to SF. Resolve through the
-        // candidate chain first.
-        func resolved(at size: CGFloat) -> UIFont {
-            let candidates: [String]
-            switch effectiveFamily {
-            case "Publico", "Publico Text":
-                candidates = ["PublicoText-Roman", "Publico Text", "PublicoText",
-                              "Publico", "Publico-Text",
-                              "HoeflerText-Regular", "Hoefler Text"]
-            case "Canela", "Canela Text":
-                candidates = ["CanelaText-Regular", "Canela Text", "CanelaText",
-                              "Canela-Regular", "Canela",
-                              "Palatino-Roman", "Palatino"]
-            case "Proxima Nova":
-                candidates = ["ProximaNova-Regular", "Proxima Nova", "ProximaNova",
-                              "AvenirNext-Regular", "Avenir Next"]
-            default:
-                candidates = effectiveFamily.map { [$0] } ?? []
-            }
-            for name in candidates {
-                if let f = UIFont(name: name, size: size) { return f }
-            }
-            // Generic family-name → first PostScript face fallback —
-            // handles every iOS-bundled family (Avenir, Bodoni 72,
-            // Iowan Old Style, …) the picker exposes.
-            if let family = effectiveFamily,
-               let postscriptName = UIFont.fontNames(forFamilyName: family).first,
-               let f = UIFont(name: postscriptName, size: size) {
-                return f
-            }
-            return UIFont.systemFont(ofSize: size, weight: weight)
-        }
-        let baseResolved = resolved(at: baseSize)
-        let font: UIFont = {
-            let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue]
-            let descriptor = baseResolved.fontDescriptor.addingAttributes([.traits: traits])
-            return UIFont(descriptor: descriptor, size: baseSize)
-        }()
-        let displayFont = resolved(at: baseSize * 2.6)
-        let textToShow: String = {
-            let trimmed = leafPreviewText.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? ReaderThemeCustomizationSheet.previewSampleText : trimmed
-        }()
-        // Build the EXACT same NSAttributedString attributes the
-        // leaf's block rows use (paragraph style with justify + line-
-        // height multiple, kerning, tracking) and render through a
-        // UITextView via PreviewBlockView. This guarantees pixel-
-        // for-pixel parity with what the user gets on the actual
-        // leaf — no SwiftUI Text approximation.
-        let paragraph: NSMutableParagraphStyle = {
-            let p = NSMutableParagraphStyle()
-            p.alignment = justify ? .justified : .natural
-            if customLayoutEnabled {
-                p.lineHeightMultiple = CGFloat(lineSpacing)
-            }
-            return p
-        }()
-        var attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: UIColor(previewForeground),
-            .paragraphStyle: paragraph,
-        ]
-        if customLayoutEnabled {
-            if letterSpacing != 0 {
-                attrs[.kern] = CGFloat(letterSpacing * baseSize)
-            }
-            if wordSpacing != 0 {
-                attrs[.tracking] = CGFloat(wordSpacing * baseSize)
-            }
-        }
-        let body = NSAttributedString(string: textToShow, attributes: attrs)
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Aa")
-                .font(Font(displayFont))
-                .foregroundStyle(previewForeground)
-            PreviewBlockView(attributed: body)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, customLayoutEnabled
-                 ? 20 + CGFloat(marginScale * 60) : 20)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: 200, alignment: .topLeading)
-        .clipped()
+        ReaderThemePreview(
+            typography: editedTypography,
+            fontScale: fontScale,
+            theme: readerTheme,
+            foreground: previewForeground,
+            content: previewContent ?? .sample)
     }
 
     // ── "Texte" section ───────────────────────────────────────────────────
@@ -328,6 +308,8 @@ public struct ReaderThemeCustomizationSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("Text")
             VStack(spacing: 0) {
+                textSizeRow
+                Divider().padding(.leading, 56)
                 Button {
                     Haptic.tap()
                     withAnimation(.snappy(duration: 0.25)) { fontPickerExpanded.toggle() }
@@ -355,6 +337,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("reader-font-picker")
                 if fontPickerExpanded { inlineFontList }
                 Divider().padding(.leading, 56)
                 HStack {
@@ -366,6 +349,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Spacer()
                     Toggle("", isOn: $bold)
                         .labelsHidden()
+                        .accessibilityLabel("Bold")
                         .tint(.green)
                 }
                 .padding(.horizontal, 16)
@@ -376,6 +360,64 @@ public struct ReaderThemeCustomizationSheet: View {
                     .fill(Color(.secondarySystemGroupedBackground))
             )
         }
+    }
+
+    // ── "Thèmes" section ──────────────────────────────────────────────────
+
+    private var themesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionLabel("Themes")
+            ReaderThemeSwatches(
+                options: themeOptions,
+                selected: readerTheme,
+                isDarkVariant: themeIsDarkVariant,
+                onSelect: { onSelectTheme?($0) })
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+            )
+        }
+    }
+
+    // ── Text size ─────────────────────────────────────────────────────────
+
+    /// A slider, not the A− / A+ of the « Themes & Settings » sheet: this
+    /// sheet's pinned preview answers while the thumb moves, and the nine
+    /// steps of the range are one drag instead of nine taps. Same value
+    /// (`fontScale`), same bounds and grid (`RenderingDefaults`): the two
+    /// controls always show the same size.
+    /// One row, as tall as the other rows of the card: a taller one pushed
+    /// the « Customize » switch below the fold of an iPhone.
+    private var textSizeRow: some View {
+        let percent = fontScale.formatted(.percent.precision(.fractionLength(0)))
+        return HStack(spacing: 10) {
+            Text("A")
+                .font(.system(size: 13))
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            Slider(
+                value: Binding(
+                    get: { fontScale },
+                    set: { fontScale = RenderingDefaults.snappedFontScale($0) }
+                ),
+                in: RenderingDefaults.fontScaleRange,
+                step: RenderingDefaults.fontScaleStep
+            )
+            .tint(.primary)
+            .accessibilityLabel("Text Size")
+            .accessibilityValue(percent)
+            .accessibilityIdentifier("reader-text-size")
+            Text("A")
+                .font(.system(size: 21))
+                .accessibilityHidden(true)
+            Text(percent)
+                .font(.system(size: 15).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 48, alignment: .trailing)
+                .accessibilityIdentifier("reader-text-size-value")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 
     // ── "Accessibilité et options de présentation" section ───────────────
@@ -475,6 +517,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Spacer()
                     Toggle("", isOn: $customLayoutEnabled)
                         .labelsHidden()
+                        .accessibilityLabel("Customize")
                         .tint(.green)
                 }
                 .padding(.horizontal, 16)
@@ -484,6 +527,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Divider().padding(.leading, 16)
                     spacingSlider(
                         labelKey: "LINE SPACING",
+                        identifier: "reader-slider-line",
                         icon: "arrow.up.and.down.text.horizontal",
                         value: $lineSpacing,
                         range: 0.8...2.4,
@@ -491,7 +535,17 @@ public struct ReaderThemeCustomizationSheet: View {
                     )
                     Divider().padding(.leading, 56)
                     spacingSlider(
+                        labelKey: "PARAGRAPH SPACING",
+                        identifier: "reader-slider-paragraph",
+                        icon: "text.justify.leading",
+                        value: $paragraphSpacing,
+                        range: 0.0...1.5,
+                        formatter: multiplierFormatter
+                    )
+                    Divider().padding(.leading, 56)
+                    spacingSlider(
                         labelKey: "CHARACTER SPACING",
+                        identifier: "reader-slider-character",
                         icon: "textformat.characters.arrow.left.and.right",
                         value: $letterSpacing,
                         range: -0.05...0.20,
@@ -500,6 +554,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Divider().padding(.leading, 56)
                     spacingSlider(
                         labelKey: "WORD SPACING",
+                        identifier: "reader-slider-word",
                         icon: "text.word.spacing",
                         value: $wordSpacing,
                         range: -0.10...0.30,
@@ -508,6 +563,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Divider().padding(.leading, 56)
                     spacingSlider(
                         labelKey: "MARGINS",
+                        identifier: "reader-slider-margins",
                         icon: "rectangle.portrait",
                         value: $marginScale,
                         range: 0.0...0.6,
@@ -523,6 +579,7 @@ public struct ReaderThemeCustomizationSheet: View {
     }
 
     private func spacingSlider(labelKey: LocalizedStringKey,
+                               identifier: String,
                                icon: String,
                                value: Binding<Double>,
                                range: ClosedRange<Double>,
@@ -539,6 +596,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     .frame(width: 28)
                 Slider(value: value, in: range)
                     .tint(.primary)
+                    .accessibilityIdentifier(identifier)
                 Text(formatter(value.wrappedValue))
                     .font(.system(size: 14, weight: .regular).monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -556,6 +614,7 @@ public struct ReaderThemeCustomizationSheet: View {
             Spacer()
             Toggle("", isOn: $justify)
                 .labelsHidden()
+                .accessibilityLabel("Justify Text")
                 .tint(.green)
         }
         .padding(.horizontal, 16)
@@ -588,6 +647,55 @@ public struct ReaderThemeCustomizationSheet: View {
         .disabled(!canReset)
     }
 
+    // ── Apply to all leaves ───────────────────────────────────────────────
+
+    /// Destructive, behind a confirmation: the leaves customized one by one
+    /// lose their own settings, which is exactly what it is for.
+    private var applyToAllSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(role: .destructive) {
+                Haptic.tap()
+                confirmingApplyToAll = true
+            } label: {
+                Text("Apply to All Leaves")
+                    .font(.body)
+                    .foregroundStyle(Color.red)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(.secondarySystemGroupedBackground))
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reader-apply-to-all")
+            .confirmationDialog(
+                Text("Apply these settings to all \(applyToAllLeafCount) leaves?"),
+                isPresented: $confirmingApplyToAll,
+                titleVisibility: .visible
+            ) {
+                Button("Apply to All", role: .destructive) {
+                    lastAppliedCount = onApplyToAll?()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Their individual customizations will be replaced.")
+            }
+
+            Group {
+                if let lastAppliedCount {
+                    Text("\(Int(lastAppliedCount)) leaves had their own settings. Every leaf follows these now.")
+                } else {
+                    Text("These settings become the default for new leaves, and replace what you customized leaf by leaf.")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier("reader-apply-to-all-footer")
+        }
+    }
+
     private func sectionLabel(_ key: LocalizedStringKey) -> some View {
         Text(key)
             .font(.system(size: 22, weight: .bold))
@@ -610,14 +718,6 @@ public struct ReaderThemeCustomizationSheet: View {
     }
 
     // ── Constants ─────────────────────────────────────────────────────────
-
-    /// Sample text shown in the live preview. Mimics Apple Books'
-    /// `previewText` ivar — a few lines of evocative narrative copy.
-    public static let previewSampleText: String = """
-On the day I cast out my first demon, I hadn't set out to do that. \
-Even when I started praying for the woman involved, I didn't think, \
-"A demon needs to be cast out of her." But that is exactly what happened.
-"""
 
     /// Reading-friendly font families exposed in the picker —
     /// every entry is either iOS-bundled or shipped inside the app
@@ -656,35 +756,4 @@ Even when I started praying for the woman involved, I didn't think, \
         "Trebuchet MS",
         "Verdana",
     ]
-}
-
-// ── Preview text view (real Pinkha-style block rendering) ───────────────────
-
-/// Read-only `UITextView` wrapper that renders the preview prose with
-/// the EXACT same `NSAttributedString` attributes the leaf's block
-/// rows produce — paragraph style (justify + line-height multiple),
-/// kerning, tracking, font, foreground colour. SwiftUI's native
-/// `Text` lacks a `.justified` alignment ; this bridge gives the
-/// customize sheet a WYSIWYG preview that matches the live leaf
-/// rendering pixel-for-pixel.
-private struct PreviewBlockView: UIViewRepresentable {
-    let attributed: NSAttributedString
-
-    func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView()
-        tv.isEditable = false
-        tv.isSelectable = false
-        tv.isScrollEnabled = false
-        tv.backgroundColor = .clear
-        tv.textContainer.lineFragmentPadding = 0
-        tv.textContainerInset = .zero
-        tv.adjustsFontForContentSizeCategory = false
-        return tv
-    }
-
-    func updateUIView(_ tv: UITextView, context: Context) {
-        // Re-apply on every change so the preview tracks live slider
-        // drags / toggle flips.
-        tv.attributedText = attributed
-    }
 }

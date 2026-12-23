@@ -37,7 +37,17 @@ public final class LeafViewModel {
     /// dark variant, custom-layout flag). Mirrors the Rust
     /// `ReaderSettings` shape ; persisted via
     /// `api.updateLeafReaderSettings`. `nil` = theme defaults.
+    ///
+    /// Always the EFFECTIVE bundle — what the leaf renders with: its own
+    /// settings when it has some, the app-wide default otherwise. Every
+    /// call site reads this one property and need not know which it is.
     var readerSettings: LeafReaderSettings = .init()
+    /// True when the leaf stores its own reader settings, false when it
+    /// follows `AppSettings.defaultReaderSettings`.
+    var hasOwnReaderSettings = false
+    /// Last app-wide default handed in by the view; what a leaf without
+    /// its own settings renders with.
+    var defaultReaderSettings: LeafReaderSettings = .init()
     /// User-overridable publish date in ISO-8601 (empty = "use
     /// `createdAt` as the effective publish date"). The LeafMeta
     /// row carries the real value from SQLite; the toolbar lets the
@@ -49,6 +59,13 @@ public final class LeafViewModel {
     var createdAt: String = ""
     var blocks: [EditableBlock] = []
     var errorMessage: String?
+    /// A vault save refused because the file changed elsewhere since this
+    /// editor loaded it (PHASE-2-VAULT-APP § 4.3): nothing was written.
+    /// `LeafView` offers « keep both » or « use the other version ».
+    public internal(set) var conflict: LeafConflict?
+    /// The leaf JSON as last loaded: the base of « keep both », which adds
+    /// the editor's title and blocks to it (`editorLeafJson()`).
+    @ObservationIgnored var loadedLeafJson: String?
     var autoFocusId: String?
     var autoFocusOffset: Int? = nil
     // Identifiant du bloc qui a le focus. Lu par le sélecteur de blocs
@@ -59,6 +76,9 @@ public final class LeafViewModel {
     // dépend de la zone sûre du bas — la même que le clavier et le fond du
     // thème déplacent. Retiré ; UIKit révèle déjà le curseur seul.
     var activeBlockId: String? = nil
+    /// Block whose row is being replaced while it is typed in: the new row
+    /// takes the keyboard as it appears (`takesKeyboardOnEntry`).
+    @ObservationIgnored var keyboardHandoverId: String? = nil
     @ObservationIgnored var focusedBlockId: String? = nil
     @ObservationIgnored let repeater = ActionRepeater()
     var isNavigating: Bool { repeater.active }

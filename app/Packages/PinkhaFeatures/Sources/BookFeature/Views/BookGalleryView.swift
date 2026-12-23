@@ -45,13 +45,15 @@ private struct GalleryCard: View {
     let api: PinkhaApi
     let onDisappear: () -> Void
 
-    @Environment(TabManager.self) private var tabManager
+    @Environment(\.leafPageOrder) private var pageOrder
 
     public var body: some View {
         Group {
             if let leafId {
-                NavigationLink(destination: LeafView(
-                    vm: tabManager.open(leafId: leafId, api: api),
+                NavigationLink(destination: OpenedLeaf(
+                    leafId: leafId,
+                    api: api,
+                    bookOrder: pageOrder,
                     onDisappear: onDisappear
                 )) { card }.buttonStyle(.plain)
             } else { card }
@@ -71,7 +73,8 @@ private struct GalleryCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(alignment: .topLeading) {
                 if let icon, !icon.isEmpty {
-                    Text(icon).font(.title2).padding(8)
+                    IconView(icon: icon, textStyle: .title2, platesSymbol: true)
+                        .padding(8)
                 }
             }
 

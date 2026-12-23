@@ -14,7 +14,7 @@ public extension LeafViewModel {
             let data = try JSONEncoder().encode(new)
             try api.updateBlock(leafId: leafId, blockId: block.id,
                                  contentJson: String(decoding: data, as: UTF8.self))
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Persists a block for non-typing mutations (toggle, icon change, conversion, etc.).
@@ -102,12 +102,29 @@ public extension LeafViewModel {
         saveBlock(blocks[idx])
     }
 
+    /// A refresh of the vault says this leaf's file changed elsewhere
+    /// (PHASE-2-VAULT-APP § 3.5). With no typing pending, reload it — the
+    /// undo history went with the old text. With a burst in flight, leave
+    /// the user's text alone: its save meets the fingerprint guard, and the
+    /// conflict choice. Also how a leaf opened as a placeholder appears
+    /// once its download lands.
+    @discardableResult
+    public func reloadAfterExternalChange() -> Bool {
+        guard blockBurstAnchor.isEmpty else { return false }
+        undoMgr.removeAllActions()
+        errorMessage = nil
+        load()
+        return true
+    }
+
     func load() {
         // Flush pending bursts before reloading from SQLite,
         // otherwise load() would overwrite in-memory state not yet persisted.
         flushAllBursts()
         do {
-            let doc = try api.getLeaf(id: leafId)
+            let json = try api.getLeafJson(id: leafId)
+            let doc = try JSONDecoder().decode(LeafFfi.self, from: Data(json.utf8))
+            loadedLeafJson = json
             title = doc.title.map(\.content).joined()
             lastPersistedTitle = title
             cover = doc.cover
@@ -116,7 +133,8 @@ public extension LeafViewModel {
             accentColor = doc.accentColor
             textDirection = doc.textDirection
             theme = doc.theme
-            readerSettings = doc.readerSettings ?? .init()
+            hasOwnReaderSettings = doc.readerSettings != nil
+            readerSettings = doc.readerSettings ?? defaultReaderSettings
             blocks = LeafViewModel.flattenBlocks(doc.blocks, depth: 0)
             // Initialise stable snapshots for burst undo tracking.
             blockSnapshots = Dictionary(uniqueKeysWithValues: blocks.map { ($0.id, snapshotOf($0)) })
@@ -134,7 +152,7 @@ public extension LeafViewModel {
                 createdAt = meta.createdAt
                 publishedAt = meta.publishedAt
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { report(error) }
     }
 
     /// Persists a new publish date (ISO-8601) for this leaf and
@@ -150,7 +168,7 @@ public extension LeafViewModel {
                 vm.savePublishedAt(previous)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             publishedAt = previous
         }
     }

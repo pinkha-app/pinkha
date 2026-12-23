@@ -1,5 +1,6 @@
 //! Dictionary types crossing the FFI boundary and their converters.
 
+use crate::application::use_cases::{BookCrossing, BookCrossings, LeafBookContext, PageStop};
 use crate::domain::book::BookMeta;
 use crate::domain::leaf::LeafMeta;
 use crate::domain::shelf::ShelfMeta;
@@ -127,6 +128,10 @@ pub struct BlockSearchHitFfi {
     /// to it when opening the leaf from a search result.
     pub block_id: String,
     pub snippet: String,
+    /// The match inside `snippet`, in Unicode scalars — the exact span to
+    /// bold, accents and apostrophes included.
+    pub match_start: u32,
+    pub match_len: u32,
 }
 
 /// Lightweight book metadata passed across the FFI boundary.
@@ -146,6 +151,12 @@ pub struct BookMetaFfi {
     pub updated_at: String,
     /// RFC 3339 timestamp of creation.
     pub created_at: String,
+    /// When the book was last published: the latest publish date among its
+    /// rows, its creation date while it has none
+    /// (`domain::book::latest_publication`).
+    pub published_at: String,
+    /// Position in the Books tab's Manual sort; `None` until placed.
+    pub manual_order: Option<i32>,
 }
 
 /// Converts a [`LeafMeta`] to its FFI representation.
@@ -204,6 +215,8 @@ pub(crate) fn book_meta_to_ffi(m: BookMeta) -> BookMetaFfi {
         icon: m.icon,
         updated_at: m.updated_at,
         created_at: m.created_at,
+        published_at: m.published_at,
+        manual_order: m.manual_order,
     }
 }
 
@@ -224,6 +237,76 @@ pub struct SuperSearchResultsFfi {
 pub struct BulkOutcomeFfi {
     pub affected: u32,
     pub skipped: u32,
+}
+
+/// One leaf of a book, as the page turn announces it.
+#[derive(Debug, Clone)]
+pub struct LeafPageStopFfi {
+    pub leaf_id: String,
+    pub title: String,
+}
+
+/// The leaf a page turn lands on when it leaves one book for another.
+#[derive(Debug, Clone)]
+pub struct BookCrossingFfi {
+    pub book_id: String,
+    pub book_title: String,
+    pub stop: LeafPageStopFfi,
+}
+
+/// Where a page turn goes past either end of a book.
+#[derive(Debug, Clone)]
+pub struct BookCrossingsFfi {
+    pub previous: Option<BookCrossingFfi>,
+    pub next: Option<BookCrossingFfi>,
+}
+
+/// The book a leaf pages through, and where the leaf sits in it.
+#[derive(Debug, Clone)]
+pub struct LeafBookContextFfi {
+    pub book_id: String,
+    pub stops: Vec<LeafPageStopFfi>,
+    pub index: u32,
+    pub crossings: BookCrossingsFfi,
+}
+
+impl From<PageStop> for LeafPageStopFfi {
+    fn from(stop: PageStop) -> Self {
+        Self {
+            leaf_id: stop.leaf_id.to_string(),
+            title: stop.title,
+        }
+    }
+}
+
+impl From<BookCrossing> for BookCrossingFfi {
+    fn from(crossing: BookCrossing) -> Self {
+        Self {
+            book_id: crossing.book_id.to_string(),
+            book_title: crossing.book_title,
+            stop: crossing.stop.into(),
+        }
+    }
+}
+
+impl From<BookCrossings> for BookCrossingsFfi {
+    fn from(crossings: BookCrossings) -> Self {
+        Self {
+            previous: crossings.previous.map(Into::into),
+            next: crossings.next.map(Into::into),
+        }
+    }
+}
+
+impl From<LeafBookContext> for LeafBookContextFfi {
+    fn from(context: LeafBookContext) -> Self {
+        Self {
+            book_id: context.book_id.to_string(),
+            stops: context.stops.into_iter().map(Into::into).collect(),
+            index: u32::try_from(context.index).unwrap_or(u32::MAX),
+            crossings: context.crossings.into(),
+        }
+    }
 }
 
 /// One copy in a duplicate group (PRO-236). Dates are RFC 3339.

@@ -44,7 +44,37 @@ public final class PinkhaStore {
 
     @ObservationIgnored public private(set) var api: PinkhaApi?
 
+    /// Where the vault mode stands; `.classic` for the classic library
+    /// (PHASE-2-VAULT-APP § 6).
+    public private(set) var vaultStatus: VaultStatus = .classic
+    /// Bumped by every `disconnect()`. The root view keys its tabs on it,
+    /// so that nothing of one library (a pushed leaf, a cached view model)
+    /// survives into the other: their ids mean nothing there.
+    public private(set) var connectionID = 0
+    /// The open vault's security scope, given back at `disconnect()`.
+    @ObservationIgnored private var vaultAccess: VaultAccess?
+    /// How a vault is opened from its key. Tests bring their own registry
+    /// (temporary folders) instead of the app's.
+    @ObservationIgnored public var vaultOpener: @Sendable (String) -> VaultOpening = { VaultOpener.open(key: $0) }
+
+    /// True while the app is on a vault, or trying to open one. The
+    /// classic library's own tools (imports, snapshots, backup) hide then:
+    /// Rust refuses them on a vault (`InvalidOperation`).
+    public var isVaultMode: Bool { vaultStatus != .classic }
+    /// Bumped by every `load()`. Views that cache results derived from the
+    /// library (Search) key their refresh on it: a rename, pin or compost
+    /// made from their own context menu must not leave them showing the
+    /// state from before.
+    public private(set) var loadGeneration = 0
+
     public init() {}
+
+    /// A store over an already-open library — for tests, which bring their
+    /// own temporary database instead of going through `connect()`.
+    public init(api: PinkhaApi) {
+        self.api = api
+        load()
+    }
 
     /// All library items merged and sorted by most recently updated.
     public var items: [WorkspaceItem] {
@@ -61,24 +91,114 @@ public final class PinkhaStore {
         Array(items.prefix(limit))
     }
 
-    /// Opens the SQLite book and seeds it when running under UI-test launch arguments.
-    public func connect() {
-        guard api == nil else { return }
+    /// Opens the library `backend` names: the classic SQLite library
+    /// (seeded under UI-test launch arguments), or a vault. UI tests and
+    /// screenshots always run on the classic library.
+    public func connect(backend: LibraryBackend = .classic) {
+        guard api == nil, vaultStatus != .opening else { return }
+        if case .vault(let key) = backend, !Self.isEphemeralRun {
+            openVault(key: key)
+            return
+        }
+        vaultStatus = .classic
+        connectClassic()
+    }
+
+    /// Closes the open library — classic or vault — and forgets everything
+    /// read from it, so that `connect(backend:)` can open the other. The
+    /// classic database is closed, never touched.
+    public func disconnect() {
+        connectionID &+= 1
+        vaultWatcher?.changes.setHandler(nil)
+        vaultWatcher?.pause()
+        vaultWatcher = nil
+        api = nil
+        vaultAccess?.close()
+        vaultAccess = nil
+        unavailableLeafIds = []
+        conflictedLeafIds = []
+        vaultChange = nil
+        refreshing = false
+        pendingRefresh = nil
+        vaultStatus = .classic
+        leaves = []
+        allLeaves = []
+        books = []
+        shelves = []
+        demoLibrary = nil
+        launchVerdict = nil
+        errorMessage = nil
+        loadGeneration &+= 1
+    }
+
+    private static var isEphemeralRun: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("--ui-test-data") || args.contains("--ui-test-clean")
+            || args.contains("--store-screenshots") || args.contains("--ui-test-books")
+    }
+
+    /// Resolves and reads the vault off the main thread (bookmarks,
+    /// iCloud and the first pass are blocking), then takes the result
+    /// back here — unless the user switched libraries meanwhile.
+    private func openVault(key: String) {
+        vaultStatus = .opening
+        let connection = connectionID
+        let opener = vaultOpener
+        Task {
+            let opening = await Task.detached(priority: .userInitiated) {
+                opener(key)
+            }.value
+            guard connection == connectionID, api == nil else {
+                if case .opened(_, let access, _) = opening { access.close() }
+                return
+            }
+            switch opening {
+            case .opened(let api, let access, let watcher):
+                self.api = api
+                vaultAccess = access
+                vaultStatus = .open(access.record)
+                launchVerdict = LaunchCensus.recordVault(api: api, key: key)
+                load()
+                startWatching(watcher)
+            case .unreachable(let record, let failure):
+                vaultStatus = .unreachable(record: record, failure: failure)
+                launchVerdict = LaunchCensus.recordVaultUnreachable(key: key, reason: "\(failure)")
+            }
+        }
+    }
+
+    /// The classic library: opens the SQLite book and seeds it when running
+    /// under UI-test launch arguments.
+    private func connectClassic() {
         tryCatch(into: &errorMessage) {
             // UI-test modes: ephemeral DB for reproducibility.
             let args = ProcessInfo.processInfo.arguments
             // `--store-screenshots` too: the App Store screenshots run on an
             // ephemeral database filled with invented content, never on the
             // author's library (PRO-164, `utilities/scripts/captures.sh`).
+            // `--ui-test-books`: three seeded books on a library that outlives
+            // a relaunch (the Books tab's sort is checked across one);
+            // `--ui-test-books-reset` starts it, and the tab's sort, afresh.
+            let booksTest = args.contains("--ui-test-books")
             let isUITest = args.contains("--ui-test-data") || args.contains("--ui-test-clean")
-                || args.contains("--store-screenshots")
+                || args.contains("--store-screenshots") || booksTest
             // Application Support, not Documents — the database holds every
             // note in plaintext and Documents is exposed in the Files app by
             // `UIFileSharingEnabled`. `databasePath()` also relocates a
             // pre-existing database on the first launch after the move.
-            let path = isUITest
-                ? try DatabaseLocation.ephemeralDatabasePath()
-                : try DatabaseLocation.databasePath()
+            let path: String
+            if booksTest {
+                let reset = args.contains("--ui-test-books-reset")
+                if reset {
+                    UserDefaults.standard.removeObject(forKey: "books.sortKey")
+                    UserDefaults.standard.removeObject(forKey: "books.sortAsc")
+                }
+                path = try DatabaseLocation.uiTestBooksDatabasePath(reset: reset)
+            } else {
+                path = isUITest
+                    ? try DatabaseLocation.ephemeralDatabasePath()
+                    : try DatabaseLocation.databasePath()
+            }
             // Mesurer le disque AVANT d'ouvrir la base : l'ouverture recrée
             // un fichier vide et effacerait l'indice qu'on cherche (PRO-146).
             // Pas sous test d'interface : une base éphémère n'a pas d'histoire.
@@ -93,18 +213,168 @@ public final class PinkhaStore {
                 _ = try api?.createLeaf(title: "Seeded Leaf 2")
                 _ = try api?.createLeaf(title: "Seeded Leaf 1")
             }
+            if booksTest, let api, try api.listBooks().isEmpty {
+                for title in ["Zèbre", "Abricot", "Été"] {
+                    _ = try api.createBook(title: title)
+                }
+            }
+            // A book whose leaves also show on the Library home: the page
+            // turn from outside the book (issue #514).
+            if isUITest, args.contains("--ui-test-book"), let api {
+                try Self.seedUITestBook(api: api)
+            }
+            if isUITest, args.contains("--ui-test-shelf"), let api {
+                try Self.seedUITestShelf(api: api)
+            }
+            if isUITest, args.contains("--ui-test-chained-books"), let api {
+                try Self.seedUITestVolumes(api: api)
+            }
+            // Books made in the app, the way the author made his (#526).
+            if isUITest, args.contains("--ui-test-book-kinds"), let api {
+                try Self.seedUITestBookKinds(api: api)
+            }
             if args.contains("--store-screenshots") {
                 demoLibrary = try api?.seedDemoLibrary()
+            }
+            // Leaves long enough to scroll under the bars: the soft scroll
+            // edge, and the leaf editor's inset loop, only show there.
+            if isUITest, args.contains("--ui-test-cover-menu") {
+                try UITestCoverSeed.plant()
+            }
+            if isUITest, args.contains("--ui-test-long-leaves"), let api {
+                try Self.seedLongLeaves(api: api)
             }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
         if api != nil { load() }
     }
 
-    /// Refreshes leaves and books from the SQLite store. Loads both
-    /// `leaves` (root-only — drives the "All" section in the home view)
-    /// and `allLeaves` (every leaf regardless of filing — drives the
-    /// Recent strip and the Pinned section), in addition to books.
+    /// « Seeded Book » with three bound leaves, « Page One » to « Page
+    /// Three », shaped like a book made in the app: a Title column and the
+    /// hidden page-link column the book views read.
+    private static func seedUITestBook(api: PinkhaApi) throws {
+        try seedBook("Seeded Book", leaves: ["Page One", "Page Two", "Page Three"], api: api)
+    }
+
+    /// « Seeded Shelf », holding a sub-shelf and three leaves.
+    private static func seedUITestShelf(api: PinkhaApi) throws {
+        let shelf = try api.createShelf(name: "Seeded Shelf", parentId: nil)
+        _ = try api.createShelf(name: "Inner Shelf", parentId: shelf.id)
+        for title in ["Shelved One", "Shelved Two", "Shelved Three"] {
+            let leaf = try api.createLeaf(title: title)
+            try api.moveLeafToShelf(leafId: leaf, shelfId: shelf.id)
+        }
+    }
+
+    /// Three books to link to one another, not linked yet: « Volume One »,
+    /// « Volume Two » and « Volume Three », two leaves each (#545).
+    /// `--ui-test-linked-books` makes the second follow the first.
+    private static func seedUITestVolumes(api: PinkhaApi) throws {
+        let ids = try ["One", "Two", "Three"].map { number in
+            try seedBook("Volume \(number)", leaves: ["\(number) Start", "\(number) End"], api: api)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-linked-books") {
+            try api.linkBooks(firstId: ids[0], secondId: ids[1])
+        }
+    }
+
+    @discardableResult
+    private static func seedBook(_ title: String, leaves: [String], api: PinkhaApi) throws -> String {
+        let bookId = try api.createBook(title: title)
+        let columns = [("Name", "\"Title\""), ("__pinkha_page__", "\"Text\"")]
+        for (name, type) in columns {
+            let id = UUID().uuidString.lowercased()
+            try api.addProperty(
+                bookId: bookId,
+                propertyJson: "{\"id\":\"\(id)\",\"name\":\"\(name)\",\"type_\":\(type)}")
+        }
+        // In reading order: the book's default view, unsorted, keeps it.
+        for title in leaves {
+            _ = try api.createLeafInBook(bookId: bookId, title: title, valuesJson: "{}")
+        }
+        return bookId
+    }
+
+    /// « Long Leaf » and « Long Covered Leaf », forty paragraphs each, the
+    /// second under a cover — about three screens of text.
+    private static func seedLongLeaves(api: PinkhaApi) throws {
+        for (title, cover) in [("Long Leaf", nil), ("Long Covered Leaf", "cover.clay")] as [(String, String?)] {
+            let id = try api.createLeaf(title: title)
+            if let cover { try api.updateLeafCover(id: id, cover: cover) }
+            for n in 1...40 {
+                let text = "Paragraph \(n). The light moved slowly across the page while the words kept their place."
+                let json = String(decoding: try JSONEncoder().encode(
+                    BlockContentFfi.text([InlineTextFfi(content: text, styles: [])])), as: UTF8.self)
+                _ = try api.addBlock(leafId: id, blockContentJson: json)
+            }
+        }
+    }
+
+    /// Two books made in the app rather than imported, with no page-link
+    /// column — their rows know their leaf through `leaf_id` only:
+    ///
+    /// - « Bound Book »: « Made Here » created in the book, « Filed Here »
+    ///   bound to it from the Library, with a « Mood » cell no other book
+    ///   has a column for;
+    /// - « Same Day Book »: « Dawn », « Noon », « Dusk » created in that
+    ///   order, bound Dusk, Dawn, Noon, all published on the bare day
+    ///   2026-12-15 — the batch whose order the Published sort must settle.
+    private static func seedUITestBookKinds(api: PinkhaApi) throws {
+        /// Adds the Name column; returns its id.
+        func titleColumn(_ bookId: String) throws -> String {
+            let id = UUID().uuidString.lowercased()
+            try api.addProperty(
+                bookId: bookId, propertyJson: "{\"id\":\"\(id)\",\"name\":\"Name\",\"type_\":\"Title\"}")
+            return id
+        }
+        /// The Name cell « Bind to book » fills with the leaf's title.
+        func named(_ title: String, column: String) -> String {
+            "{\"\(column)\":{\"Title\":[{\"content\":\"\(title)\",\"styles\":[]}]}}"
+        }
+        let bound = try api.createBook(title: "Bound Book")
+        _ = try titleColumn(bound)
+        _ = try api.createLeafInBook(bookId: bound, title: "Made Here", valuesJson: "{}")
+        let filed = try api.createLeaf(title: "Filed Here")
+        let mood = UUID().uuidString.lowercased()
+        try api.addProperty(
+            bookId: bound, propertyJson: "{\"id\":\"\(mood)\",\"name\":\"Mood\",\"type_\":\"Text\"}")
+        _ = try api.attachLeafToBook(
+            bookId: bound, leafId: filed, valuesJson: "{\"\(mood)\":{\"Text\":\"Calm\"}}")
+
+        let sameDay = try api.createBook(title: "Same Day Book")
+        let sameDayName = try titleColumn(sameDay)
+        var leaves: [String: String] = [:]
+        for title in ["Dawn", "Noon", "Dusk"] {
+            leaves[title] = try api.createLeaf(title: title)
+            // Creation instants that cannot collide.
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        for title in ["Dusk", "Dawn", "Noon"] {
+            guard let leaf = leaves[title] else { continue }
+            let entry = try api.attachLeafToBook(
+                bookId: sameDay, leafId: leaf, valuesJson: named(title, column: sameDayName))
+            try api.updateEntryPublishedAt(bookId: sameDay, entryId: entry, newPublishedAt: "2026-12-15")
+        }
+
+        // « Written Book » (#528): leaves written on different days, filed
+        // the same day in the reverse order, their publish dates set on the
+        // leaves afterwards — the book must sort by the leaves' dates.
+        let written = try api.createBook(title: "Written Book")
+        let writtenName = try titleColumn(written)
+        var pages: [(String, String)] = []
+        for (title, day) in [("Robot", "2026-12-12"), ("De Dieu", "2026-12-14"), ("J'avais", "2026-12-15")] {
+            pages.append((try api.createLeaf(title: title), day))
+        }
+        for (leaf, _) in pages.reversed() {
+            let title = try api.getLeafMeta(id: leaf).titlePlain
+            _ = try api.attachLeafToBook(
+                bookId: written, leafId: leaf, valuesJson: named(title, column: writtenName))
+        }
+        for (leaf, day) in pages {
+            try api.updateLeafPublishedAt(id: leaf, newPublishedAt: day)
+        }
+    }
+
     /// Opens a `.pinkha` file someone sent: imports it as a fresh copy at
     /// the library root, reloads, and returns the copy's id so the caller
     /// can open it. `nil` (with `errorMessage` set) when the file is refused.
@@ -115,6 +385,29 @@ public final class PinkhaStore {
         return id
     }
 
+    /// Bumped by every « Apply to all leaves »: open editors watch it to
+    /// drop, in memory, the theme and settings the library just dropped.
+    public private(set) var renderingResetCount = 0
+
+    /// « Apply to all leaves »: every leaf drops its own theme and reader
+    /// settings, in one Rust call, and follows the app-wide default (set by
+    /// the caller beforehand). Returns how many leaves had their own.
+    ///
+    /// The count is bumped even when the call fails: on a vault, leaves are
+    /// rewritten one by one, and those already reset must re-render.
+    @discardableResult
+    public func resetAllLeafRendering() -> UInt32? {
+        guard let api else { return nil }
+        let count = tryCatch(into: &errorMessage) { try api.resetAllLeafRendering() }
+        renderingResetCount += 1
+        load()
+        return count
+    }
+
+    /// Refreshes leaves and books from the SQLite store. Loads both
+    /// `leaves` (root-only — drives the "All" section in the home view)
+    /// and `allLeaves` (every leaf regardless of filing — drives the
+    /// Recent strip and the Pinned section), in addition to books.
     public func load() {
         // One FFI crossing for all four lists, not four.
         //
@@ -130,6 +423,136 @@ public final class PinkhaStore {
         allLeaves = snapshot.allLeaves
         books     = snapshot.books
         shelves   = snapshot.shelves
+        if api?.isVault() == true {
+            // Placeholders: listed, greyed out, never lost (§ 3.2).
+            let ghosts = (try? api?.vaultUnavailableLeaves()) ?? []
+            unavailableLeafIds = Set(ghosts)
+            // iCloud conflict versions waiting for a choice (§ 4.2).
+            let conflicted = (try? api?.vaultConflictedLeaves()) ?? []
+            conflictedLeafIds = Set(conflicted)
+        }
+        loadGeneration &+= 1
+    }
+
+    // MARK: - Vault changes (PHASE-2-VAULT-APP § 3.4)
+
+    /// Leaves whose file is an iCloud placeholder: shown greyed out.
+    public private(set) var unavailableLeafIds: Set<String> = []
+    /// Leaves whose file has iCloud conflict versions nobody chose
+    /// between: a dot on their row, a pill in their editor (§ 4.2).
+    public private(set) var conflictedLeafIds: Set<String> = []
+
+    /// A vault leaf's file: its absolute URL (for `NSFileVersion`) and its
+    /// vault path (for `refresh_vault`). `nil` outside a vault.
+    public func vaultFile(ofLeaf id: String) -> (url: URL, path: String)? {
+        guard let root = vaultAccess?.root,
+              let path = (try? api?.vaultLeafPath(id: id)) ?? nil
+        else { return nil }
+        return (root.appendingPathComponent(path), path)
+    }
+
+    /// An opened leaf's file is read again for its state: a `stat` asks
+    /// iCloud afresh, so a conflict that came while the app was away shows
+    /// on the editor without waiting for the sweep (§ 3.7). Cheap — one
+    /// file — and nothing happens when the file did not change.
+    public func recheckVaultLeaf(_ id: String) {
+        guard let file = vaultFile(ofLeaf: id) else { return }
+        refreshVault(.paths([file.path]))
+    }
+
+    /// The open vault's key and folder — what its snapshots are named after
+    /// and must stay outside of. `nil` on the classic library.
+    public var openVault: (key: String, root: URL)? {
+        guard case .open(let record) = vaultStatus, let root = vaultAccess?.root else { return nil }
+        return (record.key, root)
+    }
+
+    /// The presenter of the open vault, for coordinators the app makes
+    /// outside `CoordinatedVaultFiles` (conflict resolution).
+    public var vaultPresenter: VaultPresenter? { vaultWatcher?.presenter }
+
+    /// The last refresh that touched something: the ids it gave, and a
+    /// counter so that the same ids twice still read as a change. Open
+    /// editors watch it to reload what changed under them (§ 3.5).
+    public struct VaultChange: Equatable, Sendable {
+        public let generation: Int
+        public let leafIds: Set<String>
+    }
+    public private(set) var vaultChange: VaultChange?
+
+    @ObservationIgnored private var vaultWatcher: VaultWatcher?
+    @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var pendingRefresh: VaultChangeBatch?
+
+    private func startWatching(_ watcher: VaultWatcher) {
+        vaultWatcher = watcher
+        let connection = connectionID
+        // The handler runs on the change queue: it only hops here, never
+        // calls Rust from there (§ 1.5, rule 5).
+        watcher.changes.setHandler { [weak self] batch in
+            Task { @MainActor in
+                guard let self, self.connectionID == connection else { return }
+                self.refreshVault(batch)
+            }
+        }
+        watcher.resume()
+    }
+
+    /// The app comes back, or goes away. Back: the presenter returns, and
+    /// the whole vault is read again — nothing that happened meanwhile was
+    /// notified. Away: the presenter leaves (§ 3.4, cycle of the presenter).
+    public func vaultScenePhaseChanged(isActive: Bool) {
+        guard let watcher = vaultWatcher else { return }
+        if isActive {
+            let wasActive = watcher.isActive
+            watcher.resume()
+            if !wasActive { refreshVault(.everything) }
+        } else {
+            watcher.pause()
+        }
+    }
+
+    /// Catches the index up with the files, off the main thread, one
+    /// refresh at a time: a batch arriving meanwhile waits, merged with the
+    /// others, for the running one to end.
+    public func refreshVault(_ batch: VaultChangeBatch) {
+        guard let api, api.isVault() else { return }
+        if refreshing {
+            pendingRefresh = Self.merge(pendingRefresh, batch)
+            return
+        }
+        refreshing = true
+        let connection = connectionID
+        Task {
+            let outcome = await Task.detached(priority: .utility) { () -> Result<[String], Error> in
+                Result { try api.refreshVault(paths: batch.refreshArgument) }
+            }.value
+            guard connection == connectionID else { return }
+            refreshing = false
+            switch outcome {
+            case .success(let ids):
+                if !ids.isEmpty || batch == .everything { load() }
+                if !ids.isEmpty {
+                    vaultChange = VaultChange(generation: (vaultChange?.generation ?? 0) &+ 1, leafIds: Set(ids))
+                }
+            case .failure(let error):
+                // The next signal, or the next return to the app, retries.
+                VaultRegistry.log.error("vault refresh failed: \(String(describing: error), privacy: .public)")
+            }
+            if let next = pendingRefresh {
+                pendingRefresh = nil
+                refreshVault(next)
+            }
+        }
+    }
+
+    /// Two batches as one: anything with `everything` is everything.
+    nonisolated static func merge(_ a: VaultChangeBatch?, _ b: VaultChangeBatch) -> VaultChangeBatch {
+        switch (a, b) {
+        case (nil, _): return b
+        case (.everything?, _), (_, .everything): return .everything
+        case (.paths(let x)?, .paths(let y)): return .paths(Array(Set(x).union(y)).sorted())
+        }
     }
 
     /// Same shape as `items` but built from `allLeaves` instead of just
@@ -188,6 +611,24 @@ public final class PinkhaStore {
     public func setShelvesManualOrder(orderedIds: [String]) {
         tryCatch(into: &errorMessage) {
             try api?.setShelvesManualOrder(orderedIds: orderedIds)
+        }
+        load()
+    }
+
+    /// The books in the Books tab's order, sorted by Rust. Reads `books`
+    /// first so a view calling this from `body` redraws after each `load()`.
+    /// A failed read falls back to the snapshot's order rather than to an
+    /// empty list, and sets nothing: this runs during a view update.
+    public func sortedBooks(by key: BookSortKeyFfi, ascending: Bool) -> [BookMetaFfi] {
+        let snapshot = books
+        guard let api, !snapshot.isEmpty else { return snapshot }
+        return (try? api.listBooksSorted(key: key, ascending: ascending)) ?? snapshot
+    }
+
+    /// Persists the Books tab's manual order — first id first — and reloads.
+    public func setBooksManualOrder(orderedIds: [String]) {
+        tryCatch(into: &errorMessage) {
+            try api?.setBooksManualOrder(orderedIds: orderedIds)
         }
         load()
     }

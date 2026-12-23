@@ -181,9 +181,13 @@ public struct CreateLeafSheet: View {
                 Haptic.tap()
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     // ── Standalone style pickers ─────────────────────────────────────────
+
+    /// Large enough to recognise a cover, not only its colour.
+    private static let swatch = CGSize(width: 138, height: 92)
 
     @ViewBuilder
     private var coverPicker: some View {
@@ -208,18 +212,9 @@ public struct CreateLeafSheet: View {
                     // shows the picked thumbnail when bytes are
                     // queued, dashed-border placeholder otherwise.
                     Menu {
-                        Button {
-                            Haptic.tap()
-                            showingPhotoPicker = true
-                        } label: {
-                            Label("From Photos", systemImage: "photo.on.rectangle")
-                        }
-                        Button {
-                            Haptic.tap()
-                            showingFileImporter = true
-                        } label: {
-                            Label("From Files", systemImage: "shelf")
-                        }
+                        CoverSourceButtons(
+                            onPhotos: { Haptic.tap(); showingPhotoPicker = true },
+                            onFiles: { Haptic.tap(); showingFileImporter = true })
                         if standaloneStyle.customCoverData != nil {
                             Divider()
                             Button(role: .destructive) {
@@ -228,6 +223,7 @@ public struct CreateLeafSheet: View {
                             } label: {
                                 Label("Remove", systemImage: "trash")
                             }
+                            .tint(.red)
                         }
                     } label: {
                         VStack(spacing: 4) {
@@ -237,12 +233,12 @@ public struct CreateLeafSheet: View {
                                     Image(uiImage: ui)
                                         .resizable()
                                         .scaledToFill()
-                                        .frame(width: 56, height: 36)
+                                        .frame(width: Self.swatch.width, height: Self.swatch.height)
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(Color.secondary.opacity(0.08))
-                                        .frame(width: 56, height: 36)
+                                        .frame(width: Self.swatch.width, height: Self.swatch.height)
                                         .overlay(
                                             Image(systemName: "photo.badge.plus")
                                                 .foregroundStyle(.secondary))
@@ -259,7 +255,7 @@ public struct CreateLeafSheet: View {
                                             dash: standaloneStyle.customCoverData == nil ? [3, 3] : []
                                         )))
                             Text("Custom")
-                                .font(.caption2)
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -293,12 +289,8 @@ public struct CreateLeafSheet: View {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 if let data = try? Data(contentsOf: url) {
-                    // Built-in gradient choice resets so the custom
-                    // image is the visible selection.
-                    standaloneStyle.cover = nil
-                    standaloneStyle.customCoverData = data
-                    standaloneStyle.customCoverExt =
-                        LeafViewModel.imageExtension(url.pathExtension)
+                    let ext = LeafViewModel.imageExtension(url.pathExtension)
+                    Task { await useCustomCover(data, fileExtension: ext) }
                 }
             }
         }
@@ -306,18 +298,28 @@ public struct CreateLeafSheet: View {
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    await MainActor.run {
-                        standaloneStyle.cover = nil
-                        standaloneStyle.customCoverData = data
-                        // PhotosPicker normalises to JPEG when read
-                        // via Data.self — record that so the file is
-                        // saved with the matching extension.
-                        standaloneStyle.customCoverExt = "jpg"
-                        photoSelection = nil
-                    }
+                    photoSelection = nil
+                    // `Data` from the picker is the original file, often
+                    // HEIC: the encoder reads its real type.
+                    await useCustomCover(data, fileExtension: "jpg")
                 }
             }
         }
+    }
+
+    /// Prepares the picked cover off the main thread — HEIC to JPEG, no
+    /// location — so the leaf gets the same file a cover picked later
+    /// would. A picture whose location cannot be removed is not taken.
+    private func useCustomCover(_ data: Data, fileExtension: String) async {
+        let prepared = try? await Task.detached(priority: .userInitiated) {
+            try VaultImageEncoder.prepare(data, fileExtension: fileExtension)
+        }.value
+        guard let prepared else { return }
+        // Built-in gradient choice resets so the custom image is the
+        // visible selection.
+        standaloneStyle.cover = nil
+        standaloneStyle.customCoverData = prepared.data
+        standaloneStyle.customCoverExt = prepared.fileExtension
     }
 
     @ViewBuilder
@@ -333,13 +335,13 @@ public struct CreateLeafSheet: View {
         } label: {
             VStack(spacing: 4) {
                 overlay()
-                    .frame(width: 56, height: 36)
+                    .frame(width: Self.swatch.width, height: Self.swatch.height)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(isSelected ? Color.accentColor : .secondary.opacity(0.3),
                                           lineWidth: isSelected ? 2 : 0.5))
                 Text(label)
-                    .font(.caption2)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -356,9 +358,13 @@ public struct CreateLeafSheet: View {
                 Label("Icon", systemImage: "face.smiling")
                     .foregroundStyle(.primary)
                 Spacer()
-                Text(standaloneStyle.icon ?? "Choose…")
-                    .font(.title3)
-                    .foregroundStyle(standaloneStyle.icon == nil ? .secondary : .primary)
+                if let icon = standaloneStyle.icon {
+                    IconView(icon: icon, textStyle: .title3)
+                } else {
+                    Text("Choose…")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
                 if standaloneStyle.icon != nil {
                     Button(role: .destructive) {
                         standaloneStyle.icon = nil

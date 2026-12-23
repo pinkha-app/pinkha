@@ -2,6 +2,8 @@ pub use chaqaq::{InlineStyle, InlineText};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+use crate::domain::verse::VersePassage;
+
 /// Maps a JSON `null` or missing field to `String::default()` (empty),
 /// otherwise expects a normal string. Used by `LeafMeta`'s
 /// timestamp fields so JSON files written by [`crate::domain::leaf::Leaf`]
@@ -15,8 +17,19 @@ where
     Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
+/// Prefix that marks an icon as an Apple SF Symbol rather than an emoji:
+/// `"sf:book.closed.fill"`. The contract is shared with the Swift
+/// `IconKind` parser; the symbol name is only meaningful inside the app.
+pub const SYMBOL_ICON_PREFIX: &str = "sf:";
+
+/// True when `icon` names an SF Symbol (`sf:<name>`) instead of carrying
+/// an emoji glyph.
+pub fn is_symbol_icon(icon: &str) -> bool {
+    icon.starts_with(SYMBOL_ICON_PREFIX)
+}
+
 /// Content variant of a block — determines how it is rendered and edited.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BlockContent {
     /// Rich-text paragraph.
     Text(Vec<InlineText>),
@@ -27,9 +40,10 @@ pub enum BlockContent {
         /// Heading level: 1, 2, or 3.
         level: u8,
     },
-    /// Block quote, optionally prefixed by an emoji icon (used for callouts).
+    /// Block quote, optionally prefixed by an icon (used for callouts).
     Quote {
-        /// Optional emoji icon displayed before the text.
+        /// Optional icon displayed before the text: an emoji, or an SF
+        /// Symbol written `sf:<name>` (see [`SYMBOL_ICON_PREFIX`]).
         icon: Option<String>,
         /// Rich-text content.
         text: Vec<InlineText>,
@@ -82,10 +96,135 @@ pub enum BlockContent {
         /// references or any `http(s)://` URL for external bookmarks.
         url: String,
     },
+    /// A picture kept at full resolution next to the database, in the
+    /// images folder the app owns. `file` is only its name (`<uuid>.<ext>`):
+    /// the bytes never enter the leaf JSON, the same rule as covers.
+    Image {
+        file: String,
+        #[serde(default)]
+        caption: Vec<InlineText>,
+        /// Stored beside `file` as `width`, plus `pixels` for a free width.
+        #[serde(flatten)]
+        width: ImageWidth,
+    },
+    /// Verses of the ONT Bible. `reference` is the passage in the site's
+    /// own form (`bereshit/bereshit-1?v=1-3`, see [`VerseReference`]);
+    /// `passage` is the text as last fetched, so the block reads offline.
+    /// It is refreshed when the corpus publishes a new version of the book.
+    ///
+    /// [`VerseReference`]: crate::domain::verse::VerseReference
+    Verse {
+        reference: String,
+        #[serde(default)]
+        passage: Option<VersePassage>,
+    },
+    /// Markdown that Pinkha cannot interpret (a table, a titled callout, a
+    /// math block…), read from a vault file. `markdown` is the exact source
+    /// text, shown as plain text and written back byte for byte.
+    Raw { markdown: String },
+}
+
+/// How wide an image block renders, relative to the text column: one of
+/// three steps, or any width in between.
+///
+/// Free widths are counted in the pixels Obsidian writes (`![[x|300]]`), on a
+/// column of [`ImageWidth::COLUMN_PIXELS`]: a third is 240, two thirds 480.
+/// A width in pixels is therefore a share of the column on every screen.
+///
+/// In JSON a free width is `"width":"Small","pixels":300`: the nearest step
+/// stays readable by a Pinkha from before free widths, which ignores `pixels`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "ImageWidthFields", into = "ImageWidthFields")]
+pub enum ImageWidth {
+    Small,
+    Medium,
+    #[default]
+    Full,
+    /// Built by [`ImageWidth::from_pixels`], so that a width which is one of
+    /// the steps is always that step.
+    Pixels(u32),
+}
+
+impl ImageWidth {
+    /// The text column, in the pixels a free width is counted in.
+    pub const COLUMN_PIXELS: u32 = 720;
+    const SMALL_PIXELS: u32 = Self::COLUMN_PIXELS / 3;
+    const MEDIUM_PIXELS: u32 = Self::COLUMN_PIXELS * 2 / 3;
+
+    /// The width for a number of pixels: a step when it is exactly one,
+    /// `Full` from the whole column up.
+    pub fn from_pixels(pixels: u32) -> Self {
+        match pixels {
+            Self::SMALL_PIXELS => Self::Small,
+            Self::MEDIUM_PIXELS => Self::Medium,
+            // No picture has no width: read as "as small as offered".
+            0 => Self::Small,
+            Self::COLUMN_PIXELS.. => Self::Full,
+            _ => Self::Pixels(pixels),
+        }
+    }
+
+    pub fn pixels(self) -> u32 {
+        match self {
+            Self::Small => Self::SMALL_PIXELS,
+            Self::Medium => Self::MEDIUM_PIXELS,
+            Self::Full => Self::COLUMN_PIXELS,
+            Self::Pixels(pixels) => pixels,
+        }
+    }
+
+    fn nearest_step(self) -> ImageStep {
+        match self.pixels() {
+            ..=360 => ImageStep::Small,
+            361..=600 => ImageStep::Medium,
+            _ => ImageStep::Full,
+        }
+    }
+}
+
+/// The three widths every version of Pinkha knows.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+enum ImageStep {
+    Small,
+    Medium,
+    #[default]
+    Full,
+}
+
+/// How [`ImageWidth`] is stored in an image block.
+#[derive(Serialize, Deserialize)]
+struct ImageWidthFields {
+    #[serde(default)]
+    width: ImageStep,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pixels: Option<u32>,
+}
+
+impl From<ImageWidthFields> for ImageWidth {
+    fn from(fields: ImageWidthFields) -> Self {
+        match (fields.pixels, fields.width) {
+            (Some(pixels), _) => Self::from_pixels(pixels),
+            (None, ImageStep::Small) => Self::Small,
+            (None, ImageStep::Medium) => Self::Medium,
+            (None, ImageStep::Full) => Self::Full,
+        }
+    }
+}
+
+impl From<ImageWidth> for ImageWidthFields {
+    fn from(width: ImageWidth) -> Self {
+        Self {
+            width: width.nearest_step(),
+            pixels: match width {
+                ImageWidth::Pixels(pixels) => Some(pixels),
+                _ => None,
+            },
+        }
+    }
 }
 
 /// A node in a leaf's block tree — may contain nested child blocks.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Block {
     /// Unique block identifier.
     pub id: Uuid,
@@ -211,15 +350,16 @@ impl From<&Leaf> for LeafMeta {
 }
 
 /// A leaf: a title, an optional cover, and an ordered list of top-level blocks.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Leaf {
     /// Leaf identifier.
     pub id: Uuid,
     /// Optional cover image URL or emoji.
     pub cover: Option<String>,
     /// Page icon. Small visual identifier shown next to the title — an emoji
-    /// (`"📕"`), a local filename inside the covers directory, or a remote
-    /// URL. Distinct from `cover` which is the big banner image at the top.
+    /// (`"📕"`), an SF Symbol written `sf:<name>` (see
+    /// [`SYMBOL_ICON_PREFIX`]), a local filename inside the covers
+    /// directory, or a remote URL. Distinct from `cover` which is the big banner image at the top.
     /// `#[serde(default)]` keeps backward compatibility with leaves
     /// serialised before this field existed.
     #[serde(default)]
@@ -347,6 +487,12 @@ pub struct ReaderSettings {
     /// Books default, 2.4 = max).
     #[serde(default = "ReaderSettings::default_line_spacing")]
     pub line_spacing: f64,
+    /// Gap between two blocks, as a fraction of the body font size.
+    /// Separate from `line_spacing`, which only spaces the lines of one
+    /// paragraph. Range 0.0 (paragraphs touch) … 1.5; the default 0.6 is
+    /// the gap blocks had before the setting existed (~10 pt).
+    #[serde(default = "ReaderSettings::default_paragraph_spacing")]
+    pub paragraph_spacing: f64,
     /// Fraction of em added to inter-character kerning.
     /// Range : −0.05 … +0.20.
     #[serde(default)]
@@ -398,6 +544,9 @@ impl ReaderSettings {
     fn default_line_spacing() -> f64 {
         1.4
     }
+    fn default_paragraph_spacing() -> f64 {
+        0.6
+    }
     /// Default appearance for a fresh leaf : follow the user's
     /// app-wide Settings toggle. Older rows without this field
     /// deserialize to `"settings"` as well, so they inherit the
@@ -439,6 +588,111 @@ impl Leaf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_sf_prefix_marks_a_symbol_icon() {
+        assert!(super::is_symbol_icon("sf:book.closed.fill"));
+        assert!(!super::is_symbol_icon("📕"));
+        assert!(!super::is_symbol_icon(""));
+        assert!(!super::is_symbol_icon("SF:book"));
+    }
+
+    #[test]
+    fn an_image_block_round_trips_and_defaults_to_full_width() {
+        let json = r#"{"Image":{"file":"4f2a.heic"}}"#;
+        let content: BlockContent = serde_json::from_str(json).expect("minimal image");
+        match &content {
+            BlockContent::Image {
+                file,
+                caption,
+                width,
+            } => {
+                assert_eq!(file, "4f2a.heic");
+                assert!(caption.is_empty());
+                assert_eq!(*width, ImageWidth::Full);
+            }
+            other => panic!("not an image: {other:?}"),
+        }
+        let small = BlockContent::Image {
+            file: "a.png".into(),
+            caption: vec![InlineText {
+                content: "Sunset".into(),
+                styles: vec![],
+            }],
+            width: ImageWidth::Small,
+        };
+        let back: BlockContent =
+            serde_json::from_str(&serde_json::to_string(&small).expect("json")).expect("parse");
+        assert!(matches!(
+            back,
+            BlockContent::Image {
+                width: ImageWidth::Small,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_free_image_width_keeps_the_nearest_step_for_older_versions() {
+        let image = |width| BlockContent::Image {
+            file: "a.png".into(),
+            caption: vec![],
+            width,
+        };
+        let json = serde_json::to_string(&image(ImageWidth::from_pixels(300))).expect("json");
+        assert_eq!(
+            json,
+            r#"{"Image":{"file":"a.png","caption":[],"width":"Small","pixels":300}}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<BlockContent>(&json).expect("parse"),
+            image(ImageWidth::Pixels(300))
+        );
+        // A step is written exactly as it was before free widths.
+        assert_eq!(
+            serde_json::to_string(&image(ImageWidth::Medium)).expect("json"),
+            r#"{"Image":{"file":"a.png","caption":[],"width":"Medium"}}"#
+        );
+    }
+
+    #[test]
+    fn a_width_that_is_a_step_is_that_step() {
+        assert_eq!(ImageWidth::from_pixels(240), ImageWidth::Small);
+        assert_eq!(ImageWidth::from_pixels(480), ImageWidth::Medium);
+        assert_eq!(ImageWidth::from_pixels(720), ImageWidth::Full);
+        assert_eq!(ImageWidth::from_pixels(4000), ImageWidth::Full);
+        assert_eq!(ImageWidth::from_pixels(0), ImageWidth::Small);
+        assert_eq!(ImageWidth::from_pixels(719), ImageWidth::Pixels(719));
+        let stored = r#"{"Image":{"file":"a.png","width":"Full","pixels":480}}"#;
+        assert!(matches!(
+            serde_json::from_str::<BlockContent>(stored).expect("parse"),
+            BlockContent::Image {
+                width: ImageWidth::Medium,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn paragraph_spacing_defaults_to_the_layout_from_before_it_existed() {
+        let old: ReaderSettings =
+            serde_json::from_str(r#"{"line_spacing": 1.8}"#).expect("older bundle");
+        assert_eq!(old.paragraph_spacing, 0.6);
+        assert_eq!(old.line_spacing, 1.8);
+    }
+
+    #[test]
+    fn paragraph_spacing_round_trips_apart_from_line_spacing() {
+        let s = ReaderSettings {
+            line_spacing: 1.2,
+            paragraph_spacing: 0.8,
+            ..ReaderSettings::default()
+        };
+        let back: ReaderSettings =
+            serde_json::from_str(&serde_json::to_string(&s).expect("json")).expect("parse");
+        assert_eq!(back.paragraph_spacing, 0.8);
+        assert_eq!(back.line_spacing, 1.2);
+    }
+
     use super::*;
 
     #[test]
@@ -468,6 +722,7 @@ mod tests {
             font_family: None,
             bold: false,
             line_spacing: 1.4,
+            paragraph_spacing: 0.6,
             letter_spacing: 0.0,
             word_spacing: 0.0,
             margin_scale: 0.0,

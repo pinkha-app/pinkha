@@ -1,187 +1,300 @@
 use crate::{InlineStyle, InlineText};
 
-enum LinkState {
-    Text(String),
-    WaitingUrl(String),
-    Url(String, String),
+/// A two-sided marker: everything between an opening and a closing one takes
+/// its style.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Marker {
+    Bold,
+    Italic,
+    Underline,
+    Strikethrough,
 }
 
-enum ColorState {
-    ColorName(String),
-    Text(String, String), // (couleur, texte)
-}
+impl Marker {
+    /// The order styles are listed in on a run.
+    const ALL: [Marker; 4] = [
+        Marker::Bold,
+        Marker::Italic,
+        Marker::Underline,
+        Marker::Strikethrough,
+    ];
 
-fn flush(result: &mut Vec<InlineText>, current_text: &mut String, styles: Vec<InlineStyle>) {
-    if !current_text.is_empty() {
-        result.push(InlineText {
-            content: current_text.clone(),
-            styles,
-        });
-        current_text.clear();
-    }
-}
-
-fn active_styles(
-    bold: bool,
-    italic: bool,
-    underline: bool,
-    strikethrough: bool,
-) -> Vec<InlineStyle> {
-    let mut styles = vec![];
-    if bold {
-        styles.push(InlineStyle::Bold);
-    }
-    if italic {
-        styles.push(InlineStyle::Italic);
-    }
-    if underline {
-        styles.push(InlineStyle::Underline);
-    }
-    if strikethrough {
-        styles.push(InlineStyle::Strikethrough);
-    }
-    styles
-}
-
-/// Parse une chaîne avec les raccourcis inline et retourne des `InlineText`.
-///
-/// Syntaxe supportée :
-/// - `**gras**` → Bold
-/// - `_italique_` → Italic
-/// - `__souligné__` → Underline
-/// - `~~barré~~` → Strikethrough
-/// - `{couleur:texte}` → Color("couleur")
-/// - `[texte](url)` → Link(url)
-/// - Combinaisons : `**_gras+italique_**`
-pub fn parse_inline(input: &str) -> Vec<InlineText> {
-    let mut block: Vec<InlineText> = vec![];
-    let mut current_text = String::new();
-    let mut chars = input.chars().peekable();
-    let mut bold = false;
-    let mut italic = false;
-    let mut underline = false;
-    let mut strikethrough = false;
-    let mut link: Option<LinkState> = None;
-    let mut color: Option<ColorState> = None;
-
-    while let Some(ch) = chars.next() {
-        match ch {
-            '*' if chars.peek() == Some(&'*') && link.is_none() && color.is_none() => {
-                chars.next();
-                flush(
-                    &mut block,
-                    &mut current_text,
-                    active_styles(bold, italic, underline, strikethrough),
-                );
-                bold = !bold;
-            }
-            '*' if link.is_none() && color.is_none() => current_text.push('*'),
-
-            '~' if chars.peek() == Some(&'~') && link.is_none() && color.is_none() => {
-                chars.next();
-                flush(
-                    &mut block,
-                    &mut current_text,
-                    active_styles(bold, italic, underline, strikethrough),
-                );
-                strikethrough = !strikethrough;
-            }
-            '~' if link.is_none() && color.is_none() => current_text.push('~'),
-
-            '_' if chars.peek() == Some(&'_') && link.is_none() && color.is_none() => {
-                chars.next();
-                flush(
-                    &mut block,
-                    &mut current_text,
-                    active_styles(bold, italic, underline, strikethrough),
-                );
-                underline = !underline;
-            }
-            '_' if link.is_none() && color.is_none() => {
-                flush(
-                    &mut block,
-                    &mut current_text,
-                    active_styles(bold, italic, underline, strikethrough),
-                );
-                italic = !italic;
-            }
-
-            '{' if link.is_none() && color.is_none() => {
-                flush(
-                    &mut block,
-                    &mut current_text,
-                    active_styles(bold, italic, underline, strikethrough),
-                );
-                color = Some(ColorState::ColorName(String::new()));
-            }
-            ':' if matches!(color, Some(ColorState::ColorName(_))) => {
-                if let Some(ColorState::ColorName(name)) = color.take() {
-                    color = Some(ColorState::Text(name, String::new()));
-                }
-            }
-            '}' if color.is_some() => {
-                // The `color.is_some()` guard ensures the unwrap is safe.
-                let state = color.take().unwrap();
-                match state {
-                    ColorState::Text(color_name, mut text) => {
-                        flush(&mut block, &mut text, vec![InlineStyle::Color(color_name)]);
-                    }
-                    ColorState::ColorName(name) => {
-                        current_text.push('{');
-                        current_text.push_str(&name);
-                        current_text.push('}');
-                    }
-                }
-            }
-
-            '[' if link.is_none() && color.is_none() => {
-                flush(
-                    &mut block,
-                    &mut current_text,
-                    active_styles(bold, italic, underline, strikethrough),
-                );
-                link = Some(LinkState::Text(String::new()));
-            }
-            ']' if matches!(link, Some(LinkState::Text(_))) => {
-                if let Some(LinkState::Text(content)) = link.take() {
-                    link = Some(LinkState::WaitingUrl(content));
-                }
-            }
-            '(' if matches!(link, Some(LinkState::WaitingUrl(_))) => {
-                if let Some(LinkState::WaitingUrl(content)) = link.take() {
-                    link = Some(LinkState::Url(content, String::new()));
-                }
-            }
-            ')' if matches!(link, Some(LinkState::Url(_, _))) => {
-                if let Some(LinkState::Url(mut content, url)) = link.take() {
-                    flush(&mut block, &mut content, vec![InlineStyle::Link(url)]);
-                }
-            }
-
-            _ => {
-                if let Some(LinkState::Text(ref mut content)) = link {
-                    content.push(ch);
-                } else if let Some(LinkState::Url(_, ref mut url)) = link {
-                    url.push(ch);
-                } else if let Some(ColorState::ColorName(ref mut name)) = color {
-                    name.push(ch);
-                } else if let Some(ColorState::Text(_, ref mut text)) = color {
-                    text.push(ch);
-                } else {
-                    current_text.push(ch);
-                }
-            }
+    fn at(chars: &[char], pos: usize) -> Option<Marker> {
+        let doubled = chars.get(pos + 1) == chars.get(pos);
+        match chars.get(pos)? {
+            '*' if doubled => Some(Marker::Bold),
+            '~' if doubled => Some(Marker::Strikethrough),
+            '_' if doubled => Some(Marker::Underline),
+            '_' => Some(Marker::Italic),
+            _ => None,
         }
     }
 
-    if !current_text.is_empty() {
-        block.push(InlineText {
-            content: current_text,
-            styles: active_styles(bold, italic, underline, strikethrough),
-        });
+    fn literal(self) -> &'static str {
+        match self {
+            Marker::Bold => "**",
+            Marker::Italic => "_",
+            Marker::Underline => "__",
+            Marker::Strikethrough => "~~",
+        }
     }
 
-    block
+    fn style(self) -> InlineStyle {
+        match self {
+            Marker::Bold => InlineStyle::Bold,
+            Marker::Italic => InlineStyle::Italic,
+            Marker::Underline => InlineStyle::Underline,
+            Marker::Strikethrough => InlineStyle::Strikethrough,
+        }
+    }
+}
+
+enum Piece {
+    Text(String),
+    Marker {
+        kind: Marker,
+        can_open: bool,
+        can_close: bool,
+        /// Whether it is one half of a pair. A marker without its other half
+        /// is text.
+        paired: bool,
+    },
+    /// A complete link or colour.
+    Styled(InlineText),
+}
+
+/// Parses inline shorthands into styled runs.
+///
+/// - `**bold**`, `_italic_`, `__underline__`, `~~strikethrough~~`, combinable
+/// - `{color:text}` → `Color("color")`, for any one-word name
+/// - `[text](url)` → `Link(url)`
+///
+/// **Only complete markup is consumed.** Anything else is text and comes out
+/// verbatim, brackets included: `[text]`, `a [b`, `{10:30}`, `snake_case`,
+/// `____`, an unclosed `**`. Markers follow CommonMark's idea of flanking: an
+/// opening one touches the text after it, a closing one the text before it,
+/// and underscores inside a word are part of the word.
+pub fn parse_inline(input: &str) -> Vec<InlineText> {
+    parse_inline_with(input, |name| {
+        name.starts_with(char::is_alphabetic)
+            && name.chars().all(|c| c.is_alphanumeric() || c == '-')
+    })
+}
+
+/// [`parse_inline`] for a caller that knows its colours: `{name:text}` is a
+/// colour only when `is_color(name)`, and plain text otherwise.
+pub fn parse_inline_with(input: &str, is_color: impl Fn(&str) -> bool) -> Vec<InlineText> {
+    let chars: Vec<char> = input.chars().collect();
+    let mut pieces = split(&chars, &is_color);
+    let pairs = pair_markers(&mut pieces);
+    release_empty_pairs(&mut pieces, pairs);
+    render(pieces)
+}
+
+fn split(chars: &[char], is_color: &impl Fn(&str) -> bool) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut pos = 0;
+    while let Some(&ch) = chars.get(pos) {
+        let complete = match ch {
+            '[' => link_at(chars, pos),
+            '{' => color_at(chars, pos, is_color),
+            _ => None,
+        };
+        if let Some((run, end)) = complete {
+            pieces.push(Piece::Styled(run));
+            pos = end;
+        } else if let Some(kind) = Marker::at(chars, pos) {
+            let end = pos + kind.literal().len();
+            let before = pos.checked_sub(1).and_then(|i| chars.get(i)).copied();
+            let after = chars.get(end).copied();
+            pieces.push(marker_piece(kind, before, after));
+            pos = end;
+        } else {
+            match pieces.last_mut() {
+                Some(Piece::Text(text)) => text.push(ch),
+                _ => pieces.push(Piece::Text(ch.to_string())),
+            }
+            pos += 1;
+        }
+    }
+    pieces
+}
+
+fn marker_piece(kind: Marker, before: Option<char>, after: Option<char>) -> Piece {
+    let touches = |side: Option<char>| side.is_some_and(|c| !c.is_whitespace());
+    let word = |side: Option<char>| side.is_some_and(char::is_alphanumeric);
+    let underscore = matches!(kind, Marker::Italic | Marker::Underline);
+    Piece::Marker {
+        kind,
+        can_open: touches(after) && !(underscore && word(before)),
+        can_close: touches(before) && !(underscore && word(after)),
+        paired: false,
+    }
+}
+
+/// `[text](url)` starting at `open`, and the position after it. The text may
+/// hold balanced brackets; the url is not empty and holds no space.
+fn link_at(chars: &[char], open: usize) -> Option<(InlineText, usize)> {
+    let close = closing_bracket(chars, open)?;
+    if chars.get(close + 1) != Some(&'(') {
+        return None;
+    }
+    let url_start = close + 2;
+    let url_len = chars
+        .get(url_start..)?
+        .iter()
+        .position(|c| *c == ')' || c.is_whitespace())?;
+    let url_end = url_start + url_len;
+    if chars.get(url_end) != Some(&')') {
+        return None;
+    }
+    let content: String = chars.get(open + 1..close)?.iter().collect();
+    let url: String = chars.get(url_start..url_end)?.iter().collect();
+    if content.is_empty() || url.is_empty() {
+        return None;
+    }
+    let run = InlineText {
+        content,
+        styles: vec![InlineStyle::Link(url)],
+    };
+    Some((run, url_end + 1))
+}
+
+fn closing_bracket(chars: &[char], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (pos, ch) in chars.iter().enumerate().skip(open) {
+        match ch {
+            '[' => depth += 1,
+            ']' if depth == 1 => return Some(pos),
+            ']' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `{name:text}` starting at `open`, and the position after it.
+fn color_at(
+    chars: &[char],
+    open: usize,
+    is_color: &impl Fn(&str) -> bool,
+) -> Option<(InlineText, usize)> {
+    let body = chars.get(open + 1..)?;
+    let colon = body.iter().position(|c| matches!(c, ':' | '{' | '}'))?;
+    if body.get(colon) != Some(&':') {
+        return None;
+    }
+    let name: String = body.get(..colon)?.iter().collect();
+    if !is_color(&name) {
+        return None;
+    }
+    let text = body.get(colon + 1..)?;
+    let text_len = text.iter().position(|c| *c == '}')?;
+    let content: String = text.get(..text_len)?.iter().collect();
+    if content.is_empty() {
+        return None;
+    }
+    let run = InlineText {
+        content,
+        styles: vec![InlineStyle::Color(name)],
+    };
+    Some((run, open + colon + text_len + 3))
+}
+
+/// Matches each closing marker with the nearest opening one of its kind, and
+/// returns the positions of the two halves of each pair.
+fn pair_markers(pieces: &mut [Piece]) -> Vec<(usize, usize)> {
+    let mut pairs = Vec::new();
+    for wanted in Marker::ALL {
+        let mut opening: Option<usize> = None;
+        for pos in 0..pieces.len() {
+            let (can_open, can_close) = match &pieces[pos] {
+                Piece::Marker {
+                    kind,
+                    can_open,
+                    can_close,
+                    ..
+                } if *kind == wanted => (*can_open, *can_close),
+                _ => continue,
+            };
+            match opening {
+                Some(start) if can_close => {
+                    set_paired(pieces, start, true);
+                    set_paired(pieces, pos, true);
+                    pairs.push((start, pos));
+                    opening = None;
+                }
+                _ if can_open => opening = Some(pos),
+                _ => {}
+            }
+        }
+    }
+    pairs
+}
+
+fn set_paired(pieces: &mut [Piece], pos: usize, value: bool) {
+    if let Some(Piece::Marker { paired, .. }) = pieces.get_mut(pos) {
+        *paired = value;
+    }
+}
+
+/// A pair around nothing styles nothing, and would only make its own
+/// characters vanish (`____`, a blank to fill in): both halves are text.
+/// Shortest first, so that a pair released inside another counts as its text.
+fn release_empty_pairs(pieces: &mut [Piece], mut pairs: Vec<(usize, usize)>) {
+    pairs.sort_by_key(|(start, end)| end - start);
+    for (start, end) in pairs {
+        let empty = pieces[start + 1..end]
+            .iter()
+            .all(|p| matches!(p, Piece::Marker { paired: true, .. }));
+        if empty {
+            set_paired(pieces, start, false);
+            set_paired(pieces, end, false);
+        }
+    }
+}
+
+fn render(pieces: Vec<Piece>) -> Vec<InlineText> {
+    let mut runs: Vec<InlineText> = Vec::new();
+    let mut active: Vec<Marker> = Vec::new();
+    // Whether the last run may still grow: a link or a colour is complete.
+    let mut open_run = false;
+    for piece in pieces {
+        let text = match piece {
+            Piece::Marker {
+                kind, paired: true, ..
+            } => {
+                match active.iter().position(|m| *m == kind) {
+                    Some(pos) => {
+                        active.remove(pos);
+                    }
+                    None => active.push(kind),
+                }
+                continue;
+            }
+            Piece::Styled(run) => {
+                runs.push(run);
+                open_run = false;
+                continue;
+            }
+            Piece::Marker { kind, .. } => kind.literal().to_string(),
+            Piece::Text(text) => text,
+        };
+        let styles: Vec<InlineStyle> = Marker::ALL
+            .into_iter()
+            .filter(|m| active.contains(m))
+            .map(Marker::style)
+            .collect();
+        match runs.last_mut() {
+            Some(last) if open_run && last.styles == styles => last.content.push_str(&text),
+            _ => runs.push(InlineText {
+                content: text,
+                styles,
+            }),
+        }
+        open_run = true;
+    }
+    runs
 }
 
 #[cfg(test)]
@@ -324,8 +437,6 @@ mod tests {
 
     #[test]
     fn single_tilde_is_literal_when_not_followed_by_another() {
-        // Covers the `'~' if link.is_none() && color.is_none() =>
-        // current_text.push('~')` branch — single ~ outside any context.
         assert_eq!(parse_inline("a ~ b"), vec![text("a ~ b")]);
     }
 
@@ -334,5 +445,155 @@ mod tests {
         // `{red:hello}` is parsed as color, but `{red}` (no `:`) closes
         // back to literal braces — exercises the ColorName fallback path.
         assert_eq!(parse_inline("{red}"), vec![text("{red}")]);
+    }
+
+    // ── Nothing visible is lost (#543) ─────────────────────────────────────
+
+    /// Each of these is not markup, or not complete: it comes out as typed.
+    #[test]
+    fn text_that_is_not_markup_survives_verbatim() {
+        for input in [
+            // Links
+            "[a]",
+            "[a] b",
+            "Word [x] rest",
+            "a [b",
+            "a ] b",
+            "[a](",
+            "[a](b",
+            "[a]()",
+            "[](b)",
+            "[a] (b)",
+            "[a](see note 3)",
+            "[[a]]",
+            "[ ]",
+            "[]",
+            "[",
+            "[a][b]",
+            // Colours
+            "{",
+            "{a",
+            "{a:b",
+            "{red:}",
+            "{:a}",
+            "{}",
+            "{10:30}",
+            "{see Ps 3:15}",
+            // Markers
+            "**",
+            "a ** b ** c",
+            "**a",
+            "a** b",
+            "~~",
+            "~~a",
+            "_",
+            "_a",
+            "a_",
+            "snake_case_name",
+            "a__b__c",
+            "Name: ____",
+            "______ and ______",
+            "****",
+            "~~~~",
+        ] {
+            assert_eq!(parse_inline(input), vec![text(input)], "{input}");
+        }
+        assert_eq!(parse_inline(""), vec![]);
+    }
+
+    #[test]
+    fn markup_next_to_text_that_looks_like_it_still_works() {
+        assert_eq!(
+            parse_inline("[a] **b** [c](d) [e"),
+            vec![
+                text("[a] "),
+                bold("b"),
+                text(" "),
+                link("c", "d"),
+                text(" [e")
+            ]
+        );
+        assert_eq!(parse_inline("[[a](b)"), vec![text("["), link("a", "b")]);
+        assert_eq!(parse_inline("[a [1]](b)"), vec![link("a [1]", "b")]);
+        assert_eq!(
+            parse_inline("{x {red:b}"),
+            vec![text("{x "), color("b", "red")]
+        );
+        assert_eq!(
+            parse_inline("l'_a_, **[b]**"),
+            vec![text("l'"), italic("a"), text(", "), bold("[b]")]
+        );
+        assert_eq!(parse_inline("**a **b**"), vec![text("**a "), bold("b")]);
+    }
+
+    #[test]
+    fn a_caller_that_knows_its_colours_keeps_the_other_braces() {
+        assert_eq!(
+            parse_inline_with("{red:a} {note:b}", |name| name == "red"),
+            vec![color("a", "red"), text(" {note:b}")]
+        );
+    }
+
+    /// What the runs say was typed, minus the paired markers: a link and a
+    /// colour are written back as they were read.
+    fn written_back(runs: &[InlineText]) -> String {
+        runs.iter()
+            .map(|run| match run.styles.as_slice() {
+                [InlineStyle::Link(url)] => format!("[{}]({url})", run.content),
+                [InlineStyle::Color(name)] => format!("{{{name}:{}}}", run.content),
+                _ => run.content.clone(),
+            })
+            .collect()
+    }
+
+    fn count(text: &str, wanted: char) -> usize {
+        text.chars().filter(|c| *c == wanted).count()
+    }
+
+    fn without_markers(text: &str) -> String {
+        text.chars()
+            .filter(|c| !matches!(c, '*' | '_' | '~'))
+            .collect()
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(4096))]
+
+        /// Every character typed is still there, in order. The only ones
+        /// that may go are markers, in pairs, and only when a run carries
+        /// the style they stand for (a link or a colour keeps its own style
+        /// only, so markers around one go too).
+        #[test]
+        fn no_visible_character_is_ever_lost(
+            pieces in proptest::collection::vec(
+                proptest::sample::select(vec![
+                    "a", "b", "é", "1", " ", "*", "**", "_", "__", "~", "~~", "[", "]", "(", ")",
+                    "](", "{", "{red:", "}", ":",
+                ]),
+                0..24,
+            )
+        ) {
+            let input = pieces.concat();
+            let runs = parse_inline(&input);
+            let written = written_back(&runs);
+            proptest::prop_assert_eq!(without_markers(&written), without_markers(&input));
+
+            let carries = |styles: &[InlineStyle]| {
+                runs.iter().flat_map(|r| &r.styles).any(|s| {
+                    styles.contains(s) || matches!(s, InlineStyle::Link(_) | InlineStyle::Color(_))
+                })
+            };
+            // A pair of `**` is four characters, a pair of `_` two.
+            for (marker, pair, styles) in [
+                ('*', 4, &[InlineStyle::Bold][..]),
+                ('~', 4, &[InlineStyle::Strikethrough][..]),
+                ('_', 2, &[InlineStyle::Italic, InlineStyle::Underline][..]),
+            ] {
+                let gone = count(&input, marker) - count(&written, marker);
+                proptest::prop_assert_eq!(gone % pair, 0);
+                proptest::prop_assert!(gone == 0 || carries(styles));
+            }
+            proptest::prop_assert!(runs.iter().all(|r| !r.content.is_empty()));
+        }
     }
 }

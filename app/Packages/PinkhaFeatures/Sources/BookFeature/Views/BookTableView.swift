@@ -183,6 +183,7 @@ private struct PropertyHeaderCell: View {
                 Button(role: .destructive, action: onDelete) {
                     Label("Delete column", systemImage: "trash")
                 }
+                .tint(.red)
             }
         }
         .alert("Rename column", isPresented: $showRename) {
@@ -278,7 +279,7 @@ private struct TitleCell: View {
     let api: PinkhaApi
     let width: CGFloat
     let onDisappear: () -> Void
-    @Environment(TabManager.self) private var tabManager
+    @Environment(\.leafPageOrder) private var pageOrder
 
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -301,8 +302,10 @@ private struct TitleCell: View {
                 }
 
             if let leafId {
-                NavigationLink(destination: LeafView(
-                    vm: tabManager.open(leafId: leafId, api: api),
+                NavigationLink(destination: OpenedLeaf(
+                    leafId: leafId,
+                    api: api,
+                    bookOrder: pageOrder,
                     onDisappear: onDisappear
                 )) {
                     Image(systemName: "arrow.up.right.square")
@@ -311,6 +314,9 @@ private struct TitleCell: View {
                         .frame(width: 36, height: 44)
                 }
                 .buttonStyle(.plain)
+                // An image alone tells VoiceOver nothing.
+                .accessibilityLabel("Open leaf")
+                .accessibilityIdentifier("book-row-open")
             } else {
                 Spacer().frame(width: 36)
             }
@@ -542,6 +548,7 @@ private struct SelectionPickerSheet: View {
                     Button(role: .destructive) { onSelect(nil) } label: {
                         Label("Clear", systemImage: "xmark.circle")
                     }
+                    .tint(.red)
                 }
                 ForEach(options, id: \.self) { opt in
                     Button {
@@ -567,6 +574,7 @@ private struct SelectionPickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 
@@ -608,6 +616,7 @@ private struct MultiSelectPickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 
@@ -631,6 +640,7 @@ private struct DatePickerSheet: View {
                     Button(role: .destructive) { onDone(nil) } label: {
                         Label("Clear date", systemImage: "xmark.circle")
                     }
+                    .tint(.red)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -645,6 +655,7 @@ private struct DatePickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 
@@ -801,6 +812,7 @@ public struct AddColumnSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .pinkhaSoftScrollEdges()
     }
 
     private func addOption() {

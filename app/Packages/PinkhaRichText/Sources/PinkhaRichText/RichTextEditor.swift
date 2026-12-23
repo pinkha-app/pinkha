@@ -20,14 +20,36 @@ public struct MentionCandidate {
     }
 }
 
+/// A block changing type because of what was just typed in it.
+public struct TypedConversion {
+    /// The block as typed (`- `, `# title`, a URL), given back by undo.
+    public let typed: [InlineTextFfi]
+    public let content: BlockContentFfi
+    /// Where the caret goes in the converted text (UTF-16).
+    public let caret: Int
+
+    public init(typed: [InlineTextFfi], content: BlockContentFfi, caret: Int) {
+        self.typed = typed
+        self.content = content
+        self.caret = caret
+    }
+}
+
 public struct RichTextEditor: UIViewRepresentable {
     public typealias Coordinator = RichTextEditorCoordinator
 
     @Binding var spans: [InlineTextFfi]
     @Binding var isFocused: Bool
     @Environment(\.isEnabled) var isEnabled
-    @Environment(AppSettings.self) var settings
+    /// Optional so a read-only host (the customize sheet's preview, a test)
+    /// need not provide it: it only tints a cursor such a host never shows.
+    @Environment(AppSettings.self) var settings: AppSettings?
+    @Environment(\.readerTypography) private var typography
+    @Environment(\.readerFontScale) private var readerFontScale
     var placeholder: String = ""
+    /// Lays the placeholder out like written text (`extraAttrs`), for a block
+    /// that must not change height with its first character.
+    var placeholderTakesTextLayout = false
     var baseFont: UIFont = .preferredFont(forTextStyle: .body)
     var extraAttrs: [NSAttributedString.Key: Any]? = nil
     var focusCursorAt: Int? = nil
@@ -35,9 +57,18 @@ public struct RichTextEditor: UIViewRepresentable {
     var onSaveSpans: (([InlineTextFfi]) -> Void)? = nil
     var onNewBlock: (([InlineTextFfi]) -> Void)?
     var onDeleteBloc: (() -> Void)?
-    var onMergeAvecPrecedent: (([InlineTextFfi]) -> Void)?
-    var onConvert: ((BlockContentFfi) -> Void)?
-    var onLongPressSelection: (() -> Void)? = nil
+    var onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)?
+    /// `nil` where the text is not a block of its own (title, caption):
+    /// markdown shortcuts then stay literal.
+    var onConvert: ((TypedConversion) -> Void)?
+    /// Entries of the menu `/` opens. Empty: `/` is an ordinary character.
+    var slashCommands: [SlashCommand] = []
+    var onSlashCommand: ((SlashPick) -> Void)? = nil
+    /// Takes the keyboard the moment the view is on screen, instead of two
+    /// run-loop turns later through `isFocused`. For a row replacing the one
+    /// being typed in: in between, nobody holds the keyboard and letters are
+    /// lost.
+    var takesKeyboardOnEntry = false
     var onNavigatePrevious: (() -> Void)? = nil
     var onNavigateNext: (() -> Void)? = nil
     var onStopNavigationRepeat: (() -> Void)? = nil
@@ -113,6 +144,7 @@ public struct RichTextEditor: UIViewRepresentable {
         spans: Binding<[InlineTextFfi]>,
         isFocused: Binding<Bool>,
         placeholder: String = "",
+        placeholderTakesTextLayout: Bool = false,
         baseFont: UIFont = .preferredFont(forTextStyle: .body),
         extraAttrs: [NSAttributedString.Key: Any]? = nil,
         focusCursorAt: Int? = nil,
@@ -120,9 +152,11 @@ public struct RichTextEditor: UIViewRepresentable {
         onSaveSpans: (([InlineTextFfi]) -> Void)? = nil,
         onNewBlock: (([InlineTextFfi]) -> Void)? = nil,
         onDeleteBloc: (() -> Void)? = nil,
-        onMergeAvecPrecedent: (([InlineTextFfi]) -> Void)? = nil,
-        onConvert: ((BlockContentFfi) -> Void)? = nil,
-        onLongPressSelection: (() -> Void)? = nil,
+        onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
+        onConvert: ((TypedConversion) -> Void)? = nil,
+        slashCommands: [SlashCommand] = [],
+        onSlashCommand: ((SlashPick) -> Void)? = nil,
+        takesKeyboardOnEntry: Bool = false,
         onNavigatePrevious: (() -> Void)? = nil,
         onNavigateNext: (() -> Void)? = nil,
         onStopNavigationRepeat: (() -> Void)? = nil,
@@ -146,6 +180,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self._spans = spans
         self._isFocused = isFocused
         self.placeholder = placeholder
+        self.placeholderTakesTextLayout = placeholderTakesTextLayout
         self.baseFont = baseFont
         self.extraAttrs = extraAttrs
         self.focusCursorAt = focusCursorAt
@@ -155,7 +190,9 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onDeleteBloc = onDeleteBloc
         self.onMergeAvecPrecedent = onMergeAvecPrecedent
         self.onConvert = onConvert
-        self.onLongPressSelection = onLongPressSelection
+        self.slashCommands = slashCommands
+        self.onSlashCommand = onSlashCommand
+        self.takesKeyboardOnEntry = takesKeyboardOnEntry
         self.onNavigatePrevious = onNavigatePrevious
         self.onNavigateNext = onNavigateNext
         self.onStopNavigationRepeat = onStopNavigationRepeat
@@ -190,7 +227,7 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.allowsEditingTextAttributes = true
         tv.isScrollEnabled = false
         tv.textContainer.lineFragmentPadding = 0
-        tv.textContainerInset = UIEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
+        tv.textContainerInset = paragraphInsets
         tv.inputAccessoryView = context.coordinator.makeToolbar()
         context.coordinator.tv = tv
         let coord = context.coordinator
@@ -204,20 +241,36 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.onToggleUnderline = { [weak coord] in coord?.toggleUnderline() }
         tv.onNavigatePrevious  = { [weak coord] in coord?.parent.onNavigatePrevious?() }
         tv.onNavigateNext      = { [weak coord] in coord?.parent.onNavigateNext?() }
+        tv.onMenuKey = { [weak coord] key in coord?.slashMenuHandles(key) ?? false }
         tv.onStopNavigationRepeat = { [weak coord] in coord?.parent.onStopNavigationRepeat?() }
-        let longPress = UILongPressGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(RichTextEditorCoordinator.handleLongPressSelection(_:)))
-        longPress.minimumPressDuration = 0.35
-        longPress.cancelsTouchesInView = false
-        longPress.delegate = context.coordinator
-        tv.addGestureRecognizer(longPress)
+        if takesKeyboardOnEntry {
+            tv.onEnterWindow = { [weak coord] in coord?.takeKeyboard() }
+        }
         if spans.isEmpty { tv.attributedText = context.coordinator.placeholder() }
         else { tv.attributedText = withExtras(spansToAttributed(spans, police: baseFont, blockColor: blockColor, themeForeground: themeForegroundColor)) }
         return tv
     }
 
+    /// Half the PARAGRAPH SPACING gap above the text, half below: two
+    /// neighbouring blocks then sit exactly one gap apart. Sized on the body
+    /// text, so it grows with the text-size slider.
+    var paragraphInsets: UIEdgeInsets {
+        Self.paragraphInsets(typography: typography, fontScale: readerFontScale)
+    }
+
+    public static func paragraphInsets(typography: ReaderTypographyOverrides,
+                                       fontScale: Double) -> UIEdgeInsets {
+        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * CGFloat(fontScale)
+        let half = typography.paragraphGap(baseFontSize: body) / 2
+        return UIEdgeInsets(top: half, left: 0, bottom: half, right: 0)
+    }
+
     public func updateUIView(_ tv: ExpandingTextView, context: Context) {
+        let insets = paragraphInsets
+        if tv.textContainerInset != insets {
+            tv.textContainerInset = insets
+            tv.invalidateIntrinsicContentSize()
+        }
         let coord = context.coordinator
         coord.parent = self
         // Gate every setter behind an equality check : SwiftUI calls
@@ -295,6 +348,36 @@ public struct RichTextEditor: UIViewRepresentable {
             DispatchQueue.main.async { isFocused = false }
         }
 
+        synchronizeText(tv, coordinator: coord, isEnabled: isEnabled)
+
+        if isFocused { coord.awaitsFocusBinding = false }
+        if isFocused && !tv.isFirstResponder && !coord.refocusSuppressed {
+            let pos = focusCursorAt
+            DispatchQueue.main.async {
+                _ = tv.becomeFirstResponder()
+                // UTF-16: an emoji is one character and two units, so a
+                // character count would stop short of the end.
+                let end = tv.textStorage.length
+                let loc = pos.map { min($0, end) } ?? end
+                tv.selectedRange = NSRange(location: loc, length: 0)
+            }
+        } else if !isFocused && tv.isFirstResponder && !coord.awaitsFocusBinding {
+            tv.resignFirstResponder()
+        }
+        // L'etat SwiftUI a rattrape l'intention : le drapeau a fait son
+        // office, on le baisse pour que le prochain focus programmatique
+        // (nouveau bloc, reinsertion par annulation) passe normalement.
+        if !isFocused { coord.refocusSuppressed = false }
+    }
+
+    /// Refreshes the rendered text independently of focus and toolbar handling.
+    /// A typography change must invalidate the cache even when prose is unchanged.
+    func synchronizeText(_ tv: ExpandingTextView, coordinator coord: Coordinator,
+                         isEnabled: Bool) {
+        coord.parent = self
+        let extras = extraAttrs ?? [:]
+        let typographyChanged = coord.lastSyncedBaseFont != baseFont
+            || !coord.lastSyncedExtraAttrs.isEqual(to: extras)
         // Skip recomputation when spans have not changed: SwiftUI re-renders
         // the whole ForEach on every keystroke (typically for a single block); no need
         // to rebuild NSAttributedString for the N-1 other unchanged blocks.
@@ -304,7 +387,8 @@ public struct RichTextEditor: UIViewRepresentable {
         if coord.lastSyncedSpans != spans
             || coord.lastSyncedBlockColor != blockColor
             || coord.lastSyncedIsEnabled != isEnabled
-            || coord.lastSyncedThemeForeground != themeForegroundColor {
+            || coord.lastSyncedThemeForeground != themeForegroundColor
+            || typographyChanged {
             // Do not reassign tv.font during editing: UITextView.font reapplies
             // the font to ALL the text and would erase per-character bold/italic.
             let editingText: NSAttributedString = spans.isEmpty
@@ -316,13 +400,9 @@ public struct RichTextEditor: UIViewRepresentable {
                 tv.font = baseFont
                 tv.attributedText = spans.isEmpty ? coord.placeholder() : editingText
             } else if tv.attributedText.string != editingText.string
-                        || coord.lastSyncedBlockColor != blockColor {
-                // Two reasons to refresh during editing:
-                //  - Text string changed (undo/redo applied via the VM).
-                //  - Block colour changed: the string is identical but the
-                //    default foreground attribute differs. Without this branch
-                //    the ¶ palette wouldn't take effect until the user left
-                //    and re-entered the leaf.
+                        || coord.lastSyncedBlockColor != blockColor
+                        || coord.lastSyncedThemeForeground != themeForegroundColor
+                        || typographyChanged {
                 // Preserve the cursor position when only attributes changed;
                 // jump to the end on a string-level edit (undo/redo).
                 var savedTyping = tv.typingAttributes
@@ -335,34 +415,41 @@ public struct RichTextEditor: UIViewRepresentable {
                     && savedTyping[.pinkhaColor] == nil {
                     savedTyping[.foregroundColor] = blockColor.map(uiColorFromName) ?? UIColor.label
                 }
+                if typographyChanged {
+                    // Keep explicit inline styles while replacing inherited
+                    // reader formatting, including when customization is reset.
+                    savedTyping[.font] = fontWithTraits(
+                        baseFont,
+                        bold: savedTyping[.pinkhaBold] as? Bool == true,
+                        italic: savedTyping[.pinkhaItalic] as? Bool == true)
+                    for key in coord.lastSyncedExtraAttrs.allKeys {
+                        if let key = key as? NSAttributedString.Key {
+                            savedTyping.removeValue(forKey: key)
+                        }
+                    }
+                    savedTyping.merge(extras) { _, new in new }
+                }
                 let savedSelection = tv.selectedRange
                 let stringChanged = tv.attributedText.string != editingText.string
                 tv.attributedText = editingText
-                tv.typingAttributes = savedTyping
                 tv.selectedRange = stringChanged
                     ? NSRange(location: editingText.length, length: 0)
                     : savedSelection
+                tv.typingAttributes = savedTyping
+                coord.storedSpans = attributedToSpans(tv.attributedText, police: baseFont)
+                if stringChanged {
+                    coord.knownText = tv.text ?? ""
+                    coord.endSlashSession()
+                }
             }
             coord.lastSyncedSpans = spans
             coord.lastSyncedBlockColor = blockColor
             coord.lastSyncedIsEnabled = isEnabled
             coord.lastSyncedThemeForeground = themeForegroundColor
+            coord.lastSyncedBaseFont = baseFont
+            coord.lastSyncedExtraAttrs = NSDictionary(dictionary: extras, copyItems: true)
+            tv.invalidateIntrinsicContentSize()
         }
-
-        if isFocused && !tv.isFirstResponder && !coord.refocusSuppressed {
-            let pos = focusCursorAt
-            DispatchQueue.main.async {
-                _ = tv.becomeFirstResponder()
-                let loc = pos.map { min($0, tv.text.count) } ?? tv.text.count
-                tv.selectedRange = NSRange(location: loc, length: 0)
-            }
-        } else if !isFocused && tv.isFirstResponder {
-            tv.resignFirstResponder()
-        }
-        // L'etat SwiftUI a rattrape l'intention : le drapeau a fait son
-        // office, on le baisse pour que le prochain focus programmatique
-        // (nouveau bloc, reinsertion par annulation) passe normalement.
-        if !isFocused { coord.refocusSuppressed = false }
     }
 
     /// Overlays `extraAttrs` (e.g. strikethrough for todo) on top of the span-derived attributes.
@@ -370,6 +457,7 @@ public struct RichTextEditor: UIViewRepresentable {
         guard let extras = extraAttrs, !extras.isEmpty else { return attr }
         let m = NSMutableAttributedString(attributedString: attr)
         m.addAttributes(extras, range: NSRange(location: 0, length: m.length))
+        applyWordSpacing(extras, to: m)
         return m
     }
 

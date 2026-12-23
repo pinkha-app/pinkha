@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
 import LeafFeature
 
 /// Mobile-first default — vertical column of cards, one per entry.
@@ -252,6 +253,7 @@ private struct PublishDatePickerSheet: View {
                         Label("Reset to created date",
                               systemImage: "arrow.uturn.backward")
                     }
+                    .tint(.red)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -266,6 +268,7 @@ private struct PublishDatePickerSheet: View {
                 }
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 }
 
@@ -279,15 +282,17 @@ private struct ListRow: View {
     let onSetPublishDate: (String) -> Void
     let onDisappear: () -> Void
 
-    @Environment(TabManager.self) private var tabManager
+    @Environment(\.leafPageOrder) private var pageOrder
     @Environment(PinkhaStore.self) private var store
     @State private var showingPublishDateSheet = false
 
     public var body: some View {
         Group {
             if let leafId {
-                NavigationLink(destination: LeafView(
-                    vm: tabManager.open(leafId: leafId, api: api),
+                NavigationLink(destination: OpenedLeaf(
+                    leafId: leafId,
+                    api: api,
+                    bookOrder: pageOrder,
                     onDisappear: onDisappear
                 )) {
                     content
@@ -342,7 +347,7 @@ private struct ListRow: View {
                 } label: {
                     Label("Reset publish date", systemImage: "arrow.uturn.backward")
                 }
-                .tint(.primary)
+                .tint(.red)
             }
             Divider()
             Button(role: .destructive, action: onDelete) {
@@ -389,8 +394,7 @@ private struct ListRow: View {
     private var iconView: some View {
         Group {
             if let icon, !icon.isEmpty {
-                Text(icon)
-                    .font(.system(size: 32))
+                IconView(icon: icon, size: 32)
             } else {
                 Image(systemName: "doc.text")
                     .font(.system(size: 22))

@@ -20,6 +20,8 @@ struct ContentView: View {
     @State private var composer = Composer()
     @State private var tabManager = TabManager()
     @State private var readerMode = ReaderMode()
+    /// Publishing leaves to the web (PUBLISH-API): App Attest, Keychain.
+    @State private var publishing = PublishCenter.live()
     /// App-wide ambient-light monitor — drives `ReaderAppearance.ambient`
     /// ("Match Surroundings"). One instance for the whole app, injected
     /// via `@Environment` so any leaf can read its `isDark` derived
@@ -40,20 +42,10 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             tabsChrome
-            // Floating exit button — only visible in reader mode. Sits
-            // in the top-right safe-area so it doesn't overlap the leaf
-            // content the user is reading. Glass capsule mirrors the
-            // CreateBubble's surface vocabulary.
-            if readerMode.isActive {
-                readerExitButton
-                    .padding(.trailing, 16)
-                    .padding(.top, 8)
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
-            }
+            vaultOverlay
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: readerMode.isActive)
         // Multi-finger long-press gesture installed at the window
         // level — sees every touch without participating in hit-testing.
         // Reader mode is a leaf-only affordance : entering it from the
@@ -72,7 +64,7 @@ struct ContentView: View {
                 // Exit gesture still works even when not "in" a leaf
                 // — if the user somehow ended up in reader mode and
                 // navigated away, they can always come out.
-                if readerMode.isActive { readerMode.deactivate() }
+                readerMode.exit()
             }
         }
         // Status bar hide is opt-in — most users want time/battery
@@ -81,6 +73,11 @@ struct ContentView: View {
         .statusBarHidden(readerMode.isActive && settings.readerHidesStatusBar)
         .environment(readerMode)
         .environment(ambientLight)
+        // Content dissolves under the bars on every tab and every pushed
+        // screen. Outermost, so nothing presented from here sits above it.
+        // Sheets do not inherit it: each scrolling sheet applies it at its
+        // own root (measured in SoftScrollEdgesTests).
+        .pinkhaSoftScrollEdges()
     }
 
     /// Wraps the existing tab-view + chrome stack. Extracted so the
@@ -89,6 +86,9 @@ struct ContentView: View {
     @ViewBuilder
     private var tabsChrome: some View {
         rootTabs
+            // A new library, a new tree: nothing pushed in one library (a
+            // leaf, a shelf) survives into the other, whose ids differ.
+            .id(store.connectionID)
             // iOS 26 tab-bar morphing : the tab bar collapses when the user
             // scrolls down so the content gets more breathing room, and
             // reappears on scroll-up.
@@ -154,11 +154,39 @@ struct ContentView: View {
                     composer.pendingOpenLeaf = id
                 }
             }
+            // A vault's presenter leaves in the background and comes back,
+            // with a full refresh, on return (PHASE-2-VAULT-APP § 3.4).
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active: store.vaultScenePhaseChanged(isActive: true)
+                case .background: store.vaultScenePhaseChanged(isActive: false)
+                default: break
+                }
+            }
+            // Files changed elsewhere: their open editors reload (§ 3.5).
+            .onChange(of: store.vaultChange) { _, change in
+                guard let change else { return }
+                tabManager.vaultFilesChanged(leafIds: change.leafIds)
+            }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .background, let api = store.api else { return }
+                // On a vault, the vault's own snapshots — and never the
+                // classic ones: nothing changes in the classic library then,
+                // and its rotation must not run (PHASE-2-VAULT-APP § 6.3).
+                if store.isVaultMode {
+                    guard let vault = store.openVault else { return }
+                    Self.snapshotVaultInBackground(api: api, key: vault.key, root: vault.root)
+                    return
+                }
                 Task.detached(priority: .utility) {
                     LibrarySnapshots.runIfDue(api: api)
                 }
+            }
+            // A vault's launch census is known only once the vault has
+            // opened, after the `.task` below has looked: it is watched here.
+            .onChange(of: store.launchVerdict) { _, verdict in
+                guard store.isVaultMode, case .libraryVanished(let previous) = verdict else { return }
+                vanishedSince = previous
             }
             // When a leaf is open with a Books-style theme override
             // (e.g. dark "Tranquille" while the app is in light mode),
@@ -175,13 +203,16 @@ struct ContentView: View {
             .environment(composer)
             .environment(tabManager)
             .environment(store)
+            .environment(publishing)
+            // Reservations an interrupted publish left without content.
+            .task { publishing.sweepAbandonedReservations() }
             .simultaneousGesture(swipeUpGesture)
             // Create bubble : single glass accessory hosting the four primary
             // entry points — new leaf, new book, new shelf and an
             // overflow menu (trash + imports). Stays visible across all tabs
             // so creation is always one tap away, à la Apple Music mini-player.
-            // Hidden in reader mode (PRO-59) and, per PRO-60, when the
-            // user is not at the library root. Toggleable in Settings →
+            // Fades with the tab bar in reader mode (`ReaderChromeFade`) and,
+            // per PRO-60, is absent when the user is not at the library root. Toggleable in Settings →
             // Create bubble.
             //
             // **Use the official `isEnabled:` overload, NOT a custom helper.**
@@ -195,7 +226,7 @@ struct ContentView: View {
             // branch swap as a view replacement — that tore down the
             // inner NavigationStack mid-push and dropped the user back
             // on the home view after every tap.
-            .tabViewBottomAccessory(isEnabled: !readerMode.isActive && shouldShowAccessory) {
+            .tabViewBottomAccessory(isEnabled: shouldShowAccessory) {
                 CreateBubble(
                     onNewLeaf: { composer.openNewLeaf() },
                     onNewBook: { composer.openNewBook() },
@@ -209,7 +240,8 @@ struct ContentView: View {
                     onImportBear: { composer.showingBearImport = true },
                     onImportCraftTextBundle: { composer.showingCraftTextBundleImport = true },
                     onImportCraftCombined: { composer.showingCraftCombinedImport = true },
-                    onShowAllLeaves: { openSwitcher() }
+                    onShowAllLeaves: { openSwitcher() },
+                    showsClassicLibraryTools: !store.isVaultMode
                 )
                 // `.tabViewBottomAccessory` hosts its content in a
                 // UIKit-bridged container that doesn't pick up the
@@ -228,8 +260,34 @@ struct ContentView: View {
             }
             .modifier(ContentSheets(composer: composer, store: store, settings: settings, tabManager: tabManager))
             .modifier(ContentAlerts(composer: composer, store: store))
-            .onAppear { store.connect() }
+            .onAppear {
+                tabManager.switchLibrary(scope: Self.tabScope(for: settings.libraryBackend))
+                store.connect(backend: settings.libraryBackend)
+            }
+            // A leaf was renamed, from its page or from its row in a book:
+            // the Library, the recents, Search and an open book all read the
+            // name from the store.
+            .onReceive(NotificationCenter.default.publisher(
+                for: Composer.docTitleChangedNotification)) { _ in
+                store.load()
+            }
+            // Settings › Advanced › Library in files: close one library,
+            // open the other (PHASE-2-VAULT-APP § 6.1).
+            .onChange(of: settings.libraryBackend) { _, backend in
+                reconnect(to: backend)
+            }
             .task { composer.bindQuickActions() }
+            // Deterministic opening for UI tests and checks by hand, like
+            // `--ui-test-settings`: reaching Backup otherwise means going
+            // through a menu, unreliable on the simulator. A vault opens off
+            // the main thread, so its Backup waits for it.
+            .task {
+                guard ProcessInfo.processInfo.arguments.contains("--ui-test-backup") else { return }
+                for _ in 0..<50 where store.api == nil {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                composer.showingBackup = true
+            }
             .errorAlert(message: $store.errorMessage, onRetry: store.load)
             // Bibliothèque disparue depuis le lancement précédent (PRO-146) :
             // le dire, et proposer la restauration, plutôt que de laisser
@@ -250,6 +308,8 @@ struct ContentView: View {
                 isPresented: Binding(get: { vanishedSince != nil }, set: { if !$0 { vanishedSince = nil } }),
                 presenting: vanishedSince
             ) { _ in
+                // In vault mode, Backup is the vault's own: « restore
+                // missing leaves » from one of its snapshots.
                 Button("Choose a snapshot") { composer.showingBackup = true }
                 Button("Not now", role: .cancel) {}
             } message: { previous in
@@ -279,6 +339,22 @@ struct ContentView: View {
         }
     }
 
+    /// The vault's automatic snapshot, if due, off the main thread.
+    ///
+    /// Unlike the classic one (a single `VACUUM INTO`), it reads every file
+    /// of the vault through file coordination, so it asks iOS for the time
+    /// to finish (`beginBackgroundTask`). If that time runs out, the
+    /// suspension cancels the coordinated reads, and Rust abandons the
+    /// snapshot without writing or rotating anything (§ 6.3): the next
+    /// passage to the background tries again.
+    private static func snapshotVaultInBackground(api: PinkhaApi, key: String, root: URL) {
+        let assertion = BackgroundAssertion(name: "Vault snapshot")
+        Task.detached(priority: .utility) {
+            LibrarySnapshots.runVaultIfDue(api: api, key: key, vaultRoot: root)
+            await assertion.end()
+        }
+    }
+
     /// The `--screen` value, under `--store-screenshots` only.
     private var screenshotScreen: String? {
         let args = ProcessInfo.processInfo.arguments
@@ -296,6 +372,41 @@ struct ContentView: View {
     /// Relevé du lancement précédent quand la bibliothèque a disparu depuis.
     @State private var vanishedSince: LaunchRecord?
 
+    // ── Vault mode ───────────────────────────────────────────────────────
+
+    /// While a vault opens, and when it cannot: these cover the tabs, so
+    /// that an unreachable vault never looks like an empty library (§ 2.3).
+    @ViewBuilder
+    private var vaultOverlay: some View {
+        switch store.vaultStatus {
+        case .opening:
+            VaultOpeningView()
+                .transition(.opacity)
+        case .unreachable(let record, let failure):
+            VaultAccessLostView(
+                record: record,
+                failure: failure,
+                onChoose: { backend in settings.libraryBackend = backend },
+                onRetry: { reconnect(to: settings.libraryBackend) },
+                onClassic: { settings.libraryBackend = .classic })
+            .transition(.opacity)
+        case .classic, .open:
+            EmptyView()
+        }
+    }
+
+    /// Closes the current library and opens `backend`. The tabs and view
+    /// models of one library never reach the other.
+    private func reconnect(to backend: LibraryBackend) {
+        store.disconnect()
+        tabManager.switchLibrary(scope: Self.tabScope(for: backend))
+        store.connect(backend: backend)
+    }
+
+    private static func tabScope(for backend: LibraryBackend) -> String? {
+        backend.vaultKey.map { "vault.\($0)" }
+    }
+
     /// Whether the CreateBubble should render in the current context.
     /// Returns false when the user has the "Hide outside Library root"
     /// setting on (default) AND is anywhere deeper than the library
@@ -304,22 +415,6 @@ struct ContentView: View {
     private var shouldShowAccessory: Bool {
         guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
         return composer.currentContext == .root
-    }
-
-    /// The discoverable escape hatch — top-right floating capsule with
-    /// the `eyeglasses.slash` glyph. Tap = exit reader mode. Pairs with
-    /// the multi-finger long-press for users who forget the gesture.
-    private var readerExitButton: some View {
-        Button { readerMode.deactivate() } label: {
-            Image(systemName: "eyeglasses.slash")
-                .font(.title3.weight(.regular))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
-        .accessibilityLabel("Exit reader mode")
     }
 
     // ── Root tabs ────────────────────────────────────────────────────────
@@ -459,7 +554,13 @@ private struct ContentSheets: ViewModifier {
                 TrashView().environment(store)
             }
             .sheet(isPresented: $composer.showingBackup) {
-                BackupView().environment(store)
+                // A vault has its own snapshots, restore and export
+                // (PHASE-2-VAULT-APP § 6.3); Rust refuses the classic ones there.
+                if store.isVaultMode {
+                    VaultBackupView().environment(store)
+                } else {
+                    BackupView().environment(store)
+                }
             }
             // Explicit `.environment(store)`, as for Backup: an iOS 26 sheet
             // doesn't reliably inherit the presenter's environment.

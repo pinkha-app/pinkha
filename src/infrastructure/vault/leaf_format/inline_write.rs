@@ -1,0 +1,526 @@
+//! Rich text to inline Markdown (`VAULT-FORMAT.md` § 7).
+//!
+//! Nesting, outside in: Markdown link, colour, underline, strikethrough,
+//! bold, italic — a fixed order, so one input always gives the same bytes.
+//! A wikilink is the exception: its alias cannot hold Markdown, so its
+//! styles surround it (`**[[Cible]]**`, § 5.3).
+
+use crate::domain::leaf::{InlineStyle, InlineText};
+
+use super::{LEAF_LINK_PREFIX, VaultLinks, colors, leaf_link_id};
+
+/// The styles of a run, one field per kind: what the writer nests and what
+/// N2 compares (a set, so order and duplicates vanish).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Style {
+    pub link: Option<String>,
+    pub color: Option<String>,
+    pub underline: bool,
+    pub strike: bool,
+    pub bold: bool,
+    pub italic: bool,
+    pub raw: bool,
+}
+
+impl Style {
+    pub(crate) fn of(styles: &[InlineStyle]) -> Self {
+        let mut style = Self::default();
+        for s in styles {
+            match s {
+                InlineStyle::Bold => style.bold = true,
+                InlineStyle::Italic => style.italic = true,
+                InlineStyle::Underline => style.underline = true,
+                InlineStyle::Strikethrough => style.strike = true,
+                InlineStyle::Raw => style.raw = true,
+                InlineStyle::Link(url) => {
+                    style.link.get_or_insert_with(|| url.clone());
+                }
+                InlineStyle::Color(name) => {
+                    style.color.get_or_insert_with(|| colors::canonical(name));
+                }
+            }
+        }
+        style
+    }
+
+    fn without_emphasis(&self) -> Self {
+        Self {
+            bold: false,
+            italic: false,
+            strike: false,
+            ..self.clone()
+        }
+    }
+
+    fn has_emphasis(&self) -> bool {
+        self.bold || self.italic || self.strike
+    }
+}
+
+/// N2–N4: runs merged when their style sets are equal, empty runs dropped,
+/// bold / italic / strikethrough taken off blanks at a run's edges, colours
+/// by canonical name.
+pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
+    let mut pieces: Vec<(String, Style)> = Vec::new();
+    for run in runs {
+        let style = Style::of(&run.styles);
+        let content = run.content.replace("\r\n", "\n").replace('\r', "\n");
+        if style.has_emphasis() && !style.raw {
+            let core = content.trim_matches(char::is_whitespace);
+            let lead_len = content.len() - content.trim_start_matches(char::is_whitespace).len();
+            let lead = &content[..lead_len];
+            let trail = &content[lead_len + core.len()..];
+            push_piece(&mut pieces, lead, style.without_emphasis());
+            push_piece(&mut pieces, core, style.clone());
+            push_piece(&mut pieces, trail, style.without_emphasis());
+        } else {
+            push_piece(&mut pieces, &content, style);
+        }
+    }
+    pieces
+}
+
+fn push_piece(pieces: &mut Vec<(String, Style)>, text: &str, style: Style) {
+    if text.is_empty() {
+        return;
+    }
+    match pieces.last_mut() {
+        Some((last, last_style)) if *last_style == style => last.push_str(text),
+        _ => pieces.push((text.to_string(), style)),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LinkMode {
+    None,
+    Markdown(String),
+    Wiki { path: String, alias: Option<String> },
+}
+
+struct Piece {
+    text: String,
+    start: usize,
+    style: Style,
+    link: LinkMode,
+}
+
+/// Rich text as inline Markdown. Newlines stay `\n`: the block decides what
+/// a line break becomes.
+pub(crate) fn write_inline(runs: &[InlineText], links: &dyn VaultLinks) -> String {
+    let normalized = normalize(runs);
+    let mut chars: Vec<char> = Vec::new();
+    let mut raw: Vec<bool> = Vec::new();
+    let mut piece_end: Vec<bool> = Vec::new();
+    let mut pieces = Vec::with_capacity(normalized.len());
+    for (text, style) in normalized {
+        let start = chars.len();
+        chars.extend(text.chars());
+        let count = text.chars().count();
+        raw.extend(std::iter::repeat_n(style.raw, count));
+        piece_end.extend((0..count).map(|k| k + 1 == count));
+        let link = classify_link(&text, &style, links);
+        pieces.push(Piece {
+            text,
+            start,
+            style,
+            link,
+        });
+    }
+    let mut plan = escape_plan(&chars, &raw, &piece_end);
+    escape_label_starts(&pieces, &chars, &mut plan);
+    let refs: Vec<&Piece> = pieces.iter().collect();
+    let mut out = String::new();
+    emit(&refs, 0, &plan, &mut out);
+    out
+}
+
+fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode {
+    let Some(url) = &style.link else {
+        return LinkMode::None;
+    };
+    let Some(id) = leaf_link_id(url) else {
+        return LinkMode::Markdown(url.clone());
+    };
+    let Some(target) = links.leaf_target(id) else {
+        // A broken link stays readable and keeps its target (§ 5.3).
+        return LinkMode::Markdown(format!("{LEAF_LINK_PREFIX}{id}"));
+    };
+    if !style.raw {
+        if text == target.title {
+            return LinkMode::Wiki {
+                path: target.path,
+                alias: None,
+            };
+        }
+        if alias_is_safe(text) {
+            return LinkMode::Wiki {
+                path: target.path,
+                alias: Some(text.to_string()),
+            };
+        }
+    }
+    LinkMode::Markdown(format!("{}.md", percent_encode_path(&target.path)))
+}
+
+/// An alias can hold any text but `]]`, `|`, a line break, a `]` at its end
+/// or blanks at its edges (Obsidian trims them).
+pub(crate) fn alias_is_safe(text: &str) -> bool {
+    !text.is_empty()
+        && !text.contains("]]")
+        && !text.contains('|')
+        && !text.contains('\n')
+        && !text.ends_with(']')
+        && text.trim() == text
+}
+
+fn percent_encode_path(path: &str) -> String {
+    let mut out = String::new();
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// A link destination: bare when it can be, in `<…>` otherwise.
+pub(crate) fn link_destination(url: &str) -> String {
+    let bare = !url.is_empty()
+        && !url.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '(' | ')' | '<' | '>' | '\\')
+        });
+    if bare {
+        return url.to_string();
+    }
+    let mut out = String::from("<");
+    for c in url.chars() {
+        if matches!(c, '<' | '>' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('>');
+    out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Escape {
+    None,
+    Backslash,
+    Ampersand,
+    /// `&#93;`: a `]` that a backslash cannot keep apart (`- [\] ` is a task box).
+    Bracket,
+}
+
+/// Which characters must be escaped so that they cannot open a syntax
+/// (§ 7.4): those that always could, and the others only where they could.
+/// Raw runs are never escaped. `piece_end` marks the last character of each
+/// run: what follows it may be a delimiter (`[` of a link), unseen here.
+fn escape_plan(chars: &[char], raw: &[bool], piece_end: &[bool]) -> Vec<Escape> {
+    let n = chars.len();
+    let at = |i: usize| chars.get(i).copied();
+    (0..n)
+        .map(|i| {
+            if raw[i] {
+                return Escape::None;
+            }
+            let c = chars[i];
+            let before = i.checked_sub(1).and_then(at);
+            let after = at(i + 1);
+            let escape = match c {
+                '\\' | '*' | '_' | '~' | '`' | '[' | ']' | '<' | '>' | '|' => true,
+                '#' => before.is_none_or(|b| !b.is_alphanumeric()),
+                '=' | '%' => before == Some(c) || after == Some(c),
+                // Always: an entity or a delimiter may stand between `$` and the blank after it.
+                '$' => true,
+                // `![` opens an image, `^[` an inline footnote.
+                '!' => piece_end[i] && i + 1 < n,
+                '^' if piece_end[i] && i + 1 < n => true,
+                '^' => {
+                    let rest: Vec<char> = chars[i + 1..]
+                        .iter()
+                        .take_while(|&&r| r != '\n')
+                        .copied()
+                        .collect();
+                    !rest.is_empty() && rest.iter().all(|r| r.is_ascii_alphanumeric() || *r == '-')
+                }
+                '&' => {
+                    let entity: Vec<char> = chars[i + 1..]
+                        .iter()
+                        .take_while(|r| r.is_ascii_alphanumeric() || **r == '#')
+                        .copied()
+                        .collect();
+                    if !entity.is_empty() && at(i + 1 + entity.len()) == Some(';') {
+                        return Escape::Ampersand;
+                    }
+                    false
+                }
+                _ => false,
+            };
+            if escape {
+                Escape::Backslash
+            } else {
+                Escape::None
+            }
+        })
+        .collect()
+}
+
+/// What opens a Markdown link's label must not read as block syntax once
+/// the label stands first on a line (#454):
+///
+/// - `!`: after `> `, `[!…` is the header of an Obsidian callout;
+/// - `]`: after `- `, `[\] ` is a task box with the status `\`, so the
+///   bracket is written `&#93;`.
+fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
+    let mut previous: Option<&LinkMode> = None;
+    for piece in pieces {
+        let opens_label =
+            matches!(piece.link, LinkMode::Markdown(_)) && previous != Some(&piece.link);
+        if opens_label && !piece.style.raw {
+            match chars.get(piece.start) {
+                Some('!') => plan[piece.start] = Escape::Backslash,
+                Some(']') => plan[piece.start] = Escape::Bracket,
+                _ => {}
+            }
+        }
+        previous = Some(&piece.link);
+    }
+}
+
+fn emit(pieces: &[&Piece], level: usize, plan: &[Escape], out: &mut String) {
+    if level == 6 {
+        for piece in pieces {
+            emit_text(piece, plan, out);
+        }
+        return;
+    }
+    let mut i = 0;
+    while i < pieces.len() {
+        let key = level_key(pieces[i], level);
+        let mut j = i + 1;
+        while j < pieces.len() && level_key(pieces[j], level) == key {
+            j += 1;
+        }
+        let group = &pieces[i..j];
+        match key {
+            LevelKey::Absent => emit(group, level + 1, plan, out),
+            LevelKey::Link(dest) => {
+                out.push('[');
+                emit(group, level + 1, plan, out);
+                out.push_str("](");
+                out.push_str(&link_destination(&dest));
+                out.push(')');
+            }
+            LevelKey::Color(name) => {
+                match colors::css_for(&name) {
+                    Some(css) => out.push_str(&format!("<span style=\"color: {css}\">")),
+                    None => out.push_str(&format!(
+                        "<span class=\"pinkha-{}\">",
+                        name.replace(['"', '<', '>', '&'], "-")
+                    )),
+                }
+                emit(group, level + 1, plan, out);
+                out.push_str("</span>");
+            }
+            LevelKey::On => {
+                let (open, close) = match level {
+                    2 => ("<u>", "</u>"),
+                    3 => ("~~", "~~"),
+                    4 => ("**", "**"),
+                    _ => ("*", "*"),
+                };
+                out.push_str(open);
+                emit(group, level + 1, plan, out);
+                out.push_str(close);
+            }
+        }
+        i = j;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LevelKey {
+    Absent,
+    On,
+    Link(String),
+    Color(String),
+}
+
+fn level_key(piece: &Piece, level: usize) -> LevelKey {
+    let on = |b: bool| if b { LevelKey::On } else { LevelKey::Absent };
+    match level {
+        0 => match &piece.link {
+            LinkMode::Markdown(dest) => LevelKey::Link(dest.clone()),
+            _ => LevelKey::Absent,
+        },
+        1 => piece
+            .style
+            .color
+            .clone()
+            .map_or(LevelKey::Absent, LevelKey::Color),
+        2 => on(piece.style.underline),
+        3 => on(piece.style.strike),
+        4 => on(piece.style.bold),
+        _ => on(piece.style.italic),
+    }
+}
+
+fn emit_text(piece: &Piece, plan: &[Escape], out: &mut String) {
+    if let LinkMode::Wiki { path, alias } = &piece.link {
+        out.push_str("[[");
+        out.push_str(path);
+        if let Some(alias) = alias {
+            out.push('|');
+            out.push_str(alias);
+        }
+        out.push_str("]]");
+        return;
+    }
+    for (k, c) in piece.text.chars().enumerate() {
+        match plan[piece.start + k] {
+            Escape::None => out.push(c),
+            Escape::Backslash => {
+                out.push('\\');
+                out.push(c);
+            }
+            Escape::Ampersand => out.push_str("&amp;"),
+            Escape::Bracket => out.push_str("&#93;"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::vault::leaf_format::{LinkTable, LinkTarget};
+    use uuid::Uuid;
+
+    fn run(text: &str, styles: Vec<InlineStyle>) -> InlineText {
+        InlineText {
+            content: text.to_string(),
+            styles,
+        }
+    }
+
+    fn plain(runs: &[InlineText]) -> String {
+        write_inline(runs, &LinkTable::default())
+    }
+
+    #[test]
+    fn styles_nest_in_the_fixed_order() {
+        let runs = [
+            run("Du ", vec![]),
+            run("gras", vec![InlineStyle::Bold]),
+            run(", ", vec![]),
+            run(
+                "tout",
+                vec![
+                    InlineStyle::Italic,
+                    InlineStyle::Bold,
+                    InlineStyle::Underline,
+                    InlineStyle::Strikethrough,
+                    InlineStyle::Color("rouge".into()),
+                    InlineStyle::Link("https://obsidian.md".into()),
+                ],
+            ),
+        ];
+        assert_eq!(
+            plain(&runs),
+            "Du **gras**, [<span style=\"color: var(--color-red)\"><u>~~***tout***~~</u></span>](https://obsidian.md)"
+        );
+    }
+
+    #[test]
+    fn neighbours_share_their_common_wrapper() {
+        let runs = [
+            run("a", vec![InlineStyle::Bold]),
+            run("b", vec![InlineStyle::Bold, InlineStyle::Italic]),
+        ];
+        assert_eq!(plain(&runs), "**a*b***");
+    }
+
+    #[test]
+    fn edge_blanks_leave_bold_italic_and_strike() {
+        let runs = [run(
+            " mot ",
+            vec![InlineStyle::Bold, InlineStyle::Underline],
+        )];
+        assert_eq!(plain(&runs), "<u> **mot** </u>");
+    }
+
+    #[test]
+    fn syntax_characters_are_escaped_only_where_they_could_open() {
+        assert_eq!(
+            plain(&[run("a*b_c [x] <y> |", vec![])]),
+            "a\\*b\\_c \\[x\\] \\<y\\> \\|"
+        );
+        assert_eq!(plain(&[run("#tag c#", vec![])]), "\\#tag c#");
+        assert_eq!(plain(&[run("a == b = c", vec![])]), "a \\=\\= b = c");
+        assert_eq!(plain(&[run("50 % and %%", vec![])]), "50 % and \\%\\%");
+        assert_eq!(plain(&[run("$5 and 5 $", vec![])]), "\\$5 and 5 \\$");
+        assert_eq!(plain(&[run("x ^abc", vec![])]), "x \\^abc");
+        assert_eq!(plain(&[run("x ^abc d", vec![])]), "x ^abc d");
+        assert_eq!(plain(&[run("&nbsp; & co", vec![])]), "&amp;nbsp; & co");
+        assert_eq!(plain(&[run("back\\slash", vec![])]), "back\\\\slash");
+    }
+
+    #[test]
+    fn raw_runs_are_written_verbatim() {
+        let runs = [run("see ", vec![]), run("#tag", vec![InlineStyle::Raw])];
+        assert_eq!(plain(&runs), "see #tag");
+    }
+
+    #[test]
+    fn leaf_links_become_wikilinks_or_fall_back() {
+        let id = Uuid::new_v4();
+        let mut table = LinkTable::default();
+        table.leaves.insert(
+            id,
+            LinkTarget {
+                path: "Recettes/Pain blanc".into(),
+                title: "Pain blanc".into(),
+                is_subpage: false,
+            },
+        );
+        let link = || InlineStyle::Link(format!("pinkha://leaf/{id}"));
+        let write = |runs: &[InlineText]| write_inline(runs, &table);
+        assert_eq!(
+            write(&[run("Pain blanc", vec![link()])]),
+            "[[Recettes/Pain blanc]]"
+        );
+        assert_eq!(
+            write(&[run("le pain", vec![link(), InlineStyle::Bold])]),
+            "**[[Recettes/Pain blanc|le pain]]**"
+        );
+        assert_eq!(
+            write(&[run("a|b", vec![link()])]),
+            "[a\\|b](Recettes/Pain%20blanc.md)"
+        );
+        let missing = Uuid::new_v4();
+        assert_eq!(
+            write(&[run(
+                "x",
+                vec![InlineStyle::Link(format!("pinkha://doc/{missing}"))]
+            )]),
+            format!("[x](pinkha://leaf/{missing})")
+        );
+    }
+
+    #[test]
+    fn destinations_with_spaces_or_parentheses_are_bracketed() {
+        assert_eq!(link_destination("https://a.org/x"), "https://a.org/x");
+        assert_eq!(link_destination("a b"), "<a b>");
+        assert_eq!(link_destination("f(x)"), "<f(x)>");
+        assert_eq!(link_destination("<\\>"), "<\\<\\\\\\>>");
+        assert_eq!(link_destination(""), "<>");
+    }
+
+    #[test]
+    fn colours_off_the_palette_use_a_class() {
+        let runs = [run("x", vec![InlineStyle::Color("teal".into())])];
+        assert_eq!(plain(&runs), "<span class=\"pinkha-teal\">x</span>");
+    }
+}

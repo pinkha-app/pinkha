@@ -59,6 +59,7 @@ public struct LeafPublishDateSheet: View {
                             Label("Reset to created date",
                                   systemImage: "arrow.uturn.backward")
                         }
+                        .tint(.red)
                     }
                 }
             }
@@ -88,6 +89,7 @@ public struct LeafPublishDateSheet: View {
                 selected = date
             }
         }
+        .pinkhaSoftScrollEdges()
     }
 
     private func parseDate(_ iso: String) -> Date? { parsePinkhaDate(iso) }

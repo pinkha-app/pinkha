@@ -138,7 +138,7 @@ public extension PinkhaStore {
 
     /// Writes the picked style overrides to the freshly-created
     /// doc. Custom cover bytes are persisted into the covers
-    /// directory under the leafId-derived filename ; the resulting
+    /// directory under a fresh filename ; the resulting
     /// short name lands in the meta row's `cover` column. Built-in
     /// gradient covers ship a direct identifier (e.g.
     /// `"cover.nebula"`) and skip the disk write.
@@ -149,7 +149,7 @@ public extension PinkhaStore {
     ) {
         if let data = style.customCoverData {
             if let name = try? LeafViewModel.writeCoverImage(
-                data: data, leafId: leafId, fileExtension: style.customCoverExt
+                data: data, fileExtension: style.customCoverExt
             ) {
                 try? api.updateLeafCover(id: leafId, cover: name)
             }

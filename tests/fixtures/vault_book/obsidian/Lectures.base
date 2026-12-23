@@ -1,0 +1,118 @@
+pinkha:
+  id: a6bb40cb-0000-4db1-aa74-bb571c1fe1db
+  icon: 📚
+  cover: cover.forest
+  description: Les livres lus, en cours et *à lire*.
+  created: 2026-01-10T08:00:00Z
+  published_from: Lu le
+  schema:
+    - id: 01859c1b-0000-4025-af35-b6ef2e213f07
+      name: Titre
+      type: title
+    - id: b16c2704-0000-4aee-b8c1-d34ebfac6c44
+      name: Auteur
+      type: relation
+      book: d741d561-0000-45aa-89a5-1953c8f4b997
+    - id: 9cf40adb-0000-4883-b832-0b02d97529e7
+      name: Statut
+      type: selection
+      options:
+        - À lire
+        - En cours
+        - Lu
+    - id: 2225fe1c-0000-4f81-8ecf-77d23b6e4a91
+      name: Genres
+      type: selection_multiple
+      options:
+        - SF
+        - Utopie
+    - id: cd05d8d3-0000-4ca5-b7ef-fe4220205011
+      name: Pages
+      type: number
+    - id: bb3ec169-0000-48f0-b69d-41aaf1699f22
+      name: Lu le
+      type: date
+    - id: 4d54667a-0000-4172-83bd-c3fcbe3f186c
+      name: Prêté
+      type: checkbox
+    - id: cb2a0565-0000-4757-bcc8-e781e9a4f46d
+      name: Nombre d'auteurs
+      type: rollup
+      relation: Auteur
+      target: Nom
+      aggregate: count
+      formula: nombre_auteurs
+filters:
+  and:
+    - file.folder == "Lectures"
+    - file.ext == "md"
+formulas:
+  nombre_auteurs: Auteur.length
+  pinkha_publication: if(note["Lu le"], note["Lu le"], note.created)
+properties:
+  file.name:
+    displayName: Titre
+  formula.nombre_auteurs:
+    displayName: Nombre d'auteurs
+views:
+  - type: table
+    name: Tous
+    order:
+      - file.name
+      - Auteur
+      - Statut
+      - Genres
+      - Pages
+      - Lu le
+      - Prêté
+      - formula.nombre_auteurs
+    pinkha_id: fb0ab416-0000-4f73-8b92-7078537e685e
+    pinkha_sort:
+      - property: Lu le
+        source: manual_then_created
+        order: descending
+    pinkha_date_grouping:
+      source: published
+      granularity: year_month
+      ascending: false
+  - type: kanban
+    name: Par statut
+    groupBy:
+      property: Statut
+      direction: ASC
+    order:
+      - file.name
+      - Auteur
+    pinkha_id: 1d3b60cc-0000-4f24-9b23-8b25c3063c0c
+    pinkha_sort:
+      - property: Titre
+        source: property
+        order: ascending
+  - type: table
+    name: À lire
+    filters:
+      and:
+        - note.Statut == "À lire"
+        - note.Genres.contains("SF")
+        - "!note.Auteur.isEmpty()"
+    order:
+      - file.name
+      - Auteur
+      - Statut
+    pinkha_id: a842f5ee-0000-476e-a05a-266ee269c4b9
+  - type: table
+    name: Calendrier (option A)
+    order:
+      - file.name
+      - Lu le
+    pinkha_id: 3202ea4c-0000-4214-853c-7f78d363559b
+    pinkha_view: calendar
+    pinkha_date: Lu le
+  - type: table
+    name: "Essai : clé sort"
+    order:
+      - file.name
+      - Lu le
+    sort:
+      - property: note["Lu le"]
+        direction: DESC

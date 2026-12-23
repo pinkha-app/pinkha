@@ -25,6 +25,8 @@ public func spansToAttributed(
     for span in spans {
         var isBold   = false
         var isItalic = false
+        var isRaw    = false
+        var unknownStyles: [JSONValueFfi] = []
         var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: defaultForeground]
         for style in span.styles {
             switch style {
@@ -34,9 +36,19 @@ public func spansToAttributed(
             case .strikethrough:     attrs[.strikethroughStyle]  = NSUnderlineStyle.single.rawValue
             case .color(let nom):    attrs[.foregroundColor] = uiColorFromName(nom); attrs[.pinkhaColor] = nom
             case .link(let url):     if let u = URL(string: url) { attrs[.link] = u }
+            case .raw:               isRaw = true
+            case .unknown(let json): unknownStyles.append(json)
             }
         }
-        attrs[.font] = fontWithTraits(police, bold: isBold, italic: isItalic)
+        if isRaw {
+            attrs[.font] = rawRunFont(police, bold: isBold)
+            attrs[.pinkhaRaw] = true
+        } else {
+            attrs[.font] = fontWithTraits(police, bold: isBold, italic: isItalic)
+        }
+        if let encoded = encodeUnknownStyles(unknownStyles) {
+            attrs[.pinkhaUnknownStyles] = encoded
+        }
         if isBold   { attrs[.pinkhaBold]   = true }
         if isItalic {
             attrs[.pinkhaItalic] = true
@@ -73,7 +85,34 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if (attrs[.strikethroughStyle] as? Int) != nil { styles.append(.strikethrough) }
         if let nom = attrs[.pinkhaColor] as? String    { styles.append(.color(nom)) }
         if let url = attrs[.link]        as? URL       { styles.append(.link(url.absoluteString)) }
+        if (attrs[.pinkhaRaw] as? Bool) == true         { styles.append(.raw) }
+        if let json = attrs[.pinkhaUnknownStyles] as? String {
+            styles.append(contentsOf: decodeUnknownStyles(json).map(InlineStyleFfi.unknown))
+        }
         spans.append(InlineTextFfi(content: text, styles: styles))
     }
     return spans
+}
+
+// ── Raw and unknown runs ──────────────────────────────────────────────────────
+
+/// Monospace face for an `InlineStyleFfi.raw` run, at the size of `base`.
+/// Bold when the run is bold or the block's own face already is (a heading),
+/// so a raw run does not look lighter than the words around it.
+func rawRunFont(_ base: UIFont, bold: Bool) -> UIFont {
+    let baseIsBold = base.fontDescriptor.symbolicTraits.contains(.traitBold)
+    return UIFont.monospacedSystemFont(ofSize: base.pointSize,
+                                       weight: bold || baseIsBold ? .bold : .regular)
+}
+
+private func encodeUnknownStyles(_ styles: [JSONValueFfi]) -> String? {
+    guard !styles.isEmpty else { return nil }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    guard let data = try? encoder.encode(styles) else { return nil }
+    return String(decoding: data, as: UTF8.self)
+}
+
+private func decodeUnknownStyles(_ json: String) -> [JSONValueFfi] {
+    (try? JSONDecoder().decode([JSONValueFfi].self, from: Data(json.utf8))) ?? []
 }

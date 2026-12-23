@@ -25,7 +25,10 @@ impl PinkhaApi {
     /// Returns the full book as a JSON string.
     pub fn get_book_json(&self, id: String) -> Result<String, PinkhaError> {
         let uuid = parse_uuid(&id)?;
-        let db = book_use_cases::get_book(&self.uow(), uuid).map_err(PinkhaError::from)?;
+        // Each row carries its leaf, however it was bound, and a bound row
+        // its leaf's dates.
+        let db =
+            book_use_cases::load_book_for_reading(&self.uow(), uuid).map_err(PinkhaError::from)?;
         serde_json::to_string(&db).map_err(|e| PinkhaError::Storage {
             detail: e.to_string(),
         })
@@ -125,29 +128,8 @@ impl PinkhaApi {
         Ok(entry.id.to_string())
     }
 
-    /// Files an existing leaf as a row of an existing book.
-    /// The new entry stores `leaf_id` so the Title column stays
-    /// linked to the doc's title (the `update_entry_propagating_title`
-    /// path keeps them in sync going forward). Returns the new entry
-    /// UUID.
-    pub fn attach_leaf_to_book(
-        &self,
-        book_id: String,
-        leaf_id: String,
-        values_json: String,
-    ) -> Result<String, PinkhaError> {
-        let book_uuid = parse_uuid(&book_id)?;
-        let leaf_uuid = parse_uuid(&leaf_id)?;
-        let values: HashMap<Uuid, PropertyValue> = parse_json(&values_json)?;
-        let entry = book_use_cases::add_entry_with_leaf(&self.uow(), book_uuid, values, leaf_uuid)
-            .map_err(PinkhaError::from)?;
-        Ok(entry.id.to_string())
-    }
-
-    /// Replaces all property values of an existing entry. When the entry is
-    /// linked to a leaf and the new values touch the Title property, the
-    /// leaf title is updated in lockstep — fixing the UX bug where
-    /// renaming a row in the DB view left the underlying note's title stale.
+    /// Replaces all property values of an existing entry. A new name in the
+    /// Title cell of a row bound to a leaf renames the leaf.
     pub fn update_entry(
         &self,
         book_id: String,
@@ -347,6 +329,15 @@ impl PinkhaApi {
         let book_uuid = parse_uuid(&book_id)?;
         let view_uuid = parse_uuid(&view_id)?;
         book_use_cases::delete_view(&self.uow(), book_uuid, view_uuid).map_err(PinkhaError::from)
+    }
+
+    /// Remembers the view the reader has open in the book. The book
+    /// reopens on it, and its leaves page in its order from anywhere.
+    pub fn set_active_view(&self, book_id: String, view_id: String) -> Result<(), PinkhaError> {
+        let book_uuid = parse_uuid(&book_id)?;
+        let view_uuid = parse_uuid(&view_id)?;
+        book_use_cases::set_active_view(&self.uow(), book_uuid, view_uuid)
+            .map_err(PinkhaError::from)
     }
 
     /// Runs the filters and sorts defined on a view and returns matching entries

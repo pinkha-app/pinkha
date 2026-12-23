@@ -28,6 +28,10 @@
     <string>$(NOTION_PROXY_URL)</string>
     <key>NOTION_CLIENT_ID</key>
     <string>$(NOTION_CLIENT_ID)</string>
+    <key>PINKHA_API_URL</key>
+    <string>$(PINKHA_API_URL)</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Pinkha uses the camera to add a photo to a leaf.</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIFileSharingEnabled</key>

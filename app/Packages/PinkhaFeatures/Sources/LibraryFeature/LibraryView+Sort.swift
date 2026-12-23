@@ -39,25 +39,36 @@ public extension LibraryView {
         } else {
             base = store.items
         }
+        // Name and dates: Rust orders them, with the Books tab's rule —
+        // instants for dates (a bare day starts at the reader's midnight)
+        // and one tie-breaker for equal keys: creation instant, manual
+        // order, id, in the sort's direction (#526). The Swift comparator
+        // this replaces answered `!naturalOrder` for equal keys, so a
+        // descending sort put same-day items in no stable order at all.
+        let rustKey: BookSortKeyFfi?
+        switch sortKey {
+        case .name:        rustKey = .name
+        case .createdAt:   rustKey = .created
+        case .updatedAt:   rustKey = .updated
+        case .publishedAt: rustKey = .published
+        case .lastOpened:  rustKey = nil
+        }
+        if let rustKey {
+            guard let api = store.api,
+                  let ids = try? api.orderLibraryItems(
+                      items: base.map(\.orderItem), key: rustKey, ascending: asc)
+            else { return base }
+            let byId = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return ids.compactMap { byId[$0] }
+        }
+        // Last opened is an in-memory MRU list, not data: presentation.
+        // Lower MRU index = more recently opened; ascending means "oldest
+        // opened first". Never-opened items (.max) sink to the end, and
+        // ties keep their id order so the list never flickers.
         return base.sorted { a, b in
-            // `naturalOrder` = "should a come before b under ascending".
-            let naturalOrder: Bool
-            switch sortKey {
-            case .name:
-                naturalOrder = a.titlePlain.localizedStandardCompare(b.titlePlain) == .orderedAscending
-            case .createdAt:
-                naturalOrder = a.createdAt < b.createdAt
-            case .updatedAt:
-                naturalOrder = a.updatedAt < b.updatedAt
-            case .publishedAt:
-                naturalOrder = a.publishedAt < b.publishedAt
-            case .lastOpened:
-                // Lower MRU index = more recently opened. Ascending
-                // means "oldest opened first" → higher index first.
-                // Never-opened docs (.max) sink to the end.
-                naturalOrder = (openedAt[a.id] ?? .max) > (openedAt[b.id] ?? .max)
-            }
-            return asc ? naturalOrder : !naturalOrder
+            let (oa, ob) = (openedAt[a.id] ?? .max, openedAt[b.id] ?? .max)
+            if oa != ob { return asc ? oa > ob : oa < ob }
+            return a.id < b.id
         }
     }
 
@@ -200,35 +211,16 @@ public extension LibraryView {
         }
     }
 
-    /// One Picker option rendered as Mail.app does : when selected,
-    /// the Picker's own checkmark appears to the left (system white)
-    /// and the original icon (calendar, arrow, etc.) is tinted in the
-    /// app's accent colour. Unselected rows keep their icon in
-    /// `.primary` so the eye spots the active row at a glance.
-    @ViewBuilder
+    /// One menu row in the Mail.app style — `SortMenuOption`, shared with
+    /// the Books tab, in the app's accent colour.
     func pickerOption(label: LocalizedStringKey,
                       systemImage: String,
                       isSelected: Bool) -> some View {
-        // iOS strips `.foregroundStyle` from SF Symbol images
-        // rendered inside a Menu's `Button` label. The workaround :
-        // pre-bake the colour into a `UIImage` via `.withTintColor`
-        // + `.alwaysOriginal` rendering mode, then hand the
-        // pre-coloured image to `Label`. UIKit can't override what
-        // it didn't generate itself.
-        Label {
-            Text(label)
-        } icon: {
-            if isSelected {
-                Image(uiImage: tintedSymbol("checkmark", color: UIColor(settings.accentColor)))
-            } else {
-                Image(systemName: systemImage)
-            }
-        }
+        SortMenuOption(label: label, systemImage: systemImage,
+                       isSelected: isSelected, accent: settings.accentColor)
     }
 
     /// Returns a `UIImage` rendition of `name` painted in `color`.
-    /// Uses `.alwaysOriginal` so UIKit doesn't re-tint it through
-    /// the host view's tint when the image is mounted in a label.
     func tintedSymbol(_ name: String, color: UIColor) -> UIImage {
         Self.tintedSymbolStatic(name, color: color)
     }
@@ -236,9 +228,7 @@ public extension LibraryView {
     /// callers (`ShelvesSectionView`, `ShelfSortRow`) can pre-bake
     /// their own checkmark icons with the same recipe.
     static func tintedSymbolStatic(_ name: String, color: UIColor) -> UIImage {
-        let cfg = UIImage.SymbolConfiguration(textStyle: .body)
-        let base = UIImage(systemName: name, withConfiguration: cfg) ?? UIImage()
-        return base.withTintColor(color, renderingMode: .alwaysOriginal)
+        SortMenuOption.tintedSymbol(name, color: color)
     }
 }
 
@@ -274,30 +264,11 @@ extension LibraryView {
             // `Section("…")` wrapper still groups the rows visually
             // and the title survives because the body is plain
             // Buttons (no Picker).
-            Section("Sort by") {
-                ForEach(SortKey.allCases) { key in
-                    Button { sortKeyRaw = key.rawValue } label: {
-                        pickerOption(
-                            label: key.label,
-                            systemImage: key.systemImage,
-                            isSelected: sortKey == key)
-                    }
-                }
-            }
-            Section("Order") {
-                Button { sortAscending = true } label: {
-                    pickerOption(
-                        label: "Ascending",
-                        systemImage: "arrow.up",
-                        isSelected: sortAscending)
-                }
-                Button { sortAscending = false } label: {
-                    pickerOption(
-                        label: "Descending",
-                        systemImage: "arrow.down",
-                        isSelected: !sortAscending)
-                }
-            }
+            SortMenuSections(
+                key: Binding(get: { sortKey }, set: { sortKeyRaw = $0.rawValue }),
+                ascending: $sortAscending,
+                showsOrder: true,
+                accent: settings.accentColor)
             Section("Group by") {
                 ForEach(GroupBy.allCases) { key in
                     Button { groupByRaw = key.rawValue } label: {
@@ -317,6 +288,12 @@ extension LibraryView {
                     set: { hideBooks = !$0 }
                 )) {
                     Label("Books", systemImage: "book.fill")
+                }
+                Toggle(isOn: Binding(
+                    get: { !hidePinnedSection },
+                    set: { hidePinnedSection = !$0 }
+                )) {
+                    Label("Pinned", systemImage: "pin.fill")
                 }
             }
         } label: {

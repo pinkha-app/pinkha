@@ -238,12 +238,15 @@ fn rewrite_inlines_in_content(
         BlockContent::Todo { text, .. } => Some(text),
         BlockContent::BulletedListItem(t) => Some(t),
         BlockContent::NumberedListItem(t) => Some(t),
+        BlockContent::Image { caption, .. } => Some(caption),
         BlockContent::Divider
         | BlockContent::Breadcrumb
         | BlockContent::Book { .. }
         | BlockContent::Code { .. }
         | BlockContent::Leaf { .. }
-        | BlockContent::Embed { .. } => None,
+        | BlockContent::Embed { .. }
+        | BlockContent::Verse { .. }
+        | BlockContent::Raw { .. } => None,
     };
     if let Some(spans) = inlines {
         for span in spans.iter_mut() {

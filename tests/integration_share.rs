@@ -83,7 +83,12 @@ fn sender() -> Sender {
 fn share(s: &Sender) -> PathBuf {
     let file = scratch().join("Recipe book.pinkha");
     s.api
-        .export_leaf_bundle(s.root.clone(), path(&file), path(&s.covers))
+        .export_leaf_bundle(
+            s.root.clone(),
+            path(&file),
+            path(&s.covers),
+            path(&s.covers),
+        )
         .expect("export");
     file
 }
@@ -96,7 +101,7 @@ fn a_shared_leaf_arrives_as_a_fresh_copy_with_its_sub_page() {
     let recipient = api();
     let covers = scratch();
     let new_root = recipient
-        .import_leaf_bundle(path(&file), path(&covers))
+        .import_leaf_bundle(path(&file), path(&covers), path(&covers))
         .expect("import");
 
     assert_ne!(new_root, s.root, "ids are drawn anew");
@@ -151,7 +156,7 @@ fn the_cover_travels_under_a_new_name() {
     let recipient = api();
     let covers = scratch();
     let new_root = recipient
-        .import_leaf_bundle(path(&file), path(&covers))
+        .import_leaf_bundle(path(&file), path(&covers), path(&covers))
         .expect("import");
 
     let cover = leaf(&recipient, &new_root)["cover"]
@@ -175,7 +180,7 @@ fn opening_ones_own_file_makes_a_second_copy_not_a_merge() {
     let file = share(&s);
     let copy = s
         .api
-        .import_leaf_bundle(path(&file), path(&s.covers))
+        .import_leaf_bundle(path(&file), path(&s.covers), path(&s.covers))
         .expect("import");
     assert_ne!(copy, s.root);
     assert_eq!(
@@ -201,7 +206,7 @@ fn a_file_that_is_not_a_leaf_is_refused_and_writes_nothing() {
 
     fs::write(&bad, b"not json at all").expect("write");
     assert!(matches!(
-        recipient.import_leaf_bundle(path(&bad), path(&dir)),
+        recipient.import_leaf_bundle(path(&bad), path(&dir), path(&dir)),
         Err(PinkhaError::InvalidOperation { .. })
     ));
 
@@ -209,7 +214,7 @@ fn a_file_that_is_not_a_leaf_is_refused_and_writes_nothing() {
         json!({"format": "app.pinkha.leaf", "version": 99, "root": Uuid::new_v4(), "leaves": []});
     fs::write(&bad, future.to_string()).expect("write");
     let err = recipient
-        .import_leaf_bundle(path(&bad), path(&dir))
+        .import_leaf_bundle(path(&bad), path(&dir), path(&dir))
         .expect_err("newer file");
     assert!(format!("{err:?}").contains("newer Pinkha"));
 
@@ -218,7 +223,7 @@ fn a_file_that_is_not_a_leaf_is_refused_and_writes_nothing() {
     fs::write(&bad, other.to_string()).expect("write");
     assert!(
         recipient
-            .import_leaf_bundle(path(&bad), path(&dir))
+            .import_leaf_bundle(path(&bad), path(&dir), path(&dir))
             .is_err()
     );
 
@@ -246,4 +251,84 @@ fn markdown_keeps_the_words_and_drops_internal_targets() {
         !md.contains("pinkha://"),
         "internal links mean nothing outside Pinkha"
     );
+}
+
+#[test]
+fn an_image_travels_with_the_leaf_under_a_new_name() {
+    let sender_api = api();
+    let images = scratch();
+    let trip = sender_api.create_leaf("Trip".into()).expect("leaf");
+    fs::write(images.join("photo.heic"), b"HEIC-ORIGINAL").expect("image file");
+    sender_api.add_block(
+        trip.clone(),
+        json!({"Image": {"file": "photo.heic", "caption": [{"content": "Lisbon", "styles": []}], "width": "Small", "pixels": 300}})
+            .to_string(),
+    )
+    .expect("image block");
+
+    let file = scratch().join("Trip.pinkha");
+    sender_api
+        .export_leaf_bundle(trip, path(&file), path(&scratch()), path(&images))
+        .expect("export");
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 2, "a bundle with images says so");
+
+    let recipient = api();
+    let their_images = scratch();
+    let copy = recipient
+        .import_leaf_bundle(path(&file), path(&scratch()), path(&their_images))
+        .expect("import");
+    let block = &leaf(&recipient, &copy)["blocks"][0]["content"]["Image"];
+    let saved = block["file"].as_str().expect("file").to_string();
+    assert_ne!(saved, "photo.heic", "never reuses a local name");
+    assert!(saved.ends_with(".heic"));
+    assert_eq!(
+        fs::read(their_images.join(&saved)).expect("saved"),
+        b"HEIC-ORIGINAL"
+    );
+    assert_eq!(block["width"], "Small");
+    assert_eq!(block["pixels"], 300, "a free width travels too");
+    assert_eq!(block["caption"][0]["content"], "Lisbon");
+}
+
+#[test]
+fn a_bundle_without_images_stays_readable_by_older_versions() {
+    let s = sender();
+    let file = share(&s);
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 1);
+}
+
+/// A skin-toned icon (one person, and a ZWJ pair with a tone on each
+/// person) survives SQLite, the `.pinkha` file and the import, byte for byte.
+#[test]
+fn a_skin_toned_icon_survives_storage_and_sharing() {
+    let icons = [
+        "\u{1F44B}\u{1F3FD}",
+        "\u{1F9D1}\u{1F3FD}\u{200D}\u{1F91D}\u{200D}\u{1F9D1}\u{1F3FD}",
+    ];
+    for icon in icons {
+        let s = sender();
+        s.api
+            .update_leaf_icon(s.root.clone(), Some(icon.to_string()))
+            .expect("icon");
+        assert_eq!(leaf(&s.api, &s.root)["icon"], json!(icon), "SQLite blob");
+        assert_eq!(
+            s.api
+                .get_leaf_meta(s.root.clone())
+                .expect("meta")
+                .icon
+                .as_deref(),
+            Some(icon),
+            "SQLite indexed column"
+        );
+
+        let file = share(&s);
+        let recipient = api();
+        let covers = scratch();
+        let copy = recipient
+            .import_leaf_bundle(path(&file), path(&covers), path(&covers))
+            .expect("import");
+        assert_eq!(leaf(&recipient, &copy)["icon"], json!(icon), ".pinkha");
+    }
 }
