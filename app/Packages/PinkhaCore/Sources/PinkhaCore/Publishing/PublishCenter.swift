@@ -18,6 +18,9 @@ public final class PublishCenter {
     }
 
     public let availability: Availability
+    /// Whether the UI should mention publishing at all. A build without a
+    /// server address must not advertise a feature that cannot work.
+    public var offersPublishing: Bool { availability != .notConfigured }
     /// Published leaves, by leaf id.
     public private(set) var publications: [String: PublicationFfi] = [:]
 
