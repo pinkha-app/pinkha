@@ -60,7 +60,7 @@ enum UITestBlockKindsSeed {
         return table
     }
 
-    private static func markdownBlocks() -> [BlockFfi] {
+    static func markdownBlocks() -> [BlockFfi] {
         [block(.table(plants()))] + (1...6).map { block(.heading(level: $0, text: spans("Heading \($0)"))) } + [
             block(.text(spans("Run ") + [InlineTextFfi(content: "cargo test", styles: [.code])] + spans(" first."))),
             block(.code(language: "swift", text: "let answer = 42\n\nprint(answer)")),
@@ -69,7 +69,7 @@ enum UITestBlockKindsSeed {
 
     /// `--ui-test-formulas`: in a text, in a table, alone, too wide for the
     /// page, and one nothing can draw.
-    private static func formulaBlocks() -> [BlockFfi] {
+    static func formulaBlocks() -> [BlockFfi] {
         func formula(_ tex: String) -> InlineTextFfi { InlineTextFfi(content: tex, styles: [.math]) }
         var table = TableFfi.blank(columns: 2, rows: 2)
         table[0, 0] = spans("Name"); table[0, 1] = spans("Value")
@@ -88,7 +88,7 @@ enum UITestBlockKindsSeed {
 
     /// `--ui-test-diagrams`: one with a colour of its own, one wider than the
     /// page, one that is not a diagram.
-    private static func diagramBlocks() -> [BlockFfi] {
+    static func diagramBlocks() -> [BlockFfi] {
         func diagram(_ source: String) -> BlockFfi { block(.code(language: "mermaid", text: source)) }
         return [
             diagram("flowchart TD\n A[Start] --> B{Good?}\n B -->|Yes| C[Keep]\n B -->|No| A\n style C fill:#ffff99"),
@@ -101,7 +101,7 @@ enum UITestBlockKindsSeed {
 
     /// `--ui-test-asides`: comments, a note in a text, and every state of a
     /// task.
-    private static func asideBlocks() -> [BlockFfi] {
+    static func asideBlocks() -> [BlockFfi] {
         func run(_ text: String, _ styles: InlineStyleFfi...) -> [InlineTextFfi] {
             [InlineTextFfi(content: text, styles: styles)]
         }

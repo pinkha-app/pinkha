@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import PinkhaCore
 import PinkhaFFI
 @testable import LeafFeature
 
@@ -78,5 +79,40 @@ struct LockOnLeavingTests {
         f.vm.lockOnLeaving()
         #expect(!f.vm.locked)
         #expect(!f.reread().locked)
+    }
+
+    // MARK: - Turning off the full text a lock brought on (#568)
+
+    private func fullText(_ vm: LeafViewModel) -> ReaderMode {
+        let reader = ReaderMode()
+        reader.activateAutomatically(for: vm.leafId) { vm.saveLocked(false) }
+        return reader
+    }
+
+    @Test func turningOffFullTextUnlocksTheStoredLeaf() throws {
+        let f = try Fixture(); defer { f.cleanup() }
+        f.vm.saveLocked(true)
+        let reader = fullText(f.vm)
+        reader.exit()
+        #expect(!reader.isActive)
+        #expect(!f.vm.locked)
+        #expect(!f.reread().locked)
+
+        f.vm.lockOnLeaving()
+        #expect(f.reread().locked, "« Lock a leaf when leaving it » still locks it again")
+    }
+
+    /// The bars come back all the same, the error shows, and the lock on
+    /// screen says what the library says.
+    @Test func aRefusedUnlockStillGivesTheBarsBack() throws {
+        let f = try Fixture(); defer { f.cleanup() }
+        f.vm.saveLocked(true)
+        let reader = fullText(f.vm)
+        try f.api.deleteLeaf(id: f.vm.leafId)
+        try f.api.purgeLeaf(id: f.vm.leafId)
+        reader.exit()
+        #expect(!reader.isActive)
+        #expect(f.vm.errorMessage != nil)
+        #expect(f.vm.locked)
     }
 }

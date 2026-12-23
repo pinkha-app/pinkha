@@ -106,7 +106,7 @@ struct ImageRowView: View {
     }
 
     /// A picture on the web, as a Markdown note from elsewhere may hold. It is
-    /// loaded each time and never copied into the library.
+    /// kept in memory only, never copied into the library.
     static func webAddress(_ file: String) -> URL? {
         guard let url = URL(string: file), let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "http" else { return nil }
@@ -114,19 +114,25 @@ struct ImageRowView: View {
     }
 
     private func webPicture(_ address: URL) -> some View {
-        AsyncImage(url: address) { phase in
+        WebPicture(address: address) { phase in
             switch phase {
-            case .success(let picture):
+            case .shown(let picture):
                 picture.resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityLabel(block.content.plainText.isEmpty ? Text("Image") : Text(block.content.plainText))
-            case .failure:
+            case .failed:
                 Label("Picture not loaded: \(address.host() ?? file)", systemImage: "wifi.exclamationmark")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 80)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
-            default:
+            case .withheld:
+                Label(address.host() ?? file, systemImage: "photo")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
+            case .waiting:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 80)
             }
         }

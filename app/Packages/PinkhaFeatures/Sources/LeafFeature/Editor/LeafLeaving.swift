@@ -29,8 +29,9 @@ extension LeafView {
 /// or opens locked, and the normal view back as soon as it is unlocked or
 /// left.
 struct FullTextWhenLockedModifier: ViewModifier {
-    /// Long enough to see the lock close, or the leaf arrive.
-    static let delay: Duration = .milliseconds(250)
+    /// Long enough to see the lock close, or the leaf arrive. The author's
+    /// choice (2026-12-23), after trying 250.
+    static let delay: Duration = .seconds(1)
 
     let vm: LeafViewModel
     /// Set by `LeafPager`; `nil` for a leaf that turns no page.
@@ -56,7 +57,7 @@ struct FullTextWhenLockedModifier: ViewModifier {
                 if glimpse == nil { readerMode.leafLeft(vm.leafId) }
             }
             .onChange(of: vm.locked) { wasLocked, isLocked in
-                if wasLocked, !isLocked { readerMode.deactivate() }
+                if wasLocked, !isLocked { readerMode.leafUnlocked() }
             }
             .task(id: Situation(locked: vm.locked, glimpsed: isGlimpsed)) {
                 guard !isGlimpsed else { return }
@@ -65,9 +66,11 @@ struct FullTextWhenLockedModifier: ViewModifier {
                     return
                 }
                 guard settings.readsLockedLeavesInFullText else { return }
+                let unlock = { @MainActor [weak vm] in vm?.saveLocked(false) ?? () }
+                readerMode.lockedLeafArrived(vm.leafId, unlock: unlock)
                 try? await Task.sleep(for: Self.delay)
                 guard !Task.isCancelled else { return }
-                readerMode.activateAutomatically(for: vm.leafId)
+                readerMode.activateAutomatically(for: vm.leafId, unlock: unlock)
             }
     }
 }

@@ -176,12 +176,14 @@ public extension LeafViewModel {
     /// flag — replaces the legacy per-doc UserDefaults entry. The toolbar
     /// reads `vm.locked` for the icon and calls this on tap; imports default
     /// the flag to `true` on the Rust side, the lock UI inherits naturally.
+    /// Written first: a refused write leaves the lock as it was on screen
+    /// too, not only on disk.
     func saveLocked(_ newLocked: Bool) {
         guard locked != newLocked else { return }
         let oldLocked = locked
         do {
-            locked = newLocked
             try api.updateLeafLocked(id: leafId, locked: newLocked)
+            locked = newLocked
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveLocked(oldLocked) }
         } catch { report(error) }
     }

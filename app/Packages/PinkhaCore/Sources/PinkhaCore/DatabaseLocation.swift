@@ -77,6 +77,20 @@ public enum DatabaseLocation {
             .path
     }
 
+    /// The Recents tab's file for the classic library: next to the database,
+    /// so a throwaway test database has throwaway cards too.
+    static func recentsPath(besideDatabase path: String) -> String {
+        let database = URL(fileURLWithPath: path)
+        let name = database.deletingPathExtension().lastPathComponent
+        let recents = database.lastPathComponent == fileName ? "recents" : "\(name)_recents"
+        return database.deletingLastPathComponent().appendingPathComponent("\(recents).db").path
+    }
+
+    /// The Recents tab's file for a vault: on this device, never in the vault.
+    static func recentsPath(forVault key: String) throws -> String {
+        try directory().appendingPathComponent("recents-vault-\(key).db").path
+    }
+
     /// Path of the Books-tab UI-test database (`--ui-test-books`). Fixed,
     /// unlike `ephemeralDatabasePath()`: the test relaunches the app to
     /// check that an order survives, so the second launch must find the
@@ -84,8 +98,10 @@ public enum DatabaseLocation {
     public static func uiTestBooksDatabasePath(reset: Bool) throws -> String {
         let url = try directory().appendingPathComponent("pinkha_uitest_books.db")
         if reset {
-            for suffix in ["", "-wal", "-shm"] {
-                try? FileManager.default.removeItem(atPath: url.path + suffix)
+            for file in [url.path, recentsPath(besideDatabase: url.path)] {
+                for suffix in ["", "-wal", "-shm"] {
+                    try? FileManager.default.removeItem(atPath: file + suffix)
+                }
             }
         }
         return url.path

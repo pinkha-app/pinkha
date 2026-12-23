@@ -23,7 +23,6 @@ public struct BookView: View {
     @Environment(PinkhaStore.self) private var store
     @State private var searchVisible = false
     @State private var isOnScreen = false
-    @State private var recentEmojis: [String] = []
 
     public init(bookId: String, api: PinkhaApi, onDisappear: (() -> Void)? = nil) {
         _vm = State(wrappedValue: BookViewModel(bookId: bookId, api: api))
@@ -34,7 +33,7 @@ public struct BookView: View {
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                BookHeaderView(vm: vm, recentEmojis: recentEmojis)
+                BookHeaderView(vm: vm)
                 Section {
                     body(for: vm.activeView?.type ?? .list)
                 } header: {

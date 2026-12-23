@@ -41,7 +41,7 @@ public extension LeafView {
     /// Builds the full row for a block in the List: selection HStack + content + gestures.
     @ViewBuilder
     func blockListRow(_ block: Binding<EditableBlock>, hidden: Set<String>) -> some View {
-        if !hidden.contains(block.wrappedValue.id) { shownBlockRow(block) }
+        if !hidden.contains(block.wrappedValue.id) { shownBlockRow(block).stillWhileSettling(readingPause) }
     }
 
     @ViewBuilder

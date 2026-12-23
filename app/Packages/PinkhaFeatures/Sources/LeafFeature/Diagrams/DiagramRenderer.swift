@@ -92,11 +92,14 @@ public final class DiagramRenderer: NSObject {
     private var idle: Task<Void, Never>?
     private var drawings: [Key: Drawing] = [:]
     private var order: [Key] = []
+    private var asked = 0
 
     /// One at a time, in the order asked.
     public func drawing(of source: String, style: Style) async throws -> Drawing {
         let key = Key(source: source, style: style)
         if let known = drawings[key] { return known }
+        asked += 1
+        defer { asked -= 1 }
         let previous = lastWork
         let work = Task { () throws -> Drawing in
             await previous?.value
@@ -109,6 +112,9 @@ public final class DiagramRenderer: NSObject {
         lastWork = Task { _ = try? await work.value }
         return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
+
+    /// A diagram is being drawn, or waits for its turn.
+    var isDrawing: Bool { asked > 0 }
 
     public func known(_ source: String, style: Style) -> Drawing? {
         drawings[Key(source: source, style: style)]

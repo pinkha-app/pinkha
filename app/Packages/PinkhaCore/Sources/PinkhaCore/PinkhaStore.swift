@@ -155,6 +155,7 @@ public final class PinkhaStore {
             switch opening {
             case .opened(let api, let access, let watcher):
                 self.api = api
+                openRecents(of: api) { try DatabaseLocation.recentsPath(forVault: key) }
                 vaultAccess = access
                 vaultStatus = .open(access.record)
                 launchVerdict = LaunchCensus.recordVault(api: api, key: key)
@@ -165,6 +166,12 @@ public final class PinkhaStore {
                 launchVerdict = LaunchCensus.recordVaultUnreachable(key: key, reason: "\(failure)")
             }
         }
+    }
+
+    /// Opens the cards of the Recents tab. A failure leaves the tab empty and
+    /// is reported; the library itself opens all the same.
+    private func openRecents(of api: PinkhaApi, at path: () throws -> String) {
+        do { try api.openRecents(path: path()) } catch { Observability.capture(error) }
     }
 
     /// The classic library: opens the SQLite book and seeds it when running
@@ -205,6 +212,9 @@ public final class PinkhaStore {
             let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
             let disk = isUITest ? nil : LaunchCensus.measureDisk(in: dir)
             api = try PinkhaApi(dbPath: path)
+            if let api {
+                openRecents(of: api) { DatabaseLocation.recentsPath(besideDatabase: path) }
+            }
             if let disk, let api {
                 launchVerdict = LaunchCensus.record(
                     api: api, disk: disk, containerID: LaunchCensus.containerID(in: dir))
@@ -223,6 +233,9 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-book"), let api {
                 try Self.seedUITestBook(api: api)
             }
+            if isUITest, args.contains("--ui-test-shelf"), let api {
+                try Self.seedUITestShelf(api: api)
+            }
             if isUITest, args.contains("--ui-test-chained-books"), let api {
                 try Self.seedUITestVolumes(api: api)
             }
@@ -232,9 +245,13 @@ public final class PinkhaStore {
             }
             if args.contains("--store-screenshots") {
                 demoLibrary = try api?.seedDemoLibrary()
+                if let api { try RecentsSeed.plantIfAsked(in: api) }
             }
             // Leaves long enough to scroll under the bars: the soft scroll
             // edge, and the leaf editor's inset loop, only show there.
+            if isUITest, args.contains("--ui-test-cover-menu") {
+                try UITestCoverSeed.plant()
+            }
             if isUITest, args.contains("--ui-test-long-leaves"), let api {
                 try Self.seedLongLeaves(api: api)
             }
@@ -248,6 +265,16 @@ public final class PinkhaStore {
     /// hidden page-link column the book views read.
     private static func seedUITestBook(api: PinkhaApi) throws {
         try seedBook("Seeded Book", leaves: ["Page One", "Page Two", "Page Three"], api: api)
+    }
+
+    /// « Seeded Shelf », holding a sub-shelf and three leaves.
+    private static func seedUITestShelf(api: PinkhaApi) throws {
+        let shelf = try api.createShelf(name: "Seeded Shelf", parentId: nil)
+        _ = try api.createShelf(name: "Inner Shelf", parentId: shelf.id)
+        for title in ["Shelved One", "Shelved Two", "Shelved Three"] {
+            let leaf = try api.createLeaf(title: title)
+            try api.moveLeafToShelf(leafId: leaf, shelfId: shelf.id)
+        }
     }
 
     /// Three books to link to one another, not linked yet: « Volume One »,

@@ -42,17 +42,7 @@ extension LeafViewModel {
         return try? api.leafSection(leafId: link.leafId ?? leafId, place: place).first?.id
     }
 
-    func section(at url: String) -> LeafSection {
-        guard let link = leafLink(url: url), let place = link.place else { return LeafSection(blocks: []) }
-        let id = link.leafId ?? leafId
-        let blocks = (try? api.leafSection(leafId: id, place: place)) ?? []
-        var section = LeafSection(heading: link.heading, blocks: Self.flattenBlocks(blocks, depth: 0))
-        if id != leafId, let leaf = try? api.getLeafMeta(id: id) {
-            section.title = leaf.titlePlain
-            section.icon = leaf.icon
-        }
-        return section
-    }
+    func section(at url: String) -> LeafSection { LeafSection.read(url, shownIn: leafId, api: api) }
 
     /// Pasted in a text, it reads `Leaf > Heading`; "Convert to embed" then
     /// shows the passage itself.
@@ -65,5 +55,22 @@ extension LeafViewModel {
             let label = [leaf, leafLink(url: url)?.heading ?? ""].filter { !$0.isEmpty }.joined(separator: " > ")
             RunsPasteboard.copy([InlineTextFfi(content: label.isEmpty ? url : label, styles: [.link(url)])], source: url)
         } catch { report(error) }
+    }
+}
+
+extension LeafSection {
+    /// What the place `url` names holds. `leafId` is the leaf that shows it:
+    /// a place without a leaf is in that one, and its title goes unsaid.
+    @MainActor
+    static func read(_ url: String, shownIn leafId: String, api: PinkhaApi) -> LeafSection {
+        guard let link = leafLink(url: url), let place = link.place else { return LeafSection(blocks: []) }
+        let id = link.leafId ?? leafId
+        let blocks = (try? api.leafSection(leafId: id, place: place)) ?? []
+        var section = LeafSection(heading: link.heading, blocks: LeafViewModel.flattenBlocks(blocks, depth: 0))
+        if id != leafId, let leaf = try? api.getLeafMeta(id: id) {
+            section.title = leaf.titlePlain
+            section.icon = leaf.icon
+        }
+        return section
     }
 }

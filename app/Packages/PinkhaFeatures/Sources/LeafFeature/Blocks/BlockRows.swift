@@ -175,6 +175,7 @@ public struct BlockTextEditor: View {
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
     public let placeholder: String
+    public var placeholderTakesTextLayout = false
     public let baseFont: UIFont
     public var extraAttrs: [NSAttributedString.Key: Any]? = nil
     /// False when the text only belongs to the block (an image's caption):
@@ -195,6 +196,7 @@ public struct BlockTextEditor: View {
             spans: $block.spans,
             isFocused: $focused,
             placeholder: placeholder,
+            placeholderTakesTextLayout: placeholderTakesTextLayout,
             baseFont: baseFont,
             extraAttrs: extraAttrs,
             focusCursorAt: takesKeyboard ? autoFocusOffset : cursorAt,

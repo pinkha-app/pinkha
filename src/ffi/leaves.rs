@@ -535,7 +535,9 @@ impl PinkhaApi {
     /// Permanently deletes a soft-deleted leaf (purge from trash).
     pub fn purge_leaf(&self, id: String) -> Result<(), PinkhaError> {
         let uuid = parse_uuid(&id)?;
-        use_cases::purge_leaf(&self.uow(), uuid).map_err(PinkhaError::from)
+        use_cases::purge_leaf(&self.uow(), uuid).map_err(PinkhaError::from)?;
+        self.forget_purged_recents();
+        Ok(())
     }
 
     /// Returns lightweight metadata for a single leaf — title, icon,

@@ -101,14 +101,10 @@ public extension LeafViewModel {
         return blocks.enclosingBars(at: index)
     }
 
-    /// The callouts whose blocks are hidden: those that open closed, but for
-    /// what was tapped since. Reading is not writing: a tap changes nothing in
+    /// See `foldedCallouts(tapped:)`. Reading is not writing: a tap changes nothing in
     /// the leaf, and works on a locked one.
     internal var foldedCallouts: Set<String> {
-        Set(blocks.compactMap { block in
-            guard case .callout(_, _, let fold) = block.content, fold != .fixed else { return nil }
-            return (tappedFolds[block.id] ?? (fold == .closed)) ? block.id : nil
-        })
+        blocks.foldedCallouts(tapped: tappedFolds)
     }
 
     internal func toggleFold(id: String) {

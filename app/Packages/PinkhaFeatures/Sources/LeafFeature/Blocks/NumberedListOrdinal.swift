@@ -41,6 +41,15 @@ extension Array where Element == EditableBlock {
         return bars.reversed()
     }
 
+    /// The callouts whose blocks are hidden: those that open closed, but for
+    /// what was tapped since.
+    func foldedCallouts(tapped: [String: Bool] = [:]) -> Set<String> {
+        Set(compactMap { block in
+            guard case .callout(_, _, let fold) = block.content, fold != .fixed else { return nil }
+            return (tapped[block.id] ?? (fold == .closed)) ? block.id : nil
+        })
+    }
+
     /// The rows inside a callout whose id is in `folded`.
     func rowsHidden(by folded: Set<String>) -> Set<String> {
         guard !folded.isEmpty else { return [] }

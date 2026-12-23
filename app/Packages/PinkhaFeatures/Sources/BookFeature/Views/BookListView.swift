@@ -253,6 +253,7 @@ private struct PublishDatePickerSheet: View {
                         Label("Reset to created date",
                               systemImage: "arrow.uturn.backward")
                     }
+                    .tint(.red)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -346,7 +347,7 @@ private struct ListRow: View {
                 } label: {
                     Label("Reset publish date", systemImage: "arrow.uturn.backward")
                 }
-                .tint(.primary)
+                .tint(.red)
             }
             Divider()
             Button(role: .destructive, action: onDelete) {

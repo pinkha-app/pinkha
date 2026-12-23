@@ -184,7 +184,7 @@ public extension LeafViewModel {
     /// the editor UI renders. Each child is appended right after its parent
     /// with `depth + 1`, so the visual order matches the leaf's reading
     /// order and indent levels translate to a left-padding in the view.
-    static func flattenBlocks(_ tree: [BlockFfi], depth: Int) -> [EditableBlock] {
+    nonisolated static func flattenBlocks(_ tree: [BlockFfi], depth: Int) -> [EditableBlock] {
         var result: [EditableBlock] = []
         result.reserveCapacity(tree.count)
         for node in tree {

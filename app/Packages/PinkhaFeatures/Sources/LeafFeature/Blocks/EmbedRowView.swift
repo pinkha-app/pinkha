@@ -25,6 +25,7 @@ public struct EmbedRowView: View {
     @State private var external: EmbedMetadata?
     @State private var loadedImage: UIImage?
     @Environment(AppSettings.self) private var settings
+    @Environment(\.asksTheWeb) private var asksTheWeb
 
     /// Only `http(s)` embeds are ever handed to `UIApplication.open`.
     private var openableURL: URL? { safeExternalEmbedURL(url) }
@@ -128,9 +129,9 @@ public struct EmbedRowView: View {
                         // back a 32 px PNG keyed on host; instant fall-
                         // back to a globe glyph when network is down.
                         if let favicon = faviconURL {
-                            AsyncImage(url: favicon) { phase in
+                            WebPicture(address: favicon) { phase in
                                 switch phase {
-                                case .success(let image):
+                                case .shown(let image):
                                     image.resizable().scaledToFit()
                                 default:
                                     Image(systemName: "globe")
@@ -192,15 +193,15 @@ public struct EmbedRowView: View {
         // has asked it not to.
         guard settings.linkPreviewsEnabled else { return }
         guard external == nil, let parsed = openableURL else { return }
-        let metadata = await EmbedMetadataStore.shared.metadata(for: parsed)
+        let metadata = asksTheWeb
+            ? await EmbedMetadataStore.shared.metadata(for: parsed)
+            : await EmbedMetadataStore.shared.known(parsed)
         await MainActor.run { self.external = metadata }
         if let imageURL = metadata?.imageURL {
             // Image loading runs after the meta fetch so the card text
             // shows up first — perceived speed.
-            if let (data, _) = try? await URLSession.shared.data(from: imageURL),
-               let img = UIImage(data: data) {
-                await MainActor.run { self.loadedImage = img }
-            }
+            loadedImage = asksTheWeb
+                ? await WebPictures.shared.load(imageURL) : WebPictures.shared.known(imageURL)
         }
     }
 }

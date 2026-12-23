@@ -5,7 +5,7 @@ import PinkhaFFI
 
 /// In-memory representation of a block being edited. Captures the content,
 /// spans and "done" state so the UI can update optimistically without waiting for SQLite.
-public struct EditableBlock: Identifiable, Equatable {
+public struct EditableBlock: Identifiable, Equatable, Sendable {
     public let id: String
     public var content: BlockContentFfi
     public var spans: [InlineTextFfi]

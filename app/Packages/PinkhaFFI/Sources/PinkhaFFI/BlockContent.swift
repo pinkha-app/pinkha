@@ -3,7 +3,7 @@ import SwiftUI
 
 // BlockContent — the big tagged enum.
 
-public enum BlockContentFfi: Codable, Equatable {
+public enum BlockContentFfi: Codable, Equatable, Sendable {
     case text([InlineTextFfi])
     case heading(level: Int, text: [InlineTextFfi])
     case quote(icon: String, text: [InlineTextFfi])

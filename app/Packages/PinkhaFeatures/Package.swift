@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// PinkhaFeatures — five feature targets that compose the Pinkha UI.
+// PinkhaFeatures — six feature targets that compose the Pinkha UI.
 // The dependency order matches the navigation graph: LeafFeature is
 // the leaf of the DAG (an open leaf doesn't link anywhere except
 // inline doc references); Book rows open a LeafView via
@@ -10,6 +10,7 @@ import PackageDescription
 // back in the Library inbox.
 //
 // LeafFeature ← BookFeature ← {LibraryFeature, SearchFeature, ImportFeature}
+// LeafFeature ← RecentsFeature
 //
 // Products are added incrementally as each feature target gains a
 // Sources/ tree. Currently in-place: LeafFeature.
@@ -21,7 +22,8 @@ let package = Package(
         .library(name: "BookFeature",    targets: ["BookFeature"]),
         .library(name: "LibraryFeature", targets: ["LibraryFeature"]),
         .library(name: "ImportFeature",  targets: ["ImportFeature"]),
-        .library(name: "SearchFeature",  targets: ["SearchFeature"])
+        .library(name: "SearchFeature",  targets: ["SearchFeature"]),
+        .library(name: "RecentsFeature", targets: ["RecentsFeature"])
     ],
     dependencies: [
         .package(path: "../PinkhaFFI"),
@@ -92,6 +94,17 @@ let package = Package(
                 .product(name: "PinkhaComposer",     package: "PinkhaComposer")
             ],
             path: "Sources/SearchFeature"
+        ),
+        .target(
+            name: "RecentsFeature",
+            dependencies: [
+                "LeafFeature",
+                .product(name: "PinkhaFFI",          package: "PinkhaFFI"),
+                .product(name: "PinkhaCore",         package: "PinkhaCore"),
+                .product(name: "PinkhaDesignSystem", package: "PinkhaDesignSystem"),
+                .product(name: "PinkhaComposer",     package: "PinkhaComposer")
+            ],
+            path: "Sources/RecentsFeature"
         )
     ]
 )

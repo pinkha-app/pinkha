@@ -211,6 +211,27 @@ public extension LeafView {
         }
     }
 
+    /// All that is left of the bar in reader mode: the way out, standing
+    /// where « … » stood. An item of the bar rather than a floating button, so
+    /// the system places it, and shrinks the group into it and grows it back.
+    @ToolbarContentBuilder
+    var readerToolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button { readerMode.exit() } label: {
+                // The bar draws its glass 8 pt wider than the item: 36 makes
+                // a circle of 44, and all of it answers to touch.
+                Image(systemName: "eyeglasses.slash")
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle().inset(by: -4))
+                    .contentShape(.accessibility, Circle().inset(by: -4))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(readerMode.automaticLeafId == nil
+                ? "Exit reader mode"
+                : "Exit reader mode and unlock the leaf")
+        }
+    }
+
     /// Generic SwiftUI `Binding` that reads / writes a single field
     /// of `vm.readerSettings` and persists through `saveReaderSettings`
     /// on every set. Used by `ReaderThemeCustomizationSheet` so each
@@ -439,6 +460,10 @@ public extension LeafView {
         }
     }
 
+    private var floatingButtonTransition: AnyTransition {
+        reduceMotion ? .opacity : .offset(y: ReaderChromeMotion.rise).combined(with: .opacity)
+    }
+
     @ViewBuilder
     var overlayButtons: some View {
         // Reader mode hides every chrome surface — the floating block
@@ -475,7 +500,7 @@ public extension LeafView {
                 )
                 .padding(.trailing, 24)
                 .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                .transition(.scale.combined(with: .opacity))
+                .transition(floatingButtonTransition)
             }
             // UndoRedoPill steps aside while the right FAB is morphed
             // into its expanded capsule, so the two floating chunks
@@ -486,7 +511,7 @@ public extension LeafView {
                     .padding(.leading, 24)
                     .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(floatingButtonTransition)
             }
         }
     }

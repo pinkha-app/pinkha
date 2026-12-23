@@ -152,17 +152,16 @@ struct BlockReorderContainerModifier: ViewModifier {
 }
 
 /// Applies `.toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)`
-/// on iOS 27+ when active — the nav bar minimises as the user scrolls a
-/// long leaf and restores on reverse scroll (Safari/Books style). Pass
-/// `active: false` (reader mode) to skip minimisation entirely. iOS 26
-/// falls back to the fixed bar (no-op).
+/// on iOS 27+ — the nav bar minimises as the user scrolls a long leaf and
+/// restores on reverse scroll (Safari/Books style). iOS 26 falls back to the
+/// fixed bar (no-op).
 struct LeafNavBarMinimizationModifier: ViewModifier {
-    let active: Bool
     /// Keeps the bar in place without taking the modifier off, which would
     /// rebuild the list and lose its position.
     var staysExpanded = false
+
     func body(content: Content) -> some View {
-        if active, #available(iOS 27.0, *) {
+        if #available(iOS 27.0, *) {
             content
                 .toolbarMinimizationBehavior(staysExpanded ? .never : .onScrollDown, for: .navigationBar)
                 // Coupe l'aller d'une boucle de mise en page qui gelait l'app

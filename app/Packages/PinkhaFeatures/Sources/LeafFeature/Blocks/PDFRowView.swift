@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import PDFKit
 import SwiftUI
 import PinkhaCore
@@ -16,6 +17,8 @@ struct PDFRowView: View {
     @State private var isReading = false
     @State private var columnWidth: CGFloat = 0
 
+    private var isDark: Bool { isDimmed && colorScheme == .dark }
+
     private static let defaultHeight: CGFloat = 320
     private var height: CGFloat { pdf.height.map { CGFloat($0) } ?? Self.defaultHeight }
 
@@ -26,7 +29,6 @@ struct PDFRowView: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
-                        .modifier(PDFPaper(isDark: isDimmed && colorScheme == .dark))
                         .clipShape(.rect(cornerRadius: 6, style: .continuous))
                         .frame(maxWidth: .infinity, maxHeight: height)
                 }
@@ -45,7 +47,7 @@ struct PDFRowView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("pdf-block")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
-        .task(id: LoadKey(pdf: pdf, width: columnWidth)) { await load() }
+        .task(id: LoadKey(pdf: pdf, width: columnWidth, isDark: isDark)) { await load() }
         .fullScreenCover(isPresented: $isReading) { PDFReader(pdf: pdf) }
     }
 
@@ -75,14 +77,15 @@ struct PDFRowView: View {
     private struct LoadKey: Hashable {
         let pdf: PDFFfi
         let width: CGFloat
+        let isDark: Bool
     }
 
     private func load() async {
         guard columnWidth > 0 else { return }
         let (pdf, size) = (pdf, CGSize(width: columnWidth, height: height))
-        let scale = displayScale
+        let (scale, isDark) = (displayScale, isDark)
         let loaded = await Task.detached(priority: .userInitiated) {
-            PDFPreview(of: pdf, fitting: size, scale: scale)
+            PDFPreview(of: pdf, fitting: size, scale: scale, isDark: isDark)
         }.value
         guard !Task.isCancelled else { return }
         preview = loaded
@@ -97,13 +100,14 @@ struct PDFPreview: Sendable {
     let pageCount: Int
     let isLocked: Bool
 
-    init?(of pdf: PDFFfi, fitting size: CGSize, scale: CGFloat) {
+    init?(of pdf: PDFFfi, fitting size: CGSize, scale: CGFloat, isDark: Bool = false) {
         guard let url = ImageStorage.url(for: pdf.file), let document = PDFDocument(url: url) else { return nil }
         isLocked = document.isLocked
         pageCount = document.pageCount
         page = min(max(pdf.page ?? 1, 1), max(document.pageCount, 1))
-        image = document.isLocked ? nil : document.page(at: page - 1)?
+        let drawn = document.isLocked ? nil : document.page(at: page - 1)?
             .thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
+        image = isDark ? drawn.map(PDFPaper.darkened) : drawn
     }
 }
 
@@ -112,6 +116,24 @@ struct PDFPreview: Sendable {
 struct PDFPaper: ViewModifier {
     static let key = "pdfDarkPages"
     let isDark: Bool
+
+    /// The same, in the picture itself: the page that is photographed for
+    /// Recents leaves out the filters of a view.
+    nonisolated static func darkened(_ page: UIImage) -> UIImage {
+        guard let source = page.cgImage else { return page }
+        let inverted = CIFilter.colorInvert()
+        inverted.inputImage = CIImage(cgImage: source, options: [.colorSpace: NSNull()])
+        let turned = CIFilter.hueAdjust()
+        turned.inputImage = inverted.outputImage
+        turned.angle = .pi
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        guard let result = turned.outputImage,
+              let dark = context.createCGImage(
+                result, from: result.extent, format: .RGBA8,
+                colorSpace: source.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB())
+        else { return page }
+        return UIImage(cgImage: dark, scale: page.scale, orientation: page.imageOrientation)
+    }
 
     func body(content: Content) -> some View {
         if isDark {

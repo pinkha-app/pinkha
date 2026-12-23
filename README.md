@@ -48,7 +48,7 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
 - **Locked leaves**: lock a leaf to read it safely. Two settings, off by
   default, lock a leaf by itself when you leave it and show locked leaves in
-  full text, without any controls.
+  full text, without any controls; leaving that full text unlocks the leaf.
 - **Images**: from Photos, the camera, Files or the pasteboard, kept at full
   resolution; resized by dragging their edge, a caption, full screen with zoom. HEIC photos are
   stored as JPEG, which Obsidian can show. No image or cover keeps where it
@@ -77,6 +77,10 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 - **Turning pages**: inside a book, swipe to the previous or next leaf. Give a
   book a next book, and the swipe goes on into it.
 - **Shelves** nest. Leaves can be pinned, sorted by hand or by date.
+- **Recents**: every leaf you open is kept as a card showing its page where you
+  stopped reading. Cards live in groups; swipe one away, carry it to another
+  place, pin it, select several across groups, sort them by book or by last
+  opened. A leaf opens again at the exact line, in each group at its own.
 - **Search** across leaves, books and shelves at once. It forgives accents,
   apostrophes and transliteration.
 

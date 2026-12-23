@@ -169,9 +169,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
 
     func placeholder() -> NSAttributedString {
         guard parent.isEnabled else { return NSAttributedString(string: "") }
+        let layout = parent.placeholderTakesTextLayout ? parent.extraAttrs ?? [:] : [:]
         return NSAttributedString(string: parent.placeholder,
-                                  attributes: [.foregroundColor: UIColor.tertiaryLabel,
-                                               .font: parent.baseFont])
+                                  attributes: layout.merging([.foregroundColor: UIColor.tertiaryLabel,
+                                                              .font: parent.baseFont]) { _, own in own })
     }
 
     // ── UITextViewDelegate ────────────────────────────────────────────────────

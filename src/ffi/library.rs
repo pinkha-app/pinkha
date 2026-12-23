@@ -251,7 +251,9 @@ impl PinkhaApi {
     /// Permanently purges every soft-deleted leaf, book and shelf
     /// in one bulk operation. Returns the total number of items removed.
     pub fn empty_trash(&self) -> Result<u32, PinkhaError> {
-        use_cases::empty_trash(&self.uow()).map_err(PinkhaError::from)
+        let purged = use_cases::empty_trash(&self.uow()).map_err(PinkhaError::from)?;
+        self.forget_purged_recents();
+        Ok(purged)
     }
 
     /// Soft-deletes a mixed selection in a single call.
@@ -386,6 +388,7 @@ impl PinkhaApi {
             parse_uuids(shelf_ids)?,
         );
         let out = use_cases::purge_items(&self.uow(), &l, &b, &s).map_err(PinkhaError::from)?;
+        self.forget_purged_recents();
         Ok(BulkOutcomeFfi {
             affected: out.affected,
             skipped: out.skipped,
