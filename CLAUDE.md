@@ -666,8 +666,10 @@ section, et ne peut que monter.
 - **UIKit perd les attributs maison à la frappe** : une lettre tapée dans du
   code garde la police, pas `.pinkhaCode`. `markMonospacedRuns` la remarque —
   sans lui, une lettre tapée dans un `#tag` brut deviendrait du code.
-- **Aucun niveau de titre n'est plus petit que le corps** (`HeadingFace`), et
-  tous suivent la taille de texte du système.
+- **Chaque niveau de titre est un cran plus grand que le suivant**
+  (`HeadingFace`, 10 à 15 % selon la taille du texte), le dernier à la taille du
+  corps, le titre de la feuille au-dessus de tous. La taille d'abord, puis la
+  graisse et l'espace ; jamais une couleur plus pâle (kératocône).
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :
   un nouveau variant du modèle monte la version, seulement pour les feuilles
   qui l'emploient.
