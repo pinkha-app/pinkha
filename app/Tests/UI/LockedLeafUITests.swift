@@ -392,7 +392,9 @@ final class LockedLeafUITests: XCTestCase {
                 XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
                 let exit = exitFullText(app).frame
                 let place = "status bar hidden: \(hidesStatusBar), \(orientation.isLandscape ? "landscape" : "portrait")"
-                XCTAssertEqual(exit.midX, options.midX, accuracy: 1, place)
+                // A lone item is a circle flush with the group's end, where
+                // « … » had a wider cell: 4 pt between their centres.
+                XCTAssertEqual(exit.midX, options.midX, accuracy: 4.5, place)
                 XCTAssertEqual(exit.midY, options.midY, accuracy: 1, place)
                 XCTAssertEqual(exit.width, options.width, accuracy: 1, place)
                 XCTAssertGreaterThanOrEqual(min(exit.width, exit.height), 44, place)
@@ -402,6 +404,60 @@ final class LockedLeafUITests: XCTestCase {
             }
             app.terminate()
         }
+    }
+
+    /// The glass that is drawn, which the accessibility frame says nothing of.
+    func testTheExitButtonIsACircle() throws {
+        let previous = XCUIDevice.shared.appearance
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = previous }
+        let app = launchLongLeaves()
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        Thread.sleep(forTimeInterval: 1)
+        let button = exitFullText(app).frame
+        let area = button.insetBy(dx: -6, dy: -6)
+        let shot = XCUIScreen.main.screenshot().image
+        let (pixels, width, _) = try greys(of: shot, in: area)
+        let page = Int(pixels[0])
+        let drawn = pixels.indices.filter { abs(Int(pixels[$0]) - page) > 8 }
+        let columns = drawn.map { $0 % width }, rows = drawn.map { $0 / width }
+        let scale = CGFloat(width) / area.width
+        let glass = CGSize(
+            width: CGFloat(try XCTUnwrap(columns.max()) - XCTUnwrap(columns.min()) + 1) / scale,
+            height: CGFloat(try XCTUnwrap(rows.max()) - XCTUnwrap(rows.min()) + 1) / scale)
+        XCTAssertEqual(glass.width, 44, accuracy: 1.5, "\(glass)")
+        XCTAssertEqual(glass.height, 44, accuracy: 1.5, "\(glass)")
+    }
+
+    /// In full text no bar stands at the bottom: the text dissolves over the
+    /// last 60 pt only, and the end of the leaf scrolls clear of it.
+    func testTheBottomBlurIsShortInFullText() throws {
+        let app = launchLongLeaves()
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        let edge = app.frame.maxY
+        for moment in ["at rest", "scrolled"] {
+            if moment == "scrolled" { drag(app, from: 0.7, to: 0.55) }
+            Thread.sleep(forTimeInterval: 0.8)
+            let shot = XCUIScreen.main.screenshot().image
+            keep("bottom-\(moment)")
+            let middle = Double(try sharpness(of: shot, from: 380, to: 460))
+            let above = Double(try sharpness(of: shot, from: edge - 150, to: edge - 66))
+            let last = Double(try sharpness(of: shot, from: edge - 30, to: edge))
+            XCTAssertGreaterThan(above, middle * 0.8, "\(moment): the blur is as tall as the hidden bars")
+            XCTAssertLessThan(last, middle * 0.6, "\(moment): the text is sharp at the edge")
+        }
+        for _ in 0..<12 { app.swipeUp(velocity: .fast) }
+        Thread.sleep(forTimeInterval: 0.8)
+        keep("bottom-end")
+        let paragraphs = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Paragraph"))
+        let end = paragraphs.allElementsBoundByIndex.map(\.frame.maxY).max()
+        XCTAssertLessThan(try XCTUnwrap(end), edge - 60, "the last line stays in the blur")
     }
 
     /// The text dissolves at the top whichever way it was last scrolled, on an
@@ -434,15 +490,8 @@ final class LockedLeafUITests: XCTestCase {
     /// The strongest step in brightness between neighbouring pixels, over the
     /// left of the screen, where no button stands. Sharp text has steep edges.
     private func sharpness(of image: UIImage, from top: CGFloat, to bottom: CGFloat) throws -> Int {
-        let source = try XCTUnwrap(image.cgImage), scale = CGFloat(source.width) / image.size.width
-        let area = CGRect(x: 20 * scale, y: top * scale, width: 200 * scale, height: (bottom - top) * scale)
-        let strip = try XCTUnwrap(source.cropping(to: area.integral))
-        let width = strip.width, height = strip.height
-        var pixels = [UInt8](repeating: 0, count: width * height)
-        let context = try XCTUnwrap(CGContext(
-            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
-            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
-        context.draw(strip, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let area = CGRect(x: 20, y: top, width: 200, height: bottom - top)
+        let (pixels, width, height) = try greys(of: image, in: area)
         var steepest = 0
         for y in 0..<height {
             for x in 1..<width {
@@ -451,6 +500,19 @@ final class LockedLeafUITests: XCTestCase {
             }
         }
         return steepest
+    }
+
+    private func greys(of image: UIImage, in area: CGRect) throws -> (pixels: [UInt8], width: Int, height: Int) {
+        let source = try XCTUnwrap(image.cgImage), scale = CGFloat(source.width) / image.size.width
+        let pixelArea = area.applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+        let part = try XCTUnwrap(source.cropping(to: pixelArea))
+        let width = part.width, height = part.height
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(part, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return (pixels, width, height)
     }
 
     private func title(_ text: String, _ app: XCUIApplication) -> XCUIElement {

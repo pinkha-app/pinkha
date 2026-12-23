@@ -761,10 +761,11 @@ n'a rien à se mettre sous la dent.
   bouton flottant : le système le place sur tout appareil, et rétrécit le groupe
   en lui puis l'en fait ressortir. Elle ne se minimise pas en plein texte :
   c'est la sortie.
-- **En bas**, `ReaderChromeFade` fond la barre d'onglets et la bulle de création.
-  Opacité **0,011, pas 0** : sous 0,01, la liste perd son flou (mesuré sur
-  iOS 27.3). Personne ne la voit, mais le doigt et VoiceOver l'atteindraient
-  encore : l'interaction et l'accessibilité se coupent explicitement. Le
+  Son verre fait 8 pt de plus que l'élément : une étiquette de 36 pt donne le
+  cercle de 44 (44 donnait un ovale de 52 × 44).
+- **En bas**, `ReaderChromeFade` fond la barre d'onglets et la bulle de création
+  jusqu'à **0** : à 0,011, leur fantôme se lisait sur une page sombre. Le flou
+  qu'elles n'appellent plus vient de `SteadyScrollEdges`, plus bas. Le
   glissement de 10 pt passe par `sublayerTransform`, car déplacer la barre
   déplacerait la zone sûre ; rien ne glisse avec Mouvement réduit.
 - **Le rythme vit dans `ReaderMode`**, posé par `withAnimation`. Déverrouiller et
@@ -778,6 +779,21 @@ n'a rien à se mettre sous la dent.
 - Limite connue, **iPad seulement** : avec « masquer la barre d'état »
   (éteint par défaut), iPadOS retire la hauteur de cette barre de la zone sûre et
   le texte bouge d'autant. Rien de tel sur iPhone.
+
+**Le flou du bas est court en plein texte** (`SteadyScrollEdges`) : 60 pt depuis
+le bord, contre 189 sous la barre ouverte et la bulle, 126 sous la barre réduite,
+134 sur iPad. Hors plein texte, celui des barres, inchangé. Trois pièges mesurés :
+
+- le système redessine l'effet **en une fois**, même dans une animation. La bande
+  change donc de hauteur image par image, par une vue `Animatable` — SwiftUI
+  n'interpole pas un `UIViewRepresentable` directement ;
+- les barres comptent pour le flou dès que leur opacité passe 0,01, donc à la
+  première image d'un fondu. Au retour, `ReaderChromeFade.reveal` les montre
+  par une animation de calque et ne rend leur opacité qu'à la fin. UIKit ne
+  donne aucun toucher à une vue à 0 : pendant ces 350 ms, `FirstTouch` la rend
+  dès le premier toucher, sans quoi un appui sur un onglet se perd ;
+- la bande part de la hauteur exacte des barres et reste 150 ms après leur
+  retour, pour que le flou ne soit jamais sans l'une ni l'autre.
 
 **Le flou du haut est là tout le temps** (`SteadyScrollEdges`), feuille ordinaire
 comprise. Il suivait la barre : 156 pt sous la barre ouverte, 102 une fois

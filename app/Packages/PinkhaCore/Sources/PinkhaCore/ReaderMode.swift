@@ -43,7 +43,8 @@ public final class ReaderMode {
     /// Curves without overshoot: the page comes forward, nothing bounces.
     private static let entering: Animation = .easeInOut(duration: 0.5)
     /// Quicker: the reader asked for the controls and is waiting for them.
-    public static let leaving: Animation = .easeOut(duration: 0.35)
+    public static let leaving: Animation = .easeOut(duration: leavingDuration)
+    public static let leavingDuration: TimeInterval = 0.35
 
     private func setActive(_ active: Bool) {
         withAnimation(active ? Self.entering : Self.leaving) { isActive = active }

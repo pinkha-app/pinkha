@@ -218,11 +218,13 @@ public extension LeafView {
     var readerToolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button { readerMode.exit() } label: {
+                // The bar draws its glass 8 pt wider than the item: 36 makes
+                // a circle of 44, and all of it answers to touch.
                 Image(systemName: "eyeglasses.slash")
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle().inset(by: -4))
+                    .contentShape(.accessibility, Circle().inset(by: -4))
             }
-            // The size of « … », glass included.
             .buttonStyle(.plain)
             .accessibilityLabel(readerMode.automaticLeafId == nil
                 ? "Exit reader mode"
