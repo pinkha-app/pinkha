@@ -252,11 +252,15 @@ fn every_type_reached_from_every_other_keeps_the_text() {
         BlockKind::Heading1,
         BlockKind::Heading2,
         BlockKind::Heading3,
+        BlockKind::Heading4,
+        BlockKind::Heading5,
+        BlockKind::Heading6,
         BlockKind::Quote,
         BlockKind::Callout,
         BlockKind::Todo,
         BlockKind::Bulleted,
         BlockKind::Numbered,
+        BlockKind::Code,
     ];
     let mut sources: Vec<BlockContent> = kinds.iter().map(|k| content_of(*k, text("x"))).collect();
     sources.push(BlockContent::Code {

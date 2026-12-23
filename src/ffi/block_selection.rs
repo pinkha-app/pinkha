@@ -13,11 +13,15 @@ pub enum BlockKindFfi {
     Heading1,
     Heading2,
     Heading3,
+    Heading4,
+    Heading5,
+    Heading6,
     Quote,
     Callout,
     Todo,
     Bulleted,
     Numbered,
+    Code,
 }
 
 /// What to do with the selected blocks. Colours are palette names; `None`
@@ -123,11 +127,15 @@ impl From<BlockKindFfi> for BlockKind {
             BlockKindFfi::Heading1 => BlockKind::Heading1,
             BlockKindFfi::Heading2 => BlockKind::Heading2,
             BlockKindFfi::Heading3 => BlockKind::Heading3,
+            BlockKindFfi::Heading4 => BlockKind::Heading4,
+            BlockKindFfi::Heading5 => BlockKind::Heading5,
+            BlockKindFfi::Heading6 => BlockKind::Heading6,
             BlockKindFfi::Quote => BlockKind::Quote,
             BlockKindFfi::Callout => BlockKind::Callout,
             BlockKindFfi::Todo => BlockKind::Todo,
             BlockKindFfi::Bulleted => BlockKind::Bulleted,
             BlockKindFfi::Numbered => BlockKind::Numbered,
+            BlockKindFfi::Code => BlockKind::Code,
         }
     }
 }

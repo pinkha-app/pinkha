@@ -19,6 +19,8 @@ pub struct NotionAnnotations {
     pub strikethrough: bool,
     #[serde(default)]
     pub underline: bool,
+    #[serde(default)]
+    pub code: bool,
     /// Colour name as returned by the API (e.g. `"red"`, `"default"`).
     #[serde(default = "default_color")]
     pub color: String,

@@ -99,8 +99,9 @@ p,li,.callout-text,blockquote{{text-align:{align};hyphens:{hyphens}}}\
 .cover{{display:block;width:100%;max-height:45vh;object-fit:cover;border-radius:.75rem;margin:0 0 1.5rem}}\
 .icon{{font-size:3.2rem;line-height:1;margin:0 0 .75rem}}\
 .icon-image{{width:4rem;height:4rem;object-fit:cover;border-radius:.6rem}}\
-h1,h2,h3,h4{{line-height:1.25;font-weight:{strong_weight};margin:calc(var(--gap) + .6em) 0 var(--gap)}}\
+h1,h2,h3,h4,h5,h6{{line-height:1.25;font-weight:{strong_weight};margin:calc(var(--gap) + .6em) 0 var(--gap)}}\
 h1.title{{font-size:2.1em;margin-top:0}}h2{{font-size:1.6em}}h3{{font-size:1.32em}}h4{{font-size:1.12em}}\
+h5{{font-size:1.05em}}h6{{font-size:1em}}h6.level-6{{font-style:italic}}\
 p,ul,ol,blockquote,pre,figure,hr,.callout,.verse,.placeholder,.subpage,.embed,.raw{{margin:0 0 var(--gap)}}\
 ul,ol{{padding-inline-start:1.6em}}li{{margin:0 0 calc(var(--gap) / 2)}}li::marker{{color:var(--muted)}}\
 li>ul,li>ol{{margin:calc(var(--gap) / 2) 0 0}}\
@@ -113,7 +114,7 @@ blockquote{{margin-inline:0;padding-inline-start:1em;border-inline-start:.22em s
 pre{{background:var(--surface);padding:.9em 1em;border-radius:.6em;overflow-x:auto;white-space:pre-wrap;\
 font-family:{mono};font-size:.86em;line-height:1.5;text-align:left}}\
 code,kbd,samp{{font-family:{mono};font-size:.92em}}\
-:not(pre)>code{{background:var(--surface);padding:.08em .32em;border-radius:.3em}}\
+:not(pre)>code{{background:var(--surface);padding:.08em .32em;border-radius:.3em;white-space:break-spaces}}\
 hr{{border:0;border-top:2px solid var(--muted);opacity:.5;margin:calc(var(--gap) + .6em) 0}}\
 .todo{{list-style:none;padding-inline-start:0}}.todo li{{display:flex;gap:.55em;align-items:flex-start}}\
 .todo .todo{{padding-inline-start:1.6em}}\

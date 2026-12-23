@@ -86,10 +86,10 @@ fn runs() -> impl Strategy<Value = Vec<InlineText>> {
     prop::collection::vec(
         (
             text(),
-            any::<[bool; 3]>(),
+            any::<[bool; 4]>(),
             prop::option::weighted(0.2, colour()),
         )
-            .prop_map(|(content, [b, i, u], colour)| {
+            .prop_map(|(content, [b, i, u, code], colour)| {
                 let mut styles = Vec::new();
                 if b {
                     styles.push(InlineStyle::Bold);
@@ -99,6 +99,9 @@ fn runs() -> impl Strategy<Value = Vec<InlineText>> {
                 }
                 if u {
                     styles.push(InlineStyle::Underline);
+                }
+                if code {
+                    styles.push(InlineStyle::Code);
                 }
                 styles.extend(colour.map(InlineStyle::Color));
                 InlineText { content, styles }

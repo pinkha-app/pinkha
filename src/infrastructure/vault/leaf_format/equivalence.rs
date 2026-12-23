@@ -1,5 +1,5 @@
 //! `≅`: the equality of the round trip `parse(write(f)) ≅ f`
-//! (`VAULT-FORMAT.md` § 1.1). Equal after the normalisations N1–N11, and
+//! (`VAULT-FORMAT.md` § 1.1). Equal after the normalisations N1–N12, and
 //! only those — each one joins two values Pinkha shows the same way.
 //!
 //! N7 (empty cells), N8 (order of leaves, shelves and rows) and N9

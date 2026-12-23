@@ -87,6 +87,14 @@ fn text_headings_and_dividers() {
             level: 3,
         }),
         block(BlockContent::Heading {
+            text: run("Quatre", vec![]),
+            level: 4,
+        }),
+        block(BlockContent::Heading {
+            text: run("Cinq", vec![]),
+            level: 5,
+        }),
+        block(BlockContent::Heading {
             text: run("Hors bornes", vec![]),
             level: 9,
         }),
@@ -98,7 +106,19 @@ fn text_headings_and_dividers() {
         "<p dir=\"auto\">Un<br>paragraphe &lt;b&gt;</p>\n\
 <p dir=\"auto\"><br></p>\n\
 <h2 dir=\"auto\">Grand</h2>\n<h3 dir=\"auto\">Moyen</h3>\n<h4 dir=\"auto\">Petit</h4>\n\
-<h4 dir=\"auto\">Hors bornes</h4>\n<hr>\n"
+<h5 dir=\"auto\">Quatre</h5>\n<h6 dir=\"auto\">Cinq</h6>\n<h6 class=\"level-6\" dir=\"auto\">Hors bornes</h6>\n<hr>\n"
+    );
+}
+
+#[test]
+fn inline_code_is_literal_and_keeps_its_other_styles() {
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![InlineText {
+        content: "a <b> **c**".into(),
+        styles: vec![InlineStyle::Code, InlineStyle::Bold],
+    }]))]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\"><strong><code>a &lt;b&gt; **c**</code></strong></p>\n"
     );
 }
 

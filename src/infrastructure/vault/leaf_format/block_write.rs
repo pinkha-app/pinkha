@@ -36,7 +36,7 @@ pub(crate) fn encode_top_level(block: &Block, ordinal: usize, env: &Env<'_>) -> 
 }
 
 /// Siblings, separated as § 6.1 says, numbered items counted per run.
-fn encode_siblings(blocks: &[Block], env: &Env<'_>) -> Vec<String> {
+pub(crate) fn encode_siblings(blocks: &[Block], env: &Env<'_>) -> Vec<String> {
     let mut lines = Vec::new();
     let mut previous: Option<Separation> = None;
     let mut ordinal = 0;

@@ -103,12 +103,14 @@ fn the_note_written_by_obsidian_gets_no_id_on_read() {
     let BlockContent::Text(runs) = &first.content else {
         panic!("a paragraph first");
     };
-    let raw_runs: Vec<&str> = runs
-        .iter()
-        .filter(|r| r.styles.contains(&InlineStyle::Raw))
-        .map(|r| r.content.as_str())
-        .collect();
-    assert_eq!(raw_runs, vec!["`id`", "`id`", "#exemple"]);
+    let styled = |style: InlineStyle| -> Vec<&str> {
+        runs.iter()
+            .filter(|r| r.styles.contains(&style))
+            .map(|r| r.content.as_str())
+            .collect()
+    };
+    assert_eq!(styled(InlineStyle::Code), ["id", "id"]);
+    assert_eq!(styled(InlineStyle::Raw), ["#exemple"]);
 
     // The first write Pinkha makes there brings the id, at the top; a new
     // Pinkha key goes after the Pinkha keys that precede it; the user's

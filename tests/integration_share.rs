@@ -299,6 +299,35 @@ fn a_bundle_without_images_stays_readable_by_older_versions() {
     assert_eq!(bundle["version"], 1);
 }
 
+#[test]
+fn inline_code_travels_and_asks_for_an_app_that_reads_it() {
+    let sender_api = api();
+    let note = sender_api.create_leaf("Notes".into()).expect("leaf");
+    let content = json!({"Text": [{"content": "cargo *test*", "styles": ["Code"]}]});
+    sender_api
+        .add_block(note.clone(), content.to_string())
+        .expect("block");
+    let file = scratch().join("Notes.pinkha");
+    sender_api
+        .export_leaf_bundle(
+            note.clone(),
+            path(&file),
+            path(&scratch()),
+            path(&scratch()),
+        )
+        .expect("export");
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 3);
+
+    let recipient = api();
+    let copy = recipient
+        .import_leaf_bundle(path(&file), path(&scratch()), path(&scratch()))
+        .expect("import");
+    assert_eq!(leaf(&recipient, &copy)["blocks"][0]["content"], content);
+    let markdown = sender_api.export_leaf_markdown(note).expect("markdown");
+    assert!(markdown.contains("`cargo *test*`"), "{markdown}");
+}
+
 /// A skin-toned icon (one person, and a ZWJ pair with a tone on each
 /// person) survives SQLite, the `.pinkha` file and the import, byte for byte.
 #[test]

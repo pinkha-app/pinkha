@@ -20,11 +20,16 @@ pub enum BlockKind {
     Heading1,
     Heading2,
     Heading3,
+    Heading4,
+    Heading5,
+    Heading6,
     Quote,
     Callout,
     Todo,
     Bulleted,
     Numbered,
+    /// Keeps the text and drops its inline styles: code has none.
+    Code,
 }
 
 /// What to do with the selected blocks.
@@ -217,6 +222,9 @@ fn content_of(kind: BlockKind, text: Vec<InlineText>) -> BlockContent {
         BlockKind::Heading1 => BlockContent::Heading { text, level: 1 },
         BlockKind::Heading2 => BlockContent::Heading { text, level: 2 },
         BlockKind::Heading3 => BlockContent::Heading { text, level: 3 },
+        BlockKind::Heading4 => BlockContent::Heading { text, level: 4 },
+        BlockKind::Heading5 => BlockContent::Heading { text, level: 5 },
+        BlockKind::Heading6 => BlockContent::Heading { text, level: 6 },
         BlockKind::Quote => BlockContent::Quote { icon: None, text },
         BlockKind::Callout => BlockContent::Quote {
             icon: Some(DEFAULT_CALLOUT_ICON.to_string()),
@@ -225,6 +233,10 @@ fn content_of(kind: BlockKind, text: Vec<InlineText>) -> BlockContent {
         BlockKind::Todo => BlockContent::Todo { text, done: false },
         BlockKind::Bulleted => BlockContent::BulletedListItem(text),
         BlockKind::Numbered => BlockContent::NumberedListItem(text),
+        BlockKind::Code => BlockContent::Code {
+            language: String::new(),
+            text: text.iter().map(|run| run.content.as_str()).collect(),
+        },
     }
 }
 
@@ -236,6 +248,9 @@ fn kind_of(content: &BlockContent) -> Option<BlockKind> {
         BlockContent::Heading { level: 1, .. } => Some(BlockKind::Heading1),
         BlockContent::Heading { level: 2, .. } => Some(BlockKind::Heading2),
         BlockContent::Heading { level: 3, .. } => Some(BlockKind::Heading3),
+        BlockContent::Heading { level: 4, .. } => Some(BlockKind::Heading4),
+        BlockContent::Heading { level: 5, .. } => Some(BlockKind::Heading5),
+        BlockContent::Heading { level: 6, .. } => Some(BlockKind::Heading6),
         BlockContent::Quote { icon, .. } => match icon.as_deref() {
             None | Some("") => Some(BlockKind::Quote),
             Some(_) => Some(BlockKind::Callout),
@@ -243,6 +258,7 @@ fn kind_of(content: &BlockContent) -> Option<BlockKind> {
         BlockContent::Todo { .. } => Some(BlockKind::Todo),
         BlockContent::BulletedListItem(_) => Some(BlockKind::Bulleted),
         BlockContent::NumberedListItem(_) => Some(BlockKind::Numbered),
+        BlockContent::Code { .. } => Some(BlockKind::Code),
         _ => None,
     }
 }

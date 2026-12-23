@@ -8,7 +8,7 @@
 //! The two invariants (§ 1):
 //!
 //! - `parse(write(f)) ≅ f`: writing then reading gives an equivalent leaf,
-//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N11);
+//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N12);
 //! - `write(parse(s)) == s`: a file Pinkha did not change is written back
 //!   byte for byte. Reading keeps each top-level block's exact source text
 //!   (and each frontmatter entry's); writing reuses the source of every part
@@ -512,6 +512,24 @@ fn links_still_resolve(links: &[SeenLink], vault: &dyn VaultLinks) -> bool {
             .is_some_and(|l| l.id == *id && l.is_subpage),
         SeenLink::Book { target, id } => vault.book_by_target(target) == Some(*id),
     })
+}
+
+/// Markdown with no file around it (a pasted text, a block's source) as
+/// blocks with fresh ids. Links to leaves are not resolved: they stay raw.
+pub fn read_fragment(markdown: &str) -> Vec<Block> {
+    let parsed = block_parse::parse_body(markdown, Uuid::nil(), &LinkTable::default());
+    let mut blocks: Vec<Block> = parsed.blocks.into_iter().map(|b| b.block).collect();
+    remap_tree(&mut blocks, &|_| Uuid::new_v4());
+    blocks
+}
+
+/// The reverse of [`read_fragment`], with no newline at the end.
+pub fn write_fragment(blocks: &[Block]) -> String {
+    let env = block_write::Env {
+        links: &LinkTable::default(),
+        refs: &HashMap::new(),
+    };
+    block_write::encode_siblings(blocks, &env).join("\n")
 }
 
 /// The leaf codec's rich text ⇄ inline Markdown, for the book codec's title

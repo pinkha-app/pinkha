@@ -348,8 +348,8 @@ dictionary MigrationReportFfi {
 
 /// A block type a selection can be turned into.
 enum BlockKindFfi {
-    "Text", "Heading1", "Heading2", "Heading3", "Quote", "Callout",
-    "Todo", "Bulleted", "Numbered",
+    "Text", "Heading1", "Heading2", "Heading3", "Heading4", "Heading5",
+    "Heading6", "Quote", "Callout", "Todo", "Bulleted", "Numbered", "Code",
 };
 
 /// What to do with the selected blocks of a leaf. A null colour returns to

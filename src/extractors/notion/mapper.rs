@@ -107,6 +107,9 @@ fn map_annotations(ann: &NotionAnnotations, href: Option<&str>) -> Vec<InlineSty
     if ann.strikethrough {
         styles.push(InlineStyle::Strikethrough);
     }
+    if ann.code {
+        styles.push(InlineStyle::Code);
+    }
     if let Some(color) = map_notion_color(&ann.color) {
         styles.push(InlineStyle::Color(color.to_string()));
     }
@@ -439,6 +442,22 @@ mod tests {
     fn test_map_property_value_unknown_is_none() {
         let val = NotionPagePropValue::Unknown;
         assert!(map_property_value(&val).is_none());
+    }
+
+    #[test]
+    fn inline_code_is_a_style() {
+        let run: NotionRichText = serde_json::from_str(
+            r#"{"plain_text": "cargo test", "href": null,
+                "annotations": {"bold": true, "code": true, "color": "default"}}"#,
+        )
+        .expect("a Notion run");
+        assert_eq!(
+            map_rich_text(&[run]),
+            vec![InlineText {
+                content: "cargo test".into(),
+                styles: vec![InlineStyle::Bold, InlineStyle::Code],
+            }]
+        );
     }
 
     // ── Block mapping tests ───────────────────────────────────────────────────

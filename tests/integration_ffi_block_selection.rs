@@ -185,6 +185,12 @@ fn every_action_returns_the_leaf_as_saved_and_undoes_exactly() {
         Action::ChangeKind {
             kind: BlockKindFfi::Callout,
         },
+        Action::ChangeKind {
+            kind: BlockKindFfi::Heading6,
+        },
+        Action::ChangeKind {
+            kind: BlockKindFfi::Code,
+        },
         Action::SetTextColor {
             color: Some("red".into()),
         },

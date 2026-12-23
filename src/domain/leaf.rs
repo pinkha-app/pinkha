@@ -37,7 +37,7 @@ pub enum BlockContent {
     Heading {
         /// Rich-text content of the heading.
         text: Vec<InlineText>,
-        /// Heading level: 1, 2, or 3.
+        /// Heading level, 1 to 6.
         level: u8,
     },
     /// Block quote, optionally prefixed by an icon (used for callouts).
@@ -122,6 +122,50 @@ pub enum BlockContent {
     /// math block…), read from a vault file. `markdown` is the exact source
     /// text, shown as plain text and written back byte for byte.
     Raw { markdown: String },
+}
+
+impl BlockContent {
+    /// The rich text the block holds, if its kind has one.
+    pub fn runs(&self) -> Option<&[InlineText]> {
+        match self {
+            Self::Text(runs)
+            | Self::Heading { text: runs, .. }
+            | Self::Quote { text: runs, .. }
+            | Self::Todo { text: runs, .. }
+            | Self::BulletedListItem(runs)
+            | Self::NumberedListItem(runs)
+            | Self::Image { caption: runs, .. } => Some(runs),
+            Self::Divider
+            | Self::Breadcrumb
+            | Self::Book { .. }
+            | Self::Code { .. }
+            | Self::Leaf { .. }
+            | Self::Embed { .. }
+            | Self::Verse { .. }
+            | Self::Raw { .. } => None,
+        }
+    }
+
+    /// [`Self::runs`], to change them.
+    pub fn runs_mut(&mut self) -> Option<&mut Vec<InlineText>> {
+        match self {
+            Self::Text(runs)
+            | Self::Heading { text: runs, .. }
+            | Self::Quote { text: runs, .. }
+            | Self::Todo { text: runs, .. }
+            | Self::BulletedListItem(runs)
+            | Self::NumberedListItem(runs)
+            | Self::Image { caption: runs, .. } => Some(runs),
+            Self::Divider
+            | Self::Breadcrumb
+            | Self::Book { .. }
+            | Self::Code { .. }
+            | Self::Leaf { .. }
+            | Self::Embed { .. }
+            | Self::Verse { .. }
+            | Self::Raw { .. } => None,
+        }
+    }
 }
 
 /// How wide an image block renders, relative to the text column: one of

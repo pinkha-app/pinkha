@@ -20,20 +20,20 @@ use pinkha::infrastructure::vault::leaf_format::equivalence::leaf_difference;
 const READ_AS_SPECIFIED: [(&str, &str, usize); 32] = [
     ("CommonMark", "ATX headings", 16),
     ("CommonMark", "Autolinks", 13),
-    ("CommonMark", "Backslash escapes", 7),
+    ("CommonMark", "Backslash escapes", 8),
     ("CommonMark", "Blank lines", 1),
     ("CommonMark", "Block quotes", 11),
-    ("CommonMark", "Code spans", 3),
-    ("CommonMark", "Emphasis and strong emphasis", 99),
-    ("CommonMark", "Entity and numeric character references", 8),
-    ("CommonMark", "Fenced code blocks", 15),
+    ("CommonMark", "Code spans", 21),
+    ("CommonMark", "Emphasis and strong emphasis", 101),
+    ("CommonMark", "Entity and numeric character references", 9),
+    ("CommonMark", "Fenced code blocks", 18),
     ("CommonMark", "HTML blocks", 1),
-    ("CommonMark", "Hard line breaks", 11),
+    ("CommonMark", "Hard line breaks", 13),
     ("CommonMark", "Images", 0),
     ("CommonMark", "Indented code blocks", 3),
-    ("CommonMark", "Inlines", 0),
+    ("CommonMark", "Inlines", 1),
     ("CommonMark", "Link reference definitions", 5),
-    ("CommonMark", "Links", 28),
+    ("CommonMark", "Links", 30),
     ("CommonMark", "List items", 16),
     ("CommonMark", "Lists", 9),
     ("CommonMark", "Paragraphs", 7),
@@ -119,7 +119,12 @@ fn no_section_is_read_less_well_than_recorded() {
         .iter()
         .map(|(spec, section, count)| ((*spec, section.to_string()), *count))
         .collect();
-    assert_eq!(read, recorded);
+    let changed: Vec<String> = read
+        .iter()
+        .filter(|(section, count)| recorded.get(*section) != Some(*count))
+        .map(|((spec, section), count)| format!("(\"{spec}\", \"{section}\", {count}),"))
+        .collect();
+    assert!(changed.is_empty(), "now read:\n{}", changed.join("\n"));
 }
 
 #[test]

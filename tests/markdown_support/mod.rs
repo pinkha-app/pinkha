@@ -390,6 +390,7 @@ fn inline(runs: &[InlineText], shape: &mut Shape) {
                 InlineStyle::Underline => "u".to_string(),
                 InlineStyle::Link(url) => link(url, None),
                 InlineStyle::Color(name) => format!("color {name}"),
+                InlineStyle::Code => "code".to_string(),
                 InlineStyle::Raw => "raw".to_string(),
             });
         }

@@ -1,7 +1,8 @@
 //! Rich text to inline Markdown (`VAULT-FORMAT.md` § 7).
 //!
 //! Nesting, outside in: Markdown link, colour, underline, strikethrough,
-//! bold, italic — a fixed order, so one input always gives the same bytes.
+//! bold, italic, code — a fixed order, so one input always gives the same
+//! bytes. Code is innermost because nothing is read inside a code span.
 //! A wikilink is the exception: its alias cannot hold Markdown, so its
 //! styles surround it (`**[[Cible]]**`, § 5.3).
 
@@ -19,6 +20,7 @@ pub(crate) struct Style {
     pub strike: bool,
     pub bold: bool,
     pub italic: bool,
+    pub code: bool,
     pub raw: bool,
 }
 
@@ -31,6 +33,7 @@ impl Style {
                 InlineStyle::Italic => style.italic = true,
                 InlineStyle::Underline => style.underline = true,
                 InlineStyle::Strikethrough => style.strike = true,
+                InlineStyle::Code => style.code = true,
                 InlineStyle::Raw => style.raw = true,
                 InlineStyle::Link(url) => {
                     style.link.get_or_insert_with(|| url.clone());
@@ -40,6 +43,8 @@ impl Style {
                 }
             }
         }
+        // Source text is already Markdown: a fence around it would hide it.
+        style.code &= !style.raw;
         style
     }
 
@@ -59,13 +64,25 @@ impl Style {
 
 /// N2–N4: runs merged when their style sets are equal, empty runs dropped,
 /// bold / italic / strikethrough taken off blanks at a run's edges, colours
-/// by canonical name.
+/// by canonical name. A line break leaves its code span, which cannot hold
+/// one (Markdown reads it as a space): `a⏎b` in code is two spans (N12).
 pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
     let mut pieces: Vec<(String, Style)> = Vec::new();
     for run in runs {
         let style = Style::of(&run.styles);
         let content = run.content.replace("\r\n", "\n").replace('\r', "\n");
-        if style.has_emphasis() && !style.raw {
+        if style.code {
+            let plain = Style {
+                code: false,
+                ..style.without_emphasis()
+            };
+            for (i, line) in content.split('\n').enumerate() {
+                if i > 0 {
+                    push_piece(&mut pieces, "\n", plain.clone());
+                }
+                push_piece(&mut pieces, line, style.clone());
+            }
+        } else if style.has_emphasis() && !style.raw {
             let core = content.trim_matches(char::is_whitespace);
             let lead_len = content.len() - content.trim_start_matches(char::is_whitespace).len();
             let lead = &content[..lead_len];
@@ -116,7 +133,7 @@ pub(crate) fn write_inline(runs: &[InlineText], links: &dyn VaultLinks) -> Strin
         let start = chars.len();
         chars.extend(text.chars());
         let count = text.chars().count();
-        raw.extend(std::iter::repeat_n(style.raw, count));
+        raw.extend(std::iter::repeat_n(style.raw || style.code, count));
         piece_end.extend((0..count).map(|k| k + 1 == count));
         let link = classify_link(&text, &style, links);
         pieces.push(Piece {
@@ -145,7 +162,7 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
         // A broken link stays readable and keeps its target (§ 5.3).
         return LinkMode::Markdown(format!("{LEAF_LINK_PREFIX}{id}"));
     };
-    if !style.raw {
+    if !style.raw && !style.code {
         if text == target.title {
             return LinkMode::Wiki {
                 path: target.path,
@@ -216,7 +233,7 @@ enum Escape {
 
 /// Which characters must be escaped so that they cannot open a syntax
 /// (§ 7.4): those that always could, and the others only where they could.
-/// Raw runs are never escaped. `piece_end` marks the last character of each
+/// Raw runs and code are never escaped. `piece_end` marks the last character of each
 /// run: what follows it may be a delimiter (`[` of a link), unseen here.
 fn escape_plan(chars: &[char], raw: &[bool], piece_end: &[bool]) -> Vec<Escape> {
     let n = chars.len();
@@ -279,7 +296,7 @@ fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
     for piece in pieces {
         let opens_label =
             matches!(piece.link, LinkMode::Markdown(_)) && previous != Some(&piece.link);
-        if opens_label && !piece.style.raw {
+        if opens_label && !piece.style.raw && !piece.style.code {
             match chars.get(piece.start) {
                 Some('!') => plan[piece.start] = Escape::Backslash,
                 Some(']') => plan[piece.start] = Escape::Bracket,
@@ -379,6 +396,10 @@ fn emit_text(piece: &Piece, plan: &[Escape], out: &mut String) {
         out.push_str("]]");
         return;
     }
+    if piece.style.code {
+        out.push_str(&chaqaq::fence_code(&piece.text));
+        return;
+    }
     for (k, c) in piece.text.chars().enumerate() {
         match plan[piece.start + k] {
             Escape::None => out.push(c),
@@ -471,6 +492,28 @@ mod tests {
     fn raw_runs_are_written_verbatim() {
         let runs = [run("see ", vec![]), run("#tag", vec![InlineStyle::Raw])];
         assert_eq!(plain(&runs), "see #tag");
+    }
+
+    #[test]
+    fn code_is_fenced_and_never_escaped() {
+        let code = |text: &str| plain(&[run(text, vec![InlineStyle::Code])]);
+        assert_eq!(code("a*b_c [x] \\"), "`a*b_c [x] \\`");
+        assert_eq!(code("a`b"), "``a`b``");
+        assert_eq!(code("`"), "`` ` ``");
+        assert_eq!(code(" a "), "`  a  `");
+        assert_eq!(code(" "), "` `");
+        assert_eq!(code("a\nb"), "`a`\n`b`");
+        assert_eq!(
+            plain(&[run(
+                "x",
+                vec![
+                    InlineStyle::Code,
+                    InlineStyle::Bold,
+                    InlineStyle::Link("https://a.b".into())
+                ]
+            )]),
+            "[**`x`**](https://a.b)"
+        );
     }
 
     #[test]

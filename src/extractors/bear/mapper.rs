@@ -105,24 +105,10 @@ pub fn parse_note_blocks(text: &str) -> Vec<ParsedBlock> {
         }
 
         // ── Headings ──────────────────────────────────────────────────────────
-        if let Some(rest) = line.strip_prefix("### ") {
+        if let Some((level, rest)) = heading(line) {
             blocks.push(ParsedBlock::leaf(BlockContent::Heading {
                 text: parse_inline_text(rest),
-                level: 3,
-            }));
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("## ") {
-            blocks.push(ParsedBlock::leaf(BlockContent::Heading {
-                text: parse_inline_text(rest),
-                level: 2,
-            }));
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("# ") {
-            blocks.push(ParsedBlock::leaf(BlockContent::Heading {
-                text: parse_inline_text(rest),
-                level: 1,
+                level,
             }));
             continue;
         }
@@ -200,6 +186,14 @@ pub fn parse_note_blocks(text: &str) -> Vec<ParsedBlock> {
     blocks
 }
 
+/// `# ` to `###### `, and the text after it.
+fn heading(line: &str) -> Option<(u8, &str)> {
+    (1..=6).find_map(|level| {
+        let rest = line.strip_prefix(&"#".repeat(usize::from(level)))?;
+        Some((level, rest.strip_prefix(' ')?))
+    })
+}
+
 /// Parses inline markdown styles using the shared inline parser.
 fn parse_inline_text(s: &str) -> Vec<InlineText> {
     parse_inline(s)
@@ -235,6 +229,7 @@ fn strip_numbered_list(line: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::leaf::InlineStyle;
 
     #[test]
     fn test_parse_skips_title_heading() {
@@ -353,6 +348,32 @@ mod tests {
             &blocks[0].content,
             BlockContent::Heading { level: 2, .. }
         ));
+    }
+
+    #[test]
+    fn every_heading_level_and_inline_code_are_read() {
+        let blocks = parse_note_blocks("#### Four `x`\n###### Six\n####### Seven");
+        assert_eq!(
+            blocks[0].content,
+            BlockContent::Heading {
+                text: vec![
+                    InlineText {
+                        content: "Four ".into(),
+                        styles: vec![],
+                    },
+                    InlineText {
+                        content: "x".into(),
+                        styles: vec![InlineStyle::Code],
+                    },
+                ],
+                level: 4,
+            }
+        );
+        assert!(matches!(
+            blocks[1].content,
+            BlockContent::Heading { level: 6, .. }
+        ));
+        assert!(matches!(blocks[2].content, BlockContent::Text(_)));
     }
 
     #[test]

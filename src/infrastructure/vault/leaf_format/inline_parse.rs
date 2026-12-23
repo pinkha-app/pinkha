@@ -6,7 +6,7 @@
 //! `*` costs a quadratic scan, not an exponential one.
 //!
 //! What Pinkha cannot interpret — `#tag`, `[^1]`, `$x$`, `%%…%%`, `==…==`,
-//! inline code, unknown HTML, links to headings — becomes a **raw** run that
+//! unknown HTML, links to headings — becomes a **raw** run that
 //! keeps its exact source.
 
 use std::collections::HashSet;
@@ -305,24 +305,36 @@ impl Reader<'_, '_> {
     }
 
     fn code_span(&mut self, frame: &mut Frame) -> bool {
-        let run = self.run_length(self.pos, '`');
-        let mut i = self.pos + run;
-        while i < self.chars.len() {
-            if self.at(i) == Some('`') {
-                let closing = self.run_length(i, '`');
-                if closing == run {
-                    return self.take_raw(frame, i + run);
-                }
-                i += closing;
-            } else {
-                i += 1;
+        let fence = self.run_length(self.pos, '`');
+        let Some(close) = self.code_span_close(self.pos) else {
+            // No closing run: the backticks are text.
+            for _ in 0..fence {
+                self.literal(frame);
             }
-        }
-        // No closing run: the backticks are text.
-        for _ in 0..run {
-            self.literal(frame);
-        }
+            return true;
+        };
+        let source = self.slice(self.pos + fence, close).replace('\n', " ");
+        frame.flush();
+        frame.runs.push(InlineText {
+            content: chaqaq::unpad_code(&source).to_string(),
+            styles: [frame.styles.clone(), vec![InlineStyle::Code]].concat(),
+        });
+        self.pos = close + fence;
         true
+    }
+
+    /// Where the fence that closes the code span opened at `open` starts.
+    fn code_span_close(&self, open: usize) -> Option<usize> {
+        let fence = self.run_length(open, '`');
+        let mut i = open + fence;
+        while i < self.chars.len() {
+            let run = self.run_length(i, '`');
+            if run == fence {
+                return Some(i);
+            }
+            i += run.max(1);
+        }
+        None
     }
 
     fn run_length(&self, from: usize, c: char) -> usize {
@@ -443,6 +455,12 @@ impl Reader<'_, '_> {
         while let Some(c) = self.at(i) {
             match c {
                 '\\' => i += 1,
+                // A bracket inside a code span closes nothing.
+                '`' => {
+                    let fence = self.run_length(i, '`');
+                    i = self.code_span_close(i).unwrap_or(i) + fence;
+                    continue;
+                }
                 '[' => depth += 1,
                 ']' => {
                     depth = depth.saturating_sub(1);
@@ -871,7 +889,6 @@ mod tests {
             ("x $$a$$ y", "$$a$$"),
             ("x %%hidden%% y", "%%hidden%%"),
             ("x ==hl== y", "==hl=="),
-            ("x `code` y", "`code`"),
             ("x <!-- c --> y", "<!-- c -->"),
             ("x <kbd> y", "<kbd>"),
             ("x ![[img.png]] y", "![[img.png]]"),

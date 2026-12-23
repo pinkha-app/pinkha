@@ -21,6 +21,9 @@ pub enum InlineStyle {
     /// `#tag`, a footnote mark, inline math…). The run's `content` is kept
     /// verbatim: shown as typed, and written back without any escaping.
     Raw,
+    /// `Inline code`. The run's `content` is literal: no other markup is read
+    /// inside it.
+    Code,
 }
 
 /// A run of text sharing the same set of [`InlineStyle`]s.

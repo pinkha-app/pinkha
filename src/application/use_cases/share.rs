@@ -32,12 +32,36 @@ use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 2;
+pub const BUNDLE_VERSION: u32 = 3;
 
-/// Version written for a bundle without image blocks: any Pinkha since
-/// sharing exists can read it. Version 2 adds image blocks, which an older
-/// app cannot decode — it then says "update the app" instead of failing.
-const PLAIN_BUNDLE_VERSION: u32 = 1;
+/// The oldest Pinkha that can read these leaves. A bundle is written at that
+/// version, not at the newest: an app that is too old says "update the app"
+/// instead of failing, and one that can read the leaf is never turned away.
+fn version_needed(leaves: &[Leaf]) -> u32 {
+    let has_inline_code = |leaf: &Leaf| {
+        any_run(&leaf.title, &leaf.blocks, &|run| {
+            run.styles.contains(&InlineStyle::Code)
+        })
+    };
+    if leaves.iter().any(has_inline_code) {
+        3
+    } else if leaves.iter().any(|leaf| has_image(&leaf.blocks)) {
+        2
+    } else {
+        1
+    }
+}
+
+fn any_run(title: &[InlineText], blocks: &[Block], wanted: &dyn Fn(&InlineText) -> bool) -> bool {
+    title.iter().any(wanted)
+        || blocks.iter().any(|block| {
+            block
+                .content
+                .runs()
+                .is_some_and(|runs| runs.iter().any(wanted))
+                || any_run(&[], &block.children, wanted)
+        })
+}
 
 const LEAF_LINK: &str = "pinkha://leaf/";
 
@@ -128,11 +152,7 @@ pub fn collect_bundle(uow: &dyn UnitOfWork, root: Uuid) -> Result<LeafBundle, Pi
     }
     Ok(LeafBundle {
         format: BUNDLE_FORMAT.to_string(),
-        version: if leaves.iter().any(|l| has_image(&l.blocks)) {
-            BUNDLE_VERSION
-        } else {
-            PLAIN_BUNDLE_VERSION
-        },
+        version: version_needed(&leaves),
         root,
         leaves,
         covers: BTreeMap::new(),
@@ -339,7 +359,9 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
     let mut out = String::new();
     for run in runs {
         let mut text = run.content.clone();
-        if text.trim().is_empty() {
+        if run.styles.contains(&InlineStyle::Code) {
+            text = chaqaq::fence_code(&text);
+        } else if text.trim().is_empty() {
             out.push_str(&text);
             continue;
         }

@@ -360,11 +360,13 @@ impl Renderer<'_, '_> {
                 ));
             }
             BlockContent::Heading { text: runs, level } => {
-                // The leaf's title is the page's h1.
-                let tag = format!("h{}", (*level).clamp(1, 3) + 1);
+                // The leaf's title is the page's h1. HTML stops at h6, so the
+                // sixth level is an h6 told apart by its class.
+                let tag = format!("h{}", (*level).clamp(1, 5) + 1);
+                let class: &[&str] = if *level > 5 { &["level-6"] } else { &[] };
                 out.push_str(&format!(
                     "<{tag}{}>{}</{tag}>\n",
-                    self.attributes(block, &[], true),
+                    self.attributes(block, class, true),
                     self.inline(runs)
                 ));
             }
@@ -569,6 +571,7 @@ impl Renderer<'_, '_> {
                 (InlineStyle::Italic, "<em>", "</em>"),
                 (InlineStyle::Underline, "<u>", "</u>"),
                 (InlineStyle::Strikethrough, "<s>", "</s>"),
+                (InlineStyle::Code, "<code>", "</code>"),
             ] {
                 if run.styles.contains(&style) {
                     fragment.push_str(open);

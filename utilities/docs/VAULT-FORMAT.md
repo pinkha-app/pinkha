@@ -78,6 +78,7 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N9 | **Horodatages techniques** : `updated_at` n'est pas comparé (c'est la date de modification du fichier) | l'écrire dans le fichier ferait une écriture de plus à chaque frappe |
 | N10 | **Fins de ligne** : `\r\n` et `\r` dans un texte deviennent `\n` | le domaine ne contient pas `\r` (voir ci-dessous) |
 | N11 | **Dates-heures** comparées comme **instants à la seconde** : `+00:00` ≡ `Z`, les fractions de seconde ignorées | `Utc::now().to_rfc3339()` écrit des microsecondes qu'aucun écran ne montre ; le fichier garde la forme courte |
+| N12 | **Saut de ligne dans du code en ligne** : il sort du style ; `a⏎b` en code ≡ deux segments de code séparés d'un saut | un *code span* ne tient pas de saut : Markdown le lit comme une espace |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -627,6 +628,7 @@ perdrait le tag).
 | `Underline` | **O2** | |
 | `Color(nom)` | **O1** | |
 | `Link(url)` | § 5.3 | |
+| `Code` | `` `texte` `` ; clôture plus longue que la plus longue suite de `` ` `` du texte, une espace de chaque côté si le texte touche la clôture | `` ``texte`` `` |
 
 ⚠️ Le parseur actuel de `chaqaq` (`parse_inline`) lit `__x__` comme
 **souligné** et `{couleur:texte}` comme couleur : c'est une syntaxe maison,
@@ -634,7 +636,7 @@ incompatible avec CommonMark. Le vault a besoin d'un **autre** lecteur en
 ligne (phase 1) ; `parse_inline` reste pour ce qu'il sert aujourd'hui.
 
 **Imbrication à l'écriture**, de l'extérieur vers l'intérieur : lien, couleur,
-souligné, barré, gras, italique. Ordre arbitraire mais **fixe**, pour que la
+souligné, barré, gras, italique, code. Ordre arbitraire mais **fixe**, pour que la
 même entrée donne toujours les mêmes octets.
 
 ### 7.2 Les couleurs — noms canoniques
@@ -2369,7 +2371,7 @@ dans `tests/fixtures/markdown/`. Trois propriétés :
 |---|---|---|
 | `write(parse(s)) = s` : un fichier non modifié ressort octet pour octet | 695 / 695 | 695 / 695 |
 | `parse(write(f)) ≅ f` : réécrit de zéro, il se relit pareil | 695 / 695 | 695 / 695 |
-| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **293** ; 228 gardés bruts en tout ou partie ; 174 compris autrement |
+| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **323** (293 avant le lot 1) |
 
 Les deux premières tiennent depuis la phase 1. La troisième est l'objet de ce
 chantier. « Compris autrement » est le cas à craindre : le fichier est intact
@@ -2396,10 +2398,10 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 | Gras, italique, barré | styles | oui | oui | fait |
 | … collés à un mot, imbriqués, ambigus (`foo**bar**baz`, `***a** b*`) | souvent autrement : pas l'algorithme de CommonMark | — | — | 5 |
 | Titres 1 à 3 | `Heading` | oui | oui | fait |
-| Titres 4 à 6 | `Heading`, dessinés comme le niveau 3 | oui | non | 1 |
+| Titres 4 à 6 | `Heading` | oui | oui | fait |
 | Titres soulignés (`===`, `---`) | brut | non | — | 5 |
-| Code en ligne | segment brut | non | non | 1 |
-| Bloc de code | `Code` | le texte, pas le langage | non | 1 |
+| Code en ligne | style `Code` | oui | oui | fait |
+| Bloc de code | `Code` | oui, langage compris | oui | fait |
 | … clôture indentée, jamais fermée, ou par 4 espaces | brut | non | — | 5 |
 | Séparateur | `Divider` | oui | oui | fait |
 | Citation d'un paragraphe | `Quote` | oui | oui | fait |

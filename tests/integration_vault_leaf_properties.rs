@@ -102,10 +102,11 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
     let styled = (
         text(),
         any::<[bool; 4]>(),
+        prop::bool::weighted(0.2),
         prop::option::weighted(0.2, colour()),
         prop::option::weighted(0.25, link()),
     )
-        .prop_map(|(content, [b, i, u, s], colour, link)| {
+        .prop_map(|(content, [b, i, u, s], code, colour, link)| {
             let mut styles = Vec::new();
             if b {
                 styles.push(InlineStyle::Bold);
@@ -119,6 +120,9 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             if s {
                 styles.push(InlineStyle::Strikethrough);
             }
+            if code {
+                styles.push(InlineStyle::Code);
+            }
             styles.extend(colour.map(InlineStyle::Color));
             styles.extend(link.map(InlineStyle::Link));
             vec![InlineText { content, styles }]
@@ -129,7 +133,6 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
         "$x^2$",
         "%%note%%",
         "==hl==",
-        "`code`",
         "<kbd>",
         "&copy;",
         "[[Missing note]]",
