@@ -232,6 +232,13 @@ impl ImageWidth {
     }
 }
 
+/// True for a picture that is on the web, not in the library: `Image::file`
+/// and [`InlineStyle::Image`] hold either.
+pub fn is_web_address(address: &str) -> bool {
+    let lower = address.trim_start().to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://")
+}
+
 /// The three widths every version of Pinkha knows.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 enum ImageStep {

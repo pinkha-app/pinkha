@@ -4,7 +4,7 @@ use publish_api::{AssetEntry, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
 
 use crate::domain::leaf::{
-    Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, is_symbol_icon,
+    Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
 };
 use crate::domain::table::{Cell, ColumnAlignment, Table};
 use crate::domain::text_colour;
@@ -254,10 +254,12 @@ impl Renderer<'_, '_> {
         let mut i = 0;
         while i < blocks.len() {
             if let Some(kind) = list_kind(&blocks[i].content) {
-                let end = blocks[i..]
-                    .iter()
-                    .position(|b| list_kind(&b.content) != Some(kind))
-                    .map_or(blocks.len(), |n| i + n);
+                let end = (i + 1..blocks.len())
+                    .find(|&k| {
+                        list_kind(&blocks[k].content) != Some(kind)
+                            || (kind == ListKind::Numbered && blocks[k].list_start.is_some())
+                    })
+                    .unwrap_or(blocks.len());
                 self.list(kind, &blocks[i..end], out)?;
                 i = end;
             } else {
@@ -302,11 +304,14 @@ impl Renderer<'_, '_> {
         out: &mut String,
     ) -> Result<(), RenderError> {
         let (open, close) = match kind {
-            ListKind::Bulleted => ("<ul>", "</ul>"),
-            ListKind::Numbered => ("<ol>", "</ol>"),
-            ListKind::Todo => ("<ul class=\"todo\">", "</ul>"),
+            ListKind::Bulleted => ("<ul>".to_string(), "</ul>"),
+            ListKind::Numbered => match items.first().and_then(|item| item.list_start) {
+                Some(start) if start != 1 => (format!("<ol start=\"{start}\">"), "</ol>"),
+                _ => ("<ol>".to_string(), "</ol>"),
+            },
+            ListKind::Todo => ("<ul class=\"todo\">".to_string(), "</ul>"),
         };
-        out.push_str(open);
+        out.push_str(&open);
         out.push('\n');
         for item in items {
             match &item.content {
@@ -374,28 +379,38 @@ impl Renderer<'_, '_> {
                     self.inline(runs)
                 ));
             }
-            BlockContent::Quote { icon, text: runs } => match icon.as_deref().map(str::trim) {
-                Some(icon) => {
-                    let icon_html = if icon.is_empty() || is_symbol_icon(icon) {
-                        String::new()
-                    } else {
-                        format!(
-                            "<span class=\"callout-icon\" aria-hidden=\"true\">{}</span>",
-                            text(icon)
-                        )
-                    };
-                    out.push_str(&format!(
-                        "<div{}>{icon_html}<div class=\"callout-text\">{}</div></div>\n",
-                        self.attributes(block, &["callout"], true),
-                        self.inline(runs)
-                    ));
+            // What a quote holds is inside it, not under it.
+            BlockContent::Quote { icon, text: runs } => {
+                let mut inside = self.inline(runs);
+                if !block.children.is_empty() {
+                    if !inside.is_empty() {
+                        inside = format!("<p>{inside}</p>");
+                    }
+                    inside.push('\n');
+                    self.blocks(&block.children, &mut inside)?;
                 }
-                None => out.push_str(&format!(
-                    "<blockquote{}>{}</blockquote>\n",
-                    self.attributes(block, &[], true),
-                    self.inline(runs)
-                )),
-            },
+                match icon.as_deref().map(str::trim) {
+                    Some(icon) => {
+                        let icon_html = if icon.is_empty() || is_symbol_icon(icon) {
+                            String::new()
+                        } else {
+                            format!(
+                                "<span class=\"callout-icon\" aria-hidden=\"true\">{}</span>",
+                                text(icon)
+                            )
+                        };
+                        out.push_str(&format!(
+                            "<div{}>{icon_html}<div class=\"callout-text\">{inside}</div></div>\n",
+                            self.attributes(block, &["callout"], true)
+                        ));
+                    }
+                    None => out.push_str(&format!(
+                        "<blockquote{}>{inside}</blockquote>\n",
+                        self.attributes(block, &[], true)
+                    )),
+                }
+                return Ok(());
+            }
             BlockContent::Divider => out.push_str("<hr>\n"),
             // Navigation inside the app: a page has no shelf to walk up to.
             BlockContent::Breadcrumb => {}
@@ -433,6 +448,17 @@ impl Renderer<'_, '_> {
                 caption,
                 width,
             } => {
+                // A page fetches nothing: a picture on the web is a link to it.
+                if is_web_address(file) {
+                    let alt = plain_text(caption);
+                    let label = if alt.trim().is_empty() {
+                        file
+                    } else {
+                        alt.trim()
+                    };
+                    self.web_picture(block, file, label, out);
+                    return Ok(());
+                }
                 let src = self.assets.add(file)?;
                 let (class, style) = match width {
                     ImageWidth::Small => ("w-small", String::new()),
@@ -553,6 +579,18 @@ impl Renderer<'_, '_> {
         ));
     }
 
+    fn web_picture(&self, block: &Block, url: &str, label: &str, out: &mut String) {
+        let attributes = self.attributes(block, &["embed"], false);
+        match external_href(url) {
+            Some(href) => out.push_str(&format!(
+                "<p{attributes}><a href=\"{}\" rel=\"noopener noreferrer\">{}</a></p>\n",
+                attr(href),
+                text(label)
+            )),
+            None => out.push_str(&format!("<p{attributes}>{}</p>\n", text(label))),
+        }
+    }
+
     fn embed(&self, block: &Block, url: &str, out: &mut String) {
         if let Some(id) = leaf_link(url) {
             self.subpage(block, id, out);
@@ -582,10 +620,19 @@ impl Renderer<'_, '_> {
                 continue;
             }
             let mut closes: Vec<&str> = Vec::new();
-            let href = run.styles.iter().find_map(|style| match style {
-                InlineStyle::Link(url) => Some(url.as_str()),
+            // A picture in the text is a link to it: a page fetches nothing.
+            let picture = run.styles.iter().find_map(|style| match style {
+                InlineStyle::Image(url) => Some(url.as_str()),
                 _ => None,
             });
+            let href = run
+                .styles
+                .iter()
+                .find_map(|style| match style {
+                    InlineStyle::Link(url) => Some(url.as_str()),
+                    _ => None,
+                })
+                .or(picture);
             // A mention of an unpublished leaf usually reads as its title:
             // the whole run goes, not only its link.
             if href.is_some_and(|url| {

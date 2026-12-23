@@ -250,7 +250,7 @@ fn the_rejected_options_still_read_without_loss() {
     assert_eq!(raw_count("Encadrés — option C.md"), 2);
     assert_eq!(raw_count("Images — option B.md"), 2);
     assert_eq!(raw_count("Images — option C.md"), 2);
-    assert_eq!(raw_count("Enfants — option B.md"), 1);
+    assert_eq!(raw_count("Enfants — option B.md"), 0, "indented, so code");
     // Option C of colours is read as colour, and written in option B's form.
     let parsed = vault.parse("Couleurs — option C.md", &PARIS);
     let fresh = vault.write("Couleurs — option C.md", &parsed, false);

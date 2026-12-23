@@ -24,6 +24,12 @@ pub enum InlineStyle {
     /// `Inline code`. The run's `content` is literal: no other markup is read
     /// inside it.
     Code,
+    /// A picture inside the text. The run's `content` is what it shows, in
+    /// words; the inner `String` is its URL.
+    Image(String),
+    /// What a link or an image says when it is pointed at. Means nothing on a
+    /// run that is neither.
+    Title(String),
 }
 
 /// A run of text sharing the same set of [`InlineStyle`]s.

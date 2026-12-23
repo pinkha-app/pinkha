@@ -34,6 +34,29 @@ pub(crate) fn parse_inline(
     merge(runs)
 }
 
+/// `![description](address)` filling a line, as `(description, address)`: a
+/// picture that is a block of its own. An address in `<…>` or a title says it
+/// is a paragraph that holds only a picture (§ 24.5).
+pub(crate) fn lone_image(line: &str) -> Option<(String, String)> {
+    let reader = Reader {
+        chars: line.chars().collect(),
+        pos: 0,
+        links: &super::LinkTable::default(),
+        seen: &mut Vec::new(),
+        failed: HashSet::new(),
+        after_blank_entity: usize::MAX,
+        start_is_blank: true,
+    };
+    if !reader.starts_with(0, "![") || reader.starts_with(0, "![[") {
+        return None;
+    }
+    let close = reader.matching_bracket(1)?;
+    let target = reader.target(close + 1)?;
+    let is_alone = target.end == reader.chars.len();
+    let is_bare = target.title.is_none() && reader.at(close + 2) != Some('<');
+    (is_alone && is_bare && !target.url.is_empty()).then(|| (reader.slice(2, close), target.url))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Closer {
     DoubleStar,
@@ -530,13 +553,22 @@ impl Reader<'_, '_> {
         let Some(close) = self.matching_bracket(pos) else {
             return false;
         };
-        let Some((destination, end)) = self.destination(close + 1) else {
+        let Some(target) = self.target(close + 1) else {
             return false;
         };
-        let url = self.resolve_destination(&destination);
+        let url = self.resolve_destination(&target.url);
         let text: String = self.slice(pos + 1, close);
         let mut styles = frame.styles.clone();
         styles.push(InlineStyle::Link(url));
+        styles.extend(target.title.map(InlineStyle::Title));
+        let runs = self.label(&text, &styles);
+        frame.extend(runs);
+        self.pos = target.end;
+        true
+    }
+
+    /// What a label holds, read inside `styles`.
+    fn label(&mut self, text: &str, styles: &[InlineStyle]) -> Vec<InlineText> {
         let mut inner = Reader {
             chars: text.chars().collect(),
             pos: 0,
@@ -546,54 +578,110 @@ impl Reader<'_, '_> {
             after_blank_entity: usize::MAX,
             start_is_blank: false,
         };
-        let runs = inner.frame(&styles, None).unwrap_or_default();
-        frame.extend(runs);
-        self.pos = end;
-        true
+        inner.frame(styles, None).unwrap_or_default()
     }
 
-    /// `(dest)` or `(<dest>)` starting at `open`; the destination and the
-    /// index after `)`.
-    fn destination(&self, open: usize) -> Option<(String, usize)> {
+    /// `(url)`, `(<url>)`, either with a title, starting at `open`.
+    fn target(&self, open: usize) -> Option<Target> {
         if self.at(open) != Some('(') {
             return None;
         }
-        let mut i = open + 1;
-        let mut destination = String::new();
-        if self.at(i) == Some('<') {
-            i += 1;
-            loop {
-                match self.at(i)? {
-                    '>' => break,
-                    '\n' | '<' => return None,
-                    '\\' if self
-                        .at(i + 1)
-                        .is_some_and(|n| matches!(n, '<' | '>' | '\\')) =>
-                    {
-                        destination.push(self.at(i + 1)?);
-                        i += 2;
-                        continue;
-                    }
-                    c => destination.push(c),
-                }
-                i += 1;
-            }
-            i += 1;
+        let start = self.skip_blanks(open + 1);
+        let (url, after) = if self.at(start) == Some('<') {
+            self.bracketed_url(start + 1)?
         } else {
-            let mut depth = 0usize;
-            loop {
-                match self.at(i)? {
-                    ')' if depth == 0 => break,
-                    ')' => depth -= 1,
-                    '(' => depth += 1,
-                    c if c.is_whitespace() => return None,
-                    _ => {}
-                }
-                destination.push(self.at(i)?);
-                i += 1;
+            self.bare_url(start)?
+        };
+        let next = self.skip_blanks(after);
+        let (title, next) = match self.at(next) {
+            Some(quote @ ('"' | '\'' | '(')) if next > after => {
+                let (title, end) = self.title(next + 1, if quote == '(' { ')' } else { quote })?;
+                (Some(title), self.skip_blanks(end))
+            }
+            _ => (None, next),
+        };
+        (self.at(next) == Some(')')).then_some(Target {
+            url,
+            title,
+            end: next + 1,
+        })
+    }
+
+    fn skip_blanks(&self, from: usize) -> usize {
+        (from..)
+            .find(|&i| !matches!(self.at(i), Some(' ' | '\t' | '\n')))
+            .unwrap_or(from)
+    }
+
+    fn bracketed_url(&self, from: usize) -> Option<(String, usize)> {
+        let mut i = from;
+        loop {
+            match self.at(i)? {
+                '>' => return Some((self.unescaped(from, i), i + 1)),
+                '\n' | '<' => return None,
+                '\\' if self.at(i + 1).is_some_and(|c| c.is_ascii_punctuation()) => i += 2,
+                _ => i += 1,
             }
         }
-        (self.at(i) == Some(')')).then_some((destination, i + 1))
+    }
+
+    fn bare_url(&self, from: usize) -> Option<(String, usize)> {
+        let mut i = from;
+        let mut depth = 0usize;
+        loop {
+            match self.at(i)? {
+                '\\' if self.at(i + 1).is_some_and(|c| c.is_ascii_punctuation()) => i += 1,
+                ')' if depth == 0 => break,
+                ')' => depth -= 1,
+                '(' => depth += 1,
+                ' ' | '\t' | '\n' if depth == 0 => break,
+                c if c.is_ascii_control() || c == ' ' => return None,
+                _ => {}
+            }
+            i += 1;
+        }
+        Some((self.unescaped(from, i), i))
+    }
+
+    fn title(&self, from: usize, close: char) -> Option<(String, usize)> {
+        let mut i = from;
+        loop {
+            match self.at(i)? {
+                c if c == close => return Some((self.unescaped(from, i), i + 1)),
+                '(' if close == ')' => return None,
+                '\\' if self.at(i + 1).is_some_and(|c| c.is_ascii_punctuation()) => i += 2,
+                _ => i += 1,
+            }
+        }
+    }
+
+    /// The text between two places, its escapes and entities read.
+    fn unescaped(&self, from: usize, to: usize) -> String {
+        let mut out = String::new();
+        let mut i = from;
+        while i < to {
+            match self.chars[i] {
+                '\\' if i + 1 < to && self.chars[i + 1].is_ascii_punctuation() => {
+                    out.push(self.chars[i + 1]);
+                    i += 2;
+                }
+                '&' => match self.entity_at(i).filter(|(_, end)| *end <= to) {
+                    Some((text, end)) => {
+                        out.push_str(&text);
+                        i = end;
+                    }
+                    None => {
+                        out.push('&');
+                        i += 1;
+                    }
+                },
+                c => {
+                    out.push(c);
+                    i += 1;
+                }
+            }
+        }
+        out
     }
 
     /// A relative `.md` path that names a leaf becomes a leaf link.
@@ -625,13 +713,39 @@ impl Reader<'_, '_> {
                 .find(pos + 3, "]]")
                 .is_some_and(|end| self.take_raw(frame, end + 2));
         }
-        if self.at(pos + 1) == Some('[')
-            && let Some(close) = self.matching_bracket(pos + 1)
-            && let Some((_, end)) = self.destination(close + 1)
-        {
-            return self.take_raw(frame, end);
-        }
-        false
+        let Some(close) = (self.at(pos + 1) == Some('['))
+            .then(|| self.matching_bracket(pos + 1))
+            .flatten()
+        else {
+            return false;
+        };
+        let Some(target) = self.target(close + 1) else {
+            return false;
+        };
+        let label = self.slice(pos + 2, close);
+        // A picture is shown by its description; its styles mean nothing.
+        let description: String = self
+            .label(&label, &[])
+            .iter()
+            .map(|run| run.content.as_str())
+            .collect();
+        frame.flush();
+        frame.runs.push(InlineText {
+            content: if description.is_empty() {
+                picture_name(&target.url)
+            } else {
+                description
+            },
+            styles: frame
+                .styles
+                .iter()
+                .cloned()
+                .chain([InlineStyle::Image(target.url)])
+                .chain(target.title.map(InlineStyle::Title))
+                .collect(),
+        });
+        self.pos = target.end;
+        true
     }
 
     fn tag(&mut self, frame: &mut Frame) -> bool {
@@ -685,44 +799,63 @@ impl Reader<'_, '_> {
     }
 
     fn entity(&mut self, frame: &mut Frame) -> bool {
-        let pos = self.pos;
-        let name: String = self.chars[pos + 1..]
+        let Some((text, end)) = self.entity_at(self.pos) else {
+            return false;
+        };
+        let is_blank = text.chars().all(char::is_whitespace);
+        frame.buffer.push_str(&text);
+        self.pos = end;
+        if is_blank {
+            self.after_blank_entity = self.pos;
+        }
+        true
+    }
+
+    /// The text an entity stands for, and the place after it.
+    fn entity_at(&self, pos: usize) -> Option<(String, usize)> {
+        let name: String = self
+            .chars
+            .get(pos + 1..)?
             .iter()
             .take(32)
             .take_while(|c| c.is_ascii_alphanumeric() || **c == '#')
             .collect();
         let end = pos + 1 + name.chars().count();
         if name.is_empty() || self.at(end) != Some(';') {
-            return false;
+            return None;
         }
-        let decoded = if let Some(number) = name.strip_prefix("#x").or(name.strip_prefix("#X")) {
-            u32::from_str_radix(number, 16).ok().map(code_point)
-        } else if let Some(number) = name.strip_prefix('#') {
-            number.parse::<u32>().ok().map(code_point)
-        } else {
-            match name.as_str() {
-                "amp" => Some('&'),
-                "lt" => Some('<'),
-                "gt" => Some('>'),
-                "quot" => Some('"'),
-                "apos" => Some('\''),
-                "nbsp" => Some('\u{A0}'),
-                _ => None,
-            }
+        let number = |digits: &str, radix: u32, longest: usize| {
+            (!digits.is_empty() && digits.len() <= longest)
+                .then(|| u32::from_str_radix(digits, radix).ok())
+                .flatten()
+                .map(|n| code_point(n).to_string())
         };
-        match decoded {
-            Some(c) => {
-                frame.buffer.push(c);
-                self.pos = end + 1;
-                if c.is_whitespace() {
-                    self.after_blank_entity = self.pos;
-                }
-                true
-            }
-            None if !name.starts_with('#') => self.take_raw(frame, end + 1),
-            None => false,
-        }
+        let text = match name.strip_prefix('#') {
+            Some(digits) => match digits.strip_prefix(['x', 'X']) {
+                Some(hex) => number(hex, 16, 6),
+                None => number(digits, 10, 7),
+            },
+            None => super::entities::named(&name).map(str::to_string),
+        }?;
+        Some((text, end + 1))
     }
+}
+
+struct Target {
+    url: String,
+    title: Option<String>,
+    end: usize,
+}
+
+/// What stands for a picture nobody described: the name of its file.
+fn picture_name(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    path.trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or("image")
+        .to_string()
 }
 
 fn code_point(n: u32) -> char {
@@ -755,7 +888,7 @@ fn span_color(tag: &str) -> Option<String> {
     (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| colors::canonical(name))
 }
 
-fn percent_decode(text: &str) -> String {
+pub(crate) fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -899,10 +1032,8 @@ mod tests {
             ("x <!-- c --> y", "<!-- c -->"),
             ("x <kbd> y", "<kbd>"),
             ("x ![[img.png]] y", "![[img.png]]"),
-            ("x ![alt](a.png) y", "![alt](a.png)"),
             ("x [[Note#^abc|t]] y", "[[Note#^abc|t]]"),
             ("x [[Missing]] y", "[[Missing]]"),
-            ("x &copy; y", "&copy;"),
         ] {
             let runs = read(source);
             assert_eq!(runs.len(), 3, "{source}: {runs:?}");
@@ -969,7 +1100,50 @@ mod tests {
         assert_eq!(read("[x] (y)"), vec![run("[x] (y)", vec![])]);
         assert_eq!(
             read("[x](a \"title\")"),
-            vec![run("[x](a \"title\")", vec![])]
+            vec![run(
+                "x",
+                vec![
+                    InlineStyle::Link("a".into()),
+                    InlineStyle::Title("title".into())
+                ]
+            )]
         );
+        assert_eq!(
+            read("[x](a \"title)"),
+            vec![run("[x](a \"title)", vec![])],
+            "a title that never ends"
+        );
+    }
+
+    #[test]
+    fn pictures_in_the_text() {
+        let image = |url: &str| InlineStyle::Image(url.into());
+        assert_eq!(
+            read("see ![a *cat*](cat.png \"mine\") here"),
+            vec![
+                run("see ", vec![]),
+                run(
+                    "a cat",
+                    vec![image("cat.png"), InlineStyle::Title("mine".into())]
+                ),
+                run(" here", vec![]),
+            ]
+        );
+        assert_eq!(
+            read("[![build](https://e.org/b.svg)](https://e.org)"),
+            vec![run(
+                "build",
+                vec![
+                    InlineStyle::Link("https://e.org".into()),
+                    image("https://e.org/b.svg")
+                ]
+            )]
+        );
+        assert_eq!(
+            read("![](img/x.png?v=1)"),
+            vec![run("x.png", vec![image("img/x.png?v=1")])],
+            "a picture nobody described goes by its file's name"
+        );
+        assert_eq!(read("![x] y"), vec![run("![x] y", vec![])]);
     }
 }

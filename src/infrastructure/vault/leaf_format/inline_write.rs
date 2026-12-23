@@ -21,6 +21,8 @@ pub(crate) struct Style {
     pub bold: bool,
     pub italic: bool,
     pub code: bool,
+    pub image: Option<String>,
+    pub title: Option<String>,
     pub raw: bool,
 }
 
@@ -34,6 +36,12 @@ impl Style {
                 InlineStyle::Underline => style.underline = true,
                 InlineStyle::Strikethrough => style.strike = true,
                 InlineStyle::Code => style.code = true,
+                InlineStyle::Image(url) => {
+                    style.image.get_or_insert_with(|| url.clone());
+                }
+                InlineStyle::Title(title) => {
+                    style.title.get_or_insert_with(|| title.clone());
+                }
                 InlineStyle::Raw => style.raw = true,
                 InlineStyle::Link(url) => {
                     style.link.get_or_insert_with(|| url.clone());
@@ -44,7 +52,14 @@ impl Style {
             }
         }
         // Source text is already Markdown: a fence around it would hide it.
-        style.code &= !style.raw;
+        style.code &= !style.raw && style.image.is_none();
+        // N15: a title is that of a link or of a picture.
+        if style.raw || (style.link.is_none() && style.image.is_none()) {
+            style.title = None;
+        }
+        if style.raw {
+            style.image = None;
+        }
         style
     }
 
@@ -82,7 +97,7 @@ pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
                 }
                 push_piece(&mut pieces, line, style.clone());
             }
-        } else if style.has_emphasis() && !style.raw {
+        } else if style.has_emphasis() && !style.raw && style.image.is_none() {
             let core = content.trim_matches(char::is_whitespace);
             let lead_len = content.len() - content.trim_start_matches(char::is_whitespace).len();
             let lead = &content[..lead_len];
@@ -110,7 +125,7 @@ fn push_piece(pieces: &mut Vec<(String, Style)>, text: &str, style: Style) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum LinkMode {
     None,
-    Markdown(String),
+    Markdown { url: String, title: Option<String> },
     Wiki { path: String, alias: Option<String> },
 }
 
@@ -172,14 +187,22 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
     let Some(url) = &style.link else {
         return LinkMode::None;
     };
+    // The title of a linked picture is the picture's.
+    let title = style.title.clone().filter(|_| style.image.is_none());
     let Some(id) = leaf_link_id(url) else {
-        return LinkMode::Markdown(url.clone());
+        return LinkMode::Markdown {
+            url: url.clone(),
+            title,
+        };
     };
     let Some(target) = links.leaf_target(id) else {
         // A broken link stays readable and keeps its target (§ 5.3).
-        return LinkMode::Markdown(format!("{LEAF_LINK_PREFIX}{id}"));
+        return LinkMode::Markdown {
+            url: format!("{LEAF_LINK_PREFIX}{id}"),
+            title,
+        };
     };
-    if !style.raw && !style.code {
+    if !style.raw && !style.code && style.image.is_none() && title.is_none() {
         if text == target.title {
             return LinkMode::Wiki {
                 path: target.path,
@@ -193,7 +216,10 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
             };
         }
     }
-    LinkMode::Markdown(format!("{}.md", percent_encode_path(&target.path)))
+    LinkMode::Markdown {
+        url: format!("{}.md", percent_encode_path(&target.path)),
+        title,
+    }
 }
 
 /// An alias can hold any text but `]]`, `|`, a line break, a `]` at its end
@@ -219,24 +245,34 @@ fn percent_encode_path(path: &str) -> String {
     out
 }
 
+/// `&name;` or `&#n;` at the start of `text`.
+fn starts_entity(text: &str) -> bool {
+    text.strip_prefix('&')
+        .and_then(|rest| rest.split_once(';'))
+        .is_some_and(|(name, _)| {
+            !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '#')
+        })
+}
+
 /// A link destination: bare when it can be, in `<…>` otherwise.
 pub(crate) fn link_destination(url: &str) -> String {
     let bare = !url.is_empty()
         && !url.chars().any(|c| {
             c.is_whitespace() || c.is_control() || matches!(c, '(' | ')' | '<' | '>' | '\\')
         });
-    if bare {
-        return url.to_string();
-    }
-    let mut out = String::from("<");
-    for c in url.chars() {
-        if matches!(c, '<' | '>' | '\\') {
-            out.push('\\');
+    let mut out = String::new();
+    for (at, c) in url.char_indices() {
+        match c {
+            '<' | '>' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            // `&copy;` in an address is these six characters.
+            '&' if starts_entity(&url[at..]) => out.push_str("&amp;"),
+            _ => out.push(c),
         }
-        out.push(c);
     }
-    out.push('>');
-    out
+    if bare { out } else { format!("<{out}>") }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,7 +348,7 @@ fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
     let mut previous: Option<&LinkMode> = None;
     for piece in pieces {
         let opens_label =
-            matches!(piece.link, LinkMode::Markdown(_)) && previous != Some(&piece.link);
+            matches!(piece.link, LinkMode::Markdown { .. }) && previous != Some(&piece.link);
         if opens_label && !piece.style.raw && !piece.style.code {
             match chars.get(piece.start) {
                 Some('!') => plan[piece.start] = Escape::Backslash,
@@ -346,12 +382,11 @@ fn emit(pieces: &[&Piece], level: usize, emitter: &Emitter<'_>, out: &mut String
         let group = &pieces[i..j];
         match key {
             LevelKey::Absent => emit(group, level + 1, emitter, out),
-            LevelKey::Link(dest) => {
+            LevelKey::Link(url, title) => {
                 out.push('[');
                 emit(group, level + 1, emitter, out);
-                out.push_str("](");
-                out.push_str(&link_destination(&dest));
-                out.push(')');
+                out.push(']');
+                out.push_str(&target(&url, title.as_deref()));
             }
             LevelKey::Color(name) => {
                 match colors::css_for(&name) {
@@ -384,7 +419,7 @@ fn emit(pieces: &[&Piece], level: usize, emitter: &Emitter<'_>, out: &mut String
 enum LevelKey {
     Absent,
     On,
-    Link(String),
+    Link(String, Option<String>),
     Color(String),
 }
 
@@ -392,7 +427,7 @@ fn level_key(piece: &Piece, level: usize) -> LevelKey {
     let on = |b: bool| if b { LevelKey::On } else { LevelKey::Absent };
     match level {
         0 => match &piece.link {
-            LinkMode::Markdown(dest) => LevelKey::Link(dest.clone()),
+            LinkMode::Markdown { url, title } => LevelKey::Link(url.clone(), title.clone()),
             _ => LevelKey::Absent,
         },
         1 => piece
@@ -426,6 +461,9 @@ fn emit_text(piece: &Piece, emitter: &Emitter<'_>, out: &mut String) {
         }
         return;
     }
+    if piece.style.image.is_some() {
+        out.push_str("![");
+    }
     for (k, c) in piece.text.chars().enumerate() {
         match emitter.plan[piece.start + k] {
             Escape::None => out.push(c),
@@ -437,6 +475,31 @@ fn emit_text(piece: &Piece, emitter: &Emitter<'_>, out: &mut String) {
             Escape::Bracket => out.push_str("&#93;"),
         }
     }
+    if let Some(url) = &piece.style.image {
+        out.push(']');
+        // It may stand in the label of a link, which ends at a `]` and where a
+        // backtick would open a code span.
+        for c in target(url, piece.style.title.as_deref()).chars() {
+            if matches!(c, '[' | ']' | '`') {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+    }
+}
+
+/// `(url "title")`, what follows the label of a link or of an image.
+fn target(url: &str, title: Option<&str>) -> String {
+    let title = title.map_or_else(String::new, |title| {
+        let escaped = title
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('&', "&amp;")
+            // A blank line would end the paragraph the title is in.
+            .replace('\n', "&#10;");
+        format!(" \"{escaped}\"")
+    });
+    format!("({}{title})", link_destination(url))
 }
 
 /// `\|` as code: in a table, the backslash would be taken for the escape of

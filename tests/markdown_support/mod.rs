@@ -366,6 +366,15 @@ fn one(block: &Block, shape: &mut Shape) {
         BlockContent::Embed { url } => {
             shape.text(url, &[link(url, None)].into());
         }
+        BlockContent::Image { file, caption, .. } => {
+            let mut description = Shape::default();
+            inline(caption, &mut description);
+            for item in description.items {
+                if let Item::Char(c, _) = item {
+                    shape.text(&c.to_string(), &[image(file, None)].into());
+                }
+            }
+        }
         BlockContent::Table(table) => {
             shape.tag("table");
             for (r, row) in table.rows().iter().enumerate() {
@@ -396,12 +405,18 @@ fn inline(runs: &[InlineText], shape: &mut Shape) {
     for run in runs {
         let mut styles = Styles::new();
         for style in &run.styles {
+            let title = run.styles.iter().find_map(|s| match s {
+                InlineStyle::Title(title) => Some(title.as_str()),
+                _ => None,
+            });
             styles.insert(match style {
+                InlineStyle::Title(_) => continue,
+                InlineStyle::Image(url) => image(url, title),
                 InlineStyle::Bold => "strong".to_string(),
                 InlineStyle::Italic => "em".to_string(),
                 InlineStyle::Strikethrough => "del".to_string(),
                 InlineStyle::Underline => "u".to_string(),
-                InlineStyle::Link(url) => link(url, None),
+                InlineStyle::Link(url) => link(url, title),
                 InlineStyle::Color(name) => format!("color {name}"),
                 InlineStyle::Code => "code".to_string(),
                 InlineStyle::Raw => "raw".to_string(),

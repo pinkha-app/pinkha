@@ -773,6 +773,11 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void set_block_text_direction(string leaf_id, string block_id, string? text_direction);
 
+    /// The number a numbered item's list starts at; null goes on with the
+    /// list before it.
+    [Throws=PinkhaError]
+    void set_list_start(string leaf_id, string block_id, u32? start);
+
     /// Sets or clears the leaf's default writing direction.
     /// `null` = system locale. Every block can override.
     [Throws=PinkhaError]

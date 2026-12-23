@@ -1,7 +1,7 @@
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::application::use_cases::leaf::find_block_mut;
-use crate::domain::leaf::{Block, BlockContent, Leaf};
+use crate::domain::leaf::{Block, BlockContent, Leaf, MAX_LIST_START};
 use uuid::Uuid;
 
 /// Appends a new block to the leaf's top-level block list and persists.
@@ -81,6 +81,32 @@ pub fn set_block_text_direction(
     let block = find_block_mut(&mut doc.blocks, block_id).ok_or(PinkhaError::NotFound(block_id))?;
     block.text_direction = text_direction;
     repo.save(&doc)
+}
+
+/// Makes a numbered item start a list at `start`, or go on with the list
+/// before it (`None`).
+pub fn set_list_start(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    block_id: Uuid,
+    start: Option<u32>,
+) -> Result<(), PinkhaError> {
+    if start.is_some_and(|n| n > MAX_LIST_START) {
+        return Err(PinkhaError::InvalidOperation(format!(
+            "a list starts at {MAX_LIST_START} at most"
+        )));
+    }
+    let repo = uow.leaves();
+    let mut leaf = repo.load(leaf_id)?;
+    let block =
+        find_block_mut(&mut leaf.blocks, block_id).ok_or(PinkhaError::NotFound(block_id))?;
+    if !matches!(block.content, BlockContent::NumberedListItem(_)) {
+        return Err(PinkhaError::InvalidOperation(
+            "only a numbered item starts a list".to_string(),
+        ));
+    }
+    block.list_start = start;
+    repo.save(&leaf)
 }
 
 /// Duplicates a block (with all its descendants) and inserts the copy

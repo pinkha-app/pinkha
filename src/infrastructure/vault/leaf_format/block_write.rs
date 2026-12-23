@@ -8,12 +8,18 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineStyle, InlineText, list_numbers};
+use crate::domain::leaf::{
+    Block, BlockContent, ImageWidth, InlineStyle, InlineText, is_web_address, list_numbers,
+};
 use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
 
-use super::inline_write::{alias_is_safe, link_destination, write_cell, write_inline};
+use super::block_parse::image_extension;
+use super::inline_parse::lone_image;
+use super::inline_write::{
+    Style, alias_is_safe, link_destination, normalize, write_cell, write_inline,
+};
 use super::markers::write_marker;
 use super::tables::table_lines;
 use super::{ASSETS_DIR, Separation, VaultLinks, colors, leaf_link_id};
@@ -139,6 +145,7 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
                 text.push("&nbsp;".to_string());
             } else if let [only] = text.as_mut_slice() {
                 keep_paragraph_apart_from_subpage(only, runs, env);
+                keep_paragraph_apart_from_picture(only);
             }
             append_inline_reference(&mut text, reference);
             lines.extend(text);
@@ -212,6 +219,27 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
             caption,
             width,
         } => {
+            if is_web_address(file) || !can_be_embedded(file) {
+                // On the web, or named as `![[…]]` cannot: Markdown's own form.
+                let size = match width {
+                    ImageWidth::Full => String::new(),
+                    sized => format!("|{}", sized.pixels()),
+                };
+                // Words alone describe the picture; anything richer goes
+                // under it, as for a picture of the vault.
+                let is_plain = normalize(caption)
+                    .iter()
+                    .all(|(text, style)| *style == Style::default() && !text.contains('\n'));
+                let (description, below) = if is_plain {
+                    (write_inline(caption, env.links), Vec::new())
+                } else {
+                    (String::new(), paragraph(caption, env))
+                };
+                lines.push(format!("![{description}{size}]({})", bare_address(file)));
+                lines.extend(below);
+                append_own_line_reference(&mut lines, reference);
+                return with_children(lines, block, env);
+            }
             let path = if file.contains('/') {
                 file.clone()
             } else {
@@ -239,6 +267,10 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
     if !inline_reference {
         append_own_line_reference(&mut lines, reference);
     }
+    with_children(lines, block, env)
+}
+
+fn with_children(mut lines: Vec<String>, block: &Block, env: &Env<'_>) -> Vec<String> {
     if !block.children.is_empty() {
         lines.push(String::new());
         lines.push(write_marker("children", &[]));
@@ -248,6 +280,30 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
         lines.push(CHILDREN_CLOSE.to_string());
     }
     lines
+}
+
+/// Whether `![[file]]` reads back as this file.
+fn can_be_embedded(file: &str) -> bool {
+    image_extension(file) && !file.contains(['|', '[', ']', '#', '^', '\n'])
+}
+
+/// An address no `<…>` has to hold: those are for a paragraph that is only a
+/// picture ([`lone_image`]).
+fn bare_address(address: &str) -> String {
+    let address = if is_web_address(address) {
+        address.to_string()
+    } else {
+        address.replace('%', "%25")
+    };
+    address
+        .chars()
+        .map(|c| match c {
+            ' ' | '(' | ')' | '<' | '>' | '\\' => format!("%{:02X}", u32::from(c)),
+            c if c.is_control() => format!("%{:02X}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect::<String>()
+        .replace('&', "&amp;")
 }
 
 /// `color`, `background`, `dir` — only those set (§ 6.5).
@@ -347,6 +403,22 @@ fn keep_paragraph_apart_from_subpage(line: &mut String, runs: &[InlineText], env
     // Markdown link to the file instead, which no sub-page looks like.
     let links = NoBareWikilinks(env.links);
     *line = protect_line(&write_inline(runs, &links));
+}
+
+/// A paragraph that is only a picture would read back as an image block: its
+/// address goes in `<…>`, which an image block never writes.
+fn keep_paragraph_apart_from_picture(line: &mut String) {
+    let Some((_, address)) = lone_image(line) else {
+        return;
+    };
+    let written = link_destination(&address).chars().count();
+    let escaped = address.matches(['[', ']', '`']).count();
+    // `(address)` ends the line.
+    let from_end = written + escaped + 1;
+    if let Some((start, _)) = line.char_indices().rev().nth(from_end - 1) {
+        line.insert(start, '<');
+        line.insert(line.len() - 1, '>');
+    }
 }
 
 /// The vault's links, with titles no text equals: a link to a leaf is then

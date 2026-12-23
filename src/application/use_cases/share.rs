@@ -26,30 +26,37 @@ use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon};
+use crate::domain::leaf::{
+    Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
+    list_numbers,
+};
 use crate::domain::table::{ColumnAlignment, Table};
 use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 4;
+pub const BUNDLE_VERSION: u32 = 5;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
 /// instead of failing, and one that can read the leaf is never turned away.
 fn version_needed(leaves: &[Leaf]) -> u32 {
-    let has_inline_code = |leaf: &Leaf| {
-        any_run(&leaf.title, &leaf.blocks, &|run| {
-            run.styles.contains(&InlineStyle::Code)
+    let has_style = |wanted: fn(&InlineStyle) -> bool| {
+        leaves.iter().any(|leaf| {
+            any_run(&leaf.title, &leaf.blocks, &|run| {
+                run.styles.iter().any(wanted)
+            })
         })
     };
     let holds = |wanted: fn(&BlockContent) -> bool| {
         leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
     };
-    if holds(|content| matches!(content, BlockContent::Table(_))) {
+    if has_style(|style| matches!(style, InlineStyle::Image(_) | InlineStyle::Title(_))) {
+        5
+    } else if holds(|content| matches!(content, BlockContent::Table(_))) {
         4
-    } else if leaves.iter().any(has_inline_code) {
+    } else if has_style(|style| *style == InlineStyle::Code) {
         3
     } else if holds(|content| matches!(content, BlockContent::Image { .. })) {
         2
@@ -370,6 +377,18 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
             out.push_str(&text);
             continue;
         }
+        let titled = |url: &str| {
+            let title = run.styles.iter().find_map(|style| match style {
+                InlineStyle::Title(title) => Some(title.replace('"', "\\\"")),
+                _ => None,
+            });
+            title.map_or_else(|| url.to_string(), |title| format!("{url} \"{title}\""))
+        };
+        for style in &run.styles {
+            if let InlineStyle::Image(url) = style {
+                text = format!("![{text}]({})", titled(url));
+            }
+        }
         for style in &run.styles {
             text = match style {
                 InlineStyle::Bold => format!("**{text}**"),
@@ -377,7 +396,7 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
                 InlineStyle::Strikethrough => format!("~~{text}~~"),
                 // An internal link means nothing outside Pinkha: keep the words.
                 InlineStyle::Link(url) if url.starts_with("pinkha://") => text,
-                InlineStyle::Link(url) => format!("[{text}]({url})"),
+                InlineStyle::Link(url) => format!("[{text}]({})", titled(url)),
                 // Underline and colours have no Markdown form.
                 _ => text,
             };
@@ -393,19 +412,23 @@ fn blocks_to_markdown(
     title_of_leaf: &dyn Fn(Uuid) -> Option<String>,
     out: &mut Vec<String>,
 ) {
-    // The item's place in its list, back to 0 whenever another block comes
-    // between: a list is a run of numbered siblings.
-    let mut ordinal = 0;
-    for block in blocks {
-        ordinal = match block.content {
-            BlockContent::NumberedListItem(_) => ordinal + 1,
-            _ => 0,
-        };
+    // Two lists that touch are told apart by their delimiter.
+    let mut delimiter = '.';
+    let mut follows_a_number = false;
+    for (block, ordinal) in blocks.iter().zip(list_numbers(blocks)) {
+        let is_numbered = matches!(block.content, BlockContent::NumberedListItem(_));
+        if follows_a_number && is_numbered && block.list_start.is_some() {
+            delimiter = if delimiter == '.' { ')' } else { '.' };
+        }
+        follows_a_number = is_numbered;
         // Markdown nests a block under a list item only past its marker:
         // two columns after `- `, three after `1. `.
         let child_indent = match block.content {
             BlockContent::NumberedListItem(_) => {
-                format!("{indent}{}", " ".repeat(format!("{ordinal}. ").len()))
+                format!(
+                    "{indent}{}",
+                    " ".repeat(format!("{ordinal}{delimiter} ").len())
+                )
             }
             _ => format!("{indent}  "),
         };
@@ -416,15 +439,32 @@ fn blocks_to_markdown(
                 let hashes = "#".repeat((*level as usize + 1).clamp(2, 6));
                 format!("{hashes} {}", runs_to_markdown(text))
             }
-            // An SF Symbol icon is a name only the app can draw: outside it,
-            // the callout keeps its words and drops the icon.
-            BlockContent::Quote {
-                icon: Some(i),
-                text,
-            } if !i.is_empty() && !is_symbol_icon(i) => {
-                format!("{indent}> {i} {}", runs_to_markdown(text))
+            // Every line of a quote, its blocks included, carries its `>`.
+            BlockContent::Quote { icon, text } => {
+                let words = runs_to_markdown(text);
+                let mut inside = Vec::new();
+                blocks_to_markdown(&block.children, "", title_of_leaf, &mut inside);
+                // An SF Symbol icon is a name only the app can draw: outside
+                // it, the callout keeps its words and drops the icon.
+                let first = match icon.as_deref() {
+                    Some(icon) if !icon.is_empty() && !is_symbol_icon(icon) => {
+                        format!("{icon} {words}")
+                    }
+                    _ => words,
+                };
+                if !first.is_empty() || inside.is_empty() {
+                    inside.insert(0, first);
+                }
+                let quoted = inside.join("\n\n");
+                out.push(
+                    quoted
+                        .split('\n')
+                        .map(|line| format!("{indent}> {line}").trim_end().to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                );
+                continue;
             }
-            BlockContent::Quote { text, .. } => format!("{indent}> {}", runs_to_markdown(text)),
             BlockContent::Todo { text, done } => {
                 format!(
                     "{indent}- [{}] {}",
@@ -434,10 +474,14 @@ fn blocks_to_markdown(
             }
             BlockContent::BulletedListItem(runs) => format!("{indent}- {}", runs_to_markdown(runs)),
             BlockContent::NumberedListItem(runs) => {
-                format!("{indent}{ordinal}. {}", runs_to_markdown(runs))
+                format!("{indent}{ordinal}{delimiter} {}", runs_to_markdown(runs))
             }
             BlockContent::Code { language, text } => format!("```{language}\n{text}\n```"),
             // Markdown cannot carry a local file: the caption stands in.
+            // One on the web can be shown by whoever reads this.
+            BlockContent::Image { file, caption, .. } if is_web_address(file) => {
+                format!("{indent}![{}]({file})", plain(caption))
+            }
             BlockContent::Image { caption, .. } if plain(caption).trim().is_empty() => {
                 format!("{indent}🖼 Image")
             }

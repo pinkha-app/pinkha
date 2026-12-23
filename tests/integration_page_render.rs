@@ -536,6 +536,55 @@ fn books_and_breadcrumbs_and_raw_blocks() {
 }
 
 #[test]
+fn a_quote_holds_its_blocks_and_a_list_its_first_number() {
+    let mut item = block(BlockContent::NumberedListItem(run("cinq", vec![])));
+    item.list_start = Some(5);
+    let mut quote = block(BlockContent::Quote {
+        icon: None,
+        text: vec![],
+    });
+    quote.children = vec![
+        item,
+        block(BlockContent::NumberedListItem(run("six", vec![]))),
+    ];
+    let mut callout = block(BlockContent::Quote {
+        icon: Some("💡".into()),
+        text: run("Texte", vec![]),
+    });
+    callout.children = vec![block(BlockContent::Divider)];
+    let html = render(&leaf_with(vec![quote, callout]), &resources());
+    assert_eq!(
+        body(&html),
+        "<blockquote dir=\"auto\">\n<ol start=\"5\">\n<li dir=\"auto\">cinq</li>\n<li dir=\"auto\">six</li>\n</ol>\n</blockquote>\n\
+<div class=\"callout\" dir=\"auto\"><span class=\"callout-icon\" aria-hidden=\"true\">💡</span><div class=\"callout-text\"><p>Texte</p>\n<hr>\n</div></div>\n"
+    );
+}
+
+/// A page loads nothing from elsewhere: whoever reads it would be seen by the
+/// site the picture is on.
+#[test]
+fn a_picture_on_the_web_is_a_link_to_it() {
+    let leaf = leaf_with(vec![
+        block(BlockContent::Image {
+            file: "https://e.org/a.png".into(),
+            caption: run("Un chat", vec![]),
+            width: ImageWidth::Full,
+        }),
+        block(BlockContent::Text(run(
+            "badge",
+            vec![InlineStyle::Image("https://e.org/b.svg".into())],
+        ))),
+    ]);
+    let html = render(&leaf, &resources());
+    assert!(!html.contains("<img"), "nothing is fetched");
+    assert_eq!(
+        body(&html),
+        "<p class=\"embed\"><a href=\"https://e.org/a.png\" rel=\"noopener noreferrer\">Un chat</a></p>\n\
+<p dir=\"auto\"><a href=\"https://e.org/b.svg\" rel=\"noopener noreferrer\">badge</a></p>\n"
+    );
+}
+
+#[test]
 fn a_table_scrolls_in_its_own_frame() {
     let cell = |s: &str| run(s, vec![]);
     let table = |header: &[&str], rows: &[&[&str]]| {

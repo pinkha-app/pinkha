@@ -25,6 +25,7 @@
 mod block_parse;
 mod block_write;
 mod colors;
+mod entities;
 pub mod equivalence;
 mod frontmatter;
 mod ids;
@@ -575,12 +576,18 @@ pub fn read_pasted(text: &str) -> Option<Vec<Block>> {
         return Some(vec![Block::new(BlockContent::Table(table))]);
     }
     let blocks = read_fragment(text.trim_matches('\n'));
+    // Lines that are only indented are no more code here than a tab is a
+    // table: code is pasted between fences, or from an editor as plain text.
+    let is_fenced = text.contains("```") || text.contains("~~~");
     let is_prose = |block: &Block| {
         block.children.is_empty()
-            && matches!(
-                block.content,
-                BlockContent::Text(_) | BlockContent::Raw { .. } | BlockContent::Embed { .. }
-            )
+            && match block.content {
+                BlockContent::Text(_) | BlockContent::Raw { .. } | BlockContent::Embed { .. } => {
+                    true
+                }
+                BlockContent::Code { .. } => !is_fenced,
+                _ => false,
+            }
     };
     (!blocks.iter().all(is_prose)).then_some(blocks)
 }

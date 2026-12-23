@@ -106,28 +106,45 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
         prop::bool::weighted(0.2),
         prop::option::weighted(0.2, colour()),
         prop::option::weighted(0.25, link()),
+        (
+            prop::option::weighted(
+                0.1,
+                prop::sample::select(vec![
+                    "https://e.org/a.png",
+                    "_assets/x y.png",
+                    "a(b)&amp;.gif",
+                    "",
+                ])
+                .prop_map(str::to_string),
+            ),
+            prop::option::weighted(0.1, text()),
+        ),
     )
-        .prop_map(|(content, [b, i, u, s], code, colour, link)| {
-            let mut styles = Vec::new();
-            if b {
-                styles.push(InlineStyle::Bold);
-            }
-            if i {
-                styles.push(InlineStyle::Italic);
-            }
-            if u {
-                styles.push(InlineStyle::Underline);
-            }
-            if s {
-                styles.push(InlineStyle::Strikethrough);
-            }
-            if code {
-                styles.push(InlineStyle::Code);
-            }
-            styles.extend(colour.map(InlineStyle::Color));
-            styles.extend(link.map(InlineStyle::Link));
-            vec![InlineText { content, styles }]
-        });
+        .prop_map(
+            |(content, [b, i, u, s], code, colour, link, (image, title))| {
+                let mut styles = Vec::new();
+                if b {
+                    styles.push(InlineStyle::Bold);
+                }
+                if i {
+                    styles.push(InlineStyle::Italic);
+                }
+                if u {
+                    styles.push(InlineStyle::Underline);
+                }
+                if s {
+                    styles.push(InlineStyle::Strikethrough);
+                }
+                if code {
+                    styles.push(InlineStyle::Code);
+                }
+                styles.extend(colour.map(InlineStyle::Color));
+                styles.extend(link.map(InlineStyle::Link));
+                styles.extend(image.map(InlineStyle::Image));
+                styles.extend(title.map(InlineStyle::Title));
+                vec![InlineText { content, styles }]
+            },
+        );
     let raw = prop::sample::select(vec![
         "#tag",
         "[^1]",
@@ -135,7 +152,6 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
         "%%note%%",
         "==hl==",
         "<kbd>",
-        "&copy;",
         "[[Missing note]]",
         "![[img.png]]",
         "^[inline]",
@@ -347,6 +363,8 @@ fn content() -> impl Strategy<Value = BlockContent> {
                 "3202ea4c-9e30-4214-853c-7f78d363559a.png",
                 "4f2a.heic",
                 "Photos/x.jpg",
+                "https://e.org/a.png?x=1&copy;=2",
+                "Photos/a [1].png",
             ]),
             rich(),
             prop::sample::select(vec![

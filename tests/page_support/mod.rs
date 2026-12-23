@@ -83,7 +83,7 @@ const ALLOWED_TAGS: [&str; 64] = [
 
 const VOID_TAGS: [&str; 5] = ["meta", "br", "wbr", "hr", "img"];
 
-const ALLOWED_ATTRIBUTES: [&str; 21] = [
+const ALLOWED_ATTRIBUTES: [&str; 22] = [
     "lang",
     "charset",
     "name",
@@ -98,6 +98,7 @@ const ALLOWED_ATTRIBUTES: [&str; 21] = [
     "decoding",
     "role",
     "tabindex",
+    "start",
     "aria-label",
     "aria-hidden",
     "title",

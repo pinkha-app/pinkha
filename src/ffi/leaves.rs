@@ -244,6 +244,21 @@ impl PinkhaApi {
         })
     }
 
+    /// The number a numbered item's list starts at; `None` goes on with the
+    /// list before it.
+    pub fn set_list_start(
+        &self,
+        leaf_id: String,
+        block_id: String,
+        start: Option<u32>,
+    ) -> Result<(), PinkhaError> {
+        let leaf = parse_uuid(&leaf_id)?;
+        let block = parse_uuid(&block_id)?;
+        self.edit_leaf(leaf, |uow| {
+            use_cases::set_list_start(uow, leaf, block, start)
+        })
+    }
+
     /// Sets the per-leaf writing direction (`"ltr"` / `"rtl"`), or
     /// clears with `None` to let the system locale decide. The chosen
     /// direction is the default for every block in the doc.

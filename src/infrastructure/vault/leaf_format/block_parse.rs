@@ -11,12 +11,12 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText};
+use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText, is_web_address};
 use crate::domain::verse::SITE_PASSAGE_ROOT;
 
 use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
-use super::inline_parse::parse_inline;
+use super::inline_parse::{lone_image, parse_inline, percent_decode};
 use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
 use super::tables::{starts_table, table_at};
 use super::{ASSETS_DIR, BLANKS, LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
@@ -525,7 +525,7 @@ fn paragraph_text(lines: &[&str]) -> String {
         .join("\n")
 }
 
-fn image_extension(path: &str) -> bool {
+pub(crate) fn image_extension(path: &str) -> bool {
     let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     matches!(
         extension.as_deref(),
@@ -544,6 +544,19 @@ fn image_extension(path: &str) -> bool {
                 | "tiff"
         )
     )
+}
+
+/// The file of an image block: a name in the assets folder, a path in the
+/// vault, or the address of a picture on the web.
+fn picture_file(address: &str) -> String {
+    if is_web_address(address) {
+        return address.to_string();
+    }
+    let path = percent_decode(address);
+    match path.strip_prefix(&format!("{ASSETS_DIR}/")) {
+        Some(name) if !name.contains('/') && image_extension(name) => name.to_string(),
+        _ => path,
+    }
 }
 
 fn is_icon(title: &str) -> bool {
@@ -797,7 +810,9 @@ impl Scanner<'_> {
 
     fn quote_content(&self, inner: &[&str]) -> Option<Node> {
         let first = inner.first()?;
-        let (icon, body) = match first.strip_prefix("[!") {
+        // `[![…](…)](…)`, a linked picture, opens like a callout and is none.
+        let header = first.strip_prefix("[!").filter(|h| !h.starts_with('['));
+        let (icon, body) = match header {
             Some(header) => {
                 let (kind, rest) = header.split_once(']')?;
                 if rest.starts_with(['+', '-']) {
@@ -1008,6 +1023,9 @@ impl Scanner<'_> {
         if let Some(inner) = first.strip_prefix("![[").and_then(|l| l.strip_suffix("]]")) {
             return (self.embed_line(lines, i, end, inner), end + 1);
         }
+        if let Some(node) = self.markdown_image(lines, i, end) {
+            return (node, end + 1);
+        }
         if single && let Some(node) = self.single_line(first, i) {
             return (node, end + 1);
         }
@@ -1043,6 +1061,33 @@ impl Scanner<'_> {
         node.reference = reference;
         node.links = links;
         (node, end + 1)
+    }
+
+    /// `![description|300](address)` alone in its paragraph, or with no
+    /// description and its caption on the lines below: an image block.
+    fn markdown_image(&self, lines: &[&str], i: usize, end: usize) -> Option<Node> {
+        let (label, address) = lone_image(lines[i].trim_matches(BLANKS))?;
+        let (description, size) = match label.rsplit_once('|') {
+            Some((before, size)) if !before.ends_with('\\') && size.parse::<u32>().is_ok() => {
+                (before, size.parse().ok())
+            }
+            _ => (label.as_str(), None),
+        };
+        let mut links = Vec::new();
+        let caption = match (end > i, description.is_empty()) {
+            (false, _) => self.inline(description, &mut links),
+            (true, true) => self.inline(&paragraph_text(&lines[i + 1..=end]), &mut links),
+            // Text goes on after the picture: a paragraph that holds one.
+            (true, false) => return None,
+        };
+        let content = BlockContent::Image {
+            file: picture_file(&address),
+            caption,
+            width: size.map_or(ImageWidth::Full, ImageWidth::from_pixels),
+        };
+        let mut node = Node::new(content, i, end);
+        node.links = links;
+        Some(node)
     }
 
     /// A line alone in its paragraph that is a block of its own.
