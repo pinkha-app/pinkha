@@ -766,7 +766,7 @@ n'a rien à se mettre sous la dent.
 - **En bas**, `ReaderChromeFade` fond la barre d'onglets et la bulle de création
   jusqu'à **0** : à 0,011, leur fantôme se lisait sur une page sombre. Le flou
   qu'elles n'appellent plus vient de `SteadyScrollEdges`, plus bas. Le
-  glissement de 10 pt passe par `sublayerTransform`, car déplacer la barre
+  glissement de 12 pt passe par `sublayerTransform`, car déplacer la barre
   déplacerait la zone sûre ; rien ne glisse avec Mouvement réduit.
 - **Le rythme vit dans `ReaderMode`**, posé par `withAnimation`. Déverrouiller et
   sortir se font dans **une seule** modification : un déverrouillage à part
@@ -782,7 +782,7 @@ n'a rien à se mettre sous la dent.
 
 **Le flou du bas est court en plein texte** (`SteadyScrollEdges`) : 60 pt depuis
 le bord, contre 189 sous la barre ouverte et la bulle, 126 sous la barre réduite,
-134 sur iPad. Hors plein texte, celui des barres, inchangé. Trois pièges mesurés :
+134 sur iPad. Hors plein texte, celui des barres, inchangé. Pièges mesurés :
 
 - le système redessine l'effet **en une fois**, même dans une animation. La bande
   change donc de hauteur image par image, par une vue `Animatable` — SwiftUI
