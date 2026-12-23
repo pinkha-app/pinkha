@@ -9,8 +9,8 @@ import PinkhaCore
 /// layout at once, without animating, the safe area changes and the text with
 /// it, and the scroll edge effect — drawn where a bar overlaps the list —
 /// disappears. Here the bar keeps its place and only stops being seen, so
-/// nothing in the leaf is laid out again and the text still dissolves at both
-/// ends of the screen. No safe area moves, so this cannot feed the loop
+/// nothing in the leaf is laid out again. The blur it no longer calls for is
+/// kept by `SteadyScrollEdges`. No safe area moves, so this cannot feed the loop
 /// described in `LeafNavBarMinimizationModifier` either.
 ///
 /// The timing is the one of the transaction that changed `isHidden`, which
@@ -26,11 +26,7 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
     }
 
     final class Fader: UIViewController {
-        /// One step above 0.01, where UIKit counts a view as gone and the
-        /// list loses its blur at that end of the screen (measured on iOS
-        /// 27.3). Nobody can see it either way, but touch and VoiceOver still
-        /// could: `settleBars` says no to them.
-        private static let unseen: CGFloat = 0.011
+        private static let revealKey = "pinkha.reveal"
         /// How far the bars ease away while they fade.
         private static let drift: CGFloat = 10
         /// Longer than the gap between two pages of a book: `LeafPager`
@@ -43,8 +39,10 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
         private static let speakers = NSMapTable<UITabBarController, Fader>.weakToWeakObjects()
 
         var isHidden: Bool {
-            didSet { if isOnScreen { settleBars() } }
+            didSet { if isOnScreen { settleBars(keepsBlurForLast: true) } }
         }
+        /// Tells a reveal that was overtaken from the one in progress.
+        private var reveals = 0
         private var isOnScreen = false
         /// Kept for the way out, when the leaf may already be detached.
         private weak var tabs: UITabBarController?
@@ -83,12 +81,17 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
             coordinator.animate { _ in self.settleBars() } completion: { _ in self.settleBars() }
         }
 
-        private func settleBars() {
+        /// - Parameter keepsBlurForLast: the bars count for the blur only once
+        ///   they are fully back. The system gives them their full blur as
+        ///   soon as their alpha passes 0.01, that is at the first frame of a
+        ///   fade, while `SteadyScrollEdges` is still easing it up.
+        private func settleBars(keepsBlurForLast: Bool = false) {
             guard let tabs, let screen = tabs.selectedViewController?.view else { return }
             let hides = Self.speakers.object(forKey: tabs).map { $0.isOnScreen && $0.isHidden } ?? false
             let drifts = hides && !UIAccessibility.isReduceMotionEnabled
             // Towards the edge it stands at: the top on iPad.
             let away: CGFloat = tabs.traitCollection.userInterfaceIdiom == .pad ? -1 : 1
+            reveals += 1
             // The bar and the create bubble share one container, beside the
             // selected screen; on iPad it holds the floating bar at the top,
             // which `tabBar` does not name.
@@ -98,10 +101,49 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
                 container.layer.sublayerTransform = drifts
                     ? CATransform3DMakeTranslation(0, away * Self.drift, 0)
                     : CATransform3DIdentity
-                for part in container.subviews { part.alpha = hides ? Self.unseen : 1 }
+                for part in container.subviews {
+                    if hides {
+                        conceal(part)
+                    } else if keepsBlurForLast, part.alpha == 0 {
+                        reveal(part)
+                    } else {
+                        part.alpha = 1
+                    }
+                }
                 container.isUserInteractionEnabled = !hides
                 container.accessibilityElementsHidden = hides
             }
+        }
+
+        private func conceal(_ part: UIView) {
+            if part.layer.animation(forKey: Self.revealKey) != nil {
+                let seen = part.layer.presentation()?.opacity ?? 1
+                part.layer.removeAnimation(forKey: Self.revealKey)
+                UIView.performWithoutAnimation { part.alpha = CGFloat(seen) }
+            }
+            part.alpha = 0
+        }
+
+        /// Fades the part in on screen while its alpha stays at 0, then hands
+        /// over to the alpha.
+        private func reveal(_ part: UIView) {
+            let current = reveals
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = part.layer.presentation()?.opacity ?? 0
+            fade.toValue = 1
+            fade.duration = ReaderMode.leavingDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            fade.fillMode = .forwards
+            fade.isRemovedOnCompletion = false
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self, weak part] in
+                guard let self, let part, current == self.reveals,
+                      part.layer.animation(forKey: Self.revealKey) != nil else { return }
+                UIView.performWithoutAnimation { part.alpha = 1 }
+                part.layer.removeAnimation(forKey: Self.revealKey)
+            }
+            part.layer.add(fade, forKey: Self.revealKey)
+            CATransaction.commit()
         }
     }
 }
