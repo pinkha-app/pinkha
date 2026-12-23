@@ -94,7 +94,7 @@ fn the_note_written_by_obsidian_gets_no_id_on_read() {
             _ => None,
         })
         .collect();
-    assert_eq!(raws.len(), 3, "comment, titled callout, plugin task");
+    assert_eq!(raws.len(), 2, "comment, plugin task");
     let first = &parsed.leaf.blocks[0];
     let BlockContent::Text(runs) = &first.content else {
         panic!("a paragraph first");
@@ -163,6 +163,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
             BlockContent::Embed { .. } => "embed",
             BlockContent::Image { .. } => "image",
             BlockContent::Verse { .. } => "verse",
+            BlockContent::Callout { .. } => "callout",
             BlockContent::Table(_) => "table",
             BlockContent::Footnote { .. } => "footnote",
             BlockContent::Raw { .. } => "raw",
@@ -243,8 +244,9 @@ fn the_rejected_options_still_read_without_loss() {
             .filter(|b| matches!(b.content, BlockContent::Raw { .. }))
             .count()
     };
-    assert_eq!(raw_count("Encadrés — option B.md"), 2);
-    assert_eq!(raw_count("Encadrés — option C.md"), 2);
+    // Written with a title, which Pinkha reads since.
+    assert_eq!(raw_count("Encadrés — option B.md"), 0);
+    assert_eq!(raw_count("Encadrés — option C.md"), 0);
     assert_eq!(raw_count("Images — option B.md"), 2);
     assert_eq!(raw_count("Images — option C.md"), 2);
     assert_eq!(raw_count("Enfants — option B.md"), 0, "indented, so code");

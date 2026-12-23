@@ -468,6 +468,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             | BlockContent::NumberedListItem(runs)
             | BlockContent::Heading { text: runs, .. }
             | BlockContent::Quote { text: runs, .. }
+            | BlockContent::Callout { title: runs, .. }
             | BlockContent::Todo { text: runs, .. }
             | BlockContent::Footnote { text: runs, .. }
             | BlockContent::Image { caption: runs, .. } => plain(runs),

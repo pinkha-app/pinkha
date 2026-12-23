@@ -23,6 +23,7 @@ public extension LeafViewModel {
             case .title6:   content = .heading(level: 6, text: [])
             case .quote:    content = .quote(icon: "", text: [])
             case .callout:  content = .quote(icon: "💡", text: [])
+            case .titledCallout: content = .callout(kind: "note", title: [], fold: .fixed)
             case .todo:     content = .todo(done: false, text: [])
             case .bulleted: content = .bulletedListItem([])
             case .numbered: content = .numberedListItem([])
@@ -68,6 +69,11 @@ public extension LeafViewModel {
     private func insertionSlot(afterId: String?, atStart: Bool)
         -> (row: Int, depth: Int, parentId: String?, siblingIndex: Int) {
         if let afterId, let index = blocks.firstIndex(where: { $0.id == afterId }) {
+            // Under the title of a callout, writing goes on inside it.
+            if case .callout = blocks[index].content {
+                if foldedCallouts.contains(afterId) { tappedFolds[afterId] = false }
+                return (index + 1, blocks[index].depth + 1, afterId, 0)
+            }
             if descendantRunLength(at: index) > 0 {
                 return (index + 1, blocks[index].depth + 1, afterId, 0)
             }
@@ -84,9 +90,23 @@ public extension LeafViewModel {
         return blocks.numberedListOrdinal(at: index)
     }
 
-    internal func enclosingQuoteDepths(of block: EditableBlock) -> [Int] {
+    internal func enclosingBars(of block: EditableBlock) -> [ContainerBar] {
         guard block.depth > 0, let index = blocks.firstIndex(where: { $0.id == block.id }) else { return [] }
-        return blocks.enclosingQuoteDepths(at: index)
+        return blocks.enclosingBars(at: index)
+    }
+
+    /// The callouts whose blocks are hidden: those that open closed, but for
+    /// what was tapped since. Reading is not writing: a tap changes nothing in
+    /// the leaf, and works on a locked one.
+    internal var foldedCallouts: Set<String> {
+        Set(blocks.compactMap { block in
+            guard case .callout(_, _, let fold) = block.content, fold != .fixed else { return nil }
+            return (tappedFolds[block.id] ?? (fold == .closed)) ? block.id : nil
+        })
+    }
+
+    internal func toggleFold(id: String) {
+        tappedFolds[id] = !foldedCallouts.contains(id)
     }
 
     /// Saves a picked image and inserts an image block for it after

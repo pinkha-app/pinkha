@@ -56,7 +56,8 @@ pub use publish::{
     PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi, StoredPublication,
 };
 pub use tables::{
-    ColumnAlignmentFfi, TableEditFfi, content_markdown, edit_table, table_from_header,
+    ColumnAlignmentFfi, TableEditFfi, callout_shown_as, content_markdown, edit_table,
+    table_from_header,
 };
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,

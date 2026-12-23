@@ -39,7 +39,7 @@ public struct EditableBlock: Identifiable, Equatable {
 public enum NewBlockType: String, CaseIterable, Identifiable {
     case text = "Text", title1 = "Title 1", title2 = "Title 2", title3 = "Title 3"
     case title4 = "Title 4", title5 = "Title 5", title6 = "Title 6"
-    case quote = "Quote", callout = "Callout", todo = "To do"
+    case quote = "Quote", callout = "Callout", titledCallout = "Titled callout", todo = "To do"
     case bulleted = "Bulleted list", numbered = "Numbered list"
     case code = "Code block"
     case table = "Table"
@@ -64,6 +64,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .title6:   return "Title 6"
         case .quote:    return "Quote"
         case .callout:  return "Callout"
+        case .titledCallout: return "Titled callout"
         case .todo:     return "To do"
         case .bulleted: return "Bulleted list"
         case .numbered: return "Numbered list"
@@ -86,6 +87,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .title6:   return "6.circle"
         case .quote:    return "quote.bubble"
         case .callout:  return "lightbulb"
+        case .titledCallout: return "exclamationmark.bubble"
         case .todo:     return "checkmark.square"
         case .bulleted: return "list.bullet"
         case .numbered: return "list.number"
@@ -115,7 +117,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return .bulleted
         case .numbered: return .numbered
         case .code:     return .code
-        case .divider, .image, .verse, .table, .footnote: return nil
+        case .divider, .image, .verse, .table, .footnote, .titledCallout: return nil
         }
     }
 

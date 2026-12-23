@@ -65,7 +65,7 @@ extension BlockContentFfi {
     /// variant has to decide.
     var acceptsMergedText: Bool {
         switch self {
-        case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem:
+        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem:
             return true
         // An image's spans are its caption: text merged in would silently
         // become one. In code it would lose its styles and become code.

@@ -177,6 +177,12 @@ public struct TypedMarkdownShortcut {
 /// after them must not convert the block again.
 public func typedMarkdownShortcut(from previous: String, to current: String,
                                   spans: [InlineTextFfi]) -> TypedMarkdownShortcut? {
+    if let callout = typedCallout(in: current), typedCallout(in: previous) == nil {
+        return TypedMarkdownShortcut(
+            content: .callout(kind: callout.kind, title: stripLeadingChars(callout.length, from: spans),
+                              fold: callout.fold),
+            prefixLength: callout.length, typed: spans)
+    }
     guard let prefix = shortcutPrefix(of: current),
           prefix != shortcutPrefix(of: previous),
           let content = markdownShortcut(for: current, spans: spans) else { return nil }
@@ -185,6 +191,18 @@ public func typedMarkdownShortcut(from previous: String, to current: String,
         content: content,
         prefixLength: isDivider ? current.count : prefix.count,
         typed: isDivider ? [InlineTextFfi(content: dividerShortcut, styles: [])] : spans)
+}
+
+/// `[!warning] ` at the start of a text, `+` or `-` before the blank when the
+/// callout folds: as it follows `> ` in a file, and alone too.
+private func typedCallout(in text: String) -> (kind: String, fold: CalloutFoldFfi, length: Int)? {
+    guard let match = text.firstMatch(of: /^\[!([^\]\s]+)\]([+-]?)[ \u{A0}\u{202F}]/) else { return nil }
+    let fold: CalloutFoldFfi = switch match.2 {
+    case "+": .open
+    case "-": .closed
+    default:  .fixed
+    }
+    return (String(match.1), fold, match.0.count)
 }
 
 /// Drops the first `count` characters from a span sequence while

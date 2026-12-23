@@ -13,6 +13,10 @@ namespace pinkha {
     [Throws=PinkhaError]
     string? table_from_header(string line);
 
+    /// The type a callout is shown as: `tldr` is an `abstract`, a name of the
+    /// user's own a `note`.
+    string callout_shown_as(string kind);
+
     /// The tags of a text.
     sequence<TagRangeFfi> tags_in_text(string text);
 

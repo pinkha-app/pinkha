@@ -12566,6 +12566,18 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
+ * The type a callout is shown as: `tldr` is an `abstract`, a name of the
+ * user's own a `note`.
+ */
+public func calloutShownAs(kind: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_callout_shown_as(
+        FfiConverterString.lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
  * A block's content as Markdown, to copy it.
  */
 public func contentMarkdown(contentJson: String)throws  -> String  {
@@ -12640,6 +12652,9 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_pinkha_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_pinkha_checksum_func_callout_shown_as() != 48605) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_content_markdown() != 17429) {
         return InitializationResult.apiChecksumMismatch

@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
+use crate::domain::callout;
 use crate::domain::leaf::{
     Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
     list_numbers,
@@ -36,7 +37,7 @@ use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 7;
+pub const BUNDLE_VERSION: u32 = 8;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -52,7 +53,9 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
     let holds = |wanted: fn(&BlockContent) -> bool| {
         leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
     };
-    if has_style(|style| matches!(style, InlineStyle::Highlight(_))) {
+    if holds(|content| matches!(content, BlockContent::Callout { .. })) {
+        8
+    } else if has_style(|style| matches!(style, InlineStyle::Highlight(_))) {
         7
     } else if has_style(|style| matches!(style, InlineStyle::Footnote(_)))
         || holds(|content| matches!(content, BlockContent::Footnote { .. }))
@@ -287,6 +290,7 @@ fn remap_blocks_with_images(
             | BlockContent::Text(_)
             | BlockContent::Heading { .. }
             | BlockContent::Quote { .. }
+            | BlockContent::Callout { .. }
             | BlockContent::Todo { .. }
             | BlockContent::BulletedListItem(_)
             | BlockContent::NumberedListItem(_)
@@ -421,6 +425,15 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
     out
 }
 
+fn push_quoted(paragraphs: &[String], indent: &str, out: &mut Vec<String>) {
+    let lines: Vec<String> = paragraphs
+        .join("\n\n")
+        .split('\n')
+        .map(|line| format!("{indent}> {line}").trim_end().to_string())
+        .collect();
+    out.push(lines.join("\n"));
+}
+
 fn blocks_to_markdown(
     blocks: &[Block],
     indent: &str,
@@ -456,6 +469,17 @@ fn blocks_to_markdown(
                 format!("{hashes} {}", runs_to_markdown(text))
             }
             // Every line of a quote, its blocks included, carries its `>`.
+            BlockContent::Callout { kind, title, .. } => {
+                let mut inside = Vec::new();
+                blocks_to_markdown(&block.children, "", title_of_leaf, &mut inside);
+                let words = match runs_to_markdown(title) {
+                    words if words.trim().is_empty() => callout::default_title(kind),
+                    words => words,
+                };
+                inside.insert(0, format!("**{words}**"));
+                push_quoted(&inside, indent, out);
+                continue;
+            }
             BlockContent::Quote { icon, text } => {
                 let words = runs_to_markdown(text);
                 let mut inside = Vec::new();
@@ -471,14 +495,7 @@ fn blocks_to_markdown(
                 if !first.is_empty() || inside.is_empty() {
                     inside.insert(0, first);
                 }
-                let quoted = inside.join("\n\n");
-                out.push(
-                    quoted
-                        .split('\n')
-                        .map(|line| format!("{indent}> {line}").trim_end().to_string())
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                );
+                push_quoted(&inside, indent, out);
                 continue;
             }
             BlockContent::Todo { text, done } => {

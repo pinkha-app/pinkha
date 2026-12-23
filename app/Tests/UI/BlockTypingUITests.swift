@@ -177,6 +177,22 @@ final class BlockTypingUITests: XCTestCase {
         attach(app, "tag")
     }
 
+    func testACalloutWithATitleHoldsWhatFollowsAndFolds() {
+        let app = openEmptyBlock()
+        app.typeText("[!warning]- Mind the step")
+        XCTAssertTrue(blockText(app, is: "Mind the step"))
+        app.typeText("\n")
+        XCTAssertTrue(blockText(app, is: ""), "writing goes on inside")
+        app.typeText("It is high.")
+        XCTAssertTrue(blockText(app, is: "It is high."))
+        attach(app, "callout-open")
+        app.buttons.byLabel("Hide what it holds").tap()
+        XCTAssertTrue(app.buttons.byLabel("Show what it holds").waitForExistence(timeout: 5))
+        let body = app.textViews.matching(NSPredicate(format: "value == 'It is high.'")).firstMatch
+        XCTAssertTrue(body.waitForNonExistence(timeout: 5))
+        attach(app, "callout-folded")
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")

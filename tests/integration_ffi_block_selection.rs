@@ -81,7 +81,7 @@ fn seed(library: &Library) -> String {
             vec![],
         ),
         block(
-            json!({ "Raw": { "markdown": "> [!tip] Kept\n> as it is" } }),
+            json!({ "Raw": { "markdown": "<div>\nkept as it is\n</div>" } }),
             vec![],
         ),
         block(
@@ -174,7 +174,7 @@ fn blocks_of(outcome: &BlockSelectionOutcomeFfi) -> Value {
 }
 
 const PICTURE: &str = "0b1c.jpg";
-const SOURCE: &str = "> [!tip] Kept\n> as it is";
+const SOURCE: &str = "<div>\nkept as it is\n</div>";
 
 #[test]
 fn every_action_returns_the_leaf_as_saved_and_undoes_exactly() {

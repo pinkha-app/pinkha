@@ -25,6 +25,8 @@ extension NewBlockType {
         case .title6:   return ["Title 6", "Titre 6", "Heading 6", "H6"]
         case .quote:    return ["Quote", "Citation"]
         case .callout:  return ["Callout", "Encart", "Encadré"]
+        case .titledCallout:
+            return ["Titled callout", "Encadré typé", "Warning", "Attention", "Info", "Tip", "Astuce", "Danger"]
         case .todo:     return ["To do", "À faire", "Task", "Tâche", "Checkbox", "Case à cocher"]
         case .bulleted: return ["Bulleted list", "Liste à puces", "Unordered list"]
         case .numbered: return ["Numbered list", "Liste numérotée", "Ordered list"]

@@ -30,7 +30,7 @@ struct EnclosingQuoteTests {
         let quote = BlockContentFfi.quote(icon: "", text: [])
         let rows = [row(quote), row(.bulletedListItem([]), depth: 1), row(quote, depth: 2),
                     row(.text([]), depth: 3), row(.text([]))]
-        #expect(rows.indices.map { rows.enclosingQuoteDepths(at: $0) } == [[], [0], [0], [0, 2], []])
+        #expect(rows.indices.map { rows.enclosingBars(at: $0).map(\.depth) } == [[], [0], [0], [0, 2], []])
     }
 }
 

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, is_web_address, list_numbers,
 };
@@ -16,6 +17,7 @@ use crate::domain::verse::{
 };
 
 use super::block_parse::image_extension;
+use super::block_parse::is_icon;
 use super::inline_parse::lone_image;
 use super::inline_write::{
     Style, alias_is_safe, link_destination, normalize, starts_entity, write_cell, write_inline,
@@ -160,6 +162,28 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
             let mut text = vec![line];
             append_inline_reference(&mut text, reference);
             lines.extend(text);
+        }
+        BlockContent::Callout { kind, title, fold } => {
+            let mark = match fold {
+                CalloutFold::Fixed => "",
+                CalloutFold::Open => "+",
+                CalloutFold::Closed => "-",
+            };
+            let title = protect_edges(&write_inline(title, env.links).replace('\n', "<br>"));
+            // `[!note] 💡` is a callout of Pinkha's own (N18).
+            let kind = match kind.as_str() {
+                "note" if is_icon(&title) => "NOTE",
+                kind => kind,
+            };
+            let mut inner = vec![
+                format!("[!{kind}]{mark} {title}")
+                    .trim_end_matches([' ', '\t'])
+                    .to_string(),
+            ];
+            inner.extend(encode_siblings(&block.children, env));
+            lines.extend(quoted(inner));
+            append_own_line_reference(&mut lines, reference);
+            return lines;
         }
         BlockContent::Quote { icon, text } => {
             let mut inner = Vec::new();
@@ -576,6 +600,7 @@ fn opens_on_its_own(block: &Block) -> bool {
             block.content,
             BlockContent::Heading { .. }
                 | BlockContent::Quote { .. }
+                | BlockContent::Callout { .. }
                 | BlockContent::Divider
                 | BlockContent::Todo { .. }
                 | BlockContent::BulletedListItem(_)

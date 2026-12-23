@@ -3,6 +3,7 @@
 use publish_api::{AssetEntry, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
 
+use crate::domain::callout::{self, CalloutFold};
 use crate::domain::highlight;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, footnote_labels,
@@ -386,6 +387,27 @@ impl Renderer<'_, '_> {
                     self.attributes(block, class, true),
                     self.inline(runs)
                 ));
+            }
+            // It folds without a script: `<details>`.
+            BlockContent::Callout { kind, title, fold } => {
+                let (colour, symbol) = callout::look(kind);
+                let title = match self.inline(title) {
+                    title if title.trim().is_empty() => text(&callout::default_title(kind)),
+                    title => title,
+                };
+                let (outer, inner, open) = match fold {
+                    CalloutFold::Fixed => ("div", "p", ""),
+                    CalloutFold::Open => ("details", "summary", " open"),
+                    CalloutFold::Closed => ("details", "summary", ""),
+                };
+                let mut inside = String::new();
+                self.blocks(&block.children, &mut inside)?;
+                out.push_str(&format!(
+                    "<{outer}{}{open}>\n<{inner} class=\"box-title\">\
+<span aria-hidden=\"true\">{symbol}</span> {title}</{inner}>\n{inside}</{outer}>\n",
+                    self.attributes(block, &["box", &format!("box-{colour}")], true)
+                ));
+                return Ok(());
             }
             // What a quote holds is inside it, not under it.
             BlockContent::Quote { icon, text: runs } => {

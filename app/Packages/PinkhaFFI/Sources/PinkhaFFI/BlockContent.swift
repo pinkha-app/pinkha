@@ -7,6 +7,9 @@ public enum BlockContentFfi: Codable, Equatable {
     case text([InlineTextFfi])
     case heading(level: Int, text: [InlineTextFfi])
     case quote(icon: String, text: [InlineTextFfi])
+    /// A box with a type and a title; what it holds is nested in it. Mirrors
+    /// Rust `BlockContent::Callout`.
+    case callout(kind: String, title: [InlineTextFfi], fold: CalloutFoldFfi)
     case todo(done: Bool, text: [InlineTextFfi])
     case bulletedListItem([InlineTextFfi])
     case numberedListItem([InlineTextFfi])
@@ -43,7 +46,7 @@ public enum BlockContentFfi: Codable, Equatable {
     case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Raw
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Callout, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -61,6 +64,7 @@ public enum BlockContentFfi: Codable, Equatable {
     }
     private struct PayloadVerse:   Codable { let reference: String; let passage: VersePassageFfi? }
     private struct PayloadFootnote: Codable { let label: String; let text: [InlineTextFfi] }
+    private struct PayloadCallout: Codable { let kind: String; let title: [InlineTextFfi]; let fold: CalloutFoldFfi? }
     private struct PayloadRaw:     Codable { let markdown: String }
 
     public init(from decoder: Decoder) throws {
@@ -93,6 +97,9 @@ public enum BlockContentFfi: Codable, Equatable {
         if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
         if let v = try? c.decode(TableFfi.self,        forKey: .Table)            { self = .table(v); return }
         if let v = try? c.decode(PayloadFootnote.self, forKey: .Footnote)         { self = .footnote(label: v.label, text: v.text); return }
+        if let v = try? c.decode(PayloadCallout.self, forKey: .Callout) {
+            self = .callout(kind: v.kind, title: v.title, fold: v.fold ?? .fixed); return
+        }
         if let v = try? c.decode(PayloadRaw.self,      forKey: .Raw)              { self = .raw(markdown: v.markdown); return }
         // A newer variant, or a known one whose payload changed shape: keep
         // the JSON rather than make the whole leaf unreadable.
@@ -110,6 +117,9 @@ public enum BlockContentFfi: Codable, Equatable {
         case .heading(let level, let text):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadHeading(level: level, text: text), forKey: .Heading)
+        case .callout(let kind, let title, let fold):
+            var c = encoder.container(keyedBy: K.self)
+            try c.encode(PayloadCallout(kind: kind, title: title, fold: fold), forKey: .Callout)
         case .quote(let icon, let text):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadQuote(icon: icon, text: text), forKey: .Quote)
@@ -158,6 +168,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .text(let s):              return s.map(\.content).joined()
         case .heading(_, let s):        return s.map(\.content).joined()
         case .quote(_, let s):          return s.map(\.content).joined()
+        case .callout(_, let s, _):     return s.map(\.content).joined()
         case .todo(_, let s):           return s.map(\.content).joined()
         case .bulletedListItem(let s):  return s.map(\.content).joined()
         case .numberedListItem(let s):  return s.map(\.content).joined()
@@ -180,6 +191,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .text(let s):              return s
         case .heading(_, let s):        return s
         case .quote(_, let s):          return s
+        case .callout(_, let s, _):     return s
         case .todo(_, let s):           return s
         case .bulletedListItem(let s):  return s
         case .numberedListItem(let s):  return s
@@ -195,7 +207,7 @@ public enum BlockContentFfi: Codable, Equatable {
     /// other block as it is.
     public var canChangeKind: Bool {
         switch self {
-        case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem, .code:
+        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .code:
             return true
         case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .table, .footnote, .raw, .unknown:
             return false
@@ -247,6 +259,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .text:                     return .text(spans)
         case .heading(let l, _):        return .heading(level: l, text: spans)
         case .quote(let i, _):          return .quote(icon: i, text: spans)
+        case .callout(let kind, _, let fold): return .callout(kind: kind, title: spans, fold: fold)
         case .todo(_, _):               return .todo(done: done, text: spans)
         case .bulletedListItem:         return .bulletedListItem(spans)
         case .numberedListItem:         return .numberedListItem(spans)
@@ -263,6 +276,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .text:                     return .text(spans)
         case .heading(let l, _):        return .heading(level: l, text: spans)
         case .quote(let i, _):          return .quote(icon: i, text: spans)
+        case .callout(let kind, _, let fold): return .callout(kind: kind, title: spans, fold: fold)
         case .todo(_, _):               return .todo(done: done, text: spans)
         case .bulletedListItem:         return .bulletedListItem(spans)
         case .numberedListItem:         return .numberedListItem(spans)
@@ -339,4 +353,10 @@ public enum ImageWidthFfi: Equatable, Hashable, Sendable {
         if case .free(let pixels) = self { return pixels }
         return nil
     }
+}
+
+/// Whether what a callout holds can be hidden, and how it opens. Mirrors Rust
+/// `CalloutFold`.
+public enum CalloutFoldFfi: String, Codable, Sendable, CaseIterable {
+    case fixed = "Fixed", open = "Open", closed = "Closed"
 }

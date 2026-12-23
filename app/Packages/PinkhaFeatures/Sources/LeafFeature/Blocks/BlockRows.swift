@@ -78,6 +78,9 @@ public struct BlockCallbacks {
     /// A tag: the leaves behind it, and those to offer after `#`.
     public var onOpenTag: ((String) -> Void)? = nil
     public var onTagLookup: (() -> [String])? = nil
+    /// A callout that folds: whether it is, and what a tap on its arrow does.
+    public var isFolded = false
+    public var onToggleFold: (() -> Void)? = nil
     /// A paste in the block. `true` when it became blocks of its own.
     public var onPasteText: ((String) -> Bool)? = nil
     /// The block last written in: a table shows its tools there only.
@@ -249,6 +252,7 @@ func blockContent(for type: NewBlockType,
     case .title6:   return .heading(level: 6, text: spans)
     case .quote:    return .quote(icon: "", text: spans)
     case .callout:  return .quote(icon: "💡", text: spans)
+    case .titledCallout: return .callout(kind: "note", title: spans, fold: .fixed)
     case .todo:     return .todo(done: false, text: spans)
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
@@ -307,13 +311,14 @@ private extension InlineTextFfi {
 /// Which editable row `BlockRowView` builds. A block going from one to another
 /// gets a new view; within one (heading 1 to 2) it keeps the same.
 enum BlockRowKind: Equatable {
-    case text, heading, quote, callout, todo, bulleted, numbered, code, table, footnote, other
+    case text, heading, quote, callout, calloutBox, todo, bulleted, numbered, code, table, footnote, other
 
     init(_ content: BlockContentFfi) {
         switch content {
         case .text:               self = .text
         case .heading:            self = .heading
         case .quote(let icon, _): self = icon.isEmpty ? .quote : .callout
+        case .callout:            self = .calloutBox
         case .todo:               self = .todo
         case .bulletedListItem:   self = .bulleted
         case .numberedListItem:   self = .numbered
@@ -352,6 +357,9 @@ public struct BlockRowView: View {
                 } else {
                     CalloutRowView(block: $block, icon: icon, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
                 }
+            case .callout(let kind, _, let fold):
+                CalloutBoxRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                                  kind: kind, fold: fold, cb: cb)
             case .todo:
                 TodoRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
             case .divider:

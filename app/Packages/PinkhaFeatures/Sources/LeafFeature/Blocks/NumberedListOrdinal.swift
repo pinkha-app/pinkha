@@ -23,17 +23,43 @@ extension Array where Element == EditableBlock {
         return ordinal
     }
 
-    /// The quotes a row is inside, by the depth of each: every one draws its
-    /// bar along the row.
-    func enclosingQuoteDepths(at index: Int) -> [Int] {
+    /// The quotes and callouts a row is inside: every one draws its bar along
+    /// the row.
+    func enclosingBars(at index: Int) -> [ContainerBar] {
         guard indices.contains(index) else { return [] }
         var depth = self[index].depth
-        var quotes: [Int] = []
+        var bars: [ContainerBar] = []
         for row in self[..<index].reversed() where row.depth < depth {
             depth = row.depth
-            if case .quote = row.content { quotes.append(depth) }
+            switch row.content {
+            case .quote:                bars.append(ContainerBar(depth: depth, calloutKind: nil))
+            case .callout(let kind, _, _): bars.append(ContainerBar(depth: depth, calloutKind: kind))
+            default:                    break
+            }
             if depth == 0 { break }
         }
-        return quotes.reversed()
+        return bars.reversed()
     }
+
+    /// The rows inside a callout whose id is in `folded`.
+    func rowsHidden(by folded: Set<String>) -> Set<String> {
+        guard !folded.isEmpty else { return [] }
+        var hidden: Set<String> = []
+        var hiddenBelow: Int?
+        for row in self {
+            if let depth = hiddenBelow, row.depth > depth {
+                hidden.insert(row.id)
+                continue
+            }
+            hiddenBelow = folded.contains(row.id) ? row.depth : nil
+        }
+        return hidden
+    }
+}
+
+/// The bar of a quote or of a callout, along what it holds.
+struct ContainerBar: Hashable {
+    let depth: Int
+    /// `nil` for a quote.
+    let calloutKind: String?
 }

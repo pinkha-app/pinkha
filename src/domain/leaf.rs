@@ -2,6 +2,7 @@ pub use chaqaq::{InlineStyle, InlineText};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+use crate::domain::callout::CalloutFold;
 use crate::domain::table::Table;
 use crate::domain::verse::VersePassage;
 
@@ -48,6 +49,14 @@ pub enum BlockContent {
         icon: Option<String>,
         /// Rich-text content.
         text: Vec<InlineText>,
+    },
+    /// A box with a type and a title; the blocks it holds are its children.
+    Callout {
+        /// The name of its type, as written (`domain::callout`).
+        kind: String,
+        title: Vec<InlineText>,
+        #[serde(default)]
+        fold: CalloutFold,
     },
     /// Horizontal divider line — carries no text.
     Divider,
@@ -142,6 +151,7 @@ impl BlockContent {
             Self::Text(runs)
             | Self::Heading { text: runs, .. }
             | Self::Quote { text: runs, .. }
+            | Self::Callout { title: runs, .. }
             | Self::Todo { text: runs, .. }
             | Self::BulletedListItem(runs)
             | Self::NumberedListItem(runs)
@@ -165,6 +175,7 @@ impl BlockContent {
             Self::Text(runs)
             | Self::Heading { text: runs, .. }
             | Self::Quote { text: runs, .. }
+            | Self::Callout { title: runs, .. }
             | Self::Todo { text: runs, .. }
             | Self::BulletedListItem(runs)
             | Self::NumberedListItem(runs)

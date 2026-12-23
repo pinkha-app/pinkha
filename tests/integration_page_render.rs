@@ -8,6 +8,7 @@ mod vault_support;
 use std::collections::HashMap;
 
 use pinkha::application::page::{Language, PageResources, RenderError, render_page};
+use pinkha::domain::callout::CalloutFold;
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
@@ -586,6 +587,30 @@ fn a_picture_on_the_web_is_a_link_to_it() {
 
 /// Numbered by the order of their marks, wherever the notes are written, and
 /// each mark leads to its note.
+/// It folds with `<details>`: a page has no script.
+#[test]
+fn a_callout_has_its_title_and_folds_without_a_script() {
+    let callout = |kind: &str, title: Vec<InlineText>, fold| Block {
+        children: vec![block(BlockContent::Text(run("dedans", vec![])))],
+        ..block(BlockContent::Callout {
+            kind: kind.into(),
+            title,
+            fold,
+        })
+    };
+    let leaf = leaf_with(vec![
+        callout("warning", run("Attention", vec![]), CalloutFold::Closed),
+        callout("faq", vec![], CalloutFold::Fixed),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<details class=\"box box-orange\" dir=\"auto\">\n<summary class=\"box-title\">\
+<span aria-hidden=\"true\">⚠️</span> Attention</summary>\n<p dir=\"auto\">dedans</p>\n</details>\n\
+<div class=\"box box-orange\" dir=\"auto\">\n<p class=\"box-title\">\
+<span aria-hidden=\"true\">❓</span> Faq</p>\n<p dir=\"auto\">dedans</p>\n</div>\n"
+    );
+}
+
 /// The band is the only colour: the text on it is the strongest there is.
 #[test]
 fn a_highlight_is_a_mark_with_its_colour() {
@@ -1217,7 +1242,11 @@ proptest! {
     fn arbitrary_leaves_render_valid_deterministic_pages(leaf in arbitrary_leaf()) {
         let r = arbitrary_resources();
         let ctx = r.context(PAGE_ID, Language::French, None);
-        let first = render_page(&leaf, &ctx).expect("renders");
+        let first = match render_page(&leaf, &ctx) {
+            // An icon such as `a.b` names a picture, which this page lacks.
+            Err(RenderError::MissingImage { .. }) => return Ok(()),
+            other => other.expect("renders"),
+        };
         let again = render_page(&leaf.clone(), &ctx).expect("renders again");
         prop_assert_eq!(&first, &again);
         if let Err(e) = audit(&first.html, PAGE_ID) {

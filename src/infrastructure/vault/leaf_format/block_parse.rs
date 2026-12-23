@@ -11,6 +11,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
+use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText, is_web_address};
 use crate::domain::verse::SITE_PASSAGE_ROOT;
 
@@ -65,6 +66,7 @@ impl Node {
                 | BlockContent::NumberedListItem(_)
                 | BlockContent::Todo { .. }
                 | BlockContent::Quote { .. }
+                | BlockContent::Callout { .. }
                 | BlockContent::Footnote { .. }
         );
         Self {
@@ -572,7 +574,7 @@ fn picture_file(address: &str) -> String {
     }
 }
 
-fn is_icon(title: &str) -> bool {
+pub(crate) fn is_icon(title: &str) -> bool {
     if let Some(symbol) = title.strip_prefix("sf:") {
         return !symbol.is_empty() && !symbol.contains(char::is_whitespace);
     }
@@ -831,15 +833,13 @@ impl Scanner<'_> {
         let (icon, body) = match header {
             Some(header) => {
                 let (kind, rest) = header.split_once(']')?;
-                if rest.starts_with(['+', '-']) {
-                    return None;
-                }
                 let title = rest.trim_matches(BLANKS);
                 if kind.eq_ignore_ascii_case("verse") {
                     return self.verse(&inner[1..]);
                 }
-                if !kind.eq_ignore_ascii_case("note") || !is_icon(title) {
-                    return None;
+                // Pinkha's own: an icon in the place of the title.
+                if kind != "note" || !is_icon(title) {
+                    return self.callout(kind, rest, &inner[1..]);
                 }
                 (Some(title.to_string()), &inner[1..])
             }
@@ -875,6 +875,33 @@ impl Scanner<'_> {
             Some(child) => child.is_open,
             None => text_len > 0 && text_len == body.len(),
         };
+        Some(node)
+    }
+
+    /// `[!kind]`, then `+` or `-` when it folds, then its title; its blocks
+    /// are the lines below.
+    fn callout(&self, kind: &str, rest: &str, body: &[&str]) -> Option<Node> {
+        let kind = kind.trim_matches(BLANKS);
+        if kind.is_empty() {
+            return None;
+        }
+        let (fold, title) = match rest.strip_prefix('+') {
+            Some(title) => (CalloutFold::Open, title),
+            None => match rest.strip_prefix('-') {
+                Some(title) => (CalloutFold::Closed, title),
+                None => (CalloutFold::Fixed, rest),
+            },
+        };
+        let mut links = Vec::new();
+        let content = BlockContent::Callout {
+            kind: kind.to_string(),
+            title: self.inline(title.trim_matches(BLANKS), &mut links),
+            fold,
+        };
+        let mut node = Node::new(content, 0, 0);
+        node.links = links;
+        node.children = self.blocks(body);
+        node.is_open = node.children.last().is_some_and(|child| child.is_open);
         Some(node)
     }
 

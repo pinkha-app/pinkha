@@ -71,6 +71,11 @@ pub fn content_markdown(content_json: String) -> Result<String, PinkhaError> {
     Ok(write_fragment(&[Block::new(content)]))
 }
 
+/// The type a callout is shown as, whatever it is named (`domain::callout`).
+pub fn callout_shown_as(kind: String) -> String {
+    crate::domain::callout::shown_as(&kind).to_string()
+}
+
 impl PinkhaApi {
     /// The label a new footnote of the leaf takes: the first number no note
     /// and no mark of it uses.

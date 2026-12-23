@@ -1596,6 +1596,11 @@ RustBuffer uniffi_pinkha_fn_method_vaultfiles_walk(uint64_t ptr, RustBuffer dir,
 void uniffi_pinkha_fn_method_vaultfiles_write_atomic(uint64_t ptr, RustBuffer path, RustBuffer contents, RustBuffer expected_fingerprint, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_CALLOUT_SHOWN_AS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_CALLOUT_SHOWN_AS
+RustBuffer uniffi_pinkha_fn_func_callout_shown_as(RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_CONTENT_MARKDOWN
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_CONTENT_MARKDOWN
 RustBuffer uniffi_pinkha_fn_func_content_markdown(RustBuffer content_json, RustCallStatus *_Nonnull out_status
@@ -1879,6 +1884,12 @@ void ffi_pinkha_rust_future_free_void(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_PINKHA_RUST_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FFI_PINKHA_RUST_FUTURE_COMPLETE_VOID
 void ffi_pinkha_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_CALLOUT_SHOWN_AS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_CALLOUT_SHOWN_AS
+uint16_t uniffi_pinkha_checksum_func_callout_shown_as(void
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_CONTENT_MARKDOWN

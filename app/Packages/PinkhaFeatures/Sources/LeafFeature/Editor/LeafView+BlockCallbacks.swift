@@ -40,7 +40,12 @@ public extension LeafView {
 
     /// Builds the full row for a block in the List: selection HStack + content + gestures.
     @ViewBuilder
-    func blockListRow(_ block: Binding<EditableBlock>) -> some View {
+    func blockListRow(_ block: Binding<EditableBlock>, hidden: Set<String>) -> some View {
+        if !hidden.contains(block.wrappedValue.id) { shownBlockRow(block) }
+    }
+
+    @ViewBuilder
+    private func shownBlockRow(_ block: Binding<EditableBlock>) -> some View {
         let b = block.wrappedValue
         // Bible-Strong-style spotlight: when this doc was opened from a
         // search hit, the matched block stays crisp while every other
@@ -62,7 +67,7 @@ public extension LeafView {
             autoFocusOffset: $vm.autoFocusOffset,
             cb: blockCallbacks(for: b),
             ordinal: vm.numberedListOrdinal(of: b),
-            quoteDepths: vm.enclosingQuoteDepths(of: b),
+            bars: vm.enclosingBars(of: b),
             // A table is told it is read-only instead (`isReadOnly`): under
             // `.disabled` it would get no touch, and a wide one could not be
             // scrolled on the locked leaf where it is read.
@@ -196,7 +201,10 @@ public extension LeafView {
                 case .numberedListItem:  nextType = .numbered
                 default:                 nextType = .text
                 }
-                vm.addBlock(type: nextType, initialSpans: afterSpans, afterId: block.id)
+                let newId = vm.addBlock(type: nextType, initialSpans: afterSpans, afterId: block.id)
+                // Inside the callout, the row comes with a new bar and maybe
+                // a fold that opens: it takes the keyboard as it appears.
+                if case .callout = block.content { vm.keyboardHandoverId = newId }
             },
             // Backspace at the start of the block. What happens is decided
             // by `BackspaceAtStart.decide`, whose rule is that no text may
@@ -247,6 +255,8 @@ public extension LeafView {
             onTypeFootnoteMark: { label in vm.addNoteIfMissing(for: label) },
             onOpenTag: { name in openedTag = OpenedTag(name: name) },
             onTagLookup: { [weak vm] in (try? vm?.api.listTags())?.map(\.name) ?? [] },
+            isFolded: vm.foldedCallouts.contains(block.id),
+            onToggleFold: { withAnimation(.easeInOut(duration: 0.2)) { vm.toggleFold(id: block.id) } },
             onPasteText: { text in vm.pasteBlocks(text, at: block.id) },
             isActive: vm.activeBlockId == block.id,
             isReadOnly: vm.locked || isSelecting,

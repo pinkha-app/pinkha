@@ -84,7 +84,8 @@ const ALLOWED_TAGS: [&str; 65] = [
 
 const VOID_TAGS: [&str; 5] = ["meta", "br", "wbr", "hr", "img"];
 
-const ALLOWED_ATTRIBUTES: [&str; 23] = [
+const ALLOWED_ATTRIBUTES: [&str; 24] = [
+    "open",
     "lang",
     "charset",
     "name",

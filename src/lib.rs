@@ -36,8 +36,8 @@ pub use ffi::{
     RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi, TableEditFfi,
     TagFfi, TagRangeFfi, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
-    VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, content_markdown,
-    edit_table, evaluate_vault_launch, table_from_header, tags_in_text,
+    VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, callout_shown_as,
+    content_markdown, edit_table, evaluate_vault_launch, table_from_header, tags_in_text,
 };
 
 uniffi::include_scaffolding!("pinkha");

@@ -71,7 +71,7 @@ struct SlashMenuTests {
         ("liste", ["Bulleted list", "Numbered list"]),
         ("separateur", ["Divider"]), ("divider", ["Divider"]),
         ("note", ["Footnote"]), ("bas de page", ["Footnote"]), ("footnote", ["Footnote"]),
-        ("encadre", ["Callout"]), ("citation", ["Quote"]), ("verset", ["ONT Bible verse"]),
+        ("encadre", ["Callout", "Titled callout"]), ("attention", ["Titled callout"]), ("citation", ["Quote"]), ("verset", ["ONT Bible verse"]),
     ])
     func findsBothLanguagesWithoutAccents(query: String, ids: [String]) {
         #expect(found(query) == ids)

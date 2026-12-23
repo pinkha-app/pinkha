@@ -134,6 +134,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::book::{Book, Property, PropertyType, PropertyValue};
+use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{InlineStyle, InlineText};
 use crate::infrastructure::vault::book_format::{
     NoRelationLinks, read_row, row_frontmatter, row_keys,
@@ -840,4 +841,36 @@ fn a_highlight_has_the_colours_of_obsidian() {
     let bold = read_fragment("==a **b** c==");
     assert_eq!(bold[0].content.rich_texts()[0].len(), 3);
     assert_eq!(write_fragment(&bold), "==a **b** c==");
+}
+
+#[test]
+fn a_callout_has_a_type_a_title_and_blocks() {
+    let source =
+        "> [!warning]- Read **this**\n> A first line.\n> - item\n>\n> > [!faq]\n> > Inside.";
+    let blocks = read_fragment(source);
+    let BlockContent::Callout { kind, title, fold } = &blocks[0].content else {
+        panic!("a callout: {:?}", blocks[0].content);
+    };
+    assert_eq!(
+        (kind.as_str(), title.len(), *fold),
+        ("warning", 2, CalloutFold::Closed)
+    );
+    assert_eq!(blocks[0].children.len(), 3);
+    assert!(
+        matches!(&blocks[0].children[2].content, BlockContent::Callout { kind, .. } if kind == "faq")
+    );
+    let written = write_fragment(&blocks);
+    assert_eq!(
+        written,
+        "> [!warning]- Read **this**\n> A first line.\n>\n> - item\n>\n> > [!faq]\n> > Inside."
+    );
+    // Pinkha's own stays what it is, and a title that looks like it is a title.
+    assert!(matches!(
+        &read_fragment("> [!note] 💡\n> Text")[0].content,
+        BlockContent::Quote { icon: Some(icon), .. } if icon == "💡"
+    ));
+    assert!(matches!(
+        read_fragment("> [!NOTE] 💡\n> Text")[0].content,
+        BlockContent::Callout { .. }
+    ));
 }

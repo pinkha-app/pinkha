@@ -84,6 +84,7 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N15 | **Titre sans lien ni image** : ne compte pas | rien ne le montrerait |
 | N16 | **Adresse nue** : `https://…`, `www.…` ou `a@b.org` dans un texte ≡ un lien vers elle-même | GFM en fait un lien, sans rien autour |
 | N17 | **`\#mot`** ≡ `#mot` quand le mot fait un tag | un tag est du texte (§ 25.2), et Pinkha a longtemps échappé ceux qu'on y tapait |
+| N18 | **`[!note] 💡`** est l'encadré à icône de Pinkha ; un encadré `note` *titré* 💡 s'écrit `[!NOTE] 💡` ; la casse d'un type ne compte pas | les deux ont la même écriture |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -604,8 +605,6 @@ Tout ce que Pinkha ne sait pas interpréter devient un bloc brut — sa source
 est gardée et réécrite **octet pour octet** :
 
 - blocs HTML, maths `$$`, commentaires `%% %%` en bloc ;
-- encadrés avec un **titre** (pas seulement une icône), encadrés pliables
-  `[!note]-`, types autres que ceux de O3 ;
 - intégrations `![[…]]` d'une cible ni image, ni note, ni `.base` ;
 - cases à statut d'extension (`- [/]`).
 
@@ -2433,7 +2432,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 
 Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
 comme source : maths (`$x$`, `$$…$$`), commentaires `%%…%%`,
-encadrés à titre ou pliables, statuts de tâche d'extension
+statuts de tâche d'extension
 (`- [/]`), intégrations d'un titre ou d'un PDF. Mermaid et Dataview sont des
 blocs de code : modifiables, sans rendu.
 
@@ -2590,3 +2589,24 @@ Une affirmation[^1] et une autre[^source].
   écrit la première fois ; la casse ne compte pas.
 - Dans la recherche : la liste des tags tant que rien n'est tapé, puis ceux dont
   le nom contient la requête ; `#nom` donne les feuilles qui l'ont.
+
+### 25.3 Encadrés (#580)
+
+```markdown
+> [!warning]- Un titre
+> Un premier bloc.
+>
+> > [!faq]
+> > Un encadré dans l'encadré.
+```
+
+- Bloc `Callout { kind, title, fold }` ; ce qu'il contient, ce sont ses enfants.
+  Les treize types d'Obsidian et leurs autres noms (`domain::callout`) ; un nom
+  inconnu est gardé et montré comme une note. Ce qui suit un `|` est pour les
+  thèmes d'Obsidian : gardé, ignoré.
+- Sans titre, il montre le nom de son type, comme Obsidian.
+- **Le repli se lit, il ne s'écrit pas** : toucher la flèche ouvre ou ferme pour
+  cette lecture, même sur une feuille verrouillée ; le fichier dit seulement
+  comment l'encadré s'ouvre (`+`, `-`), et se change dans son menu.
+- L'encadré à icône de Pinkha (`> [!note] 💡`) ne bouge pas (N18).
+- Sur une page, il se replie sans script : `<details>`.

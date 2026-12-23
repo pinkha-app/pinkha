@@ -98,7 +98,7 @@ struct ReaderThemePreview: View {
                              autoFocusOffset: .constant(nil),
                              cb: content.callbacks(block),
                              ordinal: content.blocks.numberedListOrdinal(at: index),
-                             quoteDepths: content.blocks.enclosingQuoteDepths(at: index),
+                             bars: content.blocks.enclosingBars(at: index),
                              editable: content.editable,
                              interactive: false) { EmptyView() }
             }

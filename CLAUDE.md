@@ -691,6 +691,9 @@ section, et ne peut que monter.
   (`HighlightColor.band`, un objet `UIColor` unique par couleur) : UIKit garde
   `.backgroundColor` à la frappe et perd nos attributs. Les teintes sont celles
   de `page/palette.rs` ; changer l'une, c'est changer l'autre.
+- **Les rangées cachées par un encadré replié** ne sont pas retirées de
+  `vm.blocks` : `rowsHidden(by:)` les rend vides, pour que déplacer, annuler et
+  numéroter continuent de compter juste.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

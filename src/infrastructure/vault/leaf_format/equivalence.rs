@@ -222,6 +222,7 @@ pub fn content_kind(content: &BlockContent) -> &'static str {
         BlockContent::Text(_) => "Text",
         BlockContent::Heading { .. } => "Heading",
         BlockContent::Quote { .. } => "Quote",
+        BlockContent::Callout { .. } => "Callout",
         BlockContent::Divider => "Divider",
         BlockContent::Todo { .. } => "Todo",
         BlockContent::Breadcrumb => "Breadcrumb",
@@ -245,6 +246,18 @@ fn content_equivalent(a: &BlockContent, b: &BlockContent) -> bool {
         (C::Text(x), C::Text(y))
         | (C::BulletedListItem(x), C::BulletedListItem(y))
         | (C::NumberedListItem(x), C::NumberedListItem(y)) => inline_equivalent(x, y),
+        (
+            C::Callout {
+                kind: k,
+                title: x,
+                fold: f,
+            },
+            C::Callout {
+                kind: l,
+                title: y,
+                fold: g,
+            },
+        ) => k.eq_ignore_ascii_case(l) && f == g && inline_equivalent(x, y),
         (C::Heading { text: x, level: l }, C::Heading { text: y, level: m }) => {
             l == m && inline_equivalent(x, y)
         }

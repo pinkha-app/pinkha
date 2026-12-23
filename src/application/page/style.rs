@@ -109,6 +109,8 @@ li>ul,li>ol{{margin:calc(var(--gap) / 2) 0 0}}\
 a{{color:var(--link);text-decoration:underline;text-decoration-thickness:.08em;text-underline-offset:.16em}}\
 a:focus-visible{{outline:3px solid var(--link);outline-offset:2px;border-radius:2px}}\
 blockquote{{margin-inline:0;padding-inline-start:1em;border-inline-start:.22em solid var(--muted)}}\
+.box{{margin:0 0 var(--gap);background:var(--surface);padding:.85em 1em .1em;border-radius:.65em;border-inline-start:.35rem solid var(--text)}}\
+.box-title{{font-weight:{strong_weight};font-size:1.08em;margin:0 0 .75em}}summary.box-title{{cursor:pointer}}\
 .callout{{display:flex;gap:.65em;align-items:flex-start;background:var(--surface);padding:.85em 1em;border-radius:.65em}}\
 .callout-icon{{flex:none;line-height:inherit}}.callout-text{{flex:1;min-width:0}}\
 pre{{background:var(--surface);padding:.9em 1em;border-radius:.6em;overflow-x:auto;white-space:pre-wrap;\
@@ -159,6 +161,9 @@ footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;col
         css.push_str(&format!(
             ".c-{name}{{color:var(--c-{name})}}.bg-{name}{{background:var(--bg-{name});padding:.35em .6em;border-radius:.4em}}"
         ));
+    }
+    for (name, _) in crate::domain::text_colour::TEXT_COLOURS {
+        css.push_str(&format!(".box-{name}{{border-color:var(--c-{name})}}"));
     }
     for (name, _) in crate::domain::highlight::HIGHLIGHT_COLOURS {
         css.push_str(&format!("mark.m-{name}{{background:var(--m-{name})}}"));

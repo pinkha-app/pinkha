@@ -318,6 +318,7 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
         BlockContent::Text(text)
         | BlockContent::Heading { text, .. }
         | BlockContent::Quote { text, .. }
+        | BlockContent::Callout { title: text, .. }
         | BlockContent::Todo { text, .. }
         | BlockContent::BulletedListItem(text)
         | BlockContent::NumberedListItem(text) => Some(text.clone()),

@@ -23,8 +23,8 @@ struct LeafBlockRow<Accessory: View>: View {
     let cb: BlockCallbacks
     /// The block's number when it is a numbered item (`numberedListOrdinal`).
     var ordinal: Int? = nil
-    /// `enclosingQuoteDepths`: a quote's bar runs along the blocks it holds.
-    var quoteDepths: [Int] = []
+    /// `enclosingBars`: the bar of a quote or a callout runs along what it holds.
+    var bars: [ContainerBar] = []
     /// False renders the block as a locked leaf does: no placeholder in an
     /// empty block, nothing editable.
     let editable: Bool
@@ -59,11 +59,11 @@ struct LeafBlockRow<Accessory: View>: View {
                 // the first level only.
                 .padding(.leading, CGFloat(block.depth) * LeafBlockMetrics.indentStep)
                 .background(alignment: .leading) {
-                    ForEach(quoteDepths, id: \.self) { depth in
+                    ForEach(bars, id: \.self) { bar in
                         Rectangle()
-                            .fill(Color.secondary.opacity(0.4))
+                            .fill(bar.calloutKind.map { CalloutLook(kind: $0).color } ?? Color.secondary.opacity(0.4))
                             .frame(width: 3)
-                            .padding(.leading, CGFloat(depth) * LeafBlockMetrics.indentStep)
+                            .padding(.leading, CGFloat(bar.depth) * LeafBlockMetrics.indentStep)
                     }
                     .accessibilityHidden(true)
                 }

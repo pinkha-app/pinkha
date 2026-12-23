@@ -500,13 +500,14 @@ public struct LeafView: View {
     /// (mesuré par `ReaderOptionsGeometryTests` et l'épreuve de parité).
     @ViewBuilder
     var blockRows: some View {
+        let hidden = vm.blocks.rowsHidden(by: vm.foldedCallouts)
         let chrome = LeafBlockRowChrome(margin: ReaderTypographyOverrides(vm.readerSettings).pageMargin)
         if #available(iOS 27.0, *) {
-            ForEach($vm.blocks) { $block in blockListRow($block) }
+            ForEach($vm.blocks) { $block in blockListRow($block, hidden: hidden) }
                 .reorderable()
                 .modifier(chrome)
         } else {
-            ForEach($vm.blocks) { $block in blockListRow($block) }
+            ForEach($vm.blocks) { $block in blockListRow($block, hidden: hidden) }
                 .onMove(perform: moveOnIOS26)
                 .modifier(chrome)
         }

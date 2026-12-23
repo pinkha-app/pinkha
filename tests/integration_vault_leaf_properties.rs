@@ -10,6 +10,7 @@ mod vault_support;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeZone, Utc};
+use pinkha::domain::callout::CalloutFold;
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
@@ -359,6 +360,16 @@ fn content() -> impl Strategy<Value = BlockContent> {
             .prop_map(|(language, text)| BlockContent::Code {
                 language: language.into(),
                 text,
+            }),
+        2 => (
+            prop::sample::select(vec!["note", "warning", "FAQ", "my-own", "tip|left"]),
+            prop_oneof![4 => rich(), 1 => Just(vec![InlineText { content: "💡".into(), styles: vec![] }])],
+            prop::sample::select(vec![CalloutFold::Fixed, CalloutFold::Open, CalloutFold::Closed]),
+        )
+            .prop_map(|(kind, title, fold)| BlockContent::Callout {
+                kind: kind.into(),
+                title,
+                fold,
             }),
         2 => (prop::sample::select(vec!["1", "42", "source", "É-2"]), rich()).prop_map(
             |(label, text)| BlockContent::Footnote {

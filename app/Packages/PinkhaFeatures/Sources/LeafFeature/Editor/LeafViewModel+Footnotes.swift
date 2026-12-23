@@ -67,7 +67,7 @@ extension BlockContentFfi {
     /// Whether the block's own text can carry the mark of a footnote.
     var canHoldFootnoteMarks: Bool {
         switch self {
-        case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem, .image, .footnote: return true
+        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .image, .footnote: return true
         case .code, .divider, .breadcrumb, .book, .leaf, .embed, .verse, .table, .raw, .unknown:      return false
         }
     }
