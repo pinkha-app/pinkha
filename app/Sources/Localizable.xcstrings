@@ -8438,6 +8438,17 @@
         }
       }
     },
+    "There is no Pinkha library in iCloud yet. On your iPhone, open Settings ▸ Advanced ▸ Library in files, and convert your library first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n’y a pas encore de bibliothèque Pinkha dans iCloud. Sur votre iPhone, ouvrez Réglages ▸ Avancé ▸ Bibliothèque en fichiers, et convertissez d’abord votre bibliothèque."
+          }
+        }
+      }
+    },
     "Convert your library to files?": {
       "extractionState": "manual",
       "localizations": {

@@ -460,12 +460,20 @@ l'artefact le plus récent et la garde reconstruirait à chaque lancement.
 `./utilities/scripts/run-on-mac.sh` construit et ouvre l'app sur ce Mac
 (`--behind` : sans prendre l'écran). Signée localement, sans droits.
 
-- **Le Mac n'ouvre jamais le conteneur iCloud** : tout passe par
-  `ICloudContainer.url()`, qui rend `nil` sous Catalyst. Une app Mac non
-  sandboxée y accède **même sans droits** (constaté le 2026-12-23 : deux
-  lignes écrites dans le journal des lancements de l'iPhone). Dans le même
-  dossier, ses instantanés vides pousseraient ceux de l'iPhone hors de la
-  rotation. À ne lever qu'avec un dossier par appareil, ou une vraie synchro.
+- **Synchro iPhone ↔ Mac = la bibliothèque en fichiers** (`Documents/Library/`
+  du conteneur iCloud), un index par appareil. Mesuré sur le Mac entre deux
+  Pinkha ouvertes sur le même dossier : une feuille écrite par l'une arrive
+  dans l'autre en 3 s environ. Entre deux appareils s'ajoute le délai d'iCloud.
+- **Le Mac rejoint, il ne crée pas** : `VaultChoice.pinkhaFolder()` refuse
+  quand `Library/` n'existe pas. Une feuille écrite dans un dossier neuf
+  empêcherait l'iPhone d'y convertir sa bibliothèque.
+- **Deux portes, dans `ICloudContainer`** : `sharedURL()` pour ce qui se
+  partage (la bibliothèque, ses instantanés, une clé par appareil) ; `url()`
+  pour ce qu'un appareil garde de lui-même (instantanés classiques, journal
+  des lancements), `nil` sur le Mac. Dans le même dossier, les instantanés
+  vides du Mac pousseraient ceux de l'iPhone hors de la rotation.
+- Une app Mac non sandboxée atteint le conteneur **même sans droits**. Un
+  essai laisse donc `Snapshots/Vault/<clé>/` dans le vrai iCloud : à ranger.
 - Idiome Mac (`TARGETED_DEVICE_FAMILY` 6) : taille réelle. L'idiome iPad
   réduit tout à 77 %.
 
