@@ -8,7 +8,12 @@ import PinkhaCore
 /// `--ui-test-data` / `--ui-test-preview-parity`.
 enum UITestBlockKindsSeed {
     static var isRequested: Bool {
-        ProcessInfo.processInfo.arguments.contains("--ui-test-every-block")
+        ProcessInfo.processInfo.arguments.contains("--ui-test-every-block") || isMarkdownRequested
+    }
+    /// `--ui-test-markdown`: what Markdown adds, on its own. The other seed
+    /// keeps its length, which the drag tests measure against the screen.
+    private static var isMarkdownRequested: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-markdown")
     }
 
     private static func spans(_ text: String) -> [InlineTextFfi] {
@@ -27,8 +32,16 @@ enum UITestBlockKindsSeed {
         block(.numberedListItem(spans(text)), children)
     }
 
+    private static func markdownBlocks() -> [BlockFfi] {
+        (1...6).map { block(.heading(level: $0, text: spans("Heading \($0)"))) } + [
+            block(.text(spans("Run ") + [InlineTextFfi(content: "cargo test", styles: [.code])] + spans(" first."))),
+            block(.code(language: "swift", text: "let answer = 42\n\nprint(answer)")),
+        ]
+    }
+
     /// Lists first: they are what the reorder tests drag.
     static func blocks() -> [BlockFfi] {
+        if isMarkdownRequested { return markdownBlocks() }
         let verse = VersePassageFfi(
             bookTitle: "Sample", bookFrench: nil, unitNumber: 1,
             verses: [PassageVerseFfi(n: 1, runs: [
@@ -47,11 +60,7 @@ enum UITestBlockKindsSeed {
             block(.quote(icon: "", text: spans("A quote"))),
             block(.quote(icon: "💡", text: spans("A callout"))),
             block(.divider),
-            block(.code(language: "swift", text: "let answer = 42\n\nprint(answer)")),
-            block(.heading(level: 4, text: spans("A smaller heading"))),
-            block(.heading(level: 5, text: spans("A fifth level"))),
-            block(.heading(level: 6, text: spans("A sixth level"))),
-            block(.text(spans("Run ") + [InlineTextFfi(content: "cargo test", styles: [.code])] + spans(" first."))),
+            block(.code(language: "swift", text: "let answer = 42")),
             block(.verse(reference: "sample/sample-1?v=1", passage: verse)),
             block(.raw(markdown: "| a | b |\n|---|---|\n| 1 | 2 |")),
             block(.text(spans("The last paragraph."))),

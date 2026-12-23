@@ -97,6 +97,21 @@ final class BlockTypingUITests: XCTestCase {
         attach(app, "after-code-block")
     }
 
+    func testEveryHeadingLevelAndCodeAreShown() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-markdown"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        XCTAssertTrue(app.buttons["code-language"].waitForExistence(timeout: 10))
+        let heights = (1...6).map { level in
+            app.textViews.matching(NSPredicate(format: "value == %@", "Heading \(level)")).firstMatch.frame.height
+        }
+        XCTAssertEqual(heights, heights.sorted(by: >), "a deeper heading is never larger")
+        attach(app, "headings-and-code")
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")
