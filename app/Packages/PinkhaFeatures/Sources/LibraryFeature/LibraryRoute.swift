@@ -18,3 +18,13 @@ public enum LibraryRoute: Hashable, Codable {
     case leaf(String)
     case shelf(String)
 }
+
+extension [LibraryRoute] {
+    /// The same page is never stacked on itself: a double tap on a row pushes
+    /// it twice, and the way back then seems to do nothing the first time.
+    var withoutRepeats: [LibraryRoute] {
+        reduce(into: []) { path, route in
+            if path.last != route { path.append(route) }
+        }
+    }
+}
