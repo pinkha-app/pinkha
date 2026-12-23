@@ -242,11 +242,6 @@ struct Reader<'a, 'b> {
     definitions: &'a Definitions,
     seen: &'b mut Vec<SeenLink>,
     failed: HashSet<(usize, Closer)>,
-    /// The position just after an entity that decoded to a blank.
-    after_blank_entity: usize,
-    /// Whether the text starts after a blank: true for a whole text, false
-    /// for a link's label, which starts after its `[` (#429).
-    start_is_blank: bool,
     /// Inside the label of a link: an address there is only its text.
     in_label: bool,
 }
@@ -310,8 +305,6 @@ impl<'a, 'b> Reader<'a, 'b> {
             definitions,
             seen,
             failed: HashSet::new(),
-            after_blank_entity: usize::MAX,
-            start_is_blank: true,
             in_label: false,
         }
     }
@@ -337,18 +330,6 @@ impl<'a, 'b> Reader<'a, 'b> {
 
     fn find(&self, from: usize, s: &str) -> Option<usize> {
         (from..self.chars.len()).find(|&i| self.starts_with(i, s))
-    }
-
-    /// A blank before `pos` — in the source, or as an entity (`&#32;`)
-    /// that the writer used to keep a leading space.
-    fn previous_is_blank(&self) -> bool {
-        match self.pos.checked_sub(1) {
-            None => self.start_is_blank,
-            Some(previous) => {
-                self.pos == self.after_blank_entity
-                    || self.at(previous).is_some_and(char::is_whitespace)
-            }
-        }
     }
 
     /// Reads until `closer` (consumed), or the end when there is none.
@@ -438,7 +419,6 @@ impl<'a, 'b> Reader<'a, 'b> {
             '<' => self.html(frame),
             '[' => self.bracket(frame),
             '!' => self.bang(frame),
-            '#' => self.tag(frame),
             '=' => self.highlight(frame),
             '%' => self.delimited_raw(frame, "%%"),
             '$' => self.math(frame),
@@ -770,7 +750,6 @@ impl<'a, 'b> Reader<'a, 'b> {
     /// What a label holds, read inside `styles`.
     fn label(&mut self, text: &str, styles: &[InlineStyle]) -> Vec<InlineText> {
         let mut inner = Reader {
-            start_is_blank: false,
             in_label: true,
             ..Reader::new(text, self.links, self.definitions, &mut *self.seen)
         };
@@ -984,22 +963,6 @@ impl<'a, 'b> Reader<'a, 'b> {
         true
     }
 
-    fn tag(&mut self, frame: &mut Frame) -> bool {
-        if !self.previous_is_blank() {
-            return false;
-        }
-        let body: Vec<char> = self.chars[self.pos + 1..]
-            .iter()
-            .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '/'))
-            .copied()
-            .collect();
-        if body.is_empty() || body.iter().all(char::is_ascii_digit) {
-            return false;
-        }
-        let end = self.pos + 1 + body.len();
-        self.take_raw(frame, end)
-    }
-
     /// `==text==`, or `==🟢text==` for one of the colours.
     fn highlight(&mut self, frame: &mut Frame) -> bool {
         let pos = self.pos;
@@ -1066,12 +1029,8 @@ impl<'a, 'b> Reader<'a, 'b> {
         let Some((text, end)) = self.entity_at(self.pos) else {
             return false;
         };
-        let is_blank = text.chars().all(char::is_whitespace);
         frame.buffer.push_str(&text);
         self.pos = end;
-        if is_blank {
-            self.after_blank_entity = self.pos;
-        }
         true
     }
 
@@ -1302,7 +1261,6 @@ mod tests {
     #[test]
     fn obsidian_syntax_stays_raw() {
         for (source, raw) in [
-            ("x #tag y", "#tag"),
             ("x ^[inline note] y", "^[inline note]"),
             ("x $e^{i\\pi}$ y", "$e^{i\\pi}$"),
             ("x $$a$$ y", "$$a$$"),

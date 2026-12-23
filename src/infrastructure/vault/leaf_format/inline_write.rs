@@ -10,6 +10,7 @@
 
 use crate::domain::highlight;
 use crate::domain::leaf::{InlineStyle, InlineText};
+use crate::domain::tag::tag_at;
 
 use std::collections::HashSet;
 
@@ -535,7 +536,8 @@ fn escape_plan(chars: &[char], raw: &[bool], piece_end: &[bool]) -> Vec<Escape> 
             let after = at(i + 1);
             let escape = match c {
                 '\\' | '*' | '_' | '~' | '`' | '[' | ']' | '<' | '>' | '|' => true,
-                '#' => before.is_none_or(|b| !b.is_alphanumeric()),
+                // N17: a tag is written as one.
+                '#' => tag_at(chars, i).is_none() && before.is_none_or(|b| !b.is_alphanumeric()),
                 '=' => {
                     let is_at_a_seam = (piece_end[i] && i + 1 < n) || (i > 0 && piece_end[i - 1]);
                     is_at_a_seam || before == Some(c) || after == Some(c)
@@ -943,7 +945,7 @@ mod tests {
             plain(&[run("a*b_c [x] <y> |", vec![])]),
             "a\\*b\\_c \\[x\\] \\<y\\> \\|"
         );
-        assert_eq!(plain(&[run("#tag c#", vec![])]), "\\#tag c#");
+        assert_eq!(plain(&[run("#tag c#", vec![])]), "#tag c#");
         assert_eq!(plain(&[run("a == b = c", vec![])]), "a \\=\\= b = c");
         assert_eq!(plain(&[run("50 % and %%", vec![])]), "50 % and \\%\\%");
         assert_eq!(plain(&[run("$5 and 5 $", vec![])]), "\\$5 and 5 \\$");

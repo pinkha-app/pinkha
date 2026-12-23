@@ -1506,6 +1506,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func leafContextInBook(leafId: String, bookId: String) throws  -> LeafBookContextFfi?
     
     /**
+     * The leaves that have a tag, or one nested in it.
+     */
+    func leavesWithTag(name: String) throws  -> [LeafMetaFfi]
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -1607,6 +1612,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Instantanés présents dans `dir`, du plus récent au plus ancien.
      */
     func listSnapshots(dir: String) throws  -> [String]
+    
+    /**
+     * Every tag, parents of nested ones included, by name.
+     */
+    func listTags() throws  -> [TagFfi]
     
     /**
      * The vault snapshots in `dir`, newest first. Works on either backend.
@@ -3058,6 +3068,19 @@ open func leafContextInBook(leafId: String, bookId: String)throws  -> LeafBookCo
 }
     
     /**
+     * The leaves that have a tag, or one nested in it.
+     */
+open func leavesWithTag(name: String)throws  -> [LeafMetaFfi]  {
+    return try  FfiConverterSequenceTypeLeafMetaFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_leaves_with_tag(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -3300,6 +3323,18 @@ open func listSnapshots(dir: String)throws  -> [String]  {
     uniffi_pinkha_fn_method_pinkhaapi_list_snapshots(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Every tag, parents of nested ones included, by name.
+     */
+open func listTags()throws  -> [TagFfi]  {
+    return try  FfiConverterSequenceTypeTagFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_list_tags(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -8926,14 +8961,16 @@ public struct SuperSearchResultsFfi: Equatable, Hashable {
     public var leavesByContent: [BlockSearchHitFfi]
     public var books: [BookMetaFfi]
     public var shelves: [ShelfMetaFfi]
+    public var tags: [TagFfi]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(leavesByTitle: [LeafMetaFfi], leavesByContent: [BlockSearchHitFfi], books: [BookMetaFfi], shelves: [ShelfMetaFfi]) {
+    public init(leavesByTitle: [LeafMetaFfi], leavesByContent: [BlockSearchHitFfi], books: [BookMetaFfi], shelves: [ShelfMetaFfi], tags: [TagFfi]) {
         self.leavesByTitle = leavesByTitle
         self.leavesByContent = leavesByContent
         self.books = books
         self.shelves = shelves
+        self.tags = tags
     }
 
     
@@ -8955,7 +8992,8 @@ public struct FfiConverterTypeSuperSearchResultsFfi: FfiConverterRustBuffer {
                 leavesByTitle: FfiConverterSequenceTypeLeafMetaFfi.read(from: &buf), 
                 leavesByContent: FfiConverterSequenceTypeBlockSearchHitFfi.read(from: &buf), 
                 books: FfiConverterSequenceTypeBookMetaFfi.read(from: &buf), 
-                shelves: FfiConverterSequenceTypeShelfMetaFfi.read(from: &buf)
+                shelves: FfiConverterSequenceTypeShelfMetaFfi.read(from: &buf), 
+                tags: FfiConverterSequenceTypeTagFfi.read(from: &buf)
         )
     }
 
@@ -8964,6 +9002,7 @@ public struct FfiConverterTypeSuperSearchResultsFfi: FfiConverterRustBuffer {
         FfiConverterSequenceTypeBlockSearchHitFfi.write(value.leavesByContent, into: &buf)
         FfiConverterSequenceTypeBookMetaFfi.write(value.books, into: &buf)
         FfiConverterSequenceTypeShelfMetaFfi.write(value.shelves, into: &buf)
+        FfiConverterSequenceTypeTagFfi.write(value.tags, into: &buf)
     }
 }
 
@@ -8980,6 +9019,124 @@ public func FfiConverterTypeSuperSearchResultsFfi_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeSuperSearchResultsFfi_lower(_ value: SuperSearchResultsFfi) -> RustBuffer {
     return FfiConverterTypeSuperSearchResultsFfi.lower(value)
+}
+
+
+/**
+ * A tag of the library and how many leaves have it.
+ */
+public struct TagFfi: Equatable, Hashable {
+    public var name: String
+    public var leaves: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, leaves: UInt32) {
+        self.name = name
+        self.leaves = leaves
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TagFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTagFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TagFfi {
+        return
+            try TagFfi(
+                name: FfiConverterString.read(from: &buf), 
+                leaves: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TagFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterUInt32.write(value.leaves, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagFfi_lift(_ buf: RustBuffer) throws -> TagFfi {
+    return try FfiConverterTypeTagFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagFfi_lower(_ value: TagFfi) -> RustBuffer {
+    return FfiConverterTypeTagFfi.lower(value)
+}
+
+
+/**
+ * Where a tag is in a text, in UTF-16 units.
+ */
+public struct TagRangeFfi: Equatable, Hashable {
+    public var start: UInt32
+    public var length: UInt32
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt32, length: UInt32, name: String) {
+        self.start = start
+        self.length = length
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TagRangeFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTagRangeFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TagRangeFfi {
+        return
+            try TagRangeFfi(
+                start: FfiConverterUInt32.read(from: &buf), 
+                length: FfiConverterUInt32.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TagRangeFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.length, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagRangeFfi_lift(_ buf: RustBuffer) throws -> TagRangeFfi {
+    return try FfiConverterTypeTagRangeFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTagRangeFfi_lower(_ value: TagRangeFfi) -> RustBuffer {
+    return FfiConverterTypeTagRangeFfi.lower(value)
 }
 
 
@@ -12264,6 +12421,56 @@ fileprivate struct FfiConverterSequenceTypeStoredPublication: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTagFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [TagFfi]
+
+    public static func write(_ value: [TagFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTagFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TagFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TagFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTagFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTagRangeFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [TagRangeFfi]
+
+    public static func write(_ value: [TagRangeFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTagRangeFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TagRangeFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TagRangeFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTagRangeFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeVaultRead: FfiConverterRustBuffer {
     typealias SwiftType = [VaultRead]
 
@@ -12407,6 +12614,17 @@ public func tableFromHeader(line: String)throws  -> String?  {
     )
 })
 }
+/**
+ * The tags of a text.
+ */
+public func tagsInText(text: String) -> [TagRangeFfi]  {
+    return try!  FfiConverterSequenceTypeTagRangeFfi.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_tags_in_text(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -12433,6 +12651,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_table_from_header() != 18316) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_tags_in_text() != 31722) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_appattestprovider_attest_key() != 43430) {
@@ -12633,6 +12854,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book() != 40222) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_leaves_with_tag() != 39199) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_library_census() != 57563) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12688,6 +12912,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_snapshots() != 45455) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_list_tags() != 58627) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_vault_snapshots() != 53279) {

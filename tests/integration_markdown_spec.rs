@@ -18,7 +18,7 @@ use pinkha::infrastructure::vault::leaf_format::equivalence::leaf_difference;
 /// change that makes one of these smaller is a regression; one that makes it
 /// larger raises it here and in `VAULT-FORMAT.md` § 24.
 const READ_AS_SPECIFIED: [(&str, &str, usize); 32] = [
-    ("CommonMark", "ATX headings", 17),
+    ("CommonMark", "ATX headings", 18),
     ("CommonMark", "Autolinks", 12),
     ("CommonMark", "Backslash escapes", 12),
     ("CommonMark", "Blank lines", 1),

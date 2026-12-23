@@ -53,9 +53,11 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use uuid::Uuid;
+use yaml_rust2::Yaml;
 
 use crate::application::error::PinkhaError;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use crate::domain::tag;
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
@@ -425,6 +427,35 @@ pub(crate) fn plain(runs: &[InlineText]) -> String {
 
 pub(crate) fn format_error(path: &str, error: VaultFormatError) -> PinkhaError {
     PinkhaError::InvalidOperation(format!("{path}: {error}"))
+}
+
+/// The tags of a leaf: those of its `tags` property, a list or a text where
+/// commas and blanks separate them, then those written in it.
+pub(crate) fn all_tags(blocks: &[Block], frontmatter: &yaml_rust2::yaml::Hash) -> Vec<String> {
+    let mut found: Vec<String> = ["tags", "tag"]
+        .iter()
+        .filter_map(|key| frontmatter.get(&Yaml::String((*key).to_string())))
+        .flat_map(|value| match value {
+            Yaml::Array(items) => items.iter().filter_map(tag_text).collect(),
+            other => tag_text(other).into_iter().collect::<Vec<_>>(),
+        })
+        .flat_map(|text| {
+            text.split([',', ' '])
+                .map(|name| tag::canonical(name).to_string())
+                .collect::<Vec<_>>()
+        })
+        .filter(|name| !name.is_empty())
+        .collect();
+    found.extend(tag::tags_of(blocks));
+    found
+}
+
+fn tag_text(value: &Yaml) -> Option<String> {
+    match value {
+        Yaml::String(text) | Yaml::Real(text) => Some(text.clone()),
+        Yaml::Integer(number) => Some(number.to_string()),
+        _ => None,
+    }
 }
 
 /// The plain text of a block tree, for search.

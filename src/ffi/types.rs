@@ -229,6 +229,31 @@ pub struct SuperSearchResultsFfi {
     pub leaves_by_content: Vec<BlockSearchHitFfi>,
     pub books: Vec<BookMetaFfi>,
     pub shelves: Vec<ShelfMetaFfi>,
+    pub tags: Vec<TagFfi>,
+}
+
+/// A tag of the library and how many leaves have it.
+#[derive(Debug, Clone)]
+pub struct TagFfi {
+    pub name: String,
+    pub leaves: u32,
+}
+
+impl From<crate::domain::tag::TagCount> for TagFfi {
+    fn from(tag: crate::domain::tag::TagCount) -> Self {
+        Self {
+            name: tag.name,
+            leaves: u32::try_from(tag.leaves).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// Where a tag is in a text, in UTF-16 units, as UIKit counts.
+#[derive(Debug, Clone)]
+pub struct TagRangeFfi {
+    pub start: u32,
+    pub length: u32,
+    pub name: String,
 }
 
 /// How many items a bulk lifecycle call actually touched, and how many ids

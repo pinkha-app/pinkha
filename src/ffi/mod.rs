@@ -44,6 +44,7 @@ pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
 pub use leaf_binding::{LeafBindingPreviewFfi, LeftBehindCellFfi};
+pub use library::tags_in_text;
 pub use migration::{
     MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
@@ -62,7 +63,7 @@ pub use types::{
     DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi,
     LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi, LibrarySnapshotFfi,
     NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi, ShelfMetaFfi,
-    SuperSearchResultsFfi,
+    SuperSearchResultsFfi, TagFfi, TagRangeFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

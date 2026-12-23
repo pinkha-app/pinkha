@@ -34,10 +34,10 @@ pub use ffi::{
     PinkhaError, PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode,
     PublishImageCleaner, PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi,
     RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi, TableEditFfi,
-    VaultDownload, VaultEntryKind, VaultFiles, VaultIoError, VaultLaunchAssessmentFfi,
-    VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi,
-    VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, content_markdown, edit_table,
-    evaluate_vault_launch, table_from_header,
+    TagFfi, TagRangeFfi, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
+    VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
+    VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, content_markdown,
+    edit_table, evaluate_vault_launch, table_from_header, tags_in_text,
 };
 
 uniffi::include_scaffolding!("pinkha");

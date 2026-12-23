@@ -425,6 +425,13 @@ impl LeafRepository for MarkdownVaultStore {
         self.with(|v| Ok(Vault::sorted_metas(v.index.leaves(Place::Live)?, false)))
     }
 
+    fn tags_by_leaf(&self) -> Result<Vec<(Uuid, Vec<String>)>, PinkhaError> {
+        self.with(|v| {
+            let records = v.index.leaves(Place::Live)?;
+            Ok(records.into_iter().map(|r| (r.id, r.tags)).collect())
+        })
+    }
+
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
         self.with(|v| v.compost_leaf(id, None))
     }

@@ -106,7 +106,7 @@ fn the_note_written_by_obsidian_gets_no_id_on_read() {
             .collect()
     };
     assert_eq!(styled(InlineStyle::Code), ["id", "id"]);
-    assert_eq!(styled(InlineStyle::Raw), ["#exemple"]);
+    assert!(styled(InlineStyle::Raw).is_empty(), "a tag is text");
 
     // The first write Pinkha makes there brings the id, at the top; a new
     // Pinkha key goes after the Pinkha keys that precede it; the user's

@@ -75,6 +75,9 @@ public struct BlockCallbacks {
     public var onOpenFootnote: ((String) -> Void)? = nil
     public var onOpenFootnoteMark: ((String) -> Void)? = nil
     public var onTypeFootnoteMark: ((String) -> Void)? = nil
+    /// A tag: the leaves behind it, and those to offer after `#`.
+    public var onOpenTag: ((String) -> Void)? = nil
+    public var onTagLookup: (() -> [String])? = nil
     /// A paste in the block. `true` when it became blocks of its own.
     public var onPasteText: ((String) -> Bool)? = nil
     /// The block last written in: a table shows its tools there only.
@@ -193,6 +196,8 @@ public struct BlockTextEditor: View {
             onPasteText: convertible ? cb.onPasteText : nil,
             onOpenFootnote: cb.onOpenFootnote,
             onTypeFootnoteMark: isCode ? nil : cb.onTypeFootnoteMark,
+            onOpenTag: cb.onOpenTag,
+            onTagLookup: isCode ? nil : cb.onTagLookup,
             onSettleTyping: isCode ? nil : cb.onSettleTyping,
             slashCommands: convertible && cb.onSlashCommand != nil ? NewBlockType.slashCommands : [],
             onSlashCommand: cb.onSlashCommand,

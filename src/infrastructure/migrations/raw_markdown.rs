@@ -17,7 +17,7 @@ use crate::infrastructure::vault::leaf_format::{
 
 /// The `user_version` of the last release that taught the codec a construct.
 /// Raise it, and the libraries are read again once.
-pub(super) const READER_VERSION: i32 = 28;
+pub(super) const READER_VERSION: i32 = 29;
 
 /// The leaf's `updated_at` stays: this is not an edit. A blob that does not
 /// parse is left alone rather than failing the opening of the whole library.
@@ -134,7 +134,10 @@ mod tests {
                     content: "x".into(),
                     styles: vec![InlineStyle::Bold, InlineStyle::Code],
                 },
-                raw("#tag", &[]),
+                InlineText {
+                    content: "#tag".into(),
+                    styles: vec![],
+                },
             ]
         );
     }

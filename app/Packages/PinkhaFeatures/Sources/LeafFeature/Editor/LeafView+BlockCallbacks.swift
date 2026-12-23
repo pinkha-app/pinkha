@@ -245,6 +245,8 @@ public extension LeafView {
             onOpenFootnote: { label in showBlock(vm.note(for: label)) },
             onOpenFootnoteMark: { label in showBlock(vm.firstMark(of: label)) },
             onTypeFootnoteMark: { label in vm.addNoteIfMissing(for: label) },
+            onOpenTag: { name in openedTag = OpenedTag(name: name) },
+            onTagLookup: { [weak vm] in (try? vm?.api.listTags())?.map(\.name) ?? [] },
             onPasteText: { text in vm.pasteBlocks(text, at: block.id) },
             isActive: vm.activeBlockId == block.id,
             isReadOnly: vm.locked || isSelecting,

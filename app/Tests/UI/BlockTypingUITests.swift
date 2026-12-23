@@ -163,6 +163,20 @@ final class BlockTypingUITests: XCTestCase {
         attach(app, "highlight")
     }
 
+    func testATagIsSuggestedAndLeadsToItsLeaves() {
+        let app = openEmptyBlock()
+        app.typeText("First #garden/roses done")
+        app.typeText("\n")
+        XCTAssertTrue(blockText(app, is: ""), "the next block has the keyboard")
+        app.typeText("#gard")
+        let chip = app.buttons.byLabel("garden/roses")
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        attach(app, "tag-suggestion")
+        chip.tap()
+        XCTAssertTrue(blockText(app, is: "#garden/roses "))
+        attach(app, "tag")
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")

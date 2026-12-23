@@ -831,6 +831,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_book_context(uint64_t ptr, Rus
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_context_in_book(uint64_t ptr, RustBuffer leaf_id, RustBuffer book_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAVES_WITH_TAG
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAVES_WITH_TAG
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaves_with_tag(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_CENSUS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIBRARY_CENSUS
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_library_census(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -924,6 +929,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_shelves(uint64_t ptr, RustCall
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_snapshots(uint64_t ptr, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_TAGS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_TAGS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_list_tags(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LIST_VAULT_SNAPSHOTS
@@ -1606,6 +1616,11 @@ RustBuffer uniffi_pinkha_fn_func_evaluate_vault_launch(RustBuffer previous, Rust
 RustBuffer uniffi_pinkha_fn_func_table_from_header(RustBuffer line, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_TAGS_IN_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_TAGS_IN_TEXT
+RustBuffer uniffi_pinkha_fn_func_tags_in_text(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_PINKHA_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_PINKHA_RUSTBUFFER_ALLOC
 RustBuffer ffi_pinkha_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -1887,6 +1902,12 @@ uint16_t uniffi_pinkha_checksum_func_evaluate_vault_launch(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_TABLE_FROM_HEADER
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_TABLE_FROM_HEADER
 uint16_t uniffi_pinkha_checksum_func_table_from_header(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_TAGS_IN_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_TAGS_IN_TEXT
+uint16_t uniffi_pinkha_checksum_func_tags_in_text(void
     
 );
 #endif
@@ -2286,6 +2307,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAVES_WITH_TAG
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAVES_WITH_TAG
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaves_with_tag(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIBRARY_CENSUS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIBRARY_CENSUS
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_library_census(void
@@ -2397,6 +2424,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_shelves(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_SNAPSHOTS
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_snapshots(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_TAGS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LIST_TAGS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_list_tags(void
     
 );
 #endif

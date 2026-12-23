@@ -1,9 +1,11 @@
 //! Cross-domain library operations on the [`PinkhaApi`] facade.
 
 use crate::application::use_cases;
+use crate::domain::tag;
 
 use super::types::{
-    BlockSearchHitFfi, SuperSearchResultsFfi, book_meta_to_ffi, leaf_meta_to_ffi, shelf_meta_to_ffi,
+    BlockSearchHitFfi, LeafMetaFfi, SuperSearchResultsFfi, TagFfi, TagRangeFfi, book_meta_to_ffi,
+    leaf_meta_to_ffi, shelf_meta_to_ffi,
 };
 use super::types::{
     BulkOutcomeFfi, DuplicateReportFfi, LibraryCensusFfi, LibrarySnapshotFfi, RestoreOutcomeFfi,
@@ -11,6 +13,27 @@ use super::types::{
 use super::validation::{parse_uuid, parse_uuids, validate_string};
 use super::{PinkhaApi, PinkhaError};
 use crate::infrastructure::library_file;
+
+/// The tags of a text, for the editor to show them as they are typed.
+pub fn tags_in_text(text: String) -> Vec<TagRangeFfi> {
+    let units = |from: usize, count: usize| {
+        let length: usize = text
+            .chars()
+            .skip(from)
+            .take(count)
+            .map(char::len_utf16)
+            .sum();
+        u32::try_from(length).unwrap_or(u32::MAX)
+    };
+    tag::tags_in(&text)
+        .into_iter()
+        .map(|found| TagRangeFfi {
+            start: units(0, found.start),
+            length: units(found.start, found.length),
+            name: found.name,
+        })
+        .collect()
+}
 
 impl PinkhaApi {
     /// Runs every search axis in a single call: leaf titles, block
@@ -39,7 +62,21 @@ impl PinkhaApi {
                 .collect(),
             books: results.books.into_iter().map(book_meta_to_ffi).collect(),
             shelves: results.shelves.into_iter().map(shelf_meta_to_ffi).collect(),
+            tags: results.tags.into_iter().map(TagFfi::from).collect(),
         })
+    }
+
+    /// Every tag, parents of nested ones included, by name.
+    pub fn list_tags(&self) -> Result<Vec<TagFfi>, PinkhaError> {
+        let tags = use_cases::list_tags(&self.uow()).map_err(PinkhaError::from)?;
+        Ok(tags.into_iter().map(TagFfi::from).collect())
+    }
+
+    /// The leaves that have a tag, or one nested in it.
+    pub fn leaves_with_tag(&self, name: String) -> Result<Vec<LeafMetaFfi>, PinkhaError> {
+        validate_string(&name, "name")?;
+        let leaves = use_cases::leaves_with_tag(&self.uow(), &name).map_err(PinkhaError::from)?;
+        Ok(leaves.into_iter().map(leaf_meta_to_ffi).collect())
     }
 
     /// Writes a self-contained copy of the whole library to `dest_path`,

@@ -84,6 +84,7 @@ public func spansToAttributed(
         }
         result.append(NSAttributedString(string: span.content, attributes: attrs))
     }
+    result.decorateTags()
     return result
 }
 
@@ -93,21 +94,21 @@ public func displayedText(_ spans: [InlineTextFfi], font: UIFont, foreground: Co
     var result = AttributedString()
     for span in spans {
         let styled = spansToAttributed([span], police: font)
-        guard styled.length > 0 else { continue }
-        let attrs = styled.attributes(at: 0, effectiveRange: nil)
-        var piece = AttributedString(span.content)
-        piece.font = (attrs[.font] as? UIFont).map { Font($0) }
-        piece.foregroundColor = HighlightColor.of(attrs) != nil ? Color(uiColor: HighlightColor.text)
-            : (attrs[.pinkhaColor] as? String).map { Color(uiColor: uiColorFromName($0)) } ?? foreground
-        piece.backgroundColor = (attrs[.backgroundColor] as? UIColor).map { Color(uiColor: $0) }
-        if attrs[.underlineStyle] != nil { piece.underlineStyle = .single }
-        if attrs[.strikethroughStyle] != nil { piece.strikethroughStyle = .single }
-        if let offset = attrs[.baselineOffset] as? CGFloat { piece.baselineOffset = offset }
-        if let url = attrs[.link] as? URL {
-            piece.link = url
-            piece.underlineStyle = .single
+        styled.enumerateAttributes(in: NSRange(location: 0, length: styled.length)) { attrs, range, _ in
+            var piece = AttributedString((styled.string as NSString).substring(with: range))
+            piece.font = (attrs[.font] as? UIFont).map { Font($0) }
+            piece.foregroundColor = HighlightColor.of(attrs) != nil ? Color(uiColor: HighlightColor.text)
+                : (attrs[.pinkhaColor] as? String).map { Color(uiColor: uiColorFromName($0)) } ?? foreground
+            piece.backgroundColor = (attrs[.backgroundColor] as? UIColor).map { Color(uiColor: $0) }
+            if attrs[.underlineStyle] != nil { piece.underlineStyle = .single }
+            if attrs[.strikethroughStyle] != nil { piece.strikethroughStyle = .single }
+            if let offset = attrs[.baselineOffset] as? CGFloat { piece.baselineOffset = offset }
+            if let url = attrs[.link] as? URL {
+                piece.link = url
+                piece.underlineStyle = .single
+            }
+            result += piece
         }
-        result += piece
     }
     return result
 }
@@ -121,7 +122,12 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
     let traitsBase = police.fontDescriptor.symbolicTraits
     let baseIsBold = traitsBase.contains(.traitBold)
     let baseIsItalic = traitsBase.contains(.traitItalic)
+    var isAfterTag = false
     attrStr.enumerateAttributes(in: NSRange(location: 0, length: attrStr.length)) { attrs, range, _ in
+        // A tag is drawn apart from the text around, and is the same run.
+        let isTag = (attrs[.link] as? URL).flatMap(TagLink.name(of:)) != nil
+        let mayJoin = isTag || isAfterTag
+        isAfterTag = isTag
         let text = (attrStr.string as NSString).substring(with: range)
         guard !text.isEmpty else { return }
         if let label = attrs[.pinkhaFootnote] as? String {
@@ -143,7 +149,7 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if let nom = attrs[.pinkhaColor] as? String    { styles.append(.color(nom)) }
         if let highlight = HighlightColor.of(attrs)    { styles.append(.highlight(highlight.rawValue)) }
         let image = attrs[.pinkhaImage] as? String
-        if let url = attrs[.link] as? URL, url != image.flatMap(URL.init(string:)) {
+        if let url = attrs[.link] as? URL, url != image.flatMap(URL.init(string:)), TagLink.name(of: url) == nil {
             styles.append(.link(url.absoluteString))
         }
         if let image { styles.append(.image(image)) }
@@ -153,7 +159,11 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if let json = attrs[.pinkhaUnknownStyles] as? String {
             styles.append(contentsOf: decodeUnknownStyles(json).map(InlineStyleFfi.unknown))
         }
-        spans.append(InlineTextFfi(content: text, styles: styles))
+        if mayJoin, let last = spans.last, last.styles == styles {
+            spans[spans.count - 1] = InlineTextFfi(content: last.content + text, styles: styles)
+        } else {
+            spans.append(InlineTextFfi(content: text, styles: styles))
+        }
     }
     return spans
 }

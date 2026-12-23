@@ -13,6 +13,9 @@ namespace pinkha {
     [Throws=PinkhaError]
     string? table_from_header(string line);
 
+    /// The tags of a text.
+    sequence<TagRangeFfi> tags_in_text(string text);
+
     /// A block's content as Markdown, to copy it.
     [Throws=PinkhaError]
     string content_markdown(string content_json);
@@ -421,6 +424,20 @@ dictionary SuperSearchResultsFfi {
     sequence<BlockSearchHitFfi> leaves_by_content;
     sequence<BookMetaFfi> books;
     sequence<ShelfMetaFfi> shelves;
+    sequence<TagFfi> tags;
+};
+
+/// A tag of the library and how many leaves have it.
+dictionary TagFfi {
+    string name;
+    u32 leaves;
+};
+
+/// Where a tag is in a text, in UTF-16 units.
+dictionary TagRangeFfi {
+    u32 start;
+    u32 length;
+    string name;
 };
 
 /// Summary of a completed import operation, returned to Swift.
@@ -891,6 +908,14 @@ interface PinkhaApi {
     /// snippets, books, shelves) with the leaf axis deduplicated.
     [Throws=PinkhaError]
     SuperSearchResultsFfi super_search(string query);
+
+    /// Every tag, parents of nested ones included, by name.
+    [Throws=PinkhaError]
+    sequence<TagFfi> list_tags();
+
+    /// The leaves that have a tag, or one nested in it.
+    [Throws=PinkhaError]
+    sequence<LeafMetaFfi> leaves_with_tag(string name);
 
     /// Lightweight metadata for a single leaf (no block tree).
     [Throws=PinkhaError]

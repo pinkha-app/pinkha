@@ -83,6 +83,7 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N14 | **Début de liste** : `list_start: 1` sur le premier élément d'une liste ≡ absent ; un début sur un bloc non numéroté ne compte pas | une liste commence à 1 toute seule |
 | N15 | **Titre sans lien ni image** : ne compte pas | rien ne le montrerait |
 | N16 | **Adresse nue** : `https://…`, `www.…` ou `a@b.org` dans un texte ≡ un lien vers elle-même | GFM en fait un lien, sans rien autour |
+| N17 | **`\#mot`** ≡ `#mot` quand le mot fait un tag | un tag est du texte (§ 25.2), et Pinkha a longtemps échappé ceux qu'on y tapait |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -2431,7 +2432,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 ### 24.3 Ce qui reste brut, et c'est voulu
 
 Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
-comme source : maths (`$x$`, `$$…$$`), commentaires `%%…%%`, `#tags`,
+comme source : maths (`$x$`, `$$…$$`), commentaires `%%…%%`,
 encadrés à titre ou pliables, statuts de tâche d'extension
 (`- [/]`), intégrations d'un titre ou d'un PDF. Mermaid et Dataview sont des
 blocs de code : modifiables, sans rendu.
@@ -2542,7 +2543,7 @@ Une affirmation[^1] et une autre[^source].
 101 exemples sur 695 :
 
 - le **HTML**, gardé brut (§ 24.3), qui en fait les trois quarts ;
-- ce que Pinkha et Obsidian lisent autrement : `#hashtag`, `[[…]]`, `![[…]]` ;
+- ce que Pinkha et Obsidian lisent autrement : `[[…]]`, `![[…]]` ;
 - les écarts voulus des §§ 24.4 et 24.5 (tableaux, listes) ;
 - trois adresses nues que CommonMark laisse en texte et que GFM lie ;
 - un appel de note sans sa note, que GFM laisse en texte ;
@@ -2572,3 +2573,20 @@ Une affirmation[^1] et une autre[^source].
 - La bande court sous les espaces intérieurs, s'arrête aux bords non blancs et
   ne passe pas la ligne. Relue de travers, elle s'écrit `<mark>` (§ 24.7).
 - Un texte qui commence par l'une de ces pastilles l'écrit `&#128308;`.
+
+### 25.2 Tags (#579)
+
+- **Un tag est du texte**, rien d'autre : `#idée`, `#travail/notes`, après un
+  blanc ou en début de ligne, pas seulement des chiffres. Ce qui en fait un se
+  décide à un seul endroit, `domain::tag`, que consultent la recherche, l'index
+  du vault et l'éditeur. Dans du code, un lien ou une source, il n'y en a pas.
+- **`\#mot` se lit `#mot`**, donc un tag. Pinkha échappait jusqu'ici tous ceux
+  qu'on tapait dans un vault : ils redeviennent des tags. Revers : un `\#mot`
+  voulu dans Obsidian en devient un aussi, dans Pinkha tout de suite, dans le
+  fichier quand le bloc est modifié.
+- La propriété `tags` (liste ou texte) compte comme ceux du texte ; Pinkha la
+  lit et ne l'écrit pas.
+- `#travail` trouve aussi `#travail/notes` ; un tag s'affiche comme il a été
+  écrit la première fois ; la casse ne compte pas.
+- Dans la recherche : la liste des tags tant que rien n'est tapé, puis ceux dont
+  le nom contient la requête ; `#nom` donne les feuilles qui l'ont.

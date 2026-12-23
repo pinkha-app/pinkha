@@ -114,6 +114,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         let start: Int
         var queryLength: Int
         var candidates: [MentionCandidate]
+        /// `@` for a leaf, `#` for a tag.
+        var trigger = "@"
     }
     var mentionSession: MentionSession?
     var toolbarHidden = false
@@ -376,6 +378,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             parent.onOpenFootnote?(label)
             return false
         }
+        if let name = TagLink.name(of: url) {
+            parent.onOpenTag?(name)
+            return false
+        }
         return true
     }
 
@@ -413,6 +419,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             if let label = FootnoteLink.label(of: url) {
                 return UIAction { [weak self] _ in self?.parent.onOpenFootnote?(label) }
             }
+            if let name = TagLink.name(of: url) {
+                return UIAction { [weak self] _ in self?.parent.onOpenTag?(name) }
+            }
             return UIAction { _ in
                 UIApplication.shared.open(url)
             }
@@ -433,6 +442,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             if !parent.isCode {
                 markMonospacedRuns(in: tv.textStorage)
                 rejoinPictures(in: tv.textStorage)
+                tv.textStorage.decorateTags()
             }
         }
 
@@ -547,7 +557,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// otherwise updates / closes an in-progress one based on the
     /// text the user added or removed after the `@`.
     private func offerMentionIfTriggered(_ tv: UITextView) {
-        guard parent.onMentionLookup != nil else { return }
+        guard parent.onMentionLookup != nil || parent.onTagLookup != nil else { return }
         if let session = mentionSession {
             updateMentionSession(session, in: tv)
         } else {
@@ -563,7 +573,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         let cursor = tv.selectedRange.location
         guard cursor > 0, cursor <= ns.length else { return }
         let prev = ns.substring(with: NSRange(location: cursor - 1, length: 1))
-        guard prev == "@" else { return }
+        guard prev == "@" || prev == "#" else { return }
         if cursor >= 2 {
             let before = ns.substring(with: NSRange(location: cursor - 2, length: 1))
             if let scalar = before.unicodeScalars.first,
@@ -571,11 +581,11 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                 return
             }
         }
-        guard let lookup = parent.onMentionLookup else { return }
-        let candidates = lookup()
+        let candidates = prev == "@" ? parent.onMentionLookup?() ?? []
+            : (parent.onTagLookup?() ?? []).map { MentionCandidate(id: $0, title: $0) }
         guard !candidates.isEmpty else { return }
         mentionSession = MentionSession(
-            start: cursor - 1, queryLength: 0, candidates: candidates,
+            start: cursor - 1, queryLength: 0, candidates: candidates, trigger: prev,
         )
         showMentions(candidates)
     }
@@ -596,7 +606,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         }
         // The character at the anchor must still be `@`.
         let atChar = ns.substring(with: NSRange(location: session.start, length: 1))
-        guard atChar == "@" else { endMentionSession(); return }
+        guard atChar == session.trigger else { endMentionSession(); return }
         let queryLength = cursor - session.start - 1
         // Whitespace inside the query closes the session (and leaves
         // the typed text in place — no replacement).
@@ -617,6 +627,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             start: session.start,
             queryLength: queryLength,
             candidates: session.candidates,
+            trigger: session.trigger,
         )
         showMentions(filtered)
     }
@@ -626,7 +637,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     private func showMentions(_ candidates: [MentionCandidate]) {
         let shown = Array(candidates.prefix(20))
         showSuggestionBar(
-            shown.map { .init(title: $0.title, symbol: "doc.text") },
+            shown.map { .init(title: $0.title, symbol: mentionSession?.trigger == "#" ? "number" : "doc.text") },
             highlighted: nil,
             onPick: { [weak self] index in
                 guard shown.indices.contains(index) else { return }
@@ -700,6 +711,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             location: start,
             length: min(1 + session.queryLength, storageLength - start)
         )
+        if session.trigger == "#" {
+            commitTag(candidate.title, in: replaceRange, of: tv)
+            return
+        }
         // `URL(string:)` only fails on a malformed string; the candidate
         // id is a UUID we just minted, so the primary path always works.
         // The fallback is paranoia — if it ever did fail we abort the
@@ -726,6 +741,20 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         tv.selectedRange = NSRange(location: newCursor, length: 0)
         save(spans(of: tv.attributedText))
         updateToolbar()
+        endMentionSession()
+        _ = tv.becomeFirstResponder()
+    }
+
+    /// The tag, and the blank that ends it: writing goes on after it.
+    private func commitTag(_ name: String, in range: NSRange, of tv: UITextView) {
+        var attrs = tv.typingAttributes
+        attrs[.link] = nil
+        tv.textStorage.replaceCharacters(in: range, with: NSAttributedString(string: "#\(name) ", attributes: attrs))
+        tv.textStorage.decorateTags()
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: range.location + (name as NSString).length + 2, length: 0)
+        tv.typingAttributes = attrs
+        save(spans(of: tv.attributedText))
         endMentionSession()
         _ = tv.becomeFirstResponder()
     }

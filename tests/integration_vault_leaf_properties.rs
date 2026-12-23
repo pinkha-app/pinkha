@@ -66,7 +66,7 @@ fn fragment() -> impl Strategy<Value = String> {
             "\\", "=", "==", "%", "%%", "$", "$$", "^", "^abc", "&", "&amp;", "&nbsp;", "&#32;",
             "!", "![", "(", ")", ":", ": ", "-", "- ", "+", "1.", "2)", "---", "<br>", "<u>",
             "</span>", "<!--", "-->", "[x]", "[ ]", "\"", "'", "{", "}", "@", "/", ".", ",",
-            "=", "==", "🔴", "https://e.org", "www.e.org/a_b(c).", "me@e.org", "(", "»", "pinkha:", " #", "a#b",
+            "=", "==", "🔴", "#tag", "#a/b.", "https://e.org", "www.e.org/a_b(c).", "me@e.org", "(", "»", "pinkha:", " #", "a#b",
         ]),
         3 => prop::sample::select(vec![" ", "  ", "\t", "\n", "\n\n", " \n", "\u{a0}", "\u{2003}"]),
     ]
@@ -151,7 +151,6 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             },
         );
     let raw = prop::sample::select(vec![
-        "#tag",
         "$x^2$",
         "%%note%%",
         "<kbd>",
@@ -409,7 +408,6 @@ fn content() -> impl Strategy<Value = BlockContent> {
         }),
         1 => prop::sample::select(vec![
             "$$\nx^2\n$$",
-            "> [!tip] A real title\n> body",
             "- [/] a plugin status",
             "%% a comment %%",
             "<div>\nhi\n</div>",

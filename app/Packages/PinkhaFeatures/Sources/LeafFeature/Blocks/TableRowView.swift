@@ -46,6 +46,8 @@ struct TableRowView: View {
         .environment(\.openURL, OpenURLAction { url in
             if let label = FootnoteLink.label(of: url) {
                 cb.onOpenFootnote?(label)
+            } else if let name = TagLink.name(of: url) {
+                cb.onOpenTag?(name)
             } else if url.scheme == "pinkha", url.host() == "leaf" {
                 cb.onOpenInternalLeaf?(url.lastPathComponent)
             } else {
@@ -149,6 +151,8 @@ struct TableRowView: View {
             alignment: uiAlignment(place.column),
             onOpenFootnote: cb.onOpenFootnote,
             onTypeFootnoteMark: cb.onTypeFootnoteMark,
+            onOpenTag: cb.onOpenTag,
+            onTagLookup: cb.onTagLookup,
             onSettleTyping: { spans in
                 save(spans, at: place)
                 cb.onEndUndoStep?()

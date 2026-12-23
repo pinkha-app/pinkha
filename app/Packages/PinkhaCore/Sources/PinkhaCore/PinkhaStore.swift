@@ -781,8 +781,13 @@ public final class PinkhaStore {
             leavesByTitle: results.leavesByTitle,
             leavesByContent: results.leavesByContent,
             books: results.books,
-            shelves: results.shelves
+            shelves: results.shelves,
+            tags: results.tags
         )
+    }
+
+    public func listTags() -> [TagFfi] {
+        (try? api?.listTags()) ?? []
     }
 
     /// Bundle of search results across every library surface. Empty
@@ -793,19 +798,22 @@ public final class PinkhaStore {
         public let leavesByContent: [BlockSearchHitFfi]
         public let books: [BookMetaFfi]
         public let shelves: [ShelfMetaFfi]
+        public let tags: [TagFfi]
 
         public var isEmpty: Bool {
             leavesByTitle.isEmpty
                 && leavesByContent.isEmpty
                 && books.isEmpty
                 && shelves.isEmpty
+                && tags.isEmpty
         }
 
         public static let empty = SuperSearchResults(
             leavesByTitle: [],
             leavesByContent: [],
             books: [],
-            shelves: []
+            shelves: [],
+            tags: []
         )
     }
 
