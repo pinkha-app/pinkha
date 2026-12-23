@@ -51,9 +51,13 @@ private struct LinkedBookPicker: View {
 
     var body: some View {
         List {
-            row(Text("No book"), id: nil)
-            ForEach(vm.linkableBooks, id: \.id) { book in
-                row(Text(book.shownTitle), id: book.id)
+            Section {
+                row(Text("No book"), id: nil)
+                ForEach(vm.linkableBooks, id: \.id) { book in
+                    row(Text(book.shownTitle), id: book.id)
+                }
+            } header: {
+                linkedFrom
             }
         }
         .navigationTitle(title)
@@ -79,6 +83,24 @@ private struct LinkedBookPicker: View {
             Text("“\(loop.leading)” already leads to “\(loop.reached)”: reading on would come back to where it started.")
         }
         .errorAlert(message: $vm.errorMessage)
+    }
+
+    /// The book being linked, which this list leaves out: without its name
+    /// the reader has to walk back to remember where they are. It reads as
+    /// one sentence with the row they pick.
+    private var linkedFrom: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(vm.shownTitle)
+                .font(.title2.weight(.bold))
+            Text(end == .next ? "is followed by" : "comes after")
+                .font(.body)
+        }
+        .foregroundStyle(.primary)
+        .textCase(nil)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("linked-from")
     }
 
     private func row(_ name: Text, id: String?) -> some View {

@@ -76,6 +76,24 @@ final class BookChainUITests: XCTestCase {
         XCTAssertTrue(leafTitle(title, in: app).waitForExistence(timeout: 5), "\(title) never showed")
     }
 
+    /// The list leaves out the book being linked, so the screen must name it.
+    func testThePickerNamesTheBookBeingLinked() {
+        let app = launch()
+        openSettings(of: "Volume Two", in: app)
+        for (name, words) in [("Next book", "Volume Two, is followed by"),
+                              ("Previous book", "Volume Two, comes after")] {
+            tap(entry(name, in: app), name)
+            let named = app.descendants(matching: .any)["linked-from"].firstMatch
+            XCTAssertTrue(named.waitForExistence(timeout: 5))
+            XCTAssertEqual(named.label, words)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+            app.navigationBars[name].buttons.firstMatch.tap()
+        }
+    }
+
     func testTheSwipeGoesOnIntoTheNextBookAndBack() {
         let app = launch()
         openSettings(of: "Volume One", in: app)

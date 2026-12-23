@@ -10525,6 +10525,40 @@
           }
         }
       }
+    },
+    "is followed by": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is followed by"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est suivi de"
+          }
+        }
+      }
+    },
+    "comes after": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "comes after"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vient après"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

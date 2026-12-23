@@ -63,6 +63,7 @@ public struct BookPropertiesSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .onAppear(perform: vm.loadBookLinks)
             .navigationTitle("Properties")
+            .navigationSubtitle(vm.shownTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
