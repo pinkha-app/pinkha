@@ -27,6 +27,9 @@ public enum BlockContentFfi: Codable, Equatable {
     /// (`bereshit/bereshit-1?v=1-3`); `passage` is the text last fetched,
     /// refreshed by `refreshLeafVerses` when the corpus changes.
     case verse(reference: String, passage: VersePassageFfi?)
+    /// The text of a footnote; its marks in the leaf name it by `label`.
+    /// Mirrors Rust `BlockContent::Footnote`.
+    case footnote(label: String, text: [InlineTextFfi])
     /// Mirrors Rust `BlockContent::Table`.
     case table(TableFfi)
     /// Markdown Pinkha does not interpret (a titled callout, a math
@@ -40,7 +43,7 @@ public enum BlockContentFfi: Codable, Equatable {
     case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Raw
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -57,6 +60,7 @@ public enum BlockContentFfi: Codable, Equatable {
         let pixels: Int?
     }
     private struct PayloadVerse:   Codable { let reference: String; let passage: VersePassageFfi? }
+    private struct PayloadFootnote: Codable { let label: String; let text: [InlineTextFfi] }
     private struct PayloadRaw:     Codable { let markdown: String }
 
     public init(from decoder: Decoder) throws {
@@ -88,6 +92,7 @@ public enum BlockContentFfi: Codable, Equatable {
         }
         if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
         if let v = try? c.decode(TableFfi.self,        forKey: .Table)            { self = .table(v); return }
+        if let v = try? c.decode(PayloadFootnote.self, forKey: .Footnote)         { self = .footnote(label: v.label, text: v.text); return }
         if let v = try? c.decode(PayloadRaw.self,      forKey: .Raw)              { self = .raw(markdown: v.markdown); return }
         // A newer variant, or a known one whose payload changed shape: keep
         // the JSON rather than make the whole leaf unreadable.
@@ -136,6 +141,9 @@ public enum BlockContentFfi: Codable, Equatable {
             try c.encode(PayloadVerse(reference: reference, passage: passage), forKey: .Verse)
         case .table(let table):
             var c = encoder.container(keyedBy: K.self); try c.encode(table, forKey: .Table)
+        case .footnote(let label, let text):
+            var c = encoder.container(keyedBy: K.self)
+            try c.encode(PayloadFootnote(label: label, text: text), forKey: .Footnote)
         case .raw(let markdown):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadRaw(markdown: markdown), forKey: .Raw)
@@ -155,6 +163,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem(let s):  return s.map(\.content).joined()
         case .code(_, let t):           return t
         case .image(_, let s, _):       return s.map(\.content).joined()
+        case .footnote(_, let s):       return s.map(\.content).joined()
         case .table(let table):
             return table.rows.map { $0.map { $0.map(\.content).joined() }.joined(separator: "\t") }
                 .joined(separator: "\n")
@@ -175,6 +184,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .bulletedListItem(let s):  return s
         case .numberedListItem(let s):  return s
         case .image(_, let s, _):       return s
+        case .footnote(_, let s):       return s
         case .code(_, let text):        return text.isEmpty ? [] : [InlineTextFfi(content: text, styles: [])]
         default:                        return []
         }
@@ -187,7 +197,7 @@ public enum BlockContentFfi: Codable, Equatable {
         switch self {
         case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem, .code:
             return true
-        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .table, .raw, .unknown:
+        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .table, .footnote, .raw, .unknown:
             return false
         }
     }
@@ -242,6 +252,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem:         return .numberedListItem(spans)
         case .image(let f, _, let w):   return .image(file: f, caption: spans, width: w)
         case .code(let language, _):    return .code(language: language, text: newText)
+        case .footnote(let label, _):   return .footnote(label: label, text: spans)
         default:                        return self
         }
     }
@@ -256,6 +267,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .bulletedListItem:         return .bulletedListItem(spans)
         case .numberedListItem:         return .numberedListItem(spans)
         case .image(let f, _, let w):   return .image(file: f, caption: spans, width: w)
+        case .footnote(let label, _):   return .footnote(label: label, text: spans)
         case .code(let language, _):
             return .code(language: language, text: spans.map(\.content).joined())
         default:                        return self

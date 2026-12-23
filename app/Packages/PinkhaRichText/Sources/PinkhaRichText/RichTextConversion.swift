@@ -24,6 +24,12 @@ public func spansToAttributed(
         ?? .label
     let result = NSMutableAttributedString()
     for span in spans {
+        if let label = span.footnoteLabel {
+            result.append(NSAttributedString(
+                string: span.content,
+                attributes: footnoteMarkAttributes(label, base: police, foreground: defaultForeground)))
+            continue
+        }
         var isBold   = false
         var isItalic = false
         var isRaw    = false
@@ -42,6 +48,7 @@ public func spansToAttributed(
             case .code:              isCode = true
             case .image(let url):    attrs[.pinkhaImage] = url
             case .title(let title):  attrs[.pinkhaTitle] = title
+            case .footnote:          break // Drawn above, whole.
             case .unknown(let json): unknownStyles.append(json)
             }
         }
@@ -88,6 +95,7 @@ public func displayedText(_ spans: [InlineTextFfi], font: UIFont, foreground: Co
         piece.backgroundColor = (attrs[.backgroundColor] as? UIColor).map { Color(uiColor: $0) }
         if attrs[.underlineStyle] != nil { piece.underlineStyle = .single }
         if attrs[.strikethroughStyle] != nil { piece.strikethroughStyle = .single }
+        if let offset = attrs[.baselineOffset] as? CGFloat { piece.baselineOffset = offset }
         if let url = attrs[.link] as? URL {
             piece.link = url
             piece.underlineStyle = .single
@@ -109,6 +117,10 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
     attrStr.enumerateAttributes(in: NSRange(location: 0, length: attrStr.length)) { attrs, range, _ in
         let text = (attrStr.string as NSString).substring(with: range)
         guard !text.isEmpty else { return }
+        if let label = attrs[.pinkhaFootnote] as? String {
+            spans.append(InlineTextFfi(content: text, styles: [.footnote(label)]))
+            return
+        }
         var styles: [InlineStyleFfi] = []
         let fontTraits = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
         let boldCustom = (attrs[.pinkhaBold] as? Bool) == true
@@ -136,6 +148,14 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         spans.append(InlineTextFfi(content: text, styles: styles))
     }
     return spans
+}
+
+public extension InlineTextFfi {
+    /// The label, when the run is the mark of a footnote.
+    var footnoteLabel: String? {
+        for case .footnote(let label) in styles { return label }
+        return nil
+    }
 }
 
 // ── Raw and unknown runs ──────────────────────────────────────────────────────

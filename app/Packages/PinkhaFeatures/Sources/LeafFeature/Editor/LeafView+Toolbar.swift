@@ -496,6 +496,10 @@ extension LeafView {
     /// Every "add a block" entry point lands here. An image needs a source
     /// first, so it opens the source dialog instead of an empty block.
     func insertBlock(_ type: NewBlockType) {
+        if type == .footnote {
+            vm.addFootnote(in: vm.activeBlockId)
+            return
+        }
         guard type == .image || type == .verse else {
             vm.addBlock(type: type, afterId: vm.activeBlockId)
             return

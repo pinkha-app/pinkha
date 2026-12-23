@@ -69,6 +69,10 @@ public struct RichTextEditor: UIViewRepresentable {
     /// Offered what is pasted, before the text view takes it. `true` when it
     /// became blocks of its own.
     var onPasteText: ((String) -> Bool)? = nil
+    /// A tap on the mark of a footnote, by its label.
+    var onOpenFootnote: ((String) -> Void)? = nil
+    /// A mark was just typed. `nil` where a note cannot be marked (a title).
+    var onTypeFootnoteMark: ((String) -> Void)? = nil
     /// Ends an undo step on the text as typed, before a shortcut changes it.
     /// `nil` where the text cannot hold inline styles (a title): inline
     /// shortcuts then stay literal.
@@ -169,6 +173,8 @@ public struct RichTextEditor: UIViewRepresentable {
         onReturn: (() -> Void)? = nil,
         alignment: NSTextAlignment? = nil,
         onPasteText: ((String) -> Bool)? = nil,
+        onOpenFootnote: ((String) -> Void)? = nil,
+        onTypeFootnoteMark: ((String) -> Void)? = nil,
         onSettleTyping: (([InlineTextFfi]) -> Void)? = nil,
         slashCommands: [SlashCommand] = [],
         onSlashCommand: ((SlashPick) -> Void)? = nil,
@@ -209,6 +215,8 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onReturn = onReturn
         self.alignment = alignment
         self.onPasteText = onPasteText
+        self.onOpenFootnote = onOpenFootnote
+        self.onTypeFootnoteMark = onTypeFootnoteMark
         self.onSettleTyping = onSettleTyping
         self.slashCommands = slashCommands
         self.onSlashCommand = onSlashCommand

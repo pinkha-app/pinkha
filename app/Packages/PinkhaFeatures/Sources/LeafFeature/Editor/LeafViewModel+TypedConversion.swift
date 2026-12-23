@@ -41,6 +41,9 @@ public extension LeafViewModel {
         switch type {
         case .image, .verse:
             removeSlashQuery(from: id, pick: pick)
+        case .footnote:
+            guard settleTyping(id: id, typed: pick.typed) else { return }
+            addFootnote(in: id, spans: pick.remaining, caret: pick.caret)
         case .divider where keepsText:
             removeSlashQuery(from: id, pick: pick)
             guard let dividerId = addBlock(type: .divider, afterId: id) else { return }

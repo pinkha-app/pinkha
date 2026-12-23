@@ -39,6 +39,8 @@ public extension NSAttributedString.Key {
     static let pinkhaImage = NSAttributedString.Key("com.pinkha.image")
     /// The title of the link or picture a run is.
     static let pinkhaTitle = NSAttributedString.Key("com.pinkha.title")
+    /// The label of the footnote a run is the mark of.
+    static let pinkhaFootnote = NSAttributedString.Key("com.pinkha.footnote")
     /// Styles this build does not know, as a JSON array string. A string
     /// (not a Swift array) so that UIKit compares runs by value and keeps
     /// equal neighbours together.
@@ -67,6 +69,37 @@ func runFont(_ attrs: [NSAttributedString.Key: Any], base: UIFont, bold: Bool, i
     let isMonospaced = attrs[.pinkhaRaw] != nil || attributesAreCode(attrs, baseFont: base)
     return isMonospaced ? monospacedRunFont(base, bold: bold)
                         : fontWithTraits(base, bold: bold, italic: italic)
+}
+
+// ── Footnote marks ────────────────────────────────────────────────────────────
+
+/// Where a mark leads: `pinkha://footnote/<label>`.
+public enum FootnoteLink {
+    static let host = "footnote"
+
+    public static func url(for label: String) -> URL? {
+        label.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+            .flatMap { URL(string: "pinkha://\(host)/\($0)") }
+    }
+
+    public static func label(of url: URL) -> String? {
+        guard url.scheme == "pinkha", url.host() == host else { return nil }
+        let label = url.path(percentEncoded: false).dropFirst()
+        return label.isEmpty ? nil : String(label)
+    }
+}
+
+/// Raised, and only a little smaller than the text: a mark has to be read,
+/// and to be hit with a finger.
+func footnoteMarkAttributes(_ label: String, base: UIFont, foreground: UIColor) -> [NSAttributedString.Key: Any] {
+    var attrs: [NSAttributedString.Key: Any] = [
+        .font: fontWithTraits(base, bold: true, italic: false).withSize(base.pointSize * 0.85),
+        .baselineOffset: base.pointSize * 0.25,
+        .foregroundColor: foreground,
+        .pinkhaFootnote: label,
+    ]
+    attrs[.link] = FootnoteLink.url(for: label)
+    return attrs
 }
 
 // ── Font utilities ────────────────────────────────────────────────────────────

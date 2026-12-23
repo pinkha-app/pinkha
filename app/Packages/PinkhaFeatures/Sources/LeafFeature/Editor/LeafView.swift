@@ -83,6 +83,9 @@ public struct LeafView: View {
     /// blurred + dimmed. Cleared on the first user interaction (tap or
     /// scroll) so editing resumes naturally.
     @State var spotlightBlockId: String? = nil
+    /// A block to bring on screen, asked from inside the leaf (a footnote and
+    /// its mark). Counted, so that asking twice for the same one works.
+    @State var requestedBlock: BlockRequest? = nil
     /// Locks the auto-spotlight to the very first scroll movement we
     /// initiated — without this, the programmatic `proxy.scrollTo` below
     /// would itself trigger the "user scrolled, drop the spotlight" path.
@@ -227,14 +230,11 @@ public struct LeafView: View {
                         .task(id: scrollToBlockId) {
                             guard let target = scrollToBlockId else { return }
                             try? await Task.sleep(for: .milliseconds(350))
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                proxy.scrollTo(target, anchor: .center)
-                            }
-                            try? await Task.sleep(for: .milliseconds(150))
-                            withAnimation(.easeInOut(duration: 0.35)) {
-                                spotlightBlockId = target
-                                spotlightArmedAt = Date()
-                            }
+                            await bringOnScreen(target, with: proxy)
+                        }
+                        .task(id: requestedBlock) {
+                            guard let target = requestedBlock?.id else { return }
+                            await bringOnScreen(target, with: proxy)
                         }
                     overlayButtons
                 }
@@ -244,6 +244,26 @@ public struct LeafView: View {
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
         // Read by `LeafPager` to paint around the page it turns.
         .preference(key: LeafPageSurfaceKey.self, value: pageSurface)
+    }
+
+    /// Scrolls to a block and lights it up.
+    private func bringOnScreen(_ target: String, with proxy: ScrollViewProxy) async {
+        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .center) }
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            spotlightBlockId = target
+            spotlightArmedAt = Date()
+        }
+    }
+
+    /// `nil` when a mark has no note, or a note no mark: felt, not silent.
+    func showBlock(_ block: EditableBlock?) {
+        guard let block else {
+            Haptic.warning()
+            return
+        }
+        requestedBlock = BlockRequest(id: block.id, count: (requestedBlock?.count ?? 0) + 1)
     }
 
     /// Restores the system brightness when the reader sheet closes, so a

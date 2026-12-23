@@ -321,11 +321,13 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
     case image(String)
     /// The title of the link or of the picture the run is.
     case title(String)
+    /// The mark of the footnote with this label, which is the run's text too.
+    case footnote(String)
     /// A style this build does not know, kept as the JSON it arrived in so
     /// that saving the run writes it back unchanged.
     case unknown(JSONValueFfi)
 
-    private enum K: String, CodingKey { case Bold, Italic, Underline, Strikethrough, Color, Link, Image, Title }
+    private enum K: String, CodingKey { case Bold, Italic, Underline, Strikethrough, Color, Link, Image, Title, Footnote }
 
     public init(from decoder: Decoder) throws {
         // Unit variants are serialized as plain strings by serde.
@@ -346,6 +348,7 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
             if let v = try? c.decode(String.self, forKey: .Link)  { self = .link(v);  return }
             if let v = try? c.decode(String.self, forKey: .Image) { self = .image(v); return }
             if let v = try? c.decode(String.self, forKey: .Title) { self = .title(v); return }
+            if let v = try? c.decode(String.self, forKey: .Footnote) { self = .footnote(v); return }
         }
         // A style from a newer core must not make the whole leaf unreadable.
         self = .unknown(try JSONValueFfi.unknownVariant(from: decoder, of: "InlineStyle"))
@@ -360,6 +363,7 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
         case .color(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Color)
         case .link(let v):  var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Link)
         case .image(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Image)
+        case .footnote(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Footnote)
         case .title(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Title)
         case .raw:          var c = encoder.singleValueContainer(); try c.encode("Raw")
         case .code:         var c = encoder.singleValueContainer(); try c.encode("Code")

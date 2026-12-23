@@ -71,6 +71,10 @@ public struct BlockCallbacks {
     /// A cell of a table being typed in, with the whole table.
     public var onSaveTable: ((TableFfi) -> Void)? = nil
     public var onEndUndoStep: (() -> Void)? = nil
+    /// From a mark to its note, and from a note to its first mark.
+    public var onOpenFootnote: ((String) -> Void)? = nil
+    public var onOpenFootnoteMark: ((String) -> Void)? = nil
+    public var onTypeFootnoteMark: ((String) -> Void)? = nil
     /// A paste in the block. `true` when it became blocks of its own.
     public var onPasteText: ((String) -> Bool)? = nil
     /// The block last written in: a table shows its tools there only.
@@ -187,6 +191,8 @@ public struct BlockTextEditor: View {
             onConvert: convertible ? cb.onConvertTyped : nil,
             isCode: isCode,
             onPasteText: convertible ? cb.onPasteText : nil,
+            onOpenFootnote: cb.onOpenFootnote,
+            onTypeFootnoteMark: isCode ? nil : cb.onTypeFootnoteMark,
             onSettleTyping: isCode ? nil : cb.onSettleTyping,
             slashCommands: convertible && cb.onSlashCommand != nil ? NewBlockType.slashCommands : [],
             onSlashCommand: cb.onSlashCommand,
@@ -246,6 +252,8 @@ func blockContent(for type: NewBlockType,
         var table = TableFfi.blank()
         table[0, 0] = spans
         return .table(table)
+    // Same as an image: `addFootnote` puts it at the end of the leaf.
+    case .footnote: return .text(spans)
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
@@ -294,7 +302,7 @@ private extension InlineTextFfi {
 /// Which editable row `BlockRowView` builds. A block going from one to another
 /// gets a new view; within one (heading 1 to 2) it keeps the same.
 enum BlockRowKind: Equatable {
-    case text, heading, quote, callout, todo, bulleted, numbered, code, table, other
+    case text, heading, quote, callout, todo, bulleted, numbered, code, table, footnote, other
 
     init(_ content: BlockContentFfi) {
         switch content {
@@ -306,6 +314,7 @@ enum BlockRowKind: Equatable {
         case .numberedListItem:   self = .numbered
         case .code:               self = .code
         case .table:              self = .table
+        case .footnote:           self = .footnote
         default:                  self = .other
         }
     }
@@ -361,6 +370,9 @@ public struct BlockRowView: View {
             case .table(let table):
                 TableRowView(blockId: block.id, table: table, blockColor: block.color,
                              autoFocusId: $autoFocusId, cb: cb)
+            case .footnote(let label, _):
+                FootnoteRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                                label: label, cb: cb)
             case .leaf(let id):
                 ChildLeafRowView(childLeafId: id, cb: cb)
             case .embed(let url):

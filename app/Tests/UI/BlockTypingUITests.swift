@@ -143,6 +143,19 @@ final class BlockTypingUITests: XCTestCase {
         XCTAssertTrue(marker(app, "13."), "the list goes on from there")
     }
 
+    func testAFootnoteIsWrittenAndItsMarkLeadsToIt() {
+        let app = openEmptyBlock()
+        app.typeText("A claim /footnote")
+        app.typeText("\n")
+        XCTAssertTrue(blockText(app, is: ""), "writing goes on in the note")
+        app.typeText("Its source.")
+        XCTAssertTrue(blockText(app, is: "Its source."))
+        attach(app, "footnote")
+        let label = app.buttons.byLabel("Footnote 1")
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'A claim'")).firstMatch.exists)
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")

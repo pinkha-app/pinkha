@@ -69,7 +69,7 @@ extension BlockContentFfi {
             return true
         // An image's spans are its caption: text merged in would silently
         // become one. In code it would lose its styles and become code.
-        case .image, .code:
+        case .image, .code, .footnote:
             return false
         case .divider, .breadcrumb, .book, .leaf, .embed, .verse, .table, .raw, .unknown:
             return false

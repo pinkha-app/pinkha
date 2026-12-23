@@ -28,6 +28,8 @@ public extension LeafViewModel {
             case .numbered: content = .numberedListItem([])
             case .code:     content = .code(language: "", text: "")
             case .table:    content = .table(.blank())
+            // A note comes with its mark: `addFootnote(in:)`.
+            case .footnote: return nil
             case .divider:  content = .divider
             // Images come with a file: `addImage(_:afterId:)`.
             case .image:    return nil

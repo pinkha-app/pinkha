@@ -368,6 +368,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             parent.onOpenInternalLeaf?(String(uuid))
             return false
         }
+        if let label = FootnoteLink.label(of: url) {
+            parent.onOpenFootnote?(label)
+            return false
+        }
         return true
     }
 
@@ -401,6 +405,9 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                 return UIAction { [weak self] _ in
                     self?.parent.onOpenInternalLeaf?(uuid)
                 }
+            }
+            if let label = FootnoteLink.label(of: url) {
+                return UIAction { [weak self] _ in self?.parent.onOpenFootnote?(label) }
             }
             return UIAction { _ in
                 UIApplication.shared.open(url)
@@ -445,6 +452,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // — no popups, no extra keystrokes — and round-trips back to
         // `InlineStyle::Link(String)` via `attributedToSpans`.
         if convertTypedInlineCode(tv, previousText: previousText) || convertTypedLink(tv, previousText: previousText)
+            || convertTypedFootnoteMark(tv, previousText: previousText)
             || linkifyWordEndingAtCursor(tv) {
             currentSpans = spans(of: tv.attributedText)
         }
@@ -835,6 +843,24 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         knownText = tv.text ?? ""
         tv.selectedRange = NSRange(location: typed.whole.location + replacement.length, length: 0)
         tv.typingAttributes = outside
+        return true
+    }
+
+    /// Turns `[^1]`, its bracket just typed, into the mark of a footnote.
+    private func convertTypedFootnoteMark(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, let onMark = parent.onTypeFootnoteMark, tv.markedTextRange == nil,
+              let typed = typedFootnoteMark(previous: previousText, current: tv.text ?? "",
+                                            caret: tv.selectedRange.location) else { return false }
+        settle(spans(of: tv.attributedText))
+        let foreground = parent.blockColor.map(uiColorFromName) ?? parent.themeForegroundColor ?? .label
+        let mark = NSAttributedString(string: typed.label, attributes: footnoteMarkAttributes(
+            typed.label, base: parent.baseFont, foreground: foreground))
+        let outside = tv.typingAttributes
+        tv.textStorage.replaceCharacters(in: typed.whole, with: mark)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: typed.whole.location + mark.length, length: 0)
+        tv.typingAttributes = outside
+        onMark(typed.label)
         return true
     }
 

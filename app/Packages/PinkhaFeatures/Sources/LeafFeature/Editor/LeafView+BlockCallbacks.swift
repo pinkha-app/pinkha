@@ -245,6 +245,9 @@ public extension LeafView {
             onPasteText: { text in vm.pasteBlocks(text, at: block.id) },
             isActive: vm.activeBlockId == block.id,
             isReadOnly: vm.locked || isSelecting,
+            onOpenFootnote: { label in showBlock(vm.note(for: label)) },
+            onOpenFootnoteMark: { label in showBlock(vm.firstMark(of: label)) },
+            onTypeFootnoteMark: { label in vm.addNoteIfMissing(for: label) },
             onSettleTyping: { spans in vm.settleTyping(id: block.id, typed: spans) },
             takesKeyboardOnEntry: vm.keyboardHandoverId == block.id,
             onSlashCommand: { pick in

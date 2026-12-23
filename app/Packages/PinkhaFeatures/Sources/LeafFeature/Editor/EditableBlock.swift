@@ -43,6 +43,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     case bulleted = "Bulleted list", numbered = "Numbered list"
     case code = "Code block"
     case table = "Table"
+    case footnote = "Footnote"
     case divider = "Divider"
     case image = "Image"
     case verse = "ONT Bible verse"
@@ -68,6 +69,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .numbered: return "Numbered list"
         case .code:     return "Code block"
         case .table:    return "Table"
+        case .footnote: return "Footnote"
         case .divider:  return "Divider"
         case .image:    return "Image"
         case .verse:    return "La Bible ONT"
@@ -89,6 +91,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .numbered: return "list.number"
         case .code:     return "chevron.left.forwardslash.chevron.right"
         case .table:    return "tablecells"
+        case .footnote: return "textformat.superscript"
         case .divider:  return "minus"
         case .image:    return "photo"
         case .verse:    return "book.closed"
@@ -112,7 +115,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return .bulleted
         case .numbered: return .numbered
         case .code:     return .code
-        case .divider, .image, .verse, .table: return nil
+        case .divider, .image, .verse, .table, .footnote: return nil
         }
     }
 

@@ -121,7 +121,7 @@ extension RichTextEditorCoordinator {
                 m.addAttribute(.link, value: resolved, range: range)
             }
         // Never offered by the toolbar: they come from the file, not the user.
-        case .image, .title, .raw, .unknown:
+        case .image, .title, .footnote, .raw, .unknown:
             return
         }
 

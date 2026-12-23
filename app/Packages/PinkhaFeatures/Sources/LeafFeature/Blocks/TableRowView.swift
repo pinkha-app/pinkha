@@ -42,6 +42,17 @@ struct TableRowView: View {
         .padding(.vertical, 6)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .onAppear(perform: takeFocusIfAsked)
+        // A link in a drawn cell is SwiftUI's to open: ours stay in the app.
+        .environment(\.openURL, OpenURLAction { url in
+            if let label = FootnoteLink.label(of: url) {
+                cb.onOpenFootnote?(label)
+            } else if url.scheme == "pinkha", url.host() == "leaf" {
+                cb.onOpenInternalLeaf?(url.lastPathComponent)
+            } else {
+                return .systemAction
+            }
+            return .handled
+        })
         .onChange(of: autoFocusId) { takeFocusIfAsked() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Table, \(table.rows.count) rows, \(table.columnCount) columns"))
@@ -136,6 +147,8 @@ struct TableRowView: View {
             onSaveSpans: { save($0, at: place) },
             onReturn: { goToNext(after: place) },
             alignment: uiAlignment(place.column),
+            onOpenFootnote: cb.onOpenFootnote,
+            onTypeFootnoteMark: cb.onTypeFootnoteMark,
             onSettleTyping: { spans in
                 save(spans, at: place)
                 cb.onEndUndoStep?()

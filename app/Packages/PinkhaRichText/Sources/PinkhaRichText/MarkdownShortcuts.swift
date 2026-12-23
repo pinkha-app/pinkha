@@ -70,6 +70,19 @@ func typedInlineCodeRange(previous: String, current: String, caret: Int) -> NSRa
     return NSRange(location: open, length: close - open + 1)
 }
 
+/// The mark `[^label]` that going from `previous` to `current` closed by
+/// typing `]`.
+func typedFootnoteMark(previous: String, current: String, caret: Int) -> (whole: NSRange, label: String)? {
+    let text = current as NSString
+    let close = caret - 1
+    guard close > 2, close < text.length, text.character(at: close) == 0x5D,
+          text.replacingCharacters(in: NSRange(location: close, length: 1), with: "") == previous,
+          let pattern = try? NSRegularExpression(pattern: #"\[\^([^\s\[\]]+)\]$"#),
+          let match = pattern.firstMatch(in: text.substring(to: caret), range: NSRange(location: 0, length: caret))
+    else { return nil }
+    return (match.range, text.substring(with: match.range(at: 1)))
+}
+
 /// `[text](url)` or `![text](url)`, as typed (UTF-16 ranges).
 struct TypedMarkdownLink: Equatable {
     let whole: NSRange
