@@ -100,8 +100,8 @@ p,li,.callout-text,blockquote{{text-align:{align};hyphens:{hyphens}}}\
 .icon{{font-size:3.2rem;line-height:1;margin:0 0 .75rem}}\
 .icon-image{{width:4rem;height:4rem;object-fit:cover;border-radius:.6rem}}\
 h1,h2,h3,h4,h5,h6{{line-height:1.25;font-weight:{strong_weight};margin:calc(var(--gap) + .6em) 0 var(--gap)}}\
-h1.title{{font-size:2.1em;margin-top:0}}h2{{font-size:1.6em}}h3{{font-size:1.32em}}h4{{font-size:1.12em}}\
-h5{{font-size:1.05em}}h6{{font-size:1em}}h6.level-6{{font-style:italic}}\
+h1.title{{font-size:2.3em;margin-top:0}}h2{{font-size:2em}}h3{{font-size:1.75em}}h4{{font-size:1.52em}}\
+h5{{font-size:1.32em}}h6{{font-size:1.15em}}h6.level-6{{font-size:1em}}\
 p,ul,ol,blockquote,pre,figure,hr,.callout,.verse,.placeholder,.subpage,.embed,.raw{{margin:0 0 var(--gap)}}\
 ul,ol{{padding-inline-start:1.6em}}li{{margin:0 0 calc(var(--gap) / 2)}}li::marker{{color:var(--muted)}}\
 li>ul,li>ol{{margin:calc(var(--gap) / 2) 0 0}}\
