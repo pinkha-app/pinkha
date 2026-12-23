@@ -21,6 +21,8 @@ struct LeafBlockRow<Accessory: View>: View {
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
     let cb: BlockCallbacks
+    /// The block's number when it is a numbered item (`numberedListOrdinal`).
+    var ordinal: Int? = nil
     /// False renders the block as a locked leaf does: no placeholder in an
     /// empty block, nothing editable.
     let editable: Bool
@@ -36,7 +38,8 @@ struct LeafBlockRow<Accessory: View>: View {
         HStack(alignment: .center, spacing: 10) {
             accessory
             BlockRowView(block: $block, autoFocusId: $autoFocusId,
-                         autoFocusOffset: $autoFocusOffset, cb: cb, offersMenu: offersMenu)
+                         autoFocusOffset: $autoFocusOffset, ordinal: ordinal, cb: cb,
+                         offersMenu: offersMenu)
                 .disabled(!editable)
                 .allowsHitTesting(interactive)
                 .frame(maxWidth: .infinity, alignment: .leading)

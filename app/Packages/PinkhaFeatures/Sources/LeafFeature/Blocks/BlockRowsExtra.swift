@@ -178,7 +178,7 @@ public struct TodoRowView: View {
                            placeholder: "To do…",
                            baseFont: typography.resolvedFont(theme: theme, size: baseSize),
                            extraAttrs: mergedAttrs,
-                           convertible: false, cb: cb)
+                           cb: cb)
         }
         .padding(.vertical, 2)
     }

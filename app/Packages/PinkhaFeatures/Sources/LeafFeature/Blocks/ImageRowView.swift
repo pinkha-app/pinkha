@@ -178,6 +178,9 @@ struct ImageRowView: View {
                                placeholder: String(localized: "Add a caption…"),
                                baseFont: typography.resolvedFont(theme: theme, size: size),
                                extraAttrs: nil,
+                               // `# ` in a caption would turn the image
+                               // into a heading, and lose the picture.
+                               convertible: false,
                                cb: cb,
                                onFocusChange: { focused in if !focused { captionRequested = false } })
             .foregroundStyle(.secondary)

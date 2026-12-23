@@ -2,68 +2,92 @@ import PinkhaFFI
 
 // ── Markdown shortcuts ────────────────────────────────────────────────────────
 
-/// Converts a markdown shortcut found at the START of `text` into its
-/// `BlockContentFfi` equivalent. Whatever follows the shortcut prefix
-/// is preserved as a single plain-text inline span so a "# title" or
-/// "> quote with content already typed" conversion keeps the words
-/// the user has written. Inline styles on the trailing text aren't
-/// preserved by this layer — the editor re-syncs from spans after
-/// the convert, and bold/italic that were applied past the shortcut
-/// are turned back to plain text.
-///
-/// `"---"` is the one exception: it only matches as a whole-line
-/// shortcut and produces a `.divider` with no carry-over content.
-///
-/// Pure function — independently testable without a UI layer.
-public func markdownShortcut(for text: String) -> BlockContentFfi? {
-    // Whole-line shortcuts (no trailing content)
-    if text == "---" { return .divider }
+/// Every shortcut that opens a block, longest first where one starts another
+/// (`### ` before `# `). README and CLAUDE.md list the same ones.
+private let prefixShortcuts: [(prefix: String, build: @Sendable ([InlineTextFfi]) -> BlockContentFfi)] = [
+    ("### ", { .heading(level: 3, text: $0) }),
+    ("## ",  { .heading(level: 2, text: $0) }),
+    ("# ",   { .heading(level: 1, text: $0) }),
+    ("> ",   { .quote(icon: "", text: $0) }),
+    ("!! ",  { .quote(icon: "💡", text: $0) }),
+    ("[ ] ", { .todo(done: false, text: $0) }),
+    ("[] ",  { .todo(done: false, text: $0) }),
+    ("- ",   { .bulletedListItem($0) }),
+    ("* ",   { .bulletedListItem($0) }),
+    // Only 1: the number shown is the item's place in its list, so "3. "
+    // could turn into "1." under the user's eyes.
+    ("1. ",  { .numberedListItem($0) }),
+    ("1) ",  { .numberedListItem($0) }),
+]
 
-    // Prefix shortcuts — listed longest-first so "## " wins over "# "
-    // when the user types `### `.
-    let prefixes: [(prefix: String, build: ([InlineTextFfi]) -> BlockContentFfi)] = [
-        ("### ", { .heading(level: 3, text: $0) }),
-        ("## ",  { .heading(level: 2, text: $0) }),
-        ("# ",   { .heading(level: 1, text: $0) }),
-        ("> ",   { .quote(icon: "", text: $0) }),
-        ("!! ",  { .quote(icon: "💡", text: $0) }),
-        ("[ ] ", { .todo(done: false, text: $0) }),
-        ("[] ",  { .todo(done: false, text: $0) }),
-    ]
-    for (prefix, build) in prefixes where text.hasPrefix(prefix) {
-        let trailing = String(text.dropFirst(prefix.count))
-        let spans: [InlineTextFfi] = trailing.isEmpty
-            ? []
-            : [InlineTextFfi(content: trailing, styles: [])]
-        return build(spans)
+private let dividerShortcut = "---"
+
+/// Three hyphens and nothing else, as typed or as iOS smart punctuation
+/// rewrites them while they are typed: `--` becomes `—` before the third.
+private func isDividerShortcut(_ text: String) -> Bool {
+    let hyphensPerDash: [Character: Int] = ["-": 1, "–": 2, "—": 2]
+    guard text.count <= dividerShortcut.count else { return false }
+    var hyphens = 0
+    for character in text {
+        guard let count = hyphensPerDash[character] else { return false }
+        hyphens += count
     }
-    return nil
+    return hyphens == dividerShortcut.count
 }
 
-/// Styled-spans variant of `markdownShortcut(for:)`. Identical
-/// prefix-matching logic, but the trailing content keeps its inline
-/// styles (bold, italic, color, …) instead of being flattened to a
-/// single plain span. The editor calls this from `textViewDidChange`
-/// with the just-extracted `attributedToSpans(...)` so a conversion
-/// like `# **Hello**` → H1 with the bold preserved.
-public func markdownShortcut(for text: String,
-                      spans: [InlineTextFfi]) -> BlockContentFfi? {
-    if text == "---" { return .divider }
+/// The shortcut `text` starts with. A no-break space counts as a space: some
+/// keyboards insert one after punctuation.
+private func shortcutPrefix(of text: String) -> String? {
+    if isDividerShortcut(text) { return dividerShortcut }
+    let longest = 4
+    let head = String(text.prefix(longest).map { "\u{00A0}\u{202F}".contains($0) ? " " : $0 })
+    return prefixShortcuts.first { head.hasPrefix($0.prefix) }?.prefix
+}
 
-    let prefixes: [(prefix: String, build: ([InlineTextFfi]) -> BlockContentFfi)] = [
-        ("### ", { .heading(level: 3, text: $0) }),
-        ("## ",  { .heading(level: 2, text: $0) }),
-        ("# ",   { .heading(level: 1, text: $0) }),
-        ("> ",   { .quote(icon: "", text: $0) }),
-        ("!! ",  { .quote(icon: "💡", text: $0) }),
-        ("[ ] ", { .todo(done: false, text: $0) }),
-        ("[] ",  { .todo(done: false, text: $0) }),
-    ]
-    for (prefix, build) in prefixes where text.hasPrefix(prefix) {
-        let stripped = stripLeadingChars(prefix.count, from: spans)
-        return build(stripped)
-    }
-    return nil
+/// Converts a markdown shortcut found at the START of `text` into its
+/// `BlockContentFfi` equivalent. Whatever follows the prefix is kept, with its
+/// inline styles, so `# **Hello**` becomes an H1 with the bold preserved.
+///
+/// `---` is the one exception: it only matches as the whole text and produces
+/// a `.divider`, which holds no text.
+///
+/// Pure function — independently testable without a UI layer.
+public func markdownShortcut(for text: String, spans: [InlineTextFfi]) -> BlockContentFfi? {
+    guard let prefix = shortcutPrefix(of: text) else { return nil }
+    guard let shortcut = prefixShortcuts.first(where: { $0.prefix == prefix }) else { return .divider }
+    return shortcut.build(stripLeadingChars(prefix.count, from: spans))
+}
+
+/// Same, for unstyled text.
+public func markdownShortcut(for text: String) -> BlockContentFfi? {
+    markdownShortcut(for: text, spans: [InlineTextFfi(content: text, styles: [])])
+}
+
+/// A shortcut the last edit has just completed.
+public struct TypedMarkdownShortcut {
+    public let content: BlockContentFfi
+    /// Characters the conversion removes from the start of the block. All of
+    /// them are in the BMP, so this is a UTF-16 length too.
+    public let prefixLength: Int
+    /// The block as the user typed it, given back by undo.
+    public let typed: [InlineTextFfi]
+}
+
+/// The shortcut completed by going from `previous` to `current`.
+///
+/// `nil` when `previous` already started with the same one: undoing a
+/// conversion gives the literal characters back, and the next letter typed
+/// after them must not convert the block again.
+public func typedMarkdownShortcut(from previous: String, to current: String,
+                                  spans: [InlineTextFfi]) -> TypedMarkdownShortcut? {
+    guard let prefix = shortcutPrefix(of: current),
+          prefix != shortcutPrefix(of: previous),
+          let content = markdownShortcut(for: current, spans: spans) else { return nil }
+    let isDivider = prefix == dividerShortcut
+    return TypedMarkdownShortcut(
+        content: content,
+        prefixLength: isDivider ? current.count : prefix.count,
+        typed: isDivider ? [InlineTextFfi(content: dividerShortcut, styles: [])] : spans)
 }
 
 /// Drops the first `count` characters from a span sequence while

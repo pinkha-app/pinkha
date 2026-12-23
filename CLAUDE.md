@@ -178,10 +178,11 @@ PinkhaRichText              éditeur chaqaq-backed (dépend PinkhaCore + DesignS
   ├─ RichTextEditorCoordinator.swift           UITextViewDelegate + UIGestureRecognizerDelegate
   ├─ RichTextEditorCoordinator+{Menus,Selection,Style,Toolbar}.swift
   ├─ ExpandingTextView.swift                    UITextView custom (hauteur auto, hooks raccourcis)
-  ├─ MentionBar.swift                           picker @-mention au-dessus du clavier
+  ├─ SuggestionBar.swift                        puces au-dessus du clavier (@-mention et menu /)
+  ├─ SlashMenu.swift                            règles pures du menu / (ouverture, filtre, retrait)
   ├─ RichTextAttributes.swift                   NSAttributedString.Key.pinkhaColor
   ├─ RichTextConversion.swift                   spansToAttributed / attributedToSpans
-  └─ MarkdownShortcuts.swift                    markdownShortcut(for:) — H1/H2/H3/Quote/Callout/Todo/Divider
+  └─ MarkdownShortcuts.swift                    markdownShortcut(for:) — H1/H2/H3/Quote/Callout/Todo/listes/Divider
 
 PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
   ├─ Composer.swift                  @Observable @MainActor (sheets, createMode, CreationContext, Notification.Name, TabKind, PendingChildPage)
@@ -392,7 +393,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `spansToAttributed` / `attributedToSpans` — conversion aller-retour avec `NSAttributedString.Key.pinkhaColor` pour préserver le nom de couleur (round-trip fiable).
 - `MenuButton : UIButton` — détecte la fermeture des menus déroulants (hide-on-menu façon Notes.app) via `contextMenuInteraction(_:willEndFor:)`.
 - Toolbar pill iOS 26 : `UIVisualEffectView(UIGlassEffect())`, ordre Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, puis Return / Dismiss **épinglés** au bord droit (#531) : les outils défilent à côté d'eux, jamais dessous.
-- `markdownShortcut(for:)` (free function, testable) : `# `→H1, `## `→H2, `### `→H3, `> `→Quote, `!! `→Callout, `[ ] `→Todo, `---`→Divider.
+- `markdownShortcut(for:)` (free function, testable) : `# `→H1, `## `→H2, `### `→H3, `> `→Quote, `!! `→Callout, `[ ] `→Todo, `- `/`* `→puce, `1. `/`1) `→numéro, `---`→Divider.
 - Optim : `lastSyncedSpans` par Coordinator (skip recomputation sur blocs non modifiés), `lastCanUndo`/`lastCanRedo` (évite recréation UIImage des boutons toolbar).
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
@@ -633,6 +634,36 @@ Deux options n'étaient pas appliquées, corrigées à la racine :
 - **Bold** ajoutait un trait de graisse au descripteur d'une fonte NOMMÉE
   (Georgia, Charter, Newsreader…) : le nom l'emporte, la graisse restait 0.
   `UIFont.withWeight` choisit la face de la famille la plus proche.
+
+### Conversion à la frappe : raccourcis markdown et menu `/`
+
+`convertWhileTyping` (`LeafViewModel+TypedConversion.swift`) est le seul chemin
+d'une conversion déclenchée par la frappe. Quatre règles, chacune mesurée le
+2026-12-23 :
+
+- **La rangée change de type, donc de vue : il faut rendre le focus au bloc.**
+  Sans `autoFocusId`, chaque raccourci fermait le clavier. Et la rangée
+  sortante peut entendre la demande avant la nouvelle : `isBeingReplaced`
+  l'empêche de la prendre (une fois sur deux sinon, tracé). La nouvelle
+  prend le clavier dès qu'elle entre dans la fenêtre (`takesKeyboardOnEntry`) :
+  par `isFocused`, 100 à 250 ms sans premier répondant perdaient des lettres.
+- **`---` n'arrive jamais tel quel depuis le clavier à l'écran.** La
+  ponctuation intelligente écrit `—` au deuxième tiret, puis `—-`. `typeText`
+  d'XCUITest ne le montre pas : seuls des taps sur les touches le font.
+- **Un raccourci ne convertit que la frappe qui le complète** (comparaison avec
+  `knownText`). Tester le seul préfixe reconvertit les caractères littéraux
+  qu'une annulation vient de rendre, dès la lettre suivante.
+- **Deux étapes d'annulation.** `UndoManager` regroupe tout ce qui est
+  enregistré dans un même tour de boucle ; `startNewUndoStep()` ferme le groupe
+  **et le rouvre aussitôt**. L'un sans l'autre lève une exception Objective-C.
+
+Un texte qui n'est pas un bloc à lui seul (titre, légende d'image) passe
+`onConvert: nil` : `# ` dans une légende transformait l'image en titre.
+
+Le numéro d'une liste numérotée est **calculé** (`numberedListOrdinal`), jamais
+stocké ; vault, page web et Markdown partagé appliquent la même règle — une
+suite d'éléments frères, qu'un autre bloc interrompt et que les enfants
+n'interrompent pas.
 
 ### Fond de page : calque à la racine, pas `.background` sur la liste
 
@@ -1616,7 +1647,8 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Toolbar pill (style Notes.app) glass effect : Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, Return et Dismiss épinglés à droite — hide-on-menu façon Notes
   - **Block color** : `Block.color: Option<String>` côté Rust, palette ¶ dans la toolbar (même palette que le highlighter), priorité inline > block au render (un span sans inline color hérite, un span avec inline color override) — toute la chaîne validée Rust + UI + import Notion + best-effort Craft
   - **Indent / outdent** : boutons `increase.quotelevel` / `decrease.quotelevel` dans la pill, FFI Rust dédié (`indent_block` / `outdent_block`) qui gère le positionnement (outdent place le bloc juste après l'ancien parent, pas en fin de liste)
-  - Raccourcis markdown : `# `, `## `, `### `, `> `, `!! ` (callout), `[ ] `, `---`
+  - Raccourcis markdown : `# `, `## `, `### `, `> `, `!! ` (callout), `[ ] `, `- `, `* `, `1. `, `---`
+  - Menu `/` : change le type du bloc, filtré à la frappe (français et anglais, sans accents)
   - Enter → nouveau bloc, Shift+Enter / Return toolbar → saut de ligne dans le bloc, drag & drop, swipe-to-delete, dismiss clavier par swipe
   - Focus automatique sur le bloc créé OU réinséré via undo
   - Undo/redo unifié (1000 niveaux) : pill bas-gauche + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
@@ -1880,7 +1912,6 @@ Ces points sont **acceptables en l'état actuel** (projet solo, 690+ tests Rust 
 - **`integration_retry.rs`** : prouve que les ops concurrentes ne cassent pas, **pas** que le retry se déclenche vraiment (test passe en 0.16s, scheduler n'a probablement pas créé de contention). Pour valider l'activation : ajouter point d'injection (mock connection avec `busy_timeout=0` + lock forcé) qui force un retry attendu.
 - ~~**`ActionRepeater` async test**~~ ✅ résolu 2026-12-16 (#466) : l'attente passe par le protocole `RepeatClock` (`Editor/ActionRepeater.swift`) — `ContinuousRepeatClock` (`Task.sleep`, 120 ms) en production, `ManualRepeatClock` dans les tests, qui n'avance que sur `advance(by:)`. Plus aucun sommeil réel ni seuil d'horloge murale dans la suite.
 - **Book FFI** : 13 tests sur une surface énorme. Manque : `queryWithRollups` avec vrais Relation + Aggregate (j'ai juste testé que DB vide retourne `[]`), filters complexes (`Equal`/`Contains` avec valeurs typées), `groupedQuery` avec données, `MultiSelect`/`Relation`/`Date` round-trip JSON.
-- **Markdown shortcuts E2E** : `markdownShortcut(for:)` helper unit-testé, mais le déclenchement effectif via `textViewDidChange` jamais validé end-to-end (faut taper "# " puis vérifier conversion).
 - **`errorAlert` SwiftUI** : modificateur testé indirectement via les helpers Resilience, jamais visuellement. Ajouter snapshot testing (`swift-snapshot-testing`) pour les composants UI critiques.
 
 ### Limitations connues à résoudre

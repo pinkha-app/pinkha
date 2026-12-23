@@ -16,7 +16,7 @@ extension RichTextEditorCoordinator {
             frame: CGRect(x: 0, y: 0, width: largeur, height: totalH))
         container.backgroundColor = .clear
         container.autoresizingMask = [.flexibleWidth]
-        // The `@`-mention bar lives ABOVE the visible container bounds
+        // The suggestion bar lives ABOVE the visible container bounds
         // (it's a subview pushed up by a negative y). Letting it draw
         // outside removes the cross-window dance we were doing
         // before — the bar always rides with the input accessory.
@@ -408,7 +408,7 @@ extension RichTextEditorCoordinator {
 }
 
 /// Input-accessory container that lets touches land on subviews that
-/// draw beyond its own bounds — needed for the `@`-mention bar which
+/// draw beyond its own bounds — needed for the suggestion bar which
 /// sits visually *above* the container so the keyboard pill stays in
 /// place. UIKit's default `point(inside:with:)` rejects out-of-bounds
 /// hits, so a tap on the bar would otherwise fall through to the

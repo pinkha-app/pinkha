@@ -1,0 +1,166 @@
+import XCTest
+
+// Real keystrokes in a leaf: markdown shortcuts, the `/` menu, list numbers.
+//
+// What only a real keyboard shows: smart punctuation (`--` becomes `—` before
+// the third hyphen, only when the keys are tapped, not with `typeText`), and
+// whether the keyboard survives the row being replaced by another kind of row.
+// Screenshots follow the simulator (`simctl ui <udid> appearance dark`).
+
+final class BlockTypingUITests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    /// The seeded leaf with one empty text block, being edited.
+    private func openEmptyBlock() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let newBlock = app.staticTexts.byLabel("New block")
+        XCTAssertTrue(newBlock.waitForExistence(timeout: 8))
+        newBlock.tap()
+        let text = app.staticTexts.byLabel("Text")
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(blockText(app, is: ""), "the new block is empty and focused")
+        return app
+    }
+
+    /// Waits for the last text view on the page to read `value`.
+    private func blockText(_ app: XCUIApplication, is value: String) -> Bool {
+        let predicate = NSPredicate { _, _ in
+            let views = app.textViews.allElementsBoundByIndex
+            return views.count > 1 && views.last?.value as? String == value
+        }
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)],
+                              timeout: 5) == .completed
+    }
+
+    private func marker(_ app: XCUIApplication, _ label: String) -> Bool {
+        app.staticTexts.byLabel(label).waitForExistence(timeout: 3)
+            || app.buttons.byLabel(label).exists
+    }
+
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func converts(_ shortcut: String, marker expected: String? = nil,
+                          file: StaticString = #filePath, line: UInt = #line) {
+        let app = openEmptyBlock()
+        app.typeText(shortcut)
+        XCTAssertTrue(blockText(app, is: ""), "« \(shortcut) » is still there", file: file, line: line)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "« \(shortcut) » closed the keyboard", file: file, line: line)
+        app.typeText("x")
+        XCTAssertTrue(blockText(app, is: "x"), "« \(shortcut) »: typing goes on in the block", file: file, line: line)
+        if let expected { XCTAssertTrue(marker(app, expected), "« \(shortcut) »: no \(expected)", file: file, line: line) }
+    }
+
+    // MARK: - Shortcuts
+
+    func testHeadings() { for shortcut in ["# ", "## ", "### "] { converts(shortcut) } }
+    func testQuoteAndCallout() { converts("> "); converts("!! ", marker: "💡") }
+    func testTodo() { converts("[ ] "); converts("[] ") }
+    func testBulletedList() { converts("- ", marker: "•"); converts("* ", marker: "•") }
+    func testNumberedList() { converts("1. ", marker: "1."); converts("1) ", marker: "1.") }
+
+    func testDividerFromTheOnScreenKeyboard() {
+        let app = openEmptyBlock()
+        app.keyboards.keys["more"].firstMatch.tap()
+        for _ in 0..<3 { app.keyboards.keys["-"].tap() }
+        XCTAssertTrue(blockText(app, is: ""), "the hyphens are still there")
+        app.typeText("x")
+        XCTAssertTrue(blockText(app, is: "x"), "writing goes on below the divider")
+        attach(app, "divider")
+    }
+
+    func testUndoGivesTheCharactersBackAndTheyStay() {
+        let app = openEmptyBlock()
+        app.typeText("- ")
+        XCTAssertTrue(marker(app, "•"))
+        let undo = app.buttons.byLabel("Undo")
+        for _ in 0..<3 where !undo.isHittable { app.buttons.byLabel("Text Style").swipeLeft() }
+        undo.tap()
+        XCTAssertTrue(blockText(app, is: "- "), "undo gives back what was typed")
+        app.typeText("a")
+        XCTAssertTrue(blockText(app, is: "- a"), "and the next letter does not convert it again")
+    }
+
+    func testReturnOnAnEmptyItemLeavesTheListAndKeepsWriting() {
+        let app = openEmptyBlock()
+        app.typeText("- ")
+        XCTAssertTrue(marker(app, "•"))
+        app.typeText("\n")
+        XCTAssertTrue(app.staticTexts.byLabel("•").waitForNonExistence(timeout: 3))
+        app.typeText("x")
+        XCTAssertTrue(blockText(app, is: "x"))
+    }
+
+    // MARK: - Slash menu
+
+    func testSlashFiltersAndReturnPicks() {
+        let app = openEmptyBlock()
+        app.typeText("/")
+        let chips = app.buttons.matching(identifier: "suggestion-chip")
+        XCTAssertTrue(chips.firstMatch.waitForExistence(timeout: 3), "the menu opens")
+        attach(app, "slash-menu")
+        app.typeText("puces")
+        XCTAssertEqual(chips.count, 1)
+        attach(app, "slash-menu-filtered")
+        app.typeText("\n")
+        XCTAssertTrue(marker(app, "•"))
+        app.typeText("x")
+        XCTAssertTrue(blockText(app, is: "x"))
+    }
+
+    func testTappingAChipConvertsAndKeepsTheText() {
+        let app = openEmptyBlock()
+        app.typeText("Pain /num")
+        let chip = app.buttons.matching(identifier: "suggestion-chip").firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 3))
+        attach(app, "slash-menu-keeps-text")
+        chip.tap()
+        XCTAssertTrue(marker(app, "1."))
+        XCTAssertTrue(blockText(app, is: "Pain"))
+        app.typeText("s")
+        XCTAssertTrue(blockText(app, is: "Pains"), "the caret stays at the end of the text")
+    }
+
+    func testSlashInAWordOpensNothingAndClosingLeavesTheText() {
+        let app = openEmptyBlock()
+        let chips = app.buttons.matching(identifier: "suggestion-chip")
+        app.typeText("et/ou")
+        XCTAssertFalse(chips.firstMatch.waitForExistence(timeout: 1))
+        app.typeText(" /tit")
+        XCTAssertTrue(chips.firstMatch.waitForExistence(timeout: 3))
+        app.buttons["suggestion-bar-close"].tap()
+        XCTAssertTrue(chips.firstMatch.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(blockText(app, is: "et/ou /tit"))
+    }
+
+    // MARK: - Numbers
+
+    func testReturnContinuesTheNumbering() {
+        let app = openEmptyBlock()
+        app.typeText("1. a")
+        app.typeText("\n")
+        app.typeText("b")
+        app.typeText("\n")
+        app.typeText("c")
+        for number in ["1.", "2.", "3."] {
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", number)).count, 1, number)
+        }
+        attach(app, "numbered-list")
+        let texts = app.textViews.allElementsBoundByIndex.compactMap { $0.value as? String }
+        XCTAssertEqual(Array(texts.suffix(3)), ["a", "b", "c"], "every letter is where it was typed")
+    }
+}

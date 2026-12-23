@@ -18,7 +18,8 @@ Légende :
 | Toolbar pill : Paste / Aa (B/I/U/S) / Highlighter / ¶ block color | 🟢 | PR #97 |
 | Toolbar pill : Undo / Redo | 🟢 | 1000 levels, burst typing |
 | Toolbar pill : Indent / Outdent | 🟢 | PR #96 |
-| Markdown shortcuts (`# `, `## `, `> `, `[ ] `, `---`) | 🟢 | |
+| Markdown shortcuts (`# `, `## `, `### `, `> `, `!! `, `[ ] `, `- `, `* `, `1. `, `---`) | 🟢 | |
+| Slash menu (`/`) | 🟢 | |
 | Drag & drop blocks | 🟢 | natif iOS |
 | Block color rendu (inline > block priority) | 🟢 | PR #97 |
 | Color picker pour TEXT (inline) | 🟢 | highlighter button |

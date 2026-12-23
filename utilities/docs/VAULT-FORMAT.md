@@ -516,7 +516,7 @@ son `id`.
 | `Divider` | `---` | toujours précédé d'une ligne vide (sinon `texte` + `---` serait un titre) |
 | `Todo { done }` | `- [ ] texte` · `- [x] texte` | lecture : `[X]` = fait ; `- [/]`, `- [-]`… (statuts d'extensions) → bloc brut |
 | `BulletedListItem` | `- texte` | lecture : `*` et `+` aussi |
-| `NumberedListItem` | `1. texte`, `2. texte`… | l'écrivain numérote la série ; le lecteur ignore les numéros |
+| `NumberedListItem` | `1. texte`, `2. texte`… | l'écrivain numérote la série, et réécrit un élément recopié dont la place a changé ; le lecteur ignore les numéros |
 | `Code { language, text }` | ` ```langage ` … ` ``` ` | clôture plus longue que la plus longue suite de `` ` `` du code ; langage vide = ` ``` ` seul ; les langages `pinkha-*` sont réservés |
 | `Breadcrumb` | `<!-- pinkha:breadcrumb -->` | invisible ailleurs, et c'est juste : il ne montre que la position |
 | `Book { id }` | `![[<Livre>.base]]` | Obsidian intègre la base (à vérifier) ; Pinkha la rend en livre |
