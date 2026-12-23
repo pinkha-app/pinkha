@@ -774,7 +774,7 @@ fn a_leaf_bound_to_a_book_moves_into_its_folder_and_leaves_with_its_row() {
     LeafRepository::save(&store, &doc).expect("save");
     let (book, _) = sample_book();
     BookRepository::save(&store, &book).expect("book");
-    crate::application::use_cases::attach_leaf_to_book(&uow, book.id, doc.id, HashMap::new())
+    crate::application::use_cases::bind_leaf_to_book(&uow, book.id, doc.id, HashMap::new())
         .expect("bind");
     assert_eq!(
         store.leaf_path(doc.id).expect("path").as_deref(),

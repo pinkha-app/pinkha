@@ -20,7 +20,9 @@ public struct BookView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TabManager.self) private var tabManager
     @Environment(Composer.self) private var composer
+    @Environment(PinkhaStore.self) private var store
     @State private var searchVisible = false
+    @State private var isOnScreen = false
     @State private var recentEmojis: [String] = []
 
     public init(bookId: String, api: PinkhaApi, onDisappear: (() -> Void)? = nil) {
@@ -85,6 +87,7 @@ public struct BookView: View {
             }
         }
         .onAppear {
+            isOnScreen = true
             vm.load()
             // Track the open so the Library home Recent strip surfaces
             // recently-visited books alongside docs. MRU-only push
@@ -96,7 +99,16 @@ public struct BookView: View {
             // of a loose leaf at the library root.
             composer.currentContext = .book(id: vm.bookId)
         }
+        // The library changed while the book shows: a leaf renamed on its way
+        // out (it saves its title after this screen is back), a leaf moved
+        // to another book. Off screen the rows are left alone — redrawing
+        // them would rebuild the link the open leaf was pushed from — and
+        // `onAppear` reads them again.
+        .onChange(of: store.loadGeneration) { _, _ in
+            if isOnScreen { vm.load() }
+        }
         .onDisappear {
+            isOnScreen = false
             onDisappear?()
             // Only flip back to root when WE are the current owner —
             // a deeper pushed leaf may have overridden the context

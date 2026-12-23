@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaComposer
 import LeafFeature
 
 
@@ -483,6 +484,12 @@ public final class BookViewModel {
         guard let idx = entries.firstIndex(where: { $0.id == entryId }) else { return }
         entries[idx].values[propertyId] = value
         persist(entryIndex: idx)
+        // The Title cell of a bound row renames its leaf: every other screen
+        // that shows the leaf's name reads it again.
+        if case .title = value, let leafId = leafId(for: entries[idx]) {
+            NotificationCenter.default.post(
+                name: Composer.docTitleChangedNotification, object: nil, userInfo: ["leafId": leafId])
+        }
     }
 
     // ── Properties ───────────────────────────────────────────────────────────

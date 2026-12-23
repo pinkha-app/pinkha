@@ -1,5 +1,7 @@
 //! Books: a folder, its `.base`, and one leaf per row (§ 9).
 
+use std::collections::HashMap;
+
 use uuid::Uuid;
 
 use super::index::{BookRecord, EntryAlias, LeafRecord, Place};
@@ -11,8 +13,8 @@ use crate::application::error::PinkhaError;
 use crate::domain::book::{Book, BookMeta, Entry, PropertyType, PropertyValue, latest_publication};
 use crate::domain::leaf::{InlineText, Leaf};
 use crate::infrastructure::vault::book_format::{
-    BaseContext, BaseExtras, FrontmatterLookup, parse_base, plan_column_rename, should_write,
-    validate_column_name, values_equivalent, write_base,
+    BaseContext, BaseExtras, FrontmatterLookup, parse_base, plan_column_rename, read_row,
+    should_write, validate_column_name, values_equivalent, write_base,
 };
 use crate::infrastructure::vault::dates::same_date;
 use crate::infrastructure::vault::file_name::file_stem_for_title;
@@ -609,12 +611,42 @@ impl BookRepository for MarkdownVaultStore {
         self.with(|v| v.save_book(db))
     }
 
+    fn save_together(&self, books: &[Book]) -> Result<(), PinkhaError> {
+        self.with(|v| books.iter().try_for_each(|book| v.save_book(book)))
+    }
+
     fn load(&self, id: Uuid) -> Result<Book, PinkhaError> {
         self.with(|v| v.load_book(id))
     }
 
+    /// A leaf's file is in one folder, so in one book at most (§ 9.8).
+    fn candidate_books_for_leaf(&self, leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
+        self.with(|v| {
+            let book = match v.index.leaf(leaf_id)?.and_then(|leaf| leaf.book_id) {
+                Some(id) => v.index.book(id)?.filter(|b| b.place == Place::Live),
+                None => None,
+            };
+            v.book_metas(book.into_iter().collect(), false)
+        })
+    }
+
     fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError> {
         self.with(|v| v.book_metas(v.index.books(Place::Live)?, false))
+    }
+
+    fn cells_kept_by_leaf(
+        &self,
+        book: &Book,
+        leaf_id: Uuid,
+    ) -> Result<HashMap<Uuid, PropertyValue>, PinkhaError> {
+        self.with(|v| {
+            let Some(record) = v.index.leaf(leaf_id)?.filter(|r| r.place == Place::Live) else {
+                return Ok(HashMap::new());
+            };
+            let frontmatter = v.parse_record(&record)?.frontmatter;
+            let links = v.links(Some(leaf_id));
+            Ok(read_row(book, &frontmatter, &[], &links, v.zone).values)
+        })
     }
 
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {

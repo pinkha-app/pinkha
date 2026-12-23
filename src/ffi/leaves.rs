@@ -61,12 +61,13 @@ impl PinkhaApi {
         Ok(count)
     }
 
-    /// Replaces the leaf title with a plain-text string parsed into inline spans.
+    /// Replaces the leaf title with a plain-text string parsed into inline
+    /// spans. The rows bound to the leaf follow (#542).
     pub fn update_leaf_title(&self, id: String, new_title: String) -> Result<(), PinkhaError> {
         validate_string(&new_title, "new_title")?;
         let uuid = parse_uuid(&id)?;
         self.edit_leaf(uuid, |uow| {
-            use_cases::update_leaf_title(uow, uuid, &new_title)
+            use_cases::update_leaf_title_with_rows(uow, uuid, &new_title)
         })
     }
 

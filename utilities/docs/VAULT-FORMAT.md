@@ -1920,7 +1920,7 @@ disque. 150 sur 150 passent. Trois vérifications disent leur écart avec
 | Ligne sans feuille (`add_entry`) | ligne de tableau | un fichier au corps vide ; `leaf_id: None` tant que l'index s'en souvient | § 9.1, § 12 |
 | `Entry.id` ≠ `Leaf.id` | gardé | gardé par l'index ; après reconstruction, `Entry.id` = `Leaf.id` | § 9.1 |
 | Jeter la feuille d'une ligne | la ligne reste | la ligne part au compost avec elle | un seul fichier |
-| Relier une feuille à un livre | elle reste dans son étagère | elle va dans le dossier du livre (et quitte un autre livre) | § 9.8 |
+| Relier une feuille à un livre | elle reste dans son étagère, et quitte un autre livre (#542) | elle va dans le dossier du livre (et quitte un autre livre) | § 9.8 |
 | Ligne retirée d'un livre | supprimée | devient une feuille volante à la racine ; une ligne compostée puis purgée (`purge_entry`) va à la corbeille du système | jamais de suppression |
 | Purger (feuille, livre, étagère, ligne, vider le compost) | suppression dans la base | **déplacement vers la corbeille du système** ; refusé → l'élément reste, erreur `TrashUnavailable` | Pinkha ne supprime aucun fichier (§ 20.6) |
 | `move_to_shelf` vers une étagère inconnue, étagère créée sous un parent inconnu | accepté | `NotFound` | un dossier n'existe pas par son id |

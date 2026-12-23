@@ -277,7 +277,8 @@ public final class PinkhaStore {
     /// column — their rows know their leaf through `leaf_id` only:
     ///
     /// - « Bound Book »: « Made Here » created in the book, « Filed Here »
-    ///   bound to it from the Library;
+    ///   bound to it from the Library, with a « Mood » cell no other book
+    ///   has a column for;
     /// - « Same Day Book »: « Dawn », « Noon », « Dusk » created in that
     ///   order, bound Dusk, Dawn, Noon, all published on the bare day
     ///   2026-12-15 — the batch whose order the Published sort must settle.
@@ -294,11 +295,14 @@ public final class PinkhaStore {
             "{\"\(column)\":{\"Title\":[{\"content\":\"\(title)\",\"styles\":[]}]}}"
         }
         let bound = try api.createBook(title: "Bound Book")
-        let boundName = try titleColumn(bound)
+        _ = try titleColumn(bound)
         _ = try api.createLeafInBook(bookId: bound, title: "Made Here", valuesJson: "{}")
         let filed = try api.createLeaf(title: "Filed Here")
+        let mood = UUID().uuidString.lowercased()
+        try api.addProperty(
+            bookId: bound, propertyJson: "{\"id\":\"\(mood)\",\"name\":\"Mood\",\"type_\":\"Text\"}")
         _ = try api.attachLeafToBook(
-            bookId: bound, leafId: filed, valuesJson: named("Filed Here", column: boundName))
+            bookId: bound, leafId: filed, valuesJson: "{\"\(mood)\":{\"Text\":\"Calm\"}}")
 
         let sameDay = try api.createBook(title: "Same Day Book")
         let sameDayName = try titleColumn(sameDay)

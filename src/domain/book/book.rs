@@ -197,6 +197,41 @@ impl Book {
         changed
     }
 
+    /// A row bound to a leaf has **the leaf's title** (#542): renaming the
+    /// leaf anywhere renames the row. An unnamed leaf leaves the row's name
+    /// as it is, rather than hide a name nothing else holds.
+    ///
+    /// `leaf_title(id)` gives the leaf's title, `None` when it cannot be read.
+    /// Returns whether a row changed.
+    pub fn adopt_leaf_titles(
+        &mut self,
+        mut leaf_title: impl FnMut(Uuid) -> Option<Vec<InlineText>>,
+    ) -> bool {
+        let Some(column) = self.title_property() else {
+            return false;
+        };
+        let leaves: Vec<Option<Uuid>> = self.entries.iter().map(|e| self.row_leaf(e)).collect();
+        let mut changed = false;
+        for (entry, leaf) in self.entries.iter_mut().zip(leaves) {
+            let Some(title) = leaf.and_then(&mut leaf_title).filter(|t| !t.is_empty()) else {
+                continue;
+            };
+            let title = PropertyValue::Title(title);
+            if entry.values.get(&column) != Some(&title) {
+                entry.values.insert(column, title);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// The live rows bound to `leaf_id`.
+    pub fn rows_of_leaf(&self, leaf_id: Uuid) -> impl Iterator<Item = &Entry> {
+        self.entries
+            .iter()
+            .filter(move |e| !e.is_deleted() && self.row_leaf(e) == Some(leaf_id))
+    }
+
     /// The first List view, else the first view — mobile-first, the rule the
     /// book screen has always applied when nothing was remembered.
     pub fn default_view(&self) -> Option<&View> {
