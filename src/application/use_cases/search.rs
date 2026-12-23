@@ -122,21 +122,7 @@ fn collect_block_snippets(blocks: &[Block], query: &Query, out: &mut Vec<(uuid::
 
 fn block_plain_text(content: &BlockContent) -> Option<String> {
     match content {
-        BlockContent::Text(inlines)
-        | BlockContent::Heading { text: inlines, .. }
-        | BlockContent::Quote { text: inlines, .. }
-        | BlockContent::Todo { text: inlines, .. }
-        | BlockContent::BulletedListItem(inlines)
-        | BlockContent::NumberedListItem(inlines)
-        | BlockContent::Image {
-            caption: inlines, ..
-        } => Some(
-            inlines
-                .iter()
-                .map(|i| i.content.as_str())
-                .collect::<Vec<_>>()
-                .join(""),
-        ),
+        BlockContent::Table(table) => Some(table.plain_text()),
         BlockContent::Code { text, .. } | BlockContent::Raw { markdown: text } => {
             Some(text.clone())
         }
@@ -153,7 +139,10 @@ fn block_plain_text(content: &BlockContent) -> Option<String> {
                 passage.plain_text()
             ))
         }
-        _ => None,
+        other => other
+            .rich_texts()
+            .first()
+            .map(|runs| runs.iter().map(|run| run.content.as_str()).collect()),
     }
 }
 

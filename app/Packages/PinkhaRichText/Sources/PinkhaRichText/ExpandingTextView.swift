@@ -42,6 +42,18 @@ public final class ExpandingTextView: UITextView {
         return [cmd]
     }
 
+    /// Offered a pasted text first; `true` when it was taken.
+    var onPasteText: ((String) -> Bool)?
+    /// The Tab key; `true` when it means something here.
+    var onTab: (() -> Bool)?
+
+    public override func paste(_ sender: Any?) {
+        // Over a selection, a paste replaces words: it stays in the line.
+        if selectedRange.length == 0, let onPasteText,
+           let text = UIPasteboard.general.string, onPasteText(text) { return }
+        super.paste(sender)
+    }
+
     /// Run once, when the view first reaches the screen.
     var onEnterWindow: (() -> Void)?
 
@@ -99,6 +111,8 @@ public final class ExpandingTextView: UITextView {
             guard let key = press.key else { unhandled.insert(press); continue }
             if onMenuKey?(key.keyCode) == true { continue }
             switch key.keyCode {
+            case .keyboardTab where key.modifierFlags.isEmpty && onTab?() == true:
+                break
             case .keyboardLeftArrow where selectedRange.location == 0 && selectedRange.length == 0:
                 onNavigatePrevious?()
             case .keyboardRightArrow where selectedRange.location == (text as NSString).length && selectedRange.length == 0:

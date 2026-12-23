@@ -29,6 +29,7 @@ extension NewBlockType {
         case .bulleted: return ["Bulleted list", "Liste à puces", "Unordered list"]
         case .numbered: return ["Numbered list", "Liste numérotée", "Ordered list"]
         case .code:     return ["Code block", "Bloc de code", "Source"]
+        case .table:    return ["Table", "Tableau", "Grid", "Grille"]
         case .divider:  return ["Divider", "Séparateur", "Line", "Ligne"]
         case .image:    return ["Image", "Photo", "Picture"]
         case .verse:    return ["ONT Bible verse", "La Bible ONT", "Verset"]

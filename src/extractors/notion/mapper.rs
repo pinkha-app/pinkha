@@ -7,6 +7,7 @@ use super::schema::{
 };
 use crate::domain::book::{Property, PropertyType, PropertyValue};
 use crate::domain::leaf::{BlockContent, InlineStyle, InlineText};
+use crate::domain::table::{Cell, ColumnAlignment, Table};
 
 // ── Book ID extraction ────────────────────────────────────────────────────
 
@@ -270,6 +271,29 @@ pub fn map_block(block: &NotionBlock) -> Option<BlockContent> {
     }
 }
 
+/// The rows of a table page, in order. Blocks of another kind are left out:
+/// Notion has none there.
+pub fn table_rows(blocks: &[NotionBlock]) -> Vec<Vec<Cell>> {
+    blocks
+        .iter()
+        .filter_map(|block| block.table_row.as_ref())
+        .map(|row| row.cells.iter().map(|cell| map_rich_text(cell)).collect())
+        .collect()
+}
+
+/// The table with its rows. Markdown's first row is always a header: a table
+/// that has none at Notion gets a blank one, and keeps all of its rows.
+pub fn with_table_rows(block: &NotionBlock, mut rows: Vec<Vec<Cell>>) -> Option<Table> {
+    let table = block.table.as_ref()?;
+    if !table.has_column_header {
+        rows.insert(0, Vec::new());
+    }
+    Some(Table::new(
+        vec![ColumnAlignment::default(); table.table_width],
+        rows,
+    ))
+}
+
 // ── Property type mapping ─────────────────────────────────────────────────────
 
 /// Converts a Notion property definition to a Pinkha `PropertyType`.
@@ -445,6 +469,33 @@ mod tests {
     }
 
     #[test]
+    fn a_table_takes_its_rows_and_keeps_them_all_without_a_header() {
+        let json = |source: &str| serde_json::from_str::<NotionBlock>(source).expect("a block");
+        let rows = [
+            json(
+                r#"{"id": "r1", "type": "table_row", "table_row": {"cells": [
+                [{"plain_text": "Name", "href": null}], []]}}"#,
+            ),
+            json(
+                r#"{"id": "r2", "type": "table_row", "table_row": {"cells": [
+                [{"plain_text": "Mint", "href": null, "annotations": {"bold": true}}],
+                [{"plain_text": "3", "href": null}]]}}"#,
+            ),
+        ];
+        let table = |has_header: bool| {
+            let block = json(&format!(
+                r#"{{"id": "t", "type": "table", "has_children": true,
+                "table": {{"table_width": 2, "has_column_header": {has_header}}}}}"#
+            ));
+            with_table_rows(&block, table_rows(&rows)).expect("a table")
+        };
+        assert_eq!(table(true).plain_text(), "Name\nMint 3");
+        assert_eq!(table(true).rows()[1][0][0].styles, [InlineStyle::Bold]);
+        assert_eq!(table(false).plain_text(), "\nName\nMint 3");
+        assert!(table(false).has_blank_header());
+    }
+
+    #[test]
     fn inline_code_is_a_style() {
         let run: NotionRichText = serde_json::from_str(
             r#"{"plain_text": "cargo test", "href": null,
@@ -521,6 +572,8 @@ mod tests {
                 None
             },
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -582,6 +635,8 @@ mod tests {
             numbered_list_item: None,
             child_page: None,
             child_database: None,
+            table: None,
+            table_row: None,
             link_to_page: None,
             code: Some(CodeBlock {
                 rich_text: vec![rt],
@@ -615,6 +670,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -668,6 +725,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -707,6 +766,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -749,6 +810,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -790,6 +853,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -830,6 +895,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -861,6 +928,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -1012,6 +1081,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -1054,6 +1125,8 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -1128,6 +1201,8 @@ mod link_to_page_tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: Some(LinkToPageBlock {

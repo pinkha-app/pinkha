@@ -96,8 +96,8 @@ fn the_note_written_by_obsidian_gets_no_id_on_read() {
         .collect();
     assert_eq!(
         raws.len(),
-        5,
-        "table, comment, titled callout, plugin task, footnote"
+        4,
+        "comment, titled callout, plugin task, footnote"
     );
     let first = &parsed.leaf.blocks[0];
     let BlockContent::Text(runs) = &first.content else {
@@ -167,6 +167,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
             BlockContent::Embed { .. } => "embed",
             BlockContent::Image { .. } => "image",
             BlockContent::Verse { .. } => "verse",
+            BlockContent::Table(_) => "table",
             BlockContent::Raw { .. } => "raw",
         })
         .collect();
@@ -180,6 +181,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
         "callout",
         "code",
         "divider",
+        "table",
         "leaf",
         "embed",
         "image",

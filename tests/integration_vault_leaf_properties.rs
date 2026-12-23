@@ -13,6 +13,7 @@ use chrono::{DateTime, FixedOffset, SecondsFormat, TimeZone, Utc};
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
+use pinkha::domain::table::{ColumnAlignment, Table};
 use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
 use pinkha::infrastructure::vault::dates::WallClockZone;
 use pinkha::infrastructure::vault::file_name::file_stem_for_title;
@@ -290,6 +291,20 @@ fn passage() -> impl Strategy<Value = VersePassage> {
     })
 }
 
+fn grid() -> impl Strategy<Value = Table> {
+    let alignment = prop::sample::select(vec![
+        ColumnAlignment::Natural,
+        ColumnAlignment::Left,
+        ColumnAlignment::Center,
+        ColumnAlignment::Right,
+    ]);
+    (
+        prop::collection::vec(alignment, 1..4),
+        prop::collection::vec(prop::collection::vec(rich(), 0..4), 1..4),
+    )
+        .prop_map(|(alignments, rows)| Table::new(alignments, rows))
+}
+
 fn content() -> impl Strategy<Value = BlockContent> {
     prop_oneof![
         6 => rich().prop_map(BlockContent::Text),
@@ -314,6 +329,7 @@ fn content() -> impl Strategy<Value = BlockContent> {
                 language: language.into(),
                 text,
             }),
+        2 => grid().prop_map(BlockContent::Table),
         1 => Just(BlockContent::Breadcrumb),
         1 => prop::sample::select(vec![BOOK, UNKNOWN]).prop_map(|id| BlockContent::Book { id }),
         1 => prop::sample::select(vec![SUBPAGE, KNOWN, UNKNOWN])
@@ -352,7 +368,6 @@ fn content() -> impl Strategy<Value = BlockContent> {
             passage,
         }),
         1 => prop::sample::select(vec![
-            "| a | b |\n| --- | --- |\n| 1 | 2 |",
             "$$\nx^2\n$$",
             "> [!tip] A real title\n> body",
             "[^1]: The footnote.",

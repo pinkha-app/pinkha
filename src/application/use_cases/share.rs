@@ -27,12 +27,13 @@ use uuid::Uuid;
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon};
+use crate::domain::table::{ColumnAlignment, Table};
 use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 3;
+pub const BUNDLE_VERSION: u32 = 4;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -43,22 +44,30 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
             run.styles.contains(&InlineStyle::Code)
         })
     };
-    if leaves.iter().any(has_inline_code) {
+    let holds = |wanted: fn(&BlockContent) -> bool| {
+        leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
+    };
+    if holds(|content| matches!(content, BlockContent::Table(_))) {
+        4
+    } else if leaves.iter().any(has_inline_code) {
         3
-    } else if leaves.iter().any(|leaf| has_image(&leaf.blocks)) {
+    } else if holds(|content| matches!(content, BlockContent::Image { .. })) {
         2
     } else {
         1
     }
 }
 
+fn any_content(blocks: &[Block], wanted: fn(&BlockContent) -> bool) -> bool {
+    blocks
+        .iter()
+        .any(|b| wanted(&b.content) || any_content(&b.children, wanted))
+}
+
 fn any_run(title: &[InlineText], blocks: &[Block], wanted: &dyn Fn(&InlineText) -> bool) -> bool {
     title.iter().any(wanted)
         || blocks.iter().any(|block| {
-            block
-                .content
-                .runs()
-                .is_some_and(|runs| runs.iter().any(wanted))
+            block.content.rich_texts().into_iter().flatten().any(wanted)
                 || any_run(&[], &block.children, wanted)
         })
 }
@@ -182,12 +191,6 @@ fn remap_runs(runs: &mut [InlineText], ids: &HashMap<Uuid, Uuid>) {
     }
 }
 
-fn has_image(blocks: &[Block]) -> bool {
-    blocks
-        .iter()
-        .any(|b| matches!(b.content, BlockContent::Image { .. }) || has_image(&b.children))
-}
-
 /// Every image file the bundle's leaves show, once each — what the FFI
 /// layer reads into `images` before writing the file.
 pub fn image_files(bundle: &LeafBundle) -> Vec<String> {
@@ -225,13 +228,10 @@ fn remap_blocks_with_images(
         // Block ids are drawn anew too: importing one's own file must not put
         // two blocks with one id in the same library.
         block.id = Uuid::new_v4();
+        for runs in block.content.rich_texts_mut() {
+            remap_runs(runs, ids);
+        }
         match &mut block.content {
-            BlockContent::Text(runs)
-            | BlockContent::BulletedListItem(runs)
-            | BlockContent::NumberedListItem(runs)
-            | BlockContent::Heading { text: runs, .. }
-            | BlockContent::Quote { text: runs, .. }
-            | BlockContent::Todo { text: runs, .. } => remap_runs(runs, ids),
             BlockContent::Leaf { id } => match ids.get(id) {
                 Some(new) => *id = *new,
                 None => {
@@ -262,17 +262,22 @@ fn remap_blocks_with_images(
                     styles: vec![],
                 }]);
             }
-            // The caption may link to other leaves; the file itself is renamed
-            // on import, with the other images of the bundle.
-            BlockContent::Image { file, caption, .. } => {
+            // Renamed on import, with the other images of the bundle.
+            BlockContent::Image { file, .. } => {
                 if let Some(saved) = images.get(file.as_str()) {
                     *file = saved.clone();
                 }
-                remap_runs(caption, ids)
             }
             // A verse points at the ONT site, never at a leaf: nothing to remap.
             BlockContent::Divider
             | BlockContent::Breadcrumb
+            | BlockContent::Text(_)
+            | BlockContent::Heading { .. }
+            | BlockContent::Quote { .. }
+            | BlockContent::Todo { .. }
+            | BlockContent::BulletedListItem(_)
+            | BlockContent::NumberedListItem(_)
+            | BlockContent::Table(_)
             | BlockContent::Code { .. }
             | BlockContent::Verse { .. }
             | BlockContent::Raw { .. } => {}
@@ -439,6 +444,7 @@ fn blocks_to_markdown(
             BlockContent::Image { caption, .. } => {
                 format!("{indent}🖼 {}", runs_to_markdown(caption))
             }
+            BlockContent::Table(table) => table_to_markdown(table, indent),
             BlockContent::Divider => "---".to_string(),
             BlockContent::Leaf { id } => format!(
                 "{indent}→ {}",
@@ -459,6 +465,34 @@ fn blocks_to_markdown(
         out.push(line);
         blocks_to_markdown(&block.children, &child_indent, title_of_leaf, out);
     }
+}
+
+fn table_to_markdown(table: &Table, indent: &str) -> String {
+    let line = |cells: Vec<String>| format!("{indent}| {} |", cells.join(" | "));
+    let row = |cells: &Vec<Vec<InlineText>>| {
+        line(
+            cells
+                .iter()
+                .map(|cell| {
+                    runs_to_markdown(cell)
+                        .replace('|', "\\|")
+                        .replace('\n', "<br>")
+                })
+                .collect(),
+        )
+    };
+    let rule = table.alignments().iter().map(|alignment| {
+        match alignment {
+            ColumnAlignment::Natural => "---",
+            ColumnAlignment::Left => ":--",
+            ColumnAlignment::Center => ":-:",
+            ColumnAlignment::Right => "--:",
+        }
+        .to_string()
+    });
+    let mut lines = vec![row(&table.rows()[0]), line(rule.collect())];
+    lines.extend(table.rows()[1..].iter().map(row));
+    lines.join("\n")
 }
 
 /// A verse block as a quotation, followed by where it comes from: the

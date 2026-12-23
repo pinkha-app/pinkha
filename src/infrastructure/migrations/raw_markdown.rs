@@ -17,7 +17,7 @@ use crate::infrastructure::vault::leaf_format::{
 
 /// The `user_version` of the last release that taught the codec a construct.
 /// Raise it, and the libraries are read again once.
-pub(super) const READER_VERSION: i32 = 23;
+pub(super) const READER_VERSION: i32 = 24;
 
 /// The leaf's `updated_at` stays: this is not an edit. A blob that does not
 /// parse is left alone rather than failing the opening of the whole library.
@@ -64,8 +64,10 @@ fn interpret_blocks(blocks: &mut [Block]) {
         {
             block.content = understood.content;
             block.children = understood.children;
-        } else if let Some(runs) = block.content.runs_mut() {
-            interpret_runs(runs);
+        } else {
+            for runs in block.content.rich_texts_mut() {
+                interpret_runs(runs);
+            }
         }
         interpret_blocks(&mut block.children);
     }
@@ -194,7 +196,7 @@ mod tests {
         assert_eq!(title, "t");
         assert_eq!(at, "then", "not an edit");
         assert_eq!(
-            now.blocks[0].content.runs().expect("runs")[0].styles,
+            now.blocks[0].content.rich_texts()[0][0].styles,
             [InlineStyle::Code]
         );
     }

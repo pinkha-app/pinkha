@@ -2,6 +2,20 @@ namespace pinkha {
     /// Compares this launch of a vault with its previous one (none: the
     /// first). Free: an unreachable vault has no `PinkhaApi` to ask.
     VaultLaunchAssessmentFfi evaluate_vault_launch(VaultLaunchRecordFfi? previous, VaultLaunchRecordFfi current);
+
+    /// The table (JSON of `Table`) after `edit`; null when it does not fit
+    /// it. Free: the editor's table may be ahead of the one saved.
+    [Throws=PinkhaError]
+    string? edit_table(string table_json, TableEditFfi edit);
+
+    /// The table a line typed as `| a | b |` starts, with a blank row below
+    /// its header; null for any other line.
+    [Throws=PinkhaError]
+    string? table_from_header(string line);
+
+    /// A block's content as Markdown, to copy it.
+    [Throws=PinkhaError]
+    string content_markdown(string content_json);
 };
 
 // ── Errors ────────────────────────────────────────────────────────────────────
@@ -350,6 +364,20 @@ dictionary MigrationReportFfi {
 enum BlockKindFfi {
     "Text", "Heading1", "Heading2", "Heading3", "Heading4", "Heading5",
     "Heading6", "Quote", "Callout", "Todo", "Bulleted", "Numbered", "Code",
+};
+
+enum ColumnAlignmentFfi { "Natural", "Left", "Center", "Right" };
+
+/// A change of a table's shape. Row 0 is the header.
+[Enum]
+interface TableEditFfi {
+    InsertRow(u32 at);
+    DeleteRow(u32 at);
+    MoveRow(u32 from, u32 to);
+    InsertColumn(u32 at);
+    DeleteColumn(u32 at);
+    MoveColumn(u32 from, u32 to);
+    AlignColumn(u32 column, ColumnAlignmentFfi alignment);
 };
 
 /// What to do with the selected blocks of a leaf. A null colour returns to
@@ -823,6 +851,12 @@ interface PinkhaApi {
     /// Puts back the `previous_blocks_json` of an outcome: undo, then redo.
     [Throws=PinkhaError]
     BlockSelectionOutcomeFfi restore_blocks(string leaf_id, string blocks_json);
+
+    /// Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
+    /// its place when it is an empty line, below it otherwise. Null when the
+    /// text is only prose: the editor pastes it in the line.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi? paste_markdown(string leaf_id, string block_id, string text);
 
     /// Case-insensitive search across leaf titles.
     [Throws=PinkhaError]

@@ -442,6 +442,8 @@ pub struct NotionBlock {
     pub bulleted_list_item: Option<RichTextBlock>,
     pub numbered_list_item: Option<RichTextBlock>,
     pub code: Option<CodeBlock>,
+    pub table: Option<TableBlock>,
+    pub table_row: Option<TableRowBlock>,
     /// Child-page block payload — present when `type_ == "child_page"`. The
     /// block's `id` doubles as the embedded child page's Notion id, fetched
     /// separately during import to materialise the child leaf.
@@ -522,6 +524,20 @@ pub struct TodoBlock {
     pub checked: bool,
     #[serde(default = "default_color")]
     pub color: String,
+}
+
+/// A table: its rows are its children, fetched like any other block's.
+#[derive(Debug, Deserialize)]
+pub struct TableBlock {
+    pub table_width: usize,
+    #[serde(default)]
+    pub has_column_header: bool,
+}
+
+/// One row of a table.
+#[derive(Debug, Deserialize)]
+pub struct TableRowBlock {
+    pub cells: Vec<Vec<NotionRichText>>,
 }
 
 /// Code block — rich text (the code content) plus language hint.

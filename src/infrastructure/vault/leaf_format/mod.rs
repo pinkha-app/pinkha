@@ -8,7 +8,7 @@
 //! The two invariants (§ 1):
 //!
 //! - `parse(write(f)) ≅ f`: writing then reading gives an equivalent leaf,
-//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N12);
+//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N13);
 //! - `write(parse(s)) == s`: a file Pinkha did not change is written back
 //!   byte for byte. Reading keeps each top-level block's exact source text
 //!   (and each frontmatter entry's); writing reuses the source of every part
@@ -31,12 +31,14 @@ mod ids;
 mod inline_parse;
 mod inline_write;
 mod markers;
+mod tables;
 
 use std::collections::HashMap;
 
 use uuid::Uuid;
 
 use crate::domain::leaf::{Block, BlockContent, Leaf};
+use crate::domain::table::{Table, TableEdit};
 use crate::domain::verse::VersePassage;
 
 use super::book_format::InlineMarkdown;
@@ -521,6 +523,47 @@ pub fn read_fragment(markdown: &str) -> Vec<Block> {
     let mut blocks: Vec<Block> = parsed.blocks.into_iter().map(|b| b.block).collect();
     remap_tree(&mut blocks, &|_| Uuid::new_v4());
     blocks
+}
+
+/// The table whose header is `lines[at]`, and the index after it: for the
+/// importers that read the rest of a note their own way.
+pub fn table_in(lines: &[&str], at: usize) -> Option<(Table, usize)> {
+    let (source, next) = tables::table_at(lines, at, |_| false)?;
+    let inline =
+        |cell: &str| inline_parse::parse_inline(cell, &LinkTable::default(), &mut Vec::new());
+    Some((source.read(inline), next))
+}
+
+/// The table a line typed as `| a | b |` starts: its header, and a blank row
+/// to write in. `None` for a line without a bar at each end.
+pub fn table_from_header(line: &str) -> Option<Table> {
+    let line = line.trim();
+    if line.len() < 3 || !line.starts_with('|') || !line.ends_with('|') {
+        return None;
+    }
+    let rule = "|-".repeat(tables::cell_count(line));
+    let (table, _) = table_in(&[line, &rule], 0)?;
+    let mut table = (!table.has_blank_header()).then_some(table)?;
+    table.edit(TableEdit::InsertRow(1)).then_some(table)
+}
+
+/// What a pasted text holds beyond paragraphs, as blocks: Markdown, or the
+/// rows of a spreadsheet. `None` for plain text, which belongs in the line
+/// being written.
+pub fn read_pasted(text: &str) -> Option<Vec<Block>> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    if let Some(table) = tables::from_spreadsheet(&text) {
+        return Some(vec![Block::new(BlockContent::Table(table))]);
+    }
+    let blocks = read_fragment(text.trim_matches('\n'));
+    let is_prose = |block: &Block| {
+        block.children.is_empty()
+            && matches!(
+                block.content,
+                BlockContent::Text(_) | BlockContent::Raw { .. } | BlockContent::Embed { .. }
+            )
+    };
+    (!blocks.iter().all(is_prose)).then_some(blocks)
 }
 
 /// The reverse of [`read_fragment`], with no newline at the end.

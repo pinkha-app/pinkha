@@ -1,11 +1,12 @@
 //! `≅`: the equality of the round trip `parse(write(f)) ≅ f`
-//! (`VAULT-FORMAT.md` § 1.1). Equal after the normalisations N1–N12, and
+//! (`VAULT-FORMAT.md` § 1.1). Equal after the normalisations N1–N13, and
 //! only those — each one joins two values Pinkha shows the same way.
 //!
 //! N7 (empty cells), N8 (order of leaves, shelves and rows) and N9
 //! (`updated_at`) concern books and the vault as a whole; a leaf has no
 //! field they apply to.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use uuid::Uuid;
@@ -13,8 +14,8 @@ use uuid::Uuid;
 use crate::domain::leaf::{Block, BlockContent, InlineText, Leaf};
 use crate::infrastructure::vault::dates::same_date as same_instant;
 
-use super::colors;
 use super::inline_write::normalize;
+use super::{colors, read_fragment};
 
 /// `None` when `actual ≅ expected`; otherwise where they first differ.
 /// `referenced` holds the ids of the blocks that carry a `^id` (N1).
@@ -109,12 +110,37 @@ pub fn inline_equivalent(a: &[InlineText], b: &[InlineText]) -> bool {
     normalize(a) == normalize(b)
 }
 
+/// N13: a raw block is what its source reads as. A library may hold as raw a
+/// construct this version has learned since; its file reads as the construct.
+fn understood(blocks: &[Block]) -> Vec<Cow<'_, Block>> {
+    blocks
+        .iter()
+        .flat_map(|block| match &block.content {
+            BlockContent::Raw { markdown } if block.children.is_empty() => {
+                match read_fragment(markdown).as_mut_slice() {
+                    [read] => {
+                        let mut read = std::mem::replace(read, Block::new(BlockContent::Divider));
+                        read.id = block.id;
+                        read.color = block.color.clone();
+                        read.background_color = block.background_color.clone();
+                        read.text_direction = block.text_direction.clone();
+                        vec![Cow::Owned(read)]
+                    }
+                    _ => vec![Cow::Borrowed(block)],
+                }
+            }
+            _ => vec![Cow::Borrowed(block)],
+        })
+        .collect()
+}
+
 fn blocks_difference(
     expected: &[Block],
     actual: &[Block],
     referenced: &HashSet<Uuid>,
     path: &str,
 ) -> Option<String> {
+    let (expected, actual) = (understood(expected), understood(actual));
     if expected.len() != actual.len() {
         return Some(format!(
             "{path}: {} blocks, {} expected",
@@ -124,7 +150,7 @@ fn blocks_difference(
     }
     expected
         .iter()
-        .zip(actual)
+        .zip(&actual)
         .enumerate()
         .find_map(|(i, (e, a))| block_difference(e, a, referenced, &format!("{path}[{i}]")))
 }
@@ -186,6 +212,7 @@ pub fn content_kind(content: &BlockContent) -> &'static str {
         BlockContent::Embed { .. } => "Embed",
         BlockContent::Image { .. } => "Image",
         BlockContent::Verse { .. } => "Verse",
+        BlockContent::Table(_) => "Table",
         BlockContent::Raw { .. } => "Raw",
     }
 }
@@ -217,6 +244,13 @@ fn content_equivalent(a: &BlockContent, b: &BlockContent) -> bool {
                 width: v,
             },
         ) => f == g && w == v && inline_equivalent(x, y),
+        (C::Table(x), C::Table(y)) => {
+            x.alignments() == y.alignments()
+                && x.rows().len() == y.rows().len()
+                && x.cells()
+                    .zip(y.cells())
+                    .all(|(a, b)| inline_equivalent(a, b))
+        }
         (C::Divider, C::Divider) | (C::Breadcrumb, C::Breadcrumb) => true,
         _ => a == b,
     }

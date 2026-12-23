@@ -61,6 +61,14 @@ public struct RichTextEditor: UIViewRepresentable {
     /// The text is a code block's: monospaced by its base font, with no
     /// style, no shortcut, and Return as an ordinary character.
     var isCode = false
+    /// The text is one cell of a table: Return hands over to this instead of
+    /// splitting the block.
+    var onReturn: (() -> Void)? = nil
+    /// Set in a cell, by its column. `nil` follows `textDirection`.
+    var alignment: NSTextAlignment? = nil
+    /// Offered what is pasted, before the text view takes it. `true` when it
+    /// became blocks of its own.
+    var onPasteText: ((String) -> Bool)? = nil
     /// Ends an undo step on the text as typed, before a shortcut changes it.
     /// `nil` where the text cannot hold inline styles (a title): inline
     /// shortcuts then stay literal.
@@ -158,6 +166,9 @@ public struct RichTextEditor: UIViewRepresentable {
         onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
         onConvert: ((TypedConversion) -> Void)? = nil,
         isCode: Bool = false,
+        onReturn: (() -> Void)? = nil,
+        alignment: NSTextAlignment? = nil,
+        onPasteText: ((String) -> Bool)? = nil,
         onSettleTyping: (([InlineTextFfi]) -> Void)? = nil,
         slashCommands: [SlashCommand] = [],
         onSlashCommand: ((SlashPick) -> Void)? = nil,
@@ -195,6 +206,9 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onMergeAvecPrecedent = onMergeAvecPrecedent
         self.onConvert = onConvert
         self.isCode = isCode
+        self.onReturn = onReturn
+        self.alignment = alignment
+        self.onPasteText = onPasteText
         self.onSettleTyping = onSettleTyping
         self.slashCommands = slashCommands
         self.onSlashCommand = onSlashCommand
@@ -248,6 +262,8 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.onToggleUnderline = { [weak coord] in coord?.toggleUnderline() }
         tv.onNavigatePrevious  = { [weak coord] in coord?.parent.onNavigatePrevious?() }
         tv.onNavigateNext      = { [weak coord] in coord?.parent.onNavigateNext?() }
+        tv.onPasteText = { [weak coord] in coord?.parent.onPasteText?($0) ?? false }
+        tv.onTab = { [weak coord] in coord?.parent.onReturn?() != nil }
         tv.onMenuKey = { [weak coord] key in coord?.slashMenuHandles(key) ?? false }
         tv.onStopNavigationRepeat = { [weak coord] in coord?.parent.onStopNavigationRepeat?() }
         if takesKeyboardOnEntry {
@@ -309,6 +325,7 @@ public struct RichTextEditor: UIViewRepresentable {
             }
             coord.lastSyncedTextDirection = textDirection
         }
+        if let alignment, tv.textAlignment != alignment { tv.textAlignment = alignment }
         if coord.currentAccentColor != accentColor {
             coord.currentAccentColor = accentColor
             coord.updatePasteButton()

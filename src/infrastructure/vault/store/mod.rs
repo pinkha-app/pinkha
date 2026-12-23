@@ -439,6 +439,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             | BlockContent::Quote { text: runs, .. }
             | BlockContent::Todo { text: runs, .. }
             | BlockContent::Image { caption: runs, .. } => plain(runs),
+            BlockContent::Table(table) => table.plain_text(),
             BlockContent::Code { text, .. } => text.clone(),
             BlockContent::Raw { markdown } => markdown.clone(),
             BlockContent::Embed { url } => url.clone(),
@@ -466,17 +467,7 @@ pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
         }
     };
     for block in blocks {
-        let runs: &[InlineText] = match &block.content {
-            BlockContent::Text(runs)
-            | BlockContent::BulletedListItem(runs)
-            | BlockContent::NumberedListItem(runs)
-            | BlockContent::Heading { text: runs, .. }
-            | BlockContent::Quote { text: runs, .. }
-            | BlockContent::Todo { text: runs, .. }
-            | BlockContent::Image { caption: runs, .. } => runs,
-            _ => &[],
-        };
-        for run in runs {
+        for run in block.content.rich_texts().into_iter().flatten() {
             for style in &run.styles {
                 if let InlineStyle::Link(url) = style
                     && let Some(id) = leaf_link_id(url)

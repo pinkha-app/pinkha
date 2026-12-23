@@ -62,10 +62,13 @@ public extension LeafView {
             autoFocusOffset: $vm.autoFocusOffset,
             cb: blockCallbacks(for: b),
             ordinal: vm.numberedListOrdinal(of: b),
-            editable: !((vm.locked || isSelecting) && !b.content.isNavigationTarget),
+            // A table is told it is read-only instead (`isReadOnly`): under
+            // `.disabled` it would get no touch, and a wide one could not be
+            // scrolled on the locked leaf where it is read.
+            editable: !((vm.locked || isSelecting) && !b.content.isNavigationTarget && !b.content.isTable),
             // In selection mode every tap selects, whatever the block opens.
-            interactive: !isSelecting && (!vm.locked || b.content.isNavigationTarget),
-            offersMenu: !isSelecting,
+            interactive: !isSelecting && (!vm.locked || b.content.isNavigationTarget || b.content.isTable),
+            offersMenu: !isSelecting && !(vm.locked && b.content.isTable),
             card: blockCard(b.id)
         ) {
             if isSelecting { selectionMark(b) }
@@ -184,6 +187,7 @@ public extension LeafView {
                         typed: [], content: .text([]), caret: 0))
                     return
                 }
+                if afterSpans.isEmpty, vm.startTableFromTypedHeader(id: block.id) { return }
                 let nextType: NewBlockType
                 switch block.content {
                 case .todo:              nextType = .todo
@@ -234,6 +238,11 @@ public extension LeafView {
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
             onChangeKind: { kind in vm.editBlocks([block.id], .changeKind(kind: kind)) },
             onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
+            onSaveTable: { table in vm.saveTable(id: block.id, table) },
+            onEndUndoStep: { vm.endUndoStep() },
+            onPasteText: { text in vm.pasteBlocks(text, at: block.id) },
+            isActive: vm.activeBlockId == block.id,
+            isReadOnly: vm.locked || isSelecting,
             onSettleTyping: { spans in vm.settleTyping(id: block.id, typed: spans) },
             takesKeyboardOnEntry: vm.keyboardHandoverId == block.id,
             onSlashCommand: { pick in

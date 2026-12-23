@@ -32,8 +32,18 @@ enum UITestBlockKindsSeed {
         block(.numberedListItem(spans(text)), children)
     }
 
+    private static func plants() -> TableFfi {
+        var table = TableFfi.blank(columns: 4, rows: 3)
+        for (row, cells) in [["Plant", "Height", "Light", "Notes"],
+                             ["Basil", "40 cm", "Full sun", "Pinch the flowers to keep the leaves coming"],
+                             ["Mint", "60 cm", "Shade", "Spreads"]].enumerated() {
+            for (column, text) in cells.enumerated() { table[row, column] = spans(text) }
+        }
+        return table
+    }
+
     private static func markdownBlocks() -> [BlockFfi] {
-        (1...6).map { block(.heading(level: $0, text: spans("Heading \($0)"))) } + [
+        [block(.table(plants()))] + (1...6).map { block(.heading(level: $0, text: spans("Heading \($0)"))) } + [
             block(.text(spans("Run ") + [InlineTextFfi(content: "cargo test", styles: [.code])] + spans(" first."))),
             block(.code(language: "swift", text: "let answer = 42\n\nprint(answer)")),
         ]

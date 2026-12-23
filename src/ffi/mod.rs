@@ -31,6 +31,7 @@ mod migration;
 mod publish;
 mod share;
 mod shelves;
+mod tables;
 mod types;
 mod validation;
 mod vault;
@@ -52,6 +53,9 @@ pub use publish::{
     AppAttestProvider, AttestError, CleanImage, ImageCleanError, KeychainError, PagePreviewFfi,
     PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode, PublishImageCleaner,
     PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi, StoredPublication,
+};
+pub use tables::{
+    ColumnAlignmentFfi, TableEditFfi, content_markdown, edit_table, table_from_header,
 };
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,

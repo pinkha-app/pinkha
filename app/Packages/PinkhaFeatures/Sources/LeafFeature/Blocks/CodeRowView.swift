@@ -14,6 +14,7 @@ struct CodeRowView: View {
     @Binding var autoFocusOffset: Int?
     let language: String
     let cb: BlockCallbacks
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.readerFontScale) private var fontScale
     @Environment(\.readerTypography) private var typography
     @State private var isNamingLanguage = false
@@ -48,7 +49,28 @@ struct CodeRowView: View {
         }
     }
 
+    /// On a locked leaf, the language alone: disabled controls would only be
+    /// dimmed text.
     private var header: some View {
+        Group {
+            if isEnabled {
+                tools
+            } else {
+                languageName.frame(minHeight: 44).opacity(language.isEmpty ? 0 : 1)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .tint(cb.themeForegroundColor ?? .primary)
+        .foregroundStyle(cb.themeForegroundColor ?? .primary)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+    }
+
+    private var languageName: Text {
+        language.isEmpty ? Text("Plain text") : Text(verbatim: CodeLanguage.displayName(of: language))
+    }
+
+    private var tools: some View {
         HStack {
             Menu {
                 Button { setLanguage("") } label: { row("Plain text", isCurrent: language.isEmpty) }
@@ -69,14 +91,14 @@ struct CodeRowView: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    if language.isEmpty { Text("Plain text") } else { Text(verbatim: CodeLanguage.displayName(of: language)) }
+                    languageName
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .accessibilityLabel(Text("Code language"))
-            .accessibilityValue(language.isEmpty ? Text("Plain text") : Text(verbatim: CodeLanguage.displayName(of: language)))
+            .accessibilityValue(languageName)
             .accessibilityIdentifier("code-language")
             Spacer()
             Button(action: copy) {
@@ -88,11 +110,6 @@ struct CodeRowView: View {
             .accessibilityLabel(justCopied ? Text("Copied") : Text("Copy code"))
             .accessibilityIdentifier("copy-code")
         }
-        .font(.subheadline.weight(.semibold))
-        .tint(cb.themeForegroundColor ?? .primary)
-        .foregroundStyle(cb.themeForegroundColor ?? .primary)
-        .padding(.leading, 12)
-        .padding(.trailing, 2)
     }
 
     @ViewBuilder

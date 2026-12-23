@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import PinkhaFFI
 
@@ -61,6 +62,29 @@ public func spansToAttributed(
             attrs[.pinkhaObliqueness] = 0.2
         }
         result.append(NSAttributedString(string: span.content, attributes: attrs))
+    }
+    return result
+}
+
+/// The same text for a SwiftUI `Text`: a table shows its cells this way, and
+/// only the one being written in has a text view.
+public func displayedText(_ spans: [InlineTextFfi], font: UIFont, foreground: Color) -> AttributedString {
+    var result = AttributedString()
+    for span in spans {
+        let styled = spansToAttributed([span], police: font)
+        guard styled.length > 0 else { continue }
+        let attrs = styled.attributes(at: 0, effectiveRange: nil)
+        var piece = AttributedString(span.content)
+        piece.font = (attrs[.font] as? UIFont).map { Font($0) }
+        piece.foregroundColor = (attrs[.pinkhaColor] as? String).map { Color(uiColor: uiColorFromName($0)) } ?? foreground
+        piece.backgroundColor = (attrs[.backgroundColor] as? UIColor).map { Color(uiColor: $0) }
+        if attrs[.underlineStyle] != nil { piece.underlineStyle = .single }
+        if attrs[.strikethroughStyle] != nil { piece.strikethroughStyle = .single }
+        if let url = attrs[.link] as? URL {
+            piece.link = url
+            piece.underlineStyle = .single
+        }
+        result += piece
     }
     return result
 }

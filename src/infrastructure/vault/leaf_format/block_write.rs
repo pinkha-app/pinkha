@@ -13,8 +13,9 @@ use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
 
-use super::inline_write::{alias_is_safe, link_destination, write_inline};
+use super::inline_write::{alias_is_safe, link_destination, write_cell, write_inline};
 use super::markers::write_marker;
+use super::tables::table_lines;
 use super::{ASSETS_DIR, Separation, VaultLinks, colors, leaf_link_id};
 
 pub(crate) struct Env<'a> {
@@ -155,6 +156,9 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
         BlockContent::Verse { reference, passage } => {
             lines.extend(quoted(verse(reference, passage.as_ref(), env)));
         }
+        BlockContent::Table(table) => lines.extend(table_lines(table, |cell| {
+            protect_edges(&write_cell(cell, env.links).replace('\n', "<br>"))
+        })),
         BlockContent::Raw { markdown } => lines.extend(markdown.split('\n').map(str::to_string)),
     }
     let inline_reference = matches!(

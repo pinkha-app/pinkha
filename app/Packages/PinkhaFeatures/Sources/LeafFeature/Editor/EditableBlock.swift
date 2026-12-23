@@ -39,6 +39,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     case quote = "Quote", callout = "Callout", todo = "To do"
     case bulleted = "Bulleted list", numbered = "Numbered list"
     case code = "Code block"
+    case table = "Table"
     case divider = "Divider"
     case image = "Image"
     case verse = "ONT Bible verse"
@@ -63,6 +64,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return "Bulleted list"
         case .numbered: return "Numbered list"
         case .code:     return "Code block"
+        case .table:    return "Table"
         case .divider:  return "Divider"
         case .image:    return "Image"
         case .verse:    return "La Bible ONT"
@@ -83,6 +85,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return "list.bullet"
         case .numbered: return "list.number"
         case .code:     return "chevron.left.forwardslash.chevron.right"
+        case .table:    return "tablecells"
         case .divider:  return "minus"
         case .image:    return "photo"
         case .verse:    return "book.closed"
@@ -90,7 +93,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     }
 
     /// The type for Rust's `edit_blocks`; `nil` for a type that holds no
-    /// text, which would drop the text of the block it replaces.
+    /// text of its own, which would drop the text of the block it replaces.
     var blockKind: BlockKindFfi? {
         switch self {
         case .text:     return .text
@@ -106,7 +109,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return .bulleted
         case .numbered: return .numbered
         case .code:     return .code
-        case .divider, .image, .verse: return nil
+        case .divider, .image, .verse, .table: return nil
         }
     }
 

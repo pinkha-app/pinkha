@@ -5,5 +5,6 @@ pub mod leaf;
 pub mod parser;
 pub mod rich_text;
 pub mod shelf;
+pub mod table;
 pub mod text_colour;
 pub mod verse;

@@ -136,6 +136,11 @@ figcaption{{color:var(--muted);font-size:.9em;margin-top:.45em}}\
 .verse-source{{margin:0;font-size:.92em}}\
 .placeholder{{color:var(--muted);border:2px dashed var(--muted);border-radius:.6em;padding:.6em 1em}}\
 .raw{{white-space:pre-wrap}}\
+.table{{overflow-x:auto;margin:0 0 var(--gap)}}.table:focus-visible{{outline:3px solid var(--link);outline-offset:2px}}\
+table{{border-collapse:collapse;min-width:100%}}\
+th,td{{border:1px solid var(--muted);padding:.5em .75em;text-align:start;vertical-align:top;min-width:6em}}\
+th{{background:var(--surface);font-weight:{strong_weight}}}\
+.left{{text-align:left}}.center{{text-align:center}}.right{{text-align:right}}\
 mark{{background:var(--bg-yellow);color:inherit}}\
 footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;color:var(--muted);font-size:.85em}}",
         font = font_stack(theme, s.font_family.as_deref()),

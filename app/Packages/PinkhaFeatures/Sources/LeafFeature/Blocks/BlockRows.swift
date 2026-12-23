@@ -65,6 +65,15 @@ public struct BlockCallbacks {
     /// A conversion triggered by typing in the block (markdown shortcut,
     /// auto-embed): unlike `onConvertContent`, the caret must survive it.
     public var onConvertTyped: ((TypedConversion) -> Void)? = nil
+    /// A cell of a table being typed in, with the whole table.
+    public var onSaveTable: ((TableFfi) -> Void)? = nil
+    public var onEndUndoStep: (() -> Void)? = nil
+    /// A paste in the block. `true` when it became blocks of its own.
+    public var onPasteText: ((String) -> Bool)? = nil
+    /// The block last written in: a table shows its tools there only.
+    public var isActive = false
+    /// For a row that keeps receiving touches on a locked leaf.
+    public var isReadOnly = false
     /// Ends an undo step on the text as typed, before an inline shortcut
     /// (`` `code` ``) changes it.
     public var onSettleTyping: (([InlineTextFfi]) -> Void)? = nil
@@ -174,6 +183,7 @@ public struct BlockTextEditor: View {
             onMergeAvecPrecedent: cb.onMerge,
             onConvert: convertible ? cb.onConvertTyped : nil,
             isCode: isCode,
+            onPasteText: convertible ? cb.onPasteText : nil,
             onSettleTyping: isCode ? nil : cb.onSettleTyping,
             slashCommands: convertible && cb.onSlashCommand != nil ? NewBlockType.slashCommands : [],
             onSlashCommand: cb.onSlashCommand,
@@ -229,6 +239,10 @@ func blockContent(for type: NewBlockType,
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
     case .code:     return .code(language: "", text: spans.map(\.content).joined())
+    case .table:
+        var table = TableFfi.blank()
+        table[0, 0] = spans
+        return .table(table)
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
@@ -277,7 +291,7 @@ private extension InlineTextFfi {
 /// Which editable row `BlockRowView` builds. A block going from one to another
 /// gets a new view; within one (heading 1 to 2) it keeps the same.
 enum BlockRowKind: Equatable {
-    case text, heading, quote, callout, todo, bulleted, numbered, code, other
+    case text, heading, quote, callout, todo, bulleted, numbered, code, table, other
 
     init(_ content: BlockContentFfi) {
         switch content {
@@ -288,6 +302,7 @@ enum BlockRowKind: Equatable {
         case .bulletedListItem:   self = .bulleted
         case .numberedListItem:   self = .numbered
         case .code:               self = .code
+        case .table:              self = .table
         default:                  self = .other
         }
     }
@@ -338,6 +353,9 @@ public struct BlockRowView: View {
             case .code(let language, _):
                 CodeRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                             language: language, cb: cb)
+            case .table(let table):
+                TableRowView(blockId: block.id, table: table, blockColor: block.color,
+                             autoFocusId: $autoFocusId, cb: cb)
             case .leaf(let id):
                 ChildLeafRowView(childLeafId: id, cb: cb)
             case .embed(let url):
@@ -584,6 +602,19 @@ public struct BlockRowView: View {
                     } icon: {
                         Image(uiImage: Self.neutralIcon("text.below.photo"))
                     }
+                }
+            }
+            Divider()
+        }
+        if case .table = block.content {
+            Button {
+                UIPasteboard.general.string = try? block.content.markdown()
+                Haptic.success()
+            } label: {
+                Label {
+                    Text("Copy table")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("doc.on.doc"))
                 }
             }
             Divider()

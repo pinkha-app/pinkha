@@ -44,6 +44,21 @@ public extension LeafViewModel {
         applyBlockEdit { try api.moveBlocks(leafId: leafId, blockIds: Array(ids), beforeId: target) }
     }
 
+    /// Pastes Markdown or a spreadsheet's rows as blocks at `id`. `false` when
+    /// the text is only prose, which the text view pastes itself.
+    func pasteBlocks(_ text: String, at id: String) -> Bool {
+        var isProse = false
+        let outcome = applyBlockEdit {
+            guard let outcome = try api.pasteMarkdown(leafId: leafId, blockId: id, text: text) else {
+                isProse = true
+                throw CancellationError()
+            }
+            return outcome
+        }
+        if let last = outcome?.createdIds.last { autoFocusId = last }
+        return !isProse
+    }
+
     /// Moves one row on screen only, where a drop put it, until `moveBlocks`
     /// saves the real move.
     func placeRow(_ id: String, before target: String?) {
@@ -90,6 +105,8 @@ public extension LeafViewModel {
                 }
             }
             return outcome
+        } catch is CancellationError {
+            return nil
         } catch {
             report(error)
             return nil

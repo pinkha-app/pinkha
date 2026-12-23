@@ -17,6 +17,7 @@ use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
 use super::inline_parse::parse_inline;
 use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
+use super::tables::{starts_table, table_at};
 use super::{ASSETS_DIR, BLANKS, LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
 
 /// A body read: its top-level blocks with their exact source.
@@ -542,8 +543,14 @@ impl Scanner<'_> {
         if is_quote(line) {
             return self.quote(lines, i);
         }
-        if trimmed.starts_with('|') || is_html_block_start(line) || is_footnote_definition(trimmed)
-        {
+        if let Some((source, next)) = table_at(lines, i, interrupts_paragraph) {
+            let mut links = Vec::new();
+            let table = source.read(|cell| self.inline(cell, &mut links));
+            let mut node = Node::new(BlockContent::Table(table), i, next - 1);
+            node.links = links;
+            return (node, next);
+        }
+        if is_html_block_start(line) || is_footnote_definition(trimmed) {
             let end = (i..lines.len())
                 .take_while(|&k| !is_blank(lines[k]))
                 .last()
@@ -674,10 +681,13 @@ impl Scanner<'_> {
             }
             None => (None, inner),
         };
-        let split = body.iter().position(|l| is_blank(l)).unwrap_or(body.len());
+        let split = (0..body.len())
+            .find(|&k| is_blank(body[k]) || (k > 0 && starts_table(body, k)))
+            .unwrap_or(body.len());
         let (text_lines, rest) = body.split_at(split);
         if let Some(first) = text_lines.first()
             && (interrupts_paragraph(first)
+                || starts_table(body, 0)
                 || list_marker(first).is_some()
                 || looks_like_marker(first)
                 || text_lines
@@ -766,13 +776,13 @@ impl Scanner<'_> {
             },
             ListKind::Ordered { .. } => (None, content),
         };
-        let text_len = body
-            .iter()
-            .position(|l| {
-                is_blank(l)
-                    || interrupts_paragraph(l)
-                    || list_marker(l).is_some()
-                    || looks_like_marker(l)
+        let text_len = (0..body.len())
+            .find(|&k| {
+                is_blank(body[k])
+                    || interrupts_paragraph(body[k])
+                    || list_marker(body[k]).is_some()
+                    || looks_like_marker(body[k])
+                    || starts_table(&body, k)
             })
             .unwrap_or(body.len());
         let mut text_lines: Vec<&str> = vec![text_first];
@@ -809,7 +819,8 @@ impl Scanner<'_> {
                 // `Title` over `===`: a heading Pinkha does not write.
                 return (Node::raw(lines, i, end + 1), end + 2);
             }
-            if interrupts_paragraph(next) || looks_like_marker(next) {
+            if interrupts_paragraph(next) || looks_like_marker(next) || starts_table(lines, end + 1)
+            {
                 break;
             }
             end += 1;

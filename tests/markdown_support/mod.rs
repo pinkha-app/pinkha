@@ -13,6 +13,7 @@
 use std::collections::BTreeSet;
 
 use pinkha::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use pinkha::domain::table::ColumnAlignment;
 use pinkha::infrastructure::vault::leaf_format::{
     LinkTable, ParseContext, ParsedLeaf, WriteContext, parse_leaf, write_leaf,
 };
@@ -85,24 +86,13 @@ pub fn write(parsed: &ParsedLeaf, with_source: bool) -> String {
 pub fn holds_raw(blocks: &[Block]) -> bool {
     blocks.iter().any(|b| {
         matches!(b.content, BlockContent::Raw { .. })
-            || runs_of(&b.content)
-                .iter()
+            || b.content
+                .rich_texts()
+                .into_iter()
+                .flatten()
                 .any(|r| r.styles.contains(&InlineStyle::Raw))
             || holds_raw(&b.children)
     })
-}
-
-fn runs_of(content: &BlockContent) -> &[InlineText] {
-    match content {
-        BlockContent::Text(runs)
-        | BlockContent::Heading { text: runs, .. }
-        | BlockContent::Quote { text: runs, .. }
-        | BlockContent::Todo { text: runs, .. }
-        | BlockContent::BulletedListItem(runs)
-        | BlockContent::NumberedListItem(runs)
-        | BlockContent::Image { caption: runs, .. } => runs,
-        _ => &[],
-    }
 }
 
 type Styles = BTreeSet<String>;
@@ -372,6 +362,26 @@ fn one(block: &Block, shape: &mut Shape) {
         }
         BlockContent::Embed { url } => {
             shape.text(url, &[link(url, None)].into());
+        }
+        BlockContent::Table(table) => {
+            shape.tag("table");
+            for (r, row) in table.rows().iter().enumerate() {
+                shape.tag("tr");
+                for (cell, alignment) in row.iter().zip(table.alignments()) {
+                    let tag = if r == 0 { "th" } else { "td" };
+                    let align = match alignment {
+                        ColumnAlignment::Natural => "",
+                        ColumnAlignment::Left => " left",
+                        ColumnAlignment::Center => " center",
+                        ColumnAlignment::Right => " right",
+                    };
+                    shape.tag(format!("{tag}{align}"));
+                    inline(cell, shape);
+                    shape.tag(format!("/{tag}"));
+                }
+                shape.tag("/tr");
+            }
+            shape.tag("/table");
         }
         other => shape.tag(format!("{other:?}")),
     }

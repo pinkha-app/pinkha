@@ -1672,6 +1672,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func outdentBlock(leafId: String, blockId: String) throws 
     
     /**
+     * Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
+     * its place when it is an empty line, below it otherwise. Null when the
+     * text is only prose: the editor pastes it in the line.
+     */
+    func pasteMarkdown(leafId: String, blockId: String, text: String) throws  -> BlockSelectionOutcomeFfi?
+    
+    /**
      * What `attach_leaf_to_book` would do, without doing it.
      */
     func previewLeafBinding(bookId: String, leafId: String) throws  -> LeafBindingPreviewFfi
@@ -3453,6 +3460,23 @@ open func outdentBlock(leafId: String, blockId: String)throws   {try rustCallWit
         FfiConverterString.lower(blockId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
+     * its place when it is an empty line, below it otherwise. Null when the
+     * text is only prose: the editor pastes it in the line.
+     */
+open func pasteMarkdown(leafId: String, blockId: String, text: String)throws  -> BlockSelectionOutcomeFfi?  {
+    return try  FfiConverterOptionTypeBlockSelectionOutcomeFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_paste_markdown(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blockId),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -9865,6 +9889,86 @@ public func FfiConverterTypeBookSortKeyFfi_lower(_ value: BookSortKeyFfi) -> Rus
 
 
 
+
+public enum ColumnAlignmentFfi: Equatable, Hashable {
+    
+    case natural
+    case left
+    case center
+    case right
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ColumnAlignmentFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColumnAlignmentFfi: FfiConverterRustBuffer {
+    typealias SwiftType = ColumnAlignmentFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColumnAlignmentFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .natural
+        
+        case 2: return .left
+        
+        case 3: return .center
+        
+        case 4: return .right
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ColumnAlignmentFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .natural:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .left:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .center:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .right:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnAlignmentFfi_lift(_ buf: RustBuffer) throws -> ColumnAlignmentFfi {
+    return try FfiConverterTypeColumnAlignmentFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnAlignmentFfi_lower(_ value: ColumnAlignmentFfi) -> RustBuffer {
+    return FfiConverterTypeColumnAlignmentFfi.lower(value)
+}
+
+
+
 public 
 enum ImageCleanError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -10707,6 +10811,134 @@ public func FfiConverterTypePublishErrorCode_lower(_ value: PublishErrorCode) ->
 
 
 /**
+ * A change of a table's shape. Row 0 is the header.
+ */
+
+public enum TableEditFfi: Equatable, Hashable {
+    
+    case insertRow(at: UInt32
+    )
+    case deleteRow(at: UInt32
+    )
+    case moveRow(from: UInt32, to: UInt32
+    )
+    case insertColumn(at: UInt32
+    )
+    case deleteColumn(at: UInt32
+    )
+    case moveColumn(from: UInt32, to: UInt32
+    )
+    case alignColumn(column: UInt32, alignment: ColumnAlignmentFfi
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TableEditFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTableEditFfi: FfiConverterRustBuffer {
+    typealias SwiftType = TableEditFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TableEditFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .insertRow(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 2: return .deleteRow(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .moveRow(from: try FfiConverterUInt32.read(from: &buf), to: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 4: return .insertColumn(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 5: return .deleteColumn(at: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 6: return .moveColumn(from: try FfiConverterUInt32.read(from: &buf), to: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 7: return .alignColumn(column: try FfiConverterUInt32.read(from: &buf), alignment: try FfiConverterTypeColumnAlignmentFfi.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TableEditFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .insertRow(at):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .deleteRow(at):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .moveRow(from,to):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(from, into: &buf)
+            FfiConverterUInt32.write(to, into: &buf)
+            
+        
+        case let .insertColumn(at):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .deleteColumn(at):
+            writeInt(&buf, Int32(5))
+            FfiConverterUInt32.write(at, into: &buf)
+            
+        
+        case let .moveColumn(from,to):
+            writeInt(&buf, Int32(6))
+            FfiConverterUInt32.write(from, into: &buf)
+            FfiConverterUInt32.write(to, into: &buf)
+            
+        
+        case let .alignColumn(column,alignment):
+            writeInt(&buf, Int32(7))
+            FfiConverterUInt32.write(column, into: &buf)
+            FfiConverterTypeColumnAlignmentFfi.write(alignment, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTableEditFfi_lift(_ buf: RustBuffer) throws -> TableEditFfi {
+    return try FfiConverterTypeTableEditFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTableEditFfi_lower(_ value: TableEditFfi) -> RustBuffer {
+    return FfiConverterTypeTableEditFfi.lower(value)
+}
+
+
+
+/**
  * Whether a file's bytes are on this device (`ubiquitousItemDownloadingStatus`).
  */
 
@@ -11245,6 +11477,30 @@ fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverter
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeMigrationProgressListener.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeBlockSelectionOutcomeFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BlockSelectionOutcomeFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBlockSelectionOutcomeFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBlockSelectionOutcomeFfi.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -12040,6 +12296,30 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
+ * A block's content as Markdown, to copy it.
+ */
+public func contentMarkdown(contentJson: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_content_markdown(
+        FfiConverterString.lower(contentJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * The table (JSON of `Table`) after `edit`; null when it does not fit
+ * it. Free: the editor's table may be ahead of the one saved.
+ */
+public func editTable(tableJson: String, edit: TableEditFfi)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_edit_table(
+        FfiConverterString.lower(tableJson),
+        FfiConverterTypeTableEditFfi_lower(edit),uniffiCallStatus
+    )
+})
+}
+/**
  * Compares this launch of a vault with its previous one (none: the
  * first). Free: an unreachable vault has no `PinkhaApi` to ask.
  */
@@ -12049,6 +12329,18 @@ public func evaluateVaultLaunch(previous: VaultLaunchRecordFfi?, current: VaultL
     uniffi_pinkha_fn_func_evaluate_vault_launch(
         FfiConverterOptionTypeVaultLaunchRecordFfi.lower(previous),
         FfiConverterTypeVaultLaunchRecordFfi_lower(current),uniffiCallStatus
+    )
+})
+}
+/**
+ * The table a line typed as `| a | b |` starts, with a blank row below
+ * its header; null for any other line.
+ */
+public func tableFromHeader(line: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_table_from_header(
+        FfiConverterString.lower(line),uniffiCallStatus
     )
 })
 }
@@ -12068,7 +12360,16 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_pinkha_checksum_func_content_markdown() != 17429) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_edit_table() != 51591) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_func_evaluate_vault_launch() != 3274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_table_from_header() != 18316) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_appattestprovider_attest_key() != 43430) {
@@ -12360,6 +12661,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_paste_markdown() != 63042) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_preview_leaf_binding() != 18089) {

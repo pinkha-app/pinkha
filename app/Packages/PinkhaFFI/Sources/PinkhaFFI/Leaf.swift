@@ -290,7 +290,7 @@ public struct BlockFfi: Codable, Identifiable {
 }
 
 /// A run of text with zero or more inline styles applied to it.
-public struct InlineTextFfi: Codable, Equatable {
+public struct InlineTextFfi: Codable, Equatable, Sendable {
     public let content: String
     public let styles: [InlineStyleFfi]
 
@@ -299,7 +299,7 @@ public struct InlineTextFfi: Codable, Equatable {
         self.styles = styles
     }
 }
-public enum InlineStyleFfi: Codable, Equatable {
+public enum InlineStyleFfi: Codable, Equatable, Sendable {
     case bold, italic, underline, strikethrough
     case color(String)
     case link(String)

@@ -42,6 +42,7 @@ enum Closer {
     Underscore,
     Tilde,
     Underline,
+    Code,
     Span,
 }
 
@@ -54,6 +55,7 @@ impl Closer {
             Self::Underscore => "_",
             Self::Tilde => "~~",
             Self::Underline => "</u>",
+            Self::Code => "</code>",
             Self::Span => "</span>",
         }
     }
@@ -181,7 +183,7 @@ impl Reader<'_, '_> {
                     && self.starts_with(self.pos, closer.text())
                     && !after(len).is_some_and(char::is_alphanumeric)
             }
-            Closer::Underline | Closer::Span => {
+            Closer::Underline | Closer::Code | Closer::Span => {
                 self.starts_with_ignore_case(self.pos, closer.text())
             }
         }
@@ -347,6 +349,11 @@ impl Reader<'_, '_> {
         let pos = self.pos;
         if self.starts_with_ignore_case(pos, "<u>")
             && self.open(frame, 3, Closer::Underline, InlineStyle::Underline)
+        {
+            return true;
+        }
+        if self.starts_with_ignore_case(pos, "<code>")
+            && self.open(frame, 6, Closer::Code, InlineStyle::Code)
         {
             return true;
         }

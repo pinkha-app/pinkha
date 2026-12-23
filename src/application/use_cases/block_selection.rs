@@ -144,6 +144,54 @@ pub fn restore_blocks(
     rewrite_blocks(uow, leaf_id, |current, _| *current = blocks)
 }
 
+/// Puts pasted blocks below `at`, at its level — or in its place when it is
+/// an empty line of text, the usual place to paste.
+pub fn paste_blocks(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    at: Uuid,
+    pasted: Vec<Block>,
+) -> Result<BlockSelectionOutcome, PinkhaError> {
+    let mut found = false;
+    let outcome = rewrite_blocks(uow, leaf_id, |blocks, tally| {
+        tally.changed = count_blocks(&pasted);
+        tally.created = ids_of(&pasted);
+        found = place_at(blocks, at, pasted).is_none();
+    })?;
+    if found {
+        Ok(outcome)
+    } else {
+        Err(PinkhaError::NotFound(at))
+    }
+}
+
+/// Gives `pasted` back when `at` is nowhere in the tree.
+fn place_at(siblings: &mut Vec<Block>, at: Uuid, mut pasted: Vec<Block>) -> Option<Vec<Block>> {
+    if let Some(index) = siblings.iter().position(|block| block.id == at) {
+        let target = &siblings[index];
+        let is_empty_line = target.children.is_empty()
+            && matches!(&target.content, BlockContent::Text(runs) if runs.iter().all(|r| r.content.is_empty()));
+        let range = if is_empty_line {
+            index..index + 1
+        } else {
+            index + 1..index + 1
+        };
+        siblings.splice(range, pasted);
+        return None;
+    }
+    for block in siblings {
+        pasted = place_at(&mut block.children, at, pasted)?;
+    }
+    Some(pasted)
+}
+
+fn ids_of(blocks: &[Block]) -> Vec<Uuid> {
+    blocks
+        .iter()
+        .flat_map(|block| std::iter::once(block.id).chain(ids_of(&block.children)))
+        .collect()
+}
+
 /// One load, one edit in memory, at most one save.
 fn rewrite_blocks(
     uow: &dyn UnitOfWork,
@@ -284,17 +332,18 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
         | BlockContent::Leaf { .. }
         | BlockContent::Embed { .. }
         | BlockContent::Image { .. }
+        | BlockContent::Table(_)
         | BlockContent::Verse { .. }
         | BlockContent::Raw { .. } => None,
     }
 }
 
 /// Whether the editor draws the block's text in `Block::color`. The caption
-/// of an image is such a text.
+/// of an image and the cells of a table are such a text.
 fn shows_text_color(content: &BlockContent) -> bool {
     match content {
         BlockContent::Code { .. } => false,
-        BlockContent::Image { .. } => true,
+        BlockContent::Image { .. } | BlockContent::Table(_) => true,
         other => own_text(other).is_some(),
     }
 }

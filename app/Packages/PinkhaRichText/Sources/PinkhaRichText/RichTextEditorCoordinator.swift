@@ -237,7 +237,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     public func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         if slashMenuConsumes(text, replacing: range) { return false }
         // Backspace on an empty block → delete the block
-        if text.isEmpty, range == NSRange(location: 0, length: 0), tv.text.isEmpty {
+        if text.isEmpty, range == NSRange(location: 0, length: 0), tv.text.isEmpty, parent.onDeleteBloc != nil {
             isDeleting = true
             DispatchQueue.main.async { [weak self] in self?.parent.onDeleteBloc?() }
             return false
@@ -258,6 +258,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             return false
         }
         if parent.isCode, text == "\n" { return typedReturnInCode(tv, replacing: range) }
+        if let onReturn = parent.onReturn, text == "\n", !shiftEnterTyped {
+            onReturn()
+            return false
+        }
         // Enter key
         if text == "\n" {
             if shiftEnterTyped {

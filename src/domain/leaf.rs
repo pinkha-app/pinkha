@@ -2,6 +2,7 @@ pub use chaqaq::{InlineStyle, InlineText};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+use crate::domain::table::Table;
 use crate::domain::verse::VersePassage;
 
 /// Maps a JSON `null` or missing field to `String::default()` (empty),
@@ -118,15 +119,18 @@ pub enum BlockContent {
         #[serde(default)]
         passage: Option<VersePassage>,
     },
-    /// Markdown that Pinkha cannot interpret (a table, a titled callout, a
-    /// math block…), read from a vault file. `markdown` is the exact source
+    /// Rich text in rows and columns.
+    Table(Table),
+    /// Markdown that Pinkha cannot interpret (a titled callout, a math
+    /// block…), read from a vault file. `markdown` is the exact source
     /// text, shown as plain text and written back byte for byte.
     Raw { markdown: String },
 }
 
 impl BlockContent {
-    /// The rich text the block holds, if its kind has one.
-    pub fn runs(&self) -> Option<&[InlineText]> {
+    /// Every rich text the block holds: one for most kinds, one per cell for
+    /// a table, none for a kind that has no styled text.
+    pub fn rich_texts(&self) -> Vec<&Vec<InlineText>> {
         match self {
             Self::Text(runs)
             | Self::Heading { text: runs, .. }
@@ -134,7 +138,8 @@ impl BlockContent {
             | Self::Todo { text: runs, .. }
             | Self::BulletedListItem(runs)
             | Self::NumberedListItem(runs)
-            | Self::Image { caption: runs, .. } => Some(runs),
+            | Self::Image { caption: runs, .. } => vec![runs],
+            Self::Table(table) => table.cells().collect(),
             Self::Divider
             | Self::Breadcrumb
             | Self::Book { .. }
@@ -142,12 +147,12 @@ impl BlockContent {
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Verse { .. }
-            | Self::Raw { .. } => None,
+            | Self::Raw { .. } => vec![],
         }
     }
 
-    /// [`Self::runs`], to change them.
-    pub fn runs_mut(&mut self) -> Option<&mut Vec<InlineText>> {
+    /// [`Self::rich_texts`], to change them.
+    pub fn rich_texts_mut(&mut self) -> Vec<&mut Vec<InlineText>> {
         match self {
             Self::Text(runs)
             | Self::Heading { text: runs, .. }
@@ -155,7 +160,8 @@ impl BlockContent {
             | Self::Todo { text: runs, .. }
             | Self::BulletedListItem(runs)
             | Self::NumberedListItem(runs)
-            | Self::Image { caption: runs, .. } => Some(runs),
+            | Self::Image { caption: runs, .. } => vec![runs],
+            Self::Table(table) => table.cells_mut().collect(),
             Self::Divider
             | Self::Breadcrumb
             | Self::Book { .. }
@@ -163,7 +169,7 @@ impl BlockContent {
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Verse { .. }
-            | Self::Raw { .. } => None,
+            | Self::Raw { .. } => vec![],
         }
     }
 }

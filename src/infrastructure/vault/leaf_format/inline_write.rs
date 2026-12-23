@@ -121,9 +121,26 @@ struct Piece {
     link: LinkMode,
 }
 
+/// Where inline Markdown is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Block,
+    /// A cell of a table, where the backslash of a `\|` is read by the table.
+    Cell,
+}
+
 /// Rich text as inline Markdown. Newlines stay `\n`: the block decides what
 /// a line break becomes.
 pub(crate) fn write_inline(runs: &[InlineText], links: &dyn VaultLinks) -> String {
+    write(runs, links, Place::Block)
+}
+
+/// [`write_inline`] for a cell of a table.
+pub(crate) fn write_cell(runs: &[InlineText], links: &dyn VaultLinks) -> String {
+    write(runs, links, Place::Cell)
+}
+
+fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
     let normalized = normalize(runs);
     let mut chars: Vec<char> = Vec::new();
     let mut raw: Vec<bool> = Vec::new();
@@ -147,7 +164,7 @@ pub(crate) fn write_inline(runs: &[InlineText], links: &dyn VaultLinks) -> Strin
     escape_label_starts(&pieces, &chars, &mut plan);
     let refs: Vec<&Piece> = pieces.iter().collect();
     let mut out = String::new();
-    emit(&refs, 0, &plan, &mut out);
+    emit(&refs, 0, &Emitter { plan: &plan, place }, &mut out);
     out
 }
 
@@ -307,10 +324,15 @@ fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
     }
 }
 
-fn emit(pieces: &[&Piece], level: usize, plan: &[Escape], out: &mut String) {
+struct Emitter<'a> {
+    plan: &'a [Escape],
+    place: Place,
+}
+
+fn emit(pieces: &[&Piece], level: usize, emitter: &Emitter<'_>, out: &mut String) {
     if level == 6 {
         for piece in pieces {
-            emit_text(piece, plan, out);
+            emit_text(piece, emitter, out);
         }
         return;
     }
@@ -323,10 +345,10 @@ fn emit(pieces: &[&Piece], level: usize, plan: &[Escape], out: &mut String) {
         }
         let group = &pieces[i..j];
         match key {
-            LevelKey::Absent => emit(group, level + 1, plan, out),
+            LevelKey::Absent => emit(group, level + 1, emitter, out),
             LevelKey::Link(dest) => {
                 out.push('[');
-                emit(group, level + 1, plan, out);
+                emit(group, level + 1, emitter, out);
                 out.push_str("](");
                 out.push_str(&link_destination(&dest));
                 out.push(')');
@@ -339,7 +361,7 @@ fn emit(pieces: &[&Piece], level: usize, plan: &[Escape], out: &mut String) {
                         name.replace(['"', '<', '>', '&'], "-")
                     )),
                 }
-                emit(group, level + 1, plan, out);
+                emit(group, level + 1, emitter, out);
                 out.push_str("</span>");
             }
             LevelKey::On => {
@@ -350,7 +372,7 @@ fn emit(pieces: &[&Piece], level: usize, plan: &[Escape], out: &mut String) {
                     _ => ("*", "*"),
                 };
                 out.push_str(open);
-                emit(group, level + 1, plan, out);
+                emit(group, level + 1, emitter, out);
                 out.push_str(close);
             }
         }
@@ -385,7 +407,7 @@ fn level_key(piece: &Piece, level: usize) -> LevelKey {
     }
 }
 
-fn emit_text(piece: &Piece, plan: &[Escape], out: &mut String) {
+fn emit_text(piece: &Piece, emitter: &Emitter<'_>, out: &mut String) {
     if let LinkMode::Wiki { path, alias } = &piece.link {
         out.push_str("[[");
         out.push_str(path);
@@ -397,11 +419,15 @@ fn emit_text(piece: &Piece, plan: &[Escape], out: &mut String) {
         return;
     }
     if piece.style.code {
-        out.push_str(&chaqaq::fence_code(&piece.text));
+        if emitter.place == Place::Cell && has_escaped_bar(&piece.text) {
+            out.push_str(&code_element(&piece.text));
+        } else {
+            out.push_str(&chaqaq::fence_code(&piece.text));
+        }
         return;
     }
     for (k, c) in piece.text.chars().enumerate() {
-        match plan[piece.start + k] {
+        match emitter.plan[piece.start + k] {
             Escape::None => out.push(c),
             Escape::Backslash => {
                 out.push('\\');
@@ -411,6 +437,31 @@ fn emit_text(piece: &Piece, plan: &[Escape], out: &mut String) {
             Escape::Bracket => out.push_str("&#93;"),
         }
     }
+}
+
+/// `\|` as code: in a table, the backslash would be taken for the escape of
+/// the bar whatever is put before it.
+fn has_escaped_bar(text: &str) -> bool {
+    let mut escaped = false;
+    text.chars().any(|c| {
+        let found = c == '|' && escaped;
+        escaped = c == '\\' && !escaped;
+        found
+    })
+}
+
+/// Code as an HTML element, whose text is inline Markdown like any other and
+/// can be escaped.
+fn code_element(text: &str) -> String {
+    let mut out = String::from("<code>");
+    for c in text.chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push_str("</code>");
+    out
 }
 
 #[cfg(test)]

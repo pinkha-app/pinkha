@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, is_symbol_icon,
 };
+use crate::domain::table::{Cell, ColumnAlignment, Table};
 use crate::domain::text_colour;
 use crate::domain::verse::{ONT_ATTRIBUTION, PassageRun, RunTone, VersePassage, VerseReference};
 
@@ -27,6 +28,7 @@ struct Strings {
     read_on_ont: &'static str,
     done: &'static str,
     not_done: &'static str,
+    table: &'static str,
     gloss: &'static str,
     published_with: &'static str,
 }
@@ -39,6 +41,7 @@ const FRENCH: Strings = Strings {
     read_on_ont: "Lire sur ontbible.com",
     done: "Fait",
     not_done: "À faire",
+    table: "Tableau",
     gloss: "Note du traducteur",
     published_with: "Publié avec Pinkha",
 };
@@ -51,6 +54,7 @@ const ENGLISH: Strings = Strings {
     read_on_ont: "Read on ontbible.com",
     done: "Done",
     not_done: "To do",
+    table: "Table",
     gloss: "Translator’s note",
     published_with: "Published with Pinkha",
 };
@@ -457,6 +461,7 @@ impl Renderer<'_, '_> {
             BlockContent::Verse { reference, passage } => {
                 self.verse(block, reference, passage.as_ref(), out);
             }
+            BlockContent::Table(table) => self.table(block, table, out),
             BlockContent::Raw { markdown } => out.push_str(&format!(
                 "<div{}>{}</div>\n",
                 self.attributes(block, &["raw"], true),
@@ -479,6 +484,40 @@ impl Renderer<'_, '_> {
             out.push_str("</div>\n");
         }
         Ok(())
+    }
+
+    /// A wide table scrolls inside its own frame, which takes the keyboard's
+    /// focus so that it can be scrolled without a pointer.
+    fn table(&self, block: &Block, table: &Table, out: &mut String) {
+        out.push_str(&format!(
+            "<div{} role=\"region\" aria-label=\"{}\" tabindex=\"0\"><table>\n",
+            self.attributes(block, &["table"], true),
+            attr(self.strings.table)
+        ));
+        let row = |cells: &[Cell], tag: &str, out: &mut String| {
+            out.push_str("<tr>");
+            for (cell, alignment) in cells.iter().zip(table.alignments()) {
+                let class = match alignment {
+                    ColumnAlignment::Natural => "",
+                    ColumnAlignment::Left => " class=\"left\"",
+                    ColumnAlignment::Center => " class=\"center\"",
+                    ColumnAlignment::Right => " class=\"right\"",
+                };
+                out.push_str(&format!("<{tag}{class}>{}</{tag}>", self.inline(cell)));
+            }
+            out.push_str("</tr>\n");
+        };
+        // A blank header names nothing: a screen reader would announce it.
+        if !table.has_blank_header() {
+            out.push_str("<thead>");
+            row(&table.rows()[0], "th", out);
+            out.push_str("</thead>\n");
+        }
+        out.push_str("<tbody>\n");
+        for cells in &table.rows()[1..] {
+            row(cells, "td", out);
+        }
+        out.push_str("</tbody>\n</table></div>\n");
     }
 
     // ── Links between leaves ─────────────────────────────────────────────────
@@ -729,6 +768,9 @@ pub fn linked_leaves(leaf: &Leaf) -> std::collections::BTreeSet<Uuid> {
     }
     fn blocks(out: &mut std::collections::BTreeSet<Uuid>, list: &[Block]) {
         for block in list {
+            for text in block.content.rich_texts() {
+                runs(out, text);
+            }
             match &block.content {
                 BlockContent::Leaf { id } => {
                     out.insert(*id);
@@ -738,19 +780,7 @@ pub fn linked_leaves(leaf: &Leaf) -> std::collections::BTreeSet<Uuid> {
                         out.insert(id);
                     }
                 }
-                BlockContent::Text(text)
-                | BlockContent::BulletedListItem(text)
-                | BlockContent::NumberedListItem(text)
-                | BlockContent::Heading { text, .. }
-                | BlockContent::Quote { text, .. }
-                | BlockContent::Todo { text, .. }
-                | BlockContent::Image { caption: text, .. } => runs(out, text),
-                BlockContent::Divider
-                | BlockContent::Breadcrumb
-                | BlockContent::Book { .. }
-                | BlockContent::Code { .. }
-                | BlockContent::Verse { .. }
-                | BlockContent::Raw { .. } => {}
+                _ => {}
             }
             blocks(out, &block.children);
         }

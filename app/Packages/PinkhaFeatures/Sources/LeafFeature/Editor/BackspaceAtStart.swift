@@ -71,7 +71,7 @@ extension BlockContentFfi {
         // become one. In code it would lose its styles and become code.
         case .image, .code:
             return false
-        case .divider, .breadcrumb, .book, .leaf, .embed, .verse, .raw, .unknown:
+        case .divider, .breadcrumb, .book, .leaf, .embed, .verse, .table, .raw, .unknown:
             return false
         }
     }

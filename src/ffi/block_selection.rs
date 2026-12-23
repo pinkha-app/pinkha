@@ -140,7 +140,9 @@ impl From<BlockKindFfi> for BlockKind {
     }
 }
 
-fn outcome_to_ffi(outcome: BlockSelectionOutcome) -> Result<BlockSelectionOutcomeFfi, PinkhaError> {
+pub(super) fn outcome_to_ffi(
+    outcome: BlockSelectionOutcome,
+) -> Result<BlockSelectionOutcomeFfi, PinkhaError> {
     Ok(BlockSelectionOutcomeFfi {
         changed: outcome.changed,
         skipped: outcome.skipped,

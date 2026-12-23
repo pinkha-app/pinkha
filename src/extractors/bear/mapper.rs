@@ -4,6 +4,7 @@
 // No external parsing crates — plain char/string matching.
 
 use crate::domain::parser::parse_inline;
+use crate::infrastructure::vault::leaf_format::table_in;
 use chrono::{DateTime, TimeZone, Utc};
 
 use crate::domain::leaf::{BlockContent, InlineText};
@@ -54,20 +55,20 @@ pub fn bear_date_to_iso(timestamp: f64) -> String {
 /// preceding block (one level of nesting).
 pub fn parse_note_blocks(text: &str) -> Vec<ParsedBlock> {
     let mut blocks: Vec<ParsedBlock> = Vec::new();
-    let mut lines = text.lines().peekable();
+    let lines: Vec<&str> = text.lines().collect();
+    let mut at = 0;
 
     // Skip the leading `# Title` line if present.
-    if let Some(first) = lines.peek()
-        && first.starts_with("# ")
-    {
-        lines.next();
+    if lines.first().is_some_and(|first| first.starts_with("# ")) {
+        at = 1;
     }
 
     let mut in_code_block = false;
     let mut code_language = String::new();
     let mut code_lines: Vec<&str> = Vec::new();
 
-    for line in lines {
+    while let Some(&line) = lines.get(at) {
+        at += 1;
         // ── Code fences ───────────────────────────────────────────────────────
         if line.starts_with("```") {
             if in_code_block {
@@ -87,6 +88,13 @@ pub fn parse_note_blocks(text: &str) -> Vec<ParsedBlock> {
 
         if in_code_block {
             code_lines.push(line);
+            continue;
+        }
+
+        // ── Tables ────────────────────────────────────────────────────────────
+        if let Some((table, next)) = table_in(&lines, at - 1) {
+            blocks.push(ParsedBlock::leaf(BlockContent::Table(table)));
+            at = next;
             continue;
         }
 
@@ -348,6 +356,17 @@ mod tests {
             &blocks[0].content,
             BlockContent::Heading { level: 2, .. }
         ));
+    }
+
+    #[test]
+    fn a_table_is_one_block() {
+        let blocks = parse_note_blocks("before\n| a | **b** |\n|---|:-:|\n| 1 | 2 |\n\nafter");
+        assert_eq!(blocks.len(), 3);
+        let BlockContent::Table(table) = &blocks[1].content else {
+            panic!("a table");
+        };
+        assert_eq!(table.plain_text(), "a b\n1 2");
+        assert_eq!(table.rows()[0][1][0].styles, [InlineStyle::Bold]);
     }
 
     #[test]

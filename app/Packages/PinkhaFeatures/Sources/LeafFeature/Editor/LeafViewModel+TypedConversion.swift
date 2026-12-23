@@ -45,6 +45,9 @@ public extension LeafViewModel {
             removeSlashQuery(from: id, pick: pick)
             guard let dividerId = addBlock(type: .divider, afterId: id) else { return }
             keyboardHandoverId = addBlock(type: .text, afterId: dividerId)
+        case .table where keepsText:
+            removeSlashQuery(from: id, pick: pick)
+            keyboardHandoverId = addBlock(type: .table, afterId: id)
         default:
             convertWhileTyping(id: id, TypedConversion(
                 typed: pick.typed,
@@ -67,6 +70,22 @@ public extension LeafViewModel {
         if block.spans != typed { saveBlock(id: id, spans: typed) }
         flushAllBursts()
         startNewUndoStep()
+        return true
+    }
+
+    /// Closes the undo step of what was just typed.
+    func endUndoStep() {
+        flushAllBursts()
+        startNewUndoStep()
+    }
+
+    /// Return on a line typed as `| a | b |`: it becomes the header of a
+    /// table. Only from plain text: the line is read as Markdown.
+    func startTableFromTypedHeader(id: String) -> Bool {
+        guard let block = blocks.first(where: { $0.id == id }), case .text = block.content,
+              block.spans.allSatisfy(\.styles.isEmpty),
+              let table = try? TableFfi.started(by: block.plainText) else { return false }
+        convertWhileTyping(id: id, TypedConversion(typed: block.spans, content: .table(table), caret: 0))
         return true
     }
 

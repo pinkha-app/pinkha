@@ -11,6 +11,7 @@ use pinkha::application::page::{Language, PageResources, RenderError, render_pag
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
+use pinkha::domain::table::{ColumnAlignment, Table};
 use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
 use proptest::prelude::*;
 use publish_api::Limits;
@@ -522,14 +523,41 @@ fn books_and_breadcrumbs_and_raw_blocks() {
             id: Uuid::from_u128(5),
         }),
         block(BlockContent::Raw {
-            markdown: "| a | b |\n|---|---|\n<details><summary>Plus</summary>caché</details><script>x</script>"
-                .into(),
+            markdown:
+                "> [!tip] a\n<details><summary>Plus</summary>caché</details><script>x</script>"
+                    .into(),
         }),
     ]);
     assert_eq!(
         body(&render(&leaf, &resources())),
         "<p class=\"placeholder\">Un livre (base de données) n’est pas publié sur le web.</p>\n\
-<div class=\"raw\" dir=\"auto\">| a | b |\n|---|---|\n<details><summary>Plus</summary>caché</details>&lt;script&gt;x&lt;/script&gt;</div>\n"
+<div class=\"raw\" dir=\"auto\">&gt; [!tip] a\n<details><summary>Plus</summary>caché</details>&lt;script&gt;x&lt;/script&gt;</div>\n"
+    );
+}
+
+#[test]
+fn a_table_scrolls_in_its_own_frame() {
+    let cell = |s: &str| run(s, vec![]);
+    let table = |header: &[&str], rows: &[&[&str]]| {
+        let all = std::iter::once(header).chain(rows.iter().copied());
+        block(BlockContent::Table(Table::new(
+            vec![ColumnAlignment::Natural, ColumnAlignment::Right],
+            all.map(|row| row.iter().map(|c| cell(c)).collect())
+                .collect(),
+        )))
+    };
+    let leaf = leaf_with(vec![
+        table(&["Nom", "Prix"], &[&["<b>", "3"]]),
+        table(&["", ""], &[&["a", "b"]]),
+    ]);
+    let frame = "<div class=\"table\" dir=\"auto\" role=\"region\" aria-label=\"Tableau\" tabindex=\"0\"><table>\n";
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        format!(
+            "{frame}<thead><tr><th>Nom</th><th class=\"right\">Prix</th></tr>\n</thead>\n\
+<tbody>\n<tr><td>&lt;b&gt;</td><td class=\"right\">3</td></tr>\n</tbody>\n</table></div>\n\
+{frame}<tbody>\n<tr><td>a</td><td class=\"right\">b</td></tr>\n</tbody>\n</table></div>\n"
+        )
     );
 }
 

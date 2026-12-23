@@ -27,8 +27,10 @@ public enum BlockContentFfi: Codable, Equatable {
     /// (`bereshit/bereshit-1?v=1-3`); `passage` is the text last fetched,
     /// refreshed by `refreshLeafVerses` when the corpus changes.
     case verse(reference: String, passage: VersePassageFfi?)
-    /// Markdown Pinkha does not interpret (a table, a titled callout, a
-    /// math block…), read from a vault file. Mirrors Rust
+    /// Mirrors Rust `BlockContent::Table`.
+    case table(TableFfi)
+    /// Markdown Pinkha does not interpret (a titled callout, a math
+    /// block…), read from a vault file. Mirrors Rust
     /// `BlockContent::Raw`. Shown read-only: its bytes go back to the file
     /// unchanged, so nothing in the editor may rewrite them.
     case raw(markdown: String)
@@ -38,7 +40,7 @@ public enum BlockContentFfi: Codable, Equatable {
     case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Raw
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -85,6 +87,7 @@ public enum BlockContentFfi: Codable, Equatable {
             return
         }
         if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
+        if let v = try? c.decode(TableFfi.self,        forKey: .Table)            { self = .table(v); return }
         if let v = try? c.decode(PayloadRaw.self,      forKey: .Raw)              { self = .raw(markdown: v.markdown); return }
         // A newer variant, or a known one whose payload changed shape: keep
         // the JSON rather than make the whole leaf unreadable.
@@ -131,6 +134,8 @@ public enum BlockContentFfi: Codable, Equatable {
         case .verse(let reference, let passage):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadVerse(reference: reference, passage: passage), forKey: .Verse)
+        case .table(let table):
+            var c = encoder.container(keyedBy: K.self); try c.encode(table, forKey: .Table)
         case .raw(let markdown):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadRaw(markdown: markdown), forKey: .Raw)
@@ -150,6 +155,9 @@ public enum BlockContentFfi: Codable, Equatable {
         case .numberedListItem(let s):  return s.map(\.content).joined()
         case .code(_, let t):           return t
         case .image(_, let s, _):       return s.map(\.content).joined()
+        case .table(let table):
+            return table.rows.map { $0.map { $0.map(\.content).joined() }.joined(separator: "\t") }
+                .joined(separator: "\n")
         // Searchable and copyable as the source it is.
         case .raw(let markdown):        return markdown
         default:                        return ""
@@ -179,7 +187,7 @@ public enum BlockContentFfi: Codable, Equatable {
         switch self {
         case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem, .code:
             return true
-        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .raw, .unknown:
+        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .table, .raw, .unknown:
             return false
         }
     }
@@ -206,6 +214,9 @@ public enum BlockContentFfi: Codable, Equatable {
     public var isTodo: Bool { if case .todo = self { return true }; return false }
     /// `true` if this is a `.todo` block with `done == true`.
     public var isTodoDone: Bool { if case .todo(let d, _) = self { return d }; return false }
+    /// `true` for a table: wider than the page, it scrolls to be read, on a
+    /// locked leaf too.
+    public var isTable: Bool { if case .table = self { return true }; return false }
     /// `true` for blocks that exist purely to be tapped — child-leaf
     /// references and embed cards. The editor keeps these interactive
     /// even on a locked leaf or in selection mode : disabling them

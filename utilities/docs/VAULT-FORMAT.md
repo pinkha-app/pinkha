@@ -79,6 +79,7 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N10 | **Fins de ligne** : `\r\n` et `\r` dans un texte deviennent `\n` | le domaine ne contient pas `\r` (voir ci-dessous) |
 | N11 | **Dates-heures** comparées comme **instants à la seconde** : `+00:00` ≡ `Z`, les fractions de seconde ignorées | `Utc::now().to_rfc3339()` écrit des microsecondes qu'aucun écran ne montre ; le fichier garde la forme courte |
 | N12 | **Saut de ligne dans du code en ligne** : il sort du style ; `a⏎b` en code ≡ deux segments de code séparés d'un saut | un *code span* ne tient pas de saut : Markdown le lit comme une espace |
+| N13 | **Une source brute vaut sa lecture** : un bloc `Raw` ≡ le bloc que son Markdown donne aujourd'hui | une bibliothèque peut garder brut ce qu'une version récente sait lire ; le fichier, relu, donne le vrai bloc |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -598,7 +599,7 @@ fin de bloc (les éditeurs les rognent).
 Tout ce que Pinkha ne sait pas interpréter devient un bloc brut — sa source
 est gardée et réécrite **octet pour octet** :
 
-- tableaux, blocs HTML, maths `$$`, définitions de notes de bas de page,
+- blocs HTML, maths `$$`, définitions de notes de bas de page,
   commentaires `%% %%` en bloc, blocs de code d'extensions (` ```dataview `) ;
 - encadrés avec un **titre** (pas seulement une icône), encadrés pliables
   `[!note]-`, types autres que ceux de O3 ;
@@ -2371,7 +2372,7 @@ dans `tests/fixtures/markdown/`. Trois propriétés :
 |---|---|---|
 | `write(parse(s)) = s` : un fichier non modifié ressort octet pour octet | 695 / 695 | 695 / 695 |
 | `parse(write(f)) ≅ f` : réécrit de zéro, il se relit pareil | 695 / 695 | 695 / 695 |
-| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **323** (293 avant le lot 1) |
+| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **343** (293 au départ, 323 après le lot 1) |
 
 Les deux premières tiennent depuis la phase 1. La troisième est l'objet de ce
 chantier. « Compris autrement » est le cas à craindre : le fichier est intact
@@ -2411,7 +2412,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 | … sous-liste indentée de **2 ou 3 espaces** | aplatie : l'enfant devient un frère | — | — | 5 |
 | … second paragraphe, code ou citation dans un élément, indentés de 2 ou 3 | sortis de la liste | — | — | 5 |
 | … qui commence à un autre numéro que 1 | renumérotée à partir de 1 | — | non | 3 |
-| Tableau | brut (ou paragraphe, sans barre en tête) | non | non | 2 (#560) |
+| Tableau | `Table` (§ 24.4) | oui | oui | fait |
 | Lien `[texte](url)` | style `Link` | oui | oui | fait |
 | … avec un titre (`[a](u "titre")`), par référence (`[a][b]`, `[a]`) | texte | abîmé si modifié | — | 5 |
 | Lien nu : `<https://…>` | `Link`, ou `Embed` seul sur sa ligne | oui | oui | fait |
@@ -2434,3 +2435,27 @@ blocs de code : modifiables, sans rendu.
 Le **HTML** (bloc et en ligne) fait partie de CommonMark, mais Pinkha ne
 l'interprète pas : brut aussi, sauf ce que Pinkha écrit lui-même (`<u>`,
 `<span style="color: …">`, `<br>`).
+
+### 24.4 Les tableaux (2026-12-23, #560)
+
+```markdown
+| Plante | Hauteur | Notes |
+| --- | --: | :-: |
+| *Basilic* | 40 cm | au soleil<br>`a\|b` |
+| Menthe | | envahit **tout** |
+```
+
+- `Table { alignments, rows }` : toujours rectangulaire, `rows[0]` est
+  l'en-tête, qui peut être vide. Alignements : `---` naturel, `:--`, `:-:`,
+  `--:`.
+- **La barre `|` sépare partout**, dans un segment de code aussi, sauf
+  précédée d'une barre oblique : elle est ajoutée à l'écriture, retirée avant
+  de lire la cellule. Saut de ligne dans une cellule : `<br>`.
+- **`\|` en code** n'a pas de forme dans un tableau (GFM retire toujours la
+  barre oblique) : il s'écrit `<code>…</code>`, que Pinkha relit en code.
+- **Un tableau est complété, jamais coupé.** GFM ignore les cellules en trop
+  d'une ligne ; Pinkha élargit le tableau pour les montrer. C'est un écart
+  voulu à la spec (exemples 204 et 1008) : sans lui, modifier le tableau
+  effacerait ces cellules.
+- L'en-tête doit avoir une **vraie** barre : `\|` au-dessus de `-` reste du
+  texte.

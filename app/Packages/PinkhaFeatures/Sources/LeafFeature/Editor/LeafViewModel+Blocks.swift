@@ -27,6 +27,7 @@ public extension LeafViewModel {
             case .bulleted: content = .bulletedListItem([])
             case .numbered: content = .numberedListItem([])
             case .code:     content = .code(language: "", text: "")
+            case .table:    content = .table(.blank())
             case .divider:  content = .divider
             // Images come with a file: `addImage(_:afterId:)`.
             case .image:    return nil

@@ -48,7 +48,7 @@ const READ_AS_SPECIFIED: [(&str, &str, usize); 32] = [
     ("GFM", "Disallowed Raw HTML", 0),
     ("GFM", "Footnotes", 0),
     ("GFM", "Strikethrough", 2),
-    ("GFM", "Tables", 0),
+    ("GFM", "Tables", 20),
     ("GFM", "Task list items", 1),
 ];
 
