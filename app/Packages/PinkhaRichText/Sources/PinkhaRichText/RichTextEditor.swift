@@ -47,6 +47,9 @@ public struct RichTextEditor: UIViewRepresentable {
     @Environment(\.readerTypography) private var typography
     @Environment(\.readerFontScale) private var readerFontScale
     var placeholder: String = ""
+    /// Lays the placeholder out like written text (`extraAttrs`), for a block
+    /// that must not change height with its first character.
+    var placeholderTakesTextLayout = false
     var baseFont: UIFont = .preferredFont(forTextStyle: .body)
     var extraAttrs: [NSAttributedString.Key: Any]? = nil
     var focusCursorAt: Int? = nil
@@ -141,6 +144,7 @@ public struct RichTextEditor: UIViewRepresentable {
         spans: Binding<[InlineTextFfi]>,
         isFocused: Binding<Bool>,
         placeholder: String = "",
+        placeholderTakesTextLayout: Bool = false,
         baseFont: UIFont = .preferredFont(forTextStyle: .body),
         extraAttrs: [NSAttributedString.Key: Any]? = nil,
         focusCursorAt: Int? = nil,
@@ -176,6 +180,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self._spans = spans
         self._isFocused = isFocused
         self.placeholder = placeholder
+        self.placeholderTakesTextLayout = placeholderTakesTextLayout
         self.baseFont = baseFont
         self.extraAttrs = extraAttrs
         self.focusCursorAt = focusCursorAt

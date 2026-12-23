@@ -97,7 +97,7 @@ public struct LeafDecorView: View {
                 .frame(width: 76, height: 76)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.icon)
         .disabled(verrouille)
         .accessibilityIdentifier("leaf-icon")
         .accessibilityValue(icone ?? "")
