@@ -2,6 +2,8 @@ use crate::application::error::PinkhaError;
 use crate::domain::book::Book;
 use rusqlite::Connection;
 
+mod title_repair;
+
 /// Applies all versioned schema migrations to the given SQLite connection.
 ///
 /// Creates the `leaves` and `books` tables if they do not exist,
@@ -337,6 +339,16 @@ pub fn apply_migrations(conn: &mut Connection) -> Result<(), PinkhaError> {
     conn.pragma_update(None, "user_version", 20)
         .map_err(|e| PinkhaError::Db(e.to_string()))?;
 
+    // ── v21 (#543) : titles the inline parser had cut ────────────────────
+    //
+    // Before any later step makes the rows follow their leaves: the row
+    // holds the only whole copy of such a title. Once only.
+    if opened_at < 21 {
+        title_repair::restore_titles_from_rows(conn)?;
+    }
+    conn.pragma_update(None, "user_version", 21)
+        .map_err(|e| PinkhaError::Db(e.to_string()))?;
+
     Ok(())
 }
 
@@ -610,7 +622,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .expect("read user_version");
-        assert_eq!(version, 20);
+        assert_eq!(version, 21);
     }
 
     /// v20 (#528), on data shaped like « 7 Sha'el »: three leaves written
