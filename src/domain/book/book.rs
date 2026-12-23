@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::domain::book::entry::Entry;
 use crate::domain::book::property::Property;
-use crate::domain::book::property::{PAGE_LINK_PROPERTY, PropertyValue};
+use crate::domain::book::property::{PAGE_LINK_PROPERTY, PropertyType, PropertyValue};
 use crate::domain::book::view::{View, ViewType};
 use crate::domain::leaf::InlineText;
 use serde::{Deserialize, Serialize};
@@ -145,6 +145,22 @@ impl Book {
                 _ => None,
             }
         })
+    }
+
+    /// The column that names the rows, when the book has one.
+    pub fn title_property(&self) -> Option<Uuid> {
+        self.properties
+            .iter()
+            .find(|p| matches!(p.type_, PropertyType::Title))
+            .map(|p| p.id)
+    }
+
+    /// The name a row stores in its Title cell.
+    pub fn row_title<'e>(&self, entry: &'e Entry) -> Option<&'e [InlineText]> {
+        match entry.values.get(&self.title_property()?) {
+            Some(PropertyValue::Title(runs)) => Some(runs),
+            _ => None,
+        }
     }
 
     /// Writes [`Self::row_leaf`] into each row's `leaf_id`, so whatever reads
