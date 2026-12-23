@@ -362,7 +362,9 @@ pub(crate) fn protect_line(line: &str) -> String {
         return "<br>".to_string();
     }
     let mut out = protect_edges(line);
-    if out.starts_with(['-', '+', '=']) {
+    // `===` under a text would make a heading of it.
+    let is_underline = out.starts_with('=') && out.chars().all(|c| c == '=');
+    if out.starts_with(['-', '+']) || is_underline {
         out.insert(0, '\\');
     } else {
         let digits = out.chars().take_while(char::is_ascii_digit).count();

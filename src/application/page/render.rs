@@ -3,6 +3,7 @@
 use publish_api::{AssetEntry, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
 
+use crate::domain::highlight;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, footnote_labels,
     is_symbol_icon, is_web_address, same_footnote,
@@ -707,6 +708,15 @@ impl Renderer<'_, '_> {
             if let Some(name) = colour {
                 fragment.push_str(&format!("<span class=\"c-{name}\">"));
                 closes.push("</span>");
+            }
+            let band = run.styles.iter().find_map(|style| match style {
+                InlineStyle::Highlight(name) => Some(highlight::canonical(name)),
+                _ => None,
+            });
+            if let Some(name) = band {
+                let class = if name.is_empty() { "yellow" } else { name };
+                fragment.push_str(&format!("<mark class=\"m-{class}\">"));
+                closes.push("</mark>");
             }
             for (style, open, close) in [
                 (InlineStyle::Bold, "<strong>", "</strong>"),

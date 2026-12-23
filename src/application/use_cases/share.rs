@@ -36,7 +36,7 @@ use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 6;
+pub const BUNDLE_VERSION: u32 = 7;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -52,7 +52,9 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
     let holds = |wanted: fn(&BlockContent) -> bool| {
         leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
     };
-    if has_style(|style| matches!(style, InlineStyle::Footnote(_)))
+    if has_style(|style| matches!(style, InlineStyle::Highlight(_))) {
+        7
+    } else if has_style(|style| matches!(style, InlineStyle::Footnote(_)))
         || holds(|content| matches!(content, BlockContent::Footnote { .. }))
     {
         6
@@ -406,6 +408,7 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
                 InlineStyle::Bold => format!("**{text}**"),
                 InlineStyle::Italic => format!("_{text}_"),
                 InlineStyle::Strikethrough => format!("~~{text}~~"),
+                InlineStyle::Highlight(_) => format!("=={text}=="),
                 // An internal link means nothing outside Pinkha: keep the words.
                 InlineStyle::Link(url) if url.starts_with("pinkha://") => text,
                 InlineStyle::Link(url) => format!("[{text}]({})", titled(url)),

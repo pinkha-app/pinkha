@@ -1,13 +1,14 @@
 //! Rich text to inline Markdown (`VAULT-FORMAT.md` § 7).
 //!
-//! Nesting, outside in: Markdown link, colour, underline, strikethrough,
-//! bold, italic, code — a fixed order, so one input always gives the same
+//! Nesting, outside in: Markdown link, colour, underline, highlight,
+//! strikethrough, bold, italic, code — a fixed order, so one input always gives the same
 //! bytes. Code is innermost because nothing is read inside a code span.
 //! What is written is read again: emphasis that its neighbours would keep
 //! from opening or closing (`a**"b"**`) is spelt as a tag instead.
 //! A wikilink is the exception: its alias cannot hold Markdown, so its
 //! styles surround it (`**[[Cible]]**`, § 5.3).
 
+use crate::domain::highlight;
 use crate::domain::leaf::{InlineStyle, InlineText};
 
 use std::collections::HashSet;
@@ -24,6 +25,8 @@ pub(crate) struct Style {
     pub link: Option<String>,
     pub color: Option<String>,
     pub underline: bool,
+    /// The highlight's colour (`domain::highlight`).
+    pub highlight: Option<String>,
     pub strike: bool,
     pub bold: bool,
     pub italic: bool,
@@ -52,6 +55,11 @@ impl Style {
                 }
                 InlineStyle::Title(title) => {
                     style.title.get_or_insert_with(|| title.clone());
+                }
+                InlineStyle::Highlight(name) => {
+                    style
+                        .highlight
+                        .get_or_insert_with(|| highlight::canonical(name).to_string());
                 }
                 InlineStyle::Raw => style.raw = true,
                 InlineStyle::Link(url) => {
@@ -141,16 +149,21 @@ pub(crate) fn normalize_styles(runs: &[InlineText]) -> Vec<(String, Style)> {
             }
             continue;
         }
-        if style.code {
+        if style.code || (style.highlight.is_some() && !style.raw && style.image.is_none()) {
             let plain = Style {
                 code: false,
+                highlight: None,
                 ..style.without_emphasis()
             };
             for (i, line) in content.split('\n').enumerate() {
                 if i > 0 {
                     push_piece(&mut pieces, "\n", plain.clone());
                 }
-                push_piece(&mut pieces, line, style.clone());
+                if style.code || !style.has_emphasis() {
+                    push_piece(&mut pieces, line, style.clone());
+                } else {
+                    push_with_plain_edges(&mut pieces, line, &style);
+                }
             }
         } else if style.has_emphasis() && !style.raw && style.image.is_none() {
             push_with_plain_edges(&mut pieces, &content, &style);
@@ -158,7 +171,68 @@ pub(crate) fn normalize_styles(runs: &[InlineText]) -> Vec<(String, Style)> {
             push_piece(&mut pieces, &content, style);
         }
     }
-    pieces
+    trim_highlights(pieces)
+}
+
+/// A band stops at its first and last characters that are not blank; inside,
+/// it runs under the blanks too.
+fn trim_highlights(pieces: Vec<(String, Style)>) -> Vec<(String, Style)> {
+    let mut out: Vec<(String, Style)> = Vec::with_capacity(pieces.len());
+    let mut rest = pieces.as_slice();
+    while let Some((_, first)) = rest.first() {
+        let length = rest
+            .iter()
+            .take_while(|(_, style)| style.highlight == first.highlight)
+            .count();
+        let (group, after) = rest.split_at(length);
+        rest = after;
+        // Code and pictures are never blank to a marker pen.
+        let blank_edge = |text: &str, style: &Style, from_end: bool| -> usize {
+            if style.highlight.is_none() || style.code || style.raw || style.image.is_some() {
+                0
+            } else if from_end {
+                text.len() - text.trim_end().len()
+            } else {
+                text.len() - text.trim_start().len()
+            }
+        };
+        let is_blank =
+            |(text, style): &(String, Style)| blank_edge(text, style, false) == text.len();
+        let leading = group.iter().take_while(|piece| is_blank(piece)).count();
+        let trailing = group[leading..]
+            .iter()
+            .rev()
+            .take_while(|piece| is_blank(piece))
+            .count();
+        let last = group.len() - trailing;
+        for (k, (text, style)) in group.iter().enumerate() {
+            let bare = Style {
+                highlight: None,
+                ..style.clone()
+            };
+            let (from, to) = if k < leading || k >= last {
+                (text.len(), text.len())
+            } else {
+                (
+                    if k == leading {
+                        blank_edge(text, style, false)
+                    } else {
+                        0
+                    },
+                    text.len()
+                        - if k + 1 == last {
+                            blank_edge(text, style, true)
+                        } else {
+                            0
+                        },
+                )
+            };
+            push_piece(&mut out, &text[..from], bare.clone());
+            push_piece(&mut out, &text[from..to], style.clone());
+            push_piece(&mut out, &text[to..], bare);
+        }
+    }
+    out
 }
 
 /// Emphasis does not show on the blanks at its edges.
@@ -255,6 +329,7 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
     }
     let mut plan = escape_plan(&chars, &raw, &piece_end);
     escape_label_starts(&pieces, &chars, &mut plan);
+    escape_highlight_starts(&pieces, &chars, &mut plan);
     let refs: Vec<&Piece> = pieces.iter().collect();
     let mut emitter = Emitter {
         plan: &plan,
@@ -326,12 +401,18 @@ fn first_difference(written: &str, pieces: &[Piece], links: &dyn VaultLinks) -> 
 }
 
 /// What a light spelling can get wrong.
-fn visible(style: &Style) -> (bool, bool, bool, Option<&str>) {
+fn visible(style: &Style) -> (bool, bool, bool, Option<&str>, Option<&str>) {
     let web_link = style
         .link
         .as_deref()
         .filter(|url| leaf_link_id(url).is_none());
-    (style.bold, style.italic, style.strike, web_link)
+    (
+        style.bold,
+        style.italic,
+        style.strike,
+        style.highlight.as_deref(),
+        web_link,
+    )
 }
 
 fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode {
@@ -431,6 +512,8 @@ enum Escape {
     None,
     Backslash,
     Ampersand,
+    /// Its number: an emoji that would give a highlight its colour.
+    Number,
     /// `&#93;`: a `]` that a backslash cannot keep apart (`- [\] ` is a task box).
     Bracket,
 }
@@ -453,7 +536,11 @@ fn escape_plan(chars: &[char], raw: &[bool], piece_end: &[bool]) -> Vec<Escape> 
             let escape = match c {
                 '\\' | '*' | '_' | '~' | '`' | '[' | ']' | '<' | '>' | '|' => true,
                 '#' => before.is_none_or(|b| !b.is_alphanumeric()),
-                '=' | '%' => before == Some(c) || after == Some(c),
+                '=' => {
+                    let is_at_a_seam = (piece_end[i] && i + 1 < n) || (i > 0 && piece_end[i - 1]);
+                    is_at_a_seam || before == Some(c) || after == Some(c)
+                }
+                '%' => before == Some(c) || after == Some(c),
                 // Always: an entity or a delimiter may stand between `$` and the blank after it.
                 '$' => true,
                 // `![` opens an image, `^[` an inline footnote.
@@ -511,6 +598,19 @@ fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
     }
 }
 
+/// A highlight of the usual colour whose text starts with the emoji of another.
+fn escape_highlight_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
+    for piece in pieces {
+        let is_plain = piece.style.highlight.as_deref() == Some(highlight::DEFAULT)
+            && !piece.style.raw
+            && !piece.style.code;
+        let first = chars.get(piece.start).copied();
+        if is_plain && first.and_then(highlight::from_emoji).is_some() {
+            plan[piece.start] = Escape::Number;
+        }
+    }
+}
+
 struct Emitter<'a> {
     plan: &'a [Escape],
     place: Place,
@@ -521,7 +621,7 @@ struct Emitter<'a> {
 }
 
 /// The level of a character of an address in a text that is none.
-const ADDRESS_MARK: usize = 6;
+const ADDRESS_MARK: usize = 7;
 
 impl Emitter<'_> {
     /// Whether the `k`-th character of a text needs no escape where it could
@@ -569,7 +669,7 @@ impl Emitter<'_> {
 }
 
 fn emit(pieces: &[&Piece], level: usize, emitter: &mut Emitter<'_>, out: &mut String) {
-    if level == 6 {
+    if level == 7 {
         for piece in pieces {
             emit_text(piece, emitter, out);
         }
@@ -607,13 +707,29 @@ fn emit(pieces: &[&Piece], level: usize, emitter: &mut Emitter<'_>, out: &mut St
                 emit(group, level + 1, emitter, out);
                 out.push_str("</span>");
             }
+            LevelKey::Highlight(name) => {
+                let emoji = highlight::emoji_of(&name);
+                let close = if emitter.is_light(level, group) {
+                    out.push_str("==");
+                    out.extend(emoji);
+                    "=="
+                } else {
+                    match emoji {
+                        Some(_) => out.push_str(&format!("<mark class=\"pinkha-{name}\">")),
+                        None => out.push_str("<mark>"),
+                    }
+                    "</mark>"
+                };
+                emit(group, level + 1, emitter, out);
+                out.push_str(close);
+            }
             LevelKey::On => {
                 let (open, close) = match level {
                     2 => ("<u>", "</u>"),
-                    3 if emitter.is_light(level, group) => ("~~", "~~"),
-                    3 => ("<del>", "</del>"),
-                    4 if emitter.is_light(level, group) => ("**", "**"),
-                    4 => ("<strong>", "</strong>"),
+                    4 if emitter.is_light(level, group) => ("~~", "~~"),
+                    4 => ("<del>", "</del>"),
+                    5 if emitter.is_light(level, group) => ("**", "**"),
+                    5 => ("<strong>", "</strong>"),
                     _ if emitter.is_light(level, group) => ("*", "*"),
                     _ => ("<em>", "</em>"),
                 };
@@ -632,6 +748,7 @@ enum LevelKey {
     On,
     Link(String, Option<String>),
     Color(String),
+    Highlight(String),
 }
 
 fn level_key(piece: &Piece, level: usize) -> LevelKey {
@@ -647,8 +764,13 @@ fn level_key(piece: &Piece, level: usize) -> LevelKey {
             .clone()
             .map_or(LevelKey::Absent, LevelKey::Color),
         2 => on(piece.style.underline),
-        3 => on(piece.style.strike),
-        4 => on(piece.style.bold),
+        3 => piece
+            .style
+            .highlight
+            .clone()
+            .map_or(LevelKey::Absent, LevelKey::Highlight),
+        4 => on(piece.style.strike),
+        5 => on(piece.style.bold),
         _ => on(piece.style.italic),
     }
 }
@@ -701,6 +823,7 @@ fn emit_text(piece: &Piece, emitter: &mut Emitter<'_>, out: &mut String) {
             }
             Escape::Ampersand => out.push_str("&amp;"),
             Escape::Bracket => out.push_str("&#93;"),
+            Escape::Number => out.push_str(&format!("&#{};", u32::from(c))),
         }
     }
     if let Some(url) = &piece.style.image {

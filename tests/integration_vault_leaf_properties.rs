@@ -66,7 +66,7 @@ fn fragment() -> impl Strategy<Value = String> {
             "\\", "=", "==", "%", "%%", "$", "$$", "^", "^abc", "&", "&amp;", "&nbsp;", "&#32;",
             "!", "![", "(", ")", ":", ": ", "-", "- ", "+", "1.", "2)", "---", "<br>", "<u>",
             "</span>", "<!--", "-->", "[x]", "[ ]", "\"", "'", "{", "}", "@", "/", ".", ",",
-            "https://e.org", "www.e.org/a_b(c).", "me@e.org", "(", "»", "pinkha:", " #", "a#b",
+            "=", "==", "🔴", "https://e.org", "www.e.org/a_b(c).", "me@e.org", "(", "»", "pinkha:", " #", "a#b",
         ]),
         3 => prop::sample::select(vec![" ", "  ", "\t", "\n", "\n\n", " \n", "\u{a0}", "\u{2003}"]),
     ]
@@ -118,10 +118,14 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
                 .prop_map(str::to_string),
             ),
             prop::option::weighted(0.1, text()),
+            prop::option::weighted(
+                0.2,
+                prop::sample::select(vec!["", "red", "yellow", "jaune", "gray"]),
+            ),
         ),
     )
         .prop_map(
-            |(content, [b, i, u, s], code, colour, link, (image, title))| {
+            |(content, [b, i, u, s], code, colour, link, (image, title, band))| {
                 let mut styles = Vec::new();
                 if b {
                     styles.push(InlineStyle::Bold);
@@ -142,6 +146,7 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
                 styles.extend(link.map(InlineStyle::Link));
                 styles.extend(image.map(InlineStyle::Image));
                 styles.extend(title.map(InlineStyle::Title));
+                styles.extend(band.map(|name| InlineStyle::Highlight(name.into())));
                 vec![InlineText { content, styles }]
             },
         );
@@ -149,7 +154,6 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
         "#tag",
         "$x^2$",
         "%%note%%",
-        "==hl==",
         "<kbd>",
         "[[Missing note]]",
         "![[img.png]]",

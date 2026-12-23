@@ -809,3 +809,35 @@ fn a_mail_address_in_brackets_is_a_link() {
         [InlineStyle::Link("mailto:me+x@c.org".into())]
     );
 }
+
+#[test]
+fn a_highlight_has_the_colours_of_obsidian() {
+    let band = |content: &str, name: &str| InlineText {
+        content: content.into(),
+        styles: vec![InlineStyle::Highlight(name.into())],
+    };
+    for (source, runs) in [
+        ("==text==", vec![band("text", "")]),
+        ("==🔴Important==", vec![band("Important", "red")]),
+        (
+            "==&#128308; is a circle==",
+            vec![band("🔴 is a circle", "")],
+        ),
+    ] {
+        let blocks = read_fragment(source);
+        assert_eq!(blocks[0].content, BlockContent::Text(runs), "{source}");
+        assert_eq!(write_fragment(&blocks), source);
+    }
+    for source in ["a == b == c", "a ==b", "\\=\\=b\\=\\="] {
+        let blocks = read_fragment(source);
+        assert!(
+            blocks[0].content.rich_texts()[0]
+                .iter()
+                .all(|run| run.styles.is_empty()),
+            "{source}"
+        );
+    }
+    let bold = read_fragment("==a **b** c==");
+    assert_eq!(bold[0].content.rich_texts()[0].len(), 3);
+    assert_eq!(write_fragment(&bold), "==a **b** c==");
+}

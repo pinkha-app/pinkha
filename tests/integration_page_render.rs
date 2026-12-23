@@ -586,6 +586,26 @@ fn a_picture_on_the_web_is_a_link_to_it() {
 
 /// Numbered by the order of their marks, wherever the notes are written, and
 /// each mark leads to its note.
+/// The band is the only colour: the text on it is the strongest there is.
+#[test]
+fn a_highlight_is_a_mark_with_its_colour() {
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![
+        InlineText {
+            content: "lu".into(),
+            styles: vec![InlineStyle::Highlight(String::new()), InlineStyle::Bold],
+        },
+        InlineText {
+            content: "fait".into(),
+            styles: vec![InlineStyle::Highlight("green".into())],
+        },
+    ]))]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\"><mark class=\"m-yellow\"><strong>lu</strong></mark>\
+<mark class=\"m-green\">fait</mark></p>\n"
+    );
+}
+
 #[test]
 fn footnotes_gather_at_the_end_in_the_order_of_their_marks() {
     let mark = |label: &str| InlineText {
@@ -1247,8 +1267,12 @@ fn contrast_holds_for_every_pair_and_prints_its_table() {
     names.dedup();
     for name in names {
         let cell = |dark: bool, page: bool| {
-            let (ratio, at) = &worst[&(name.clone(), dark, page)];
-            format!("{ratio:.2} ({at})")
+            // Highlighted text is never on the page itself.
+            worst
+                .get(&(name.clone(), dark, page))
+                .map_or("—".to_string(), |(ratio, at)| {
+                    format!("{ratio:.2} ({at})")
+                })
         };
         println!(
             "| {name} | {} | {} | {} | {} |",

@@ -143,7 +143,7 @@ table{{border-collapse:collapse;min-width:100%}}\
 th,td{{border:1px solid var(--muted);padding:.5em .75em;text-align:start;vertical-align:top;min-width:6em}}\
 th{{background:var(--surface);font-weight:{strong_weight}}}\
 .left{{text-align:left}}.center{{text-align:center}}.right{{text-align:right}}\
-mark{{background:var(--bg-yellow);color:inherit}}\
+mark{{background:var(--m-yellow);border-radius:.2em;padding:.05em .15em}}mark,mark *{{color:var(--m-text)}}\
 footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;color:var(--muted);font-size:.85em}}",
         font = font_stack(theme, s.font_family.as_deref()),
         size = number(1.125 * font_scale),
@@ -159,6 +159,9 @@ footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;col
         css.push_str(&format!(
             ".c-{name}{{color:var(--c-{name})}}.bg-{name}{{background:var(--bg-{name});padding:.35em .6em;border-radius:.4em}}"
         ));
+    }
+    for (name, _) in crate::domain::highlight::HIGHLIGHT_COLOURS {
+        css.push_str(&format!("mark.m-{name}{{background:var(--m-{name})}}"));
     }
     css
 }

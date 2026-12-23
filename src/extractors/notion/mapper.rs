@@ -6,6 +6,7 @@ use super::schema::{
     NotionAnnotations, NotionBlock, NotionPagePropValue, NotionPropertyDef, NotionRichText,
 };
 use crate::domain::book::{Property, PropertyType, PropertyValue};
+use crate::domain::highlight;
 use crate::domain::leaf::{BlockContent, InlineStyle, InlineText};
 use crate::domain::table::{Cell, ColumnAlignment, Table};
 
@@ -113,6 +114,11 @@ fn map_annotations(ann: &NotionAnnotations, href: Option<&str>) -> Vec<InlineSty
     }
     if let Some(color) = map_notion_color(&ann.color) {
         styles.push(InlineStyle::Color(color.to_string()));
+    }
+    if let Some(name) = ann.color.strip_suffix("_background") {
+        styles.push(InlineStyle::Highlight(
+            highlight::canonical(name).to_string(),
+        ));
     }
     if let Some(url) = href {
         styles.push(InlineStyle::Link(url.to_string()));

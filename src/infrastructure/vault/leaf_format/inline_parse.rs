@@ -11,6 +11,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::domain::highlight;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
 
 use super::addresses::{address_at, is_address_of};
@@ -215,6 +216,8 @@ enum Closer {
     Strong,
     Emphasis,
     Deleted,
+    Highlight,
+    Mark,
 }
 
 impl Closer {
@@ -226,6 +229,8 @@ impl Closer {
             Self::Strong => "</strong>",
             Self::Emphasis => "</em>",
             Self::Deleted => "</del>",
+            Self::Highlight => "==",
+            Self::Mark => "</mark>",
         }
     }
 }
@@ -368,7 +373,14 @@ impl<'a, 'b> Reader<'a, 'b> {
     }
 
     fn at_closer(&self, closer: Closer) -> bool {
-        self.starts_with_ignore_case(self.pos, closer.text())
+        // `==` closes after a character, as it opens before one.
+        let is_against_text = closer != Closer::Highlight
+            || self
+                .pos
+                .checked_sub(1)
+                .and_then(|i| self.at(i))
+                .is_some_and(|c| !c.is_whitespace());
+        is_against_text && self.starts_with_ignore_case(self.pos, closer.text())
     }
 
     /// Tries to open a frame whose opener is `opener_len` characters long.
@@ -427,7 +439,7 @@ impl<'a, 'b> Reader<'a, 'b> {
             '[' => self.bracket(frame),
             '!' => self.bang(frame),
             '#' => self.tag(frame),
-            '=' => self.delimited_raw(frame, "=="),
+            '=' => self.highlight(frame),
             '%' => self.delimited_raw(frame, "%%"),
             '$' => self.math(frame),
             '^' => {
@@ -525,6 +537,11 @@ impl<'a, 'b> Reader<'a, 'b> {
             ("<strong>", Closer::Strong, InlineStyle::Bold),
             ("<em>", Closer::Emphasis, InlineStyle::Italic),
             ("<del>", Closer::Deleted, InlineStyle::Strikethrough),
+            (
+                "<mark>",
+                Closer::Mark,
+                InlineStyle::Highlight(highlight::DEFAULT.to_string()),
+            ),
         ] {
             if self.starts_with_ignore_case(pos, tag) && self.open(frame, tag.len(), closer, style)
             {
@@ -560,6 +577,16 @@ impl<'a, 'b> Reader<'a, 'b> {
             return true;
         }
         let tag = self.slice(pos, end + 1);
+        if let Some(name) = tag
+            .strip_prefix("<mark class=\"pinkha-")
+            .and_then(|rest| rest.strip_suffix("\">"))
+        {
+            let colour = highlight::canonical(name).to_string();
+            let len = end + 1 - pos;
+            if self.open(frame, len, Closer::Mark, InlineStyle::Highlight(colour)) {
+                return true;
+            }
+        }
         if tag.to_ascii_lowercase().starts_with("<span")
             && let Some(color) = span_color(&tag)
         {
@@ -973,6 +1000,34 @@ impl<'a, 'b> Reader<'a, 'b> {
         self.take_raw(frame, end)
     }
 
+    /// `==text==`, or `==🟢text==` for one of the colours.
+    fn highlight(&mut self, frame: &mut Frame) -> bool {
+        let pos = self.pos;
+        let is_inside_one = frame
+            .styles
+            .iter()
+            .any(|style| matches!(style, InlineStyle::Highlight(_)));
+        if !self.starts_with(pos, "==") || is_inside_one {
+            return false;
+        }
+        let colour = self
+            .at(pos + 2)
+            .and_then(highlight::from_emoji)
+            .filter(|_| !self.starts_with(pos + 3, "=="));
+        let opener = if colour.is_some() { 3 } else { 2 };
+        // `=== ` is a run of equal signs, not a highlight that opens.
+        let opens = self
+            .at(pos + opener)
+            .is_some_and(|c| !c.is_whitespace() && c != '=');
+        opens
+            && self.open(
+                frame,
+                opener,
+                Closer::Highlight,
+                InlineStyle::Highlight(colour.unwrap_or(highlight::DEFAULT).to_string()),
+            )
+    }
+
     fn delimited_raw(&mut self, frame: &mut Frame, delimiter: &str) -> bool {
         let pos = self.pos;
         if !self.starts_with(pos, delimiter) {
@@ -1252,7 +1307,6 @@ mod tests {
             ("x $e^{i\\pi}$ y", "$e^{i\\pi}$"),
             ("x $$a$$ y", "$$a$$"),
             ("x %%hidden%% y", "%%hidden%%"),
-            ("x ==hl== y", "==hl=="),
             ("x <!-- c --> y", "<!-- c -->"),
             ("x <kbd> y", "<kbd>"),
             ("x ![[img.png]] y", "![[img.png]]"),

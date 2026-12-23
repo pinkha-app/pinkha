@@ -449,7 +449,7 @@ mod tests {
     #[test]
     fn tags_names_and_missing_pictures_stay_text() {
         let blocks =
-            parse_note_blocks("#work [[Other]] ==x==\n\n[[Other]]\n\n![a plan](assets/plan.png)");
+            parse_note_blocks("#work [[Other]] %%x%%\n\n[[Other]]\n\n![a plan](assets/plan.png)");
         let texts: Vec<_> = blocks
             .iter()
             .map(|b| match &b.content {
@@ -463,7 +463,7 @@ mod tests {
         assert_eq!(
             texts,
             [
-                "#work [[Other]] ==x==",
+                "#work [[Other]] %%x%%",
                 "[[Other]]",
                 "![a plan](assets/plan.png)"
             ]
