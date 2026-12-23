@@ -223,6 +223,9 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-book"), let api {
                 try Self.seedUITestBook(api: api)
             }
+            if isUITest, args.contains("--ui-test-shelf"), let api {
+                try Self.seedUITestShelf(api: api)
+            }
             if isUITest, args.contains("--ui-test-chained-books"), let api {
                 try Self.seedUITestVolumes(api: api)
             }
@@ -248,6 +251,16 @@ public final class PinkhaStore {
     /// hidden page-link column the book views read.
     private static func seedUITestBook(api: PinkhaApi) throws {
         try seedBook("Seeded Book", leaves: ["Page One", "Page Two", "Page Three"], api: api)
+    }
+
+    /// « Seeded Shelf », holding a sub-shelf and three leaves.
+    private static func seedUITestShelf(api: PinkhaApi) throws {
+        let shelf = try api.createShelf(name: "Seeded Shelf", parentId: nil)
+        _ = try api.createShelf(name: "Inner Shelf", parentId: shelf.id)
+        for title in ["Shelved One", "Shelved Two", "Shelved Three"] {
+            let leaf = try api.createLeaf(title: title)
+            try api.moveLeafToShelf(leafId: leaf, shelfId: shelf.id)
+        }
     }
 
     /// Three books to link to one another, not linked yet: « Volume One »,
