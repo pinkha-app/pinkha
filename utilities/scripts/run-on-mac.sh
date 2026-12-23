@@ -3,7 +3,8 @@
 #
 #   run-on-mac.sh [--behind] [launch arguments…]
 #
-# --behind opens it without taking the screen.
+# --behind opens it without taking the screen. The app is put in
+# /Applications, where Spotlight finds it.
 #
 # Signed for this Mac alone, without entitlements: no profile to create, and
 # no iCloud. The library is this Mac's own, in ~/Library/Application Support/Pinkha.
@@ -32,5 +33,14 @@ fi
 PRODUCTS="$(xcodebuild -showBuildSettings "${BUILD[@]}" 2>/dev/null | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')"
 rm -f "$LOG"
 
-open -n ${BEHIND[@]+"${BEHIND[@]}"} "$PRODUCTS/Pinkha.app" --args "$@"
+# Spotlight does not look among the build products: the app goes where it does.
+APP="/Applications/Pinkha.app"
+if [ -d "$APP" ] && ! codesign -dv "$APP" 2>&1 | grep -q "Signature=adhoc"; then
+    echo "✗ $APP was not put there by this script — left as it is." >&2
+    exit 1
+fi
+rm -rf "$APP"
+ditto "$PRODUCTS/Pinkha.app" "$APP"
+
+open -n ${BEHIND[@]+"${BEHIND[@]}"} "$APP" --args "$@"
 echo "✓ Pinkha is open."
