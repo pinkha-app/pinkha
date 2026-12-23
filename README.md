@@ -64,7 +64,8 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   gallery, list), each with its own filters and sort. The Books tab sorts
   them like the Library: by hand, name, creation, last change, or the date
   their latest page was published.
-- **Turning pages**: inside a book, swipe to the previous or next leaf.
+- **Turning pages**: inside a book, swipe to the previous or next leaf. Give a
+  book a next book, and the swipe goes on into it.
 - **Shelves** nest. Leaves can be pinned, sorted by hand or by date.
 - **Search** across leaves, books and shelves at once. It forgives accents,
   apostrophes and transliteration.

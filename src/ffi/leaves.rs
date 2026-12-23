@@ -4,7 +4,7 @@ use crate::application::use_cases;
 use crate::domain::leaf::BlockContent;
 
 use super::types::{
-    BlockSearchHitFfi, BookMetaFfi, LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, ShelfMetaFfi,
+    BlockSearchHitFfi, BookMetaFfi, LeafBookContextFfi, LeafMetaFfi, ShelfMetaFfi,
     book_meta_to_ffi, leaf_meta_to_ffi, shelf_meta_to_ffi,
 };
 use super::validation::{get_block_id, parse_json, parse_uuid, parse_uuids, validate_string};
@@ -523,17 +523,20 @@ impl PinkhaApi {
     ) -> Result<Option<LeafBookContextFfi>, PinkhaError> {
         let uuid = parse_uuid(&leaf_id)?;
         let context = use_cases::leaf_book_context(&self.uow(), uuid).map_err(PinkhaError::from)?;
-        Ok(context.map(|c| LeafBookContextFfi {
-            book_id: c.book_id.to_string(),
-            stops: c
-                .stops
-                .into_iter()
-                .map(|s| LeafPageStopFfi {
-                    leaf_id: s.leaf_id.to_string(),
-                    title: s.title,
-                })
-                .collect(),
-            index: u32::try_from(c.index).unwrap_or(u32::MAX),
-        }))
+        Ok(context.map(Into::into))
+    }
+
+    /// [`Self::leaf_book_context`] in the book a page turn just crossed
+    /// into. `None` when that book does not bind the leaf.
+    pub fn leaf_context_in_book(
+        &self,
+        leaf_id: String,
+        book_id: String,
+    ) -> Result<Option<LeafBookContextFfi>, PinkhaError> {
+        let leaf = parse_uuid(&leaf_id)?;
+        let book = parse_uuid(&book_id)?;
+        let context =
+            use_cases::leaf_context_in_book(&self.uow(), leaf, book).map_err(PinkhaError::from)?;
+        Ok(context.map(Into::into))
     }
 }

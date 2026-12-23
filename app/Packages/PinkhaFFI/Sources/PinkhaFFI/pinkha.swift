@@ -1209,6 +1209,22 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func attachLeafToBook(bookId: String, leafId: String, valuesJson: String) throws  -> String
     
     /**
+     * Where the page turn goes past either end of a book, for a leaf whose
+     * page order the book screen already has.
+     */
+    func bookCrossings(bookId: String) throws  -> BookCrossingsFfi
+    
+    /**
+     * What `link_books(first_id, second_id)` would do. Writes nothing.
+     */
+    func bookLinkEffect(firstId: String, secondId: String) throws  -> BookLinkEffectFfi
+    
+    /**
+     * The books linked before and after one, composted ones stepped over.
+     */
+    func bookNeighbours(bookId: String) throws  -> BookNeighboursFfi
+    
+    /**
      * Asks the in-flight import to stop. The import rolls back everything
      * it created (leaves + book) and returns an "import cancelled"
      * error. No-op when nothing is running.
@@ -1468,6 +1484,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func leafBookContext(leafId: String) throws  -> LeafBookContextFfi?
     
     /**
+     * The same in one given book: the one a page turn just crossed into.
+     * `null` when that book does not bind the leaf.
+     */
+    func leafContextInBook(leafId: String, bookId: String) throws  -> LeafBookContextFfi?
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -1480,6 +1502,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * the four separate listings `PinkhaStore.load()` used to issue.
      */
     func librarySnapshot() throws  -> LibrarySnapshotFfi
+    
+    /**
+     * Makes `second_id` the next book of `first_id`, which is then its
+     * previous one. Replaces the links they had on that side; a loop is
+     * refused.
+     */
+    func linkBooks(firstId: String, secondId: String) throws 
     
     /**
      * Lists metadata for every active book.
@@ -1899,6 +1928,10 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      */
     func superSearch(query: String) throws  -> SuperSearchResultsFfi
     
+    func unlinkNextBook(bookId: String) throws 
+    
+    func unlinkPreviousBook(bookId: String) throws 
+    
     /**
      * Replaces the content of an existing block (BlockContent JSON).
      */
@@ -2193,6 +2226,47 @@ open func attachLeafToBook(bookId: String, leafId: String, valuesJson: String)th
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(leafId),
         FfiConverterString.lower(valuesJson),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Where the page turn goes past either end of a book, for a leaf whose
+     * page order the book screen already has.
+     */
+open func bookCrossings(bookId: String)throws  -> BookCrossingsFfi  {
+    return try  FfiConverterTypeBookCrossingsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_book_crossings(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What `link_books(first_id, second_id)` would do. Writes nothing.
+     */
+open func bookLinkEffect(firstId: String, secondId: String)throws  -> BookLinkEffectFfi  {
+    return try  FfiConverterTypeBookLinkEffectFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_book_link_effect(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(firstId),
+        FfiConverterString.lower(secondId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The books linked before and after one, composted ones stepped over.
+     */
+open func bookNeighbours(bookId: String)throws  -> BookNeighboursFfi  {
+    return try  FfiConverterTypeBookNeighboursFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_book_neighbours(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),uniffiCallStatus
     )
 })
 }
@@ -2882,6 +2956,21 @@ open func leafBookContext(leafId: String)throws  -> LeafBookContextFfi?  {
 }
     
     /**
+     * The same in one given book: the one a page turn just crossed into.
+     * `null` when that book does not bind the leaf.
+     */
+open func leafContextInBook(leafId: String, bookId: String)throws  -> LeafBookContextFfi?  {
+    return try  FfiConverterOptionTypeLeafBookContextFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_leaf_context_in_book(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(bookId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * What the live library holds, as counts. Read at every launch to
      * notice a library that vanished between two launches.
      */
@@ -2907,6 +2996,21 @@ open func librarySnapshot()throws  -> LibrarySnapshotFfi  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Makes `second_id` the next book of `first_id`, which is then its
+     * previous one. Replaces the links they had on that side; a loop is
+     * refused.
+     */
+open func linkBooks(firstId: String, secondId: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_link_books(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(firstId),
+        FfiConverterString.lower(secondId),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -3955,6 +4059,24 @@ open func superSearch(query: String)throws  -> SuperSearchResultsFfi  {
         FfiConverterString.lower(query),uniffiCallStatus
     )
 })
+}
+    
+open func unlinkNextBook(bookId: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_unlink_next_book(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),uniffiCallStatus
+    )
+}
+}
+    
+open func unlinkPreviousBook(bookId: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_unlink_previous_book(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -5941,6 +6063,183 @@ public func FfiConverterTypeBlockSearchHitFfi_lower(_ value: BlockSearchHitFfi) 
 
 
 /**
+ * The leaf a page turn lands on when it leaves one book for another.
+ */
+public struct BookCrossingFfi: Equatable, Hashable {
+    public var bookId: String
+    public var bookTitle: String
+    public var stop: LeafPageStopFfi
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bookId: String, bookTitle: String, stop: LeafPageStopFfi) {
+        self.bookId = bookId
+        self.bookTitle = bookTitle
+        self.stop = stop
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BookCrossingFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBookCrossingFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BookCrossingFfi {
+        return
+            try BookCrossingFfi(
+                bookId: FfiConverterString.read(from: &buf), 
+                bookTitle: FfiConverterString.read(from: &buf), 
+                stop: FfiConverterTypeLeafPageStopFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BookCrossingFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.bookId, into: &buf)
+        FfiConverterString.write(value.bookTitle, into: &buf)
+        FfiConverterTypeLeafPageStopFfi.write(value.stop, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookCrossingFfi_lift(_ buf: RustBuffer) throws -> BookCrossingFfi {
+    return try FfiConverterTypeBookCrossingFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookCrossingFfi_lower(_ value: BookCrossingFfi) -> RustBuffer {
+    return FfiConverterTypeBookCrossingFfi.lower(value)
+}
+
+
+/**
+ * Where a page turn goes past either end of a book: the last leaf of the
+ * book before, the first of the book after.
+ */
+public struct BookCrossingsFfi: Equatable, Hashable {
+    public var previous: BookCrossingFfi?
+    public var next: BookCrossingFfi?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(previous: BookCrossingFfi?, next: BookCrossingFfi?) {
+        self.previous = previous
+        self.next = next
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BookCrossingsFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBookCrossingsFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BookCrossingsFfi {
+        return
+            try BookCrossingsFfi(
+                previous: FfiConverterOptionTypeBookCrossingFfi.read(from: &buf), 
+                next: FfiConverterOptionTypeBookCrossingFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BookCrossingsFfi, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeBookCrossingFfi.write(value.previous, into: &buf)
+        FfiConverterOptionTypeBookCrossingFfi.write(value.next, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookCrossingsFfi_lift(_ buf: RustBuffer) throws -> BookCrossingsFfi {
+    return try FfiConverterTypeBookCrossingsFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookCrossingsFfi_lower(_ value: BookCrossingsFfi) -> RustBuffer {
+    return FfiConverterTypeBookCrossingsFfi.lower(value)
+}
+
+
+/**
+ * What `link_books` would do: refuse, because the books would follow each
+ * other in a loop, or replace the links listed (none when it is empty).
+ */
+public struct BookLinkEffectFfi: Equatable, Hashable {
+    public var loops: Bool
+    public var replaced: [LinkedBooksFfi]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(loops: Bool, replaced: [LinkedBooksFfi]) {
+        self.loops = loops
+        self.replaced = replaced
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BookLinkEffectFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBookLinkEffectFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BookLinkEffectFfi {
+        return
+            try BookLinkEffectFfi(
+                loops: FfiConverterBool.read(from: &buf), 
+                replaced: FfiConverterSequenceTypeLinkedBooksFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BookLinkEffectFfi, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.loops, into: &buf)
+        FfiConverterSequenceTypeLinkedBooksFfi.write(value.replaced, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookLinkEffectFfi_lift(_ buf: RustBuffer) throws -> BookLinkEffectFfi {
+    return try FfiConverterTypeBookLinkEffectFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookLinkEffectFfi_lower(_ value: BookLinkEffectFfi) -> RustBuffer {
+    return FfiConverterTypeBookLinkEffectFfi.lower(value)
+}
+
+
+/**
  * Lightweight book metadata (no entries).
  */
 public struct BookMetaFfi: Equatable, Hashable {
@@ -6036,6 +6335,63 @@ public func FfiConverterTypeBookMetaFfi_lift(_ buf: RustBuffer) throws -> BookMe
 #endif
 public func FfiConverterTypeBookMetaFfi_lower(_ value: BookMetaFfi) -> RustBuffer {
     return FfiConverterTypeBookMetaFfi.lower(value)
+}
+
+
+/**
+ * The books read just before and just after one.
+ */
+public struct BookNeighboursFfi: Equatable, Hashable {
+    public var previous: BookMetaFfi?
+    public var next: BookMetaFfi?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(previous: BookMetaFfi?, next: BookMetaFfi?) {
+        self.previous = previous
+        self.next = next
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BookNeighboursFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBookNeighboursFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BookNeighboursFfi {
+        return
+            try BookNeighboursFfi(
+                previous: FfiConverterOptionTypeBookMetaFfi.read(from: &buf), 
+                next: FfiConverterOptionTypeBookMetaFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BookNeighboursFfi, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeBookMetaFfi.write(value.previous, into: &buf)
+        FfiConverterOptionTypeBookMetaFfi.write(value.next, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookNeighboursFfi_lift(_ buf: RustBuffer) throws -> BookNeighboursFfi {
+    return try FfiConverterTypeBookNeighboursFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBookNeighboursFfi_lower(_ value: BookNeighboursFfi) -> RustBuffer {
+    return FfiConverterTypeBookNeighboursFfi.lower(value)
 }
 
 
@@ -6512,19 +6868,21 @@ public func FfiConverterTypeImportResultFfi_lower(_ value: ImportResultFfi) -> R
 
 /**
  * The book a leaf pages through: its leaves in its active view's order,
- * and the position of the asked leaf among them.
+ * the position of the asked leaf among them, and where the ends lead.
  */
 public struct LeafBookContextFfi: Equatable, Hashable {
     public var bookId: String
     public var stops: [LeafPageStopFfi]
     public var index: UInt32
+    public var crossings: BookCrossingsFfi
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(bookId: String, stops: [LeafPageStopFfi], index: UInt32) {
+    public init(bookId: String, stops: [LeafPageStopFfi], index: UInt32, crossings: BookCrossingsFfi) {
         self.bookId = bookId
         self.stops = stops
         self.index = index
+        self.crossings = crossings
     }
 
     
@@ -6545,7 +6903,8 @@ public struct FfiConverterTypeLeafBookContextFfi: FfiConverterRustBuffer {
             try LeafBookContextFfi(
                 bookId: FfiConverterString.read(from: &buf), 
                 stops: FfiConverterSequenceTypeLeafPageStopFfi.read(from: &buf), 
-                index: FfiConverterUInt32.read(from: &buf)
+                index: FfiConverterUInt32.read(from: &buf), 
+                crossings: FfiConverterTypeBookCrossingsFfi.read(from: &buf)
         )
     }
 
@@ -6553,6 +6912,7 @@ public struct FfiConverterTypeLeafBookContextFfi: FfiConverterRustBuffer {
         FfiConverterString.write(value.bookId, into: &buf)
         FfiConverterSequenceTypeLeafPageStopFfi.write(value.stops, into: &buf)
         FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterTypeBookCrossingsFfi.write(value.crossings, into: &buf)
     }
 }
 
@@ -6924,6 +7284,63 @@ public func FfiConverterTypeLibrarySnapshotFfi_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeLibrarySnapshotFfi_lower(_ value: LibrarySnapshotFfi) -> RustBuffer {
     return FfiConverterTypeLibrarySnapshotFfi.lower(value)
+}
+
+
+/**
+ * « `second` follows `first` », a link that exists now.
+ */
+public struct LinkedBooksFfi: Equatable, Hashable {
+    public var first: BookMetaFfi
+    public var second: BookMetaFfi
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(first: BookMetaFfi, second: BookMetaFfi) {
+        self.first = first
+        self.second = second
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LinkedBooksFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkedBooksFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkedBooksFfi {
+        return
+            try LinkedBooksFfi(
+                first: FfiConverterTypeBookMetaFfi.read(from: &buf), 
+                second: FfiConverterTypeBookMetaFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LinkedBooksFfi, into buf: inout [UInt8]) {
+        FfiConverterTypeBookMetaFfi.write(value.first, into: &buf)
+        FfiConverterTypeBookMetaFfi.write(value.second, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkedBooksFfi_lift(_ buf: RustBuffer) throws -> LinkedBooksFfi {
+    return try FfiConverterTypeLinkedBooksFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkedBooksFfi_lower(_ value: LinkedBooksFfi) -> RustBuffer {
+    return FfiConverterTypeLinkedBooksFfi.lower(value)
 }
 
 
@@ -10287,6 +10704,54 @@ fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeBookCrossingFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BookCrossingFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBookCrossingFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBookCrossingFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeBookMetaFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BookMetaFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBookMetaFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBookMetaFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeLeafBookContextFfi: FfiConverterRustBuffer {
     typealias SwiftType = LeafBookContextFfi?
 
@@ -10623,6 +11088,31 @@ fileprivate struct FfiConverterSequenceTypeLibraryOrderItemFfi: FfiConverterRust
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLibraryOrderItemFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLinkedBooksFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [LinkedBooksFfi]
+
+    public static func write(_ value: [LinkedBooksFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLinkedBooksFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LinkedBooksFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LinkedBooksFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLinkedBooksFfi.read(from: &buf))
         }
         return seq
     }
@@ -11040,6 +11530,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_attach_leaf_to_book() != 4008) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_book_crossings() != 6852) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_book_link_effect() != 22580) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_book_neighbours() != 27187) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_cancel_import() != 54498) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11184,10 +11683,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_book_context() != 20860) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book() != 40222) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_library_census() != 57563) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_library_snapshot() != 10750) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_link_books() != 30545) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_list_books() != 16780) {
@@ -11419,6 +11924,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_super_search() != 47711) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_unlink_next_book() != 28523) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_unlink_previous_book() != 40631) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_block() != 56777) {

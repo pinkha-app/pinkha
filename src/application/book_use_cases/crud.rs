@@ -58,9 +58,21 @@ pub fn restore_book(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<(), PinkhaErr
     uow.books().restore(book_id)
 }
 
-/// Permanently deletes a soft-deleted book (hard delete).
+/// Permanently deletes a soft-deleted book (hard delete). The books it stood
+/// between then follow each other: reading stepped over it while it was in
+/// the compost, and must not stop there once the compost is emptied.
 pub fn purge_book(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<(), PinkhaError> {
-    uow.books().purge(book_id)
+    // Read before the purge, which loses the book's own link. A chain that
+    // cannot be read must not keep a book in the compost.
+    let chain = super::book_chain(uow).ok();
+    uow.books().purge(book_id)?;
+    match chain {
+        Some(mut chain) => {
+            chain.remove(book_id);
+            super::chain::save_chain(uow, &chain)
+        }
+        None => Ok(()),
+    }
 }
 
 /// Replaces the rich-text title of a book. The new title is

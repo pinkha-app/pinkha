@@ -110,6 +110,14 @@ public final class BookViewModel {
         let ascending: Bool
     }
 
+    // ── Next and previous book (`BookViewModel+Chain`) ────────────────────────
+
+    var bookNeighbours: BookNeighboursFfi?
+    /// Every other book, by name: what a link can point to.
+    var linkableBooks: [BookMetaFfi] = []
+    var linkReplacement: BookLinkReplacement?
+    var linkLoop: BookLinkLoop?
+
     // ── Hidden plumbing ───────────────────────────────────────────────────────
 
     /// ID of the hidden system property storing each entry's linked leaf ID.
@@ -854,7 +862,7 @@ public final class BookViewModel {
             dateTree: dateGrouping == nil ? nil : dateGroupedTree
         )
         let titleId = namePropertyId
-        return LeafPageOrder(stops: rows.compactMap { entry in
+        return LeafPageOrder(bookId: bookId, stops: rows.compactMap { entry in
             guard let leafId = leafId(for: entry) else { return nil }
             let title = titleId.flatMap { entry.values[$0]?.displayText } ?? ""
             return LeafPageStop(leafId: leafId, title: title)

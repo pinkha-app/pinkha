@@ -1,12 +1,15 @@
 import SwiftUI
 import UIKit
 import PinkhaCore
+import PinkhaFFI
 
 /// A leaf of a book, which turns to the previous or next leaf of that book.
 ///
 /// Mounted by `OpenedLeaf` — the one way the app opens a leaf — whenever the
 /// leaf is bound to a book, whatever it was opened from. A leaf no book binds
-/// is opened as a bare `LeafView` and does not page at all.
+/// is opened as a bare `LeafView` and does not page at all. Past the last leaf
+/// of the book, or before its first, the turn crosses into the linked book
+/// (`LeafPagePosition`).
 ///
 /// ## One live leaf, always
 ///
@@ -40,11 +43,13 @@ public struct LeafPager: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.layoutDirection) private var outerLayoutDirection
 
-    private let order: LeafPageOrder
+    /// The pages of the book the leaf was opened in. Past its ends the
+    /// reader may be in another book: ask `position`, not this.
+    private let openedOrder: LeafPageOrder
     private let onDisappear: (() -> Void)?
 
-    /// The leaf the reader is on — the one neighbours are counted from.
-    @State private var currentLeafId: String
+    /// Where the reader is — the place neighbours are counted from.
+    @State private var position: LeafPagePosition
     /// The leaf mounted on screen; `nil` during the one run-loop turn between
     /// two leaves.
     @State private var live: LeafViewModel?
@@ -54,7 +59,7 @@ public struct LeafPager: View {
     /// The photograph standing in for the leaf that just left.
     @State private var bridge: UIImage?
     /// Where a cancelled curl takes the reader back to.
-    @State private var curlOrigin: LeafViewModel?
+    @State private var curlOrigin: (leaf: LeafViewModel, position: LeafPagePosition)?
     /// The search hit to reveal in the first leaf; dropped at the first turn,
     /// so coming back to that leaf does not jump to it again.
     @State private var scrollTarget: String?
@@ -95,9 +100,9 @@ public struct LeafPager: View {
         onDisappear: (() -> Void)? = nil,
         scrollToBlockId: String? = nil
     ) {
-        self.order = order ?? .empty
+        self.openedOrder = order ?? .empty
         self.onDisappear = onDisappear
-        _currentLeafId = State(initialValue: startVM.leafId)
+        _position = State(initialValue: LeafPagePosition(leafId: startVM.leafId))
         _live = State(initialValue: startVM)
         _scrollTarget = State(initialValue: scrollToBlockId)
     }
@@ -110,7 +115,11 @@ public struct LeafPager: View {
         case still
     }
 
-    private var pagingActive: Bool { order.canPage(from: currentLeafId) }
+    private var pagingActive: Bool { position.canPage(openedIn: openedOrder) }
+
+    private func neighbour(forward: Bool) -> LeafPageStop? {
+        position.neighbour(forward: forward, openedIn: openedOrder)
+    }
 
     private var pageMargin: CGFloat {
         // Same inset as the block rows (`LeafView+BlockCallbacks`).
@@ -185,8 +194,8 @@ public struct LeafPager: View {
                 .opacity(bite == 0 ? 0 : density)
 
             // The title, in the belly — at the height where the page gives.
-            if bite > 1, let next = order.neighbour(of: currentLeafId, forward: direction < 0) {
-                PageTurnLabel(title: next.title, ink: surface.ink, density: density)
+            if bite > 1, let next = neighbour(forward: direction < 0) {
+                PageTurnLabel(stop: next, ink: surface.ink, density: density)
                     .position(
                         x: (direction < 0 ? size.width : 0) + direction * bite * 0.5,
                         y: size.height * PageBelly.center
@@ -228,7 +237,7 @@ public struct LeafPager: View {
     private var edgeActions: PageEdgeActions {
         PageEdgeActions(
             isEnabled: { pagingActive && !inTransition && live != nil },
-            hasNeighbour: { forward in order.neighbour(of: currentLeafId, forward: forward) != nil },
+            hasNeighbour: { forward in neighbour(forward: forward) != nil },
             slideChanged: { dx in advance(dx: dx) },
             slideEnded: { dx, predicted in finish(dx: dx, predictedDx: predicted) },
             curlBegan: { forward in beginCurl(forward: forward) },
@@ -244,8 +253,8 @@ public struct LeafPager: View {
 
         let threshold = self.threshold
         let towardNext = dx < 0
-        guard let target = order.neighbour(of: currentLeafId, forward: towardNext) else {
-            // At the end of the book the page resists instead of stopping
+        guard let target = neighbour(forward: towardNext) else {
+            // At the end of the last book the page resists instead of stopping
             // dead. ONT : « Un arrêt sec se lit comme un défaut. »
             slide = PageSlideGeometry.endResistance(dx: dx, threshold: threshold)
             bite = 0
@@ -278,8 +287,7 @@ public struct LeafPager: View {
         // The target follows the release's direction. ONT reused the prebuilt
         // chapter whatever the direction; a finger that crossed one threshold
         // and then flicked the other way would have landed on the wrong side.
-        guard turns, let targetId = order.neighbour(of: currentLeafId, forward: dx < 0)?.leafId
-        else {
+        guard turns, let target = neighbour(forward: dx < 0) else {
             // More damped than a bounce: nothing came of it, nothing springs.
             withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                 slide = 0
@@ -293,7 +301,7 @@ public struct LeafPager: View {
             gestureEngaged = false
             return
         }
-        turn(to: targetId)
+        turn(to: target)
     }
 
     /// The end of the gesture, as ONT measured it on YouVersion frame by
@@ -302,13 +310,14 @@ public struct LeafPager: View {
     /// never overshooting. ONT : « Un geste confirmé est déjà décidé ;
     /// l'animation n'a plus rien à raconter, elle doit poser la page et se
     /// taire. »
-    private func turn(to leafId: String) {
+    private func turn(to stop: LeafPageStop) {
         guard let api = live?.api else { return }
         inTransition = true
         // A cache hit when the threshold already built it.
-        let target = tabManager.open(leafId: leafId, api: api)
+        let target = tabManager.open(leafId: stop.leafId, api: api)
         let entry = -direction * size.width * PageSlideGeometry.entryFraction
-        swapLive(to: target, bridge: link.snapshot(), arrival: .slide(entryOffset: entry))
+        swapLive(to: target, at: position(after: stop, api: api), bridge: link.snapshot(),
+                 arrival: .slide(entryOffset: entry))
         incoming = nil
         bite = 0
         veil = 1
@@ -321,11 +330,12 @@ public struct LeafPager: View {
 
     private func beginCurl(forward: Bool) {
         guard let origin = live,
-              let next = order.neighbour(of: currentLeafId, forward: forward)
+              let next = neighbour(forward: forward)
         else { return }
         inTransition = true
-        curlOrigin = origin
-        swapLive(to: tabManager.open(leafId: next.leafId, api: origin.api), bridge: nil, arrival: .still)
+        curlOrigin = (origin, position)
+        swapLive(to: tabManager.open(leafId: next.leafId, api: origin.api),
+                 at: position(after: next, api: origin.api), bridge: nil, arrival: .still)
     }
 
     private func endCurl(committed: Bool) {
@@ -335,7 +345,7 @@ public struct LeafPager: View {
             inTransition = false
         } else if let origin = curlOrigin {
             curlOrigin = nil
-            swapLive(to: origin, bridge: nil, arrival: .still)
+            swapLive(to: origin.leaf, at: origin.position, bridge: nil, arrival: .still)
         } else {
             inTransition = false
         }
@@ -343,9 +353,17 @@ public struct LeafPager: View {
 
     // MARK: - Swapping the live leaf
 
+    private func position(after stop: LeafPageStop, api: PinkhaApi) -> LeafPagePosition {
+        position.turned(to: stop, openedIn: openedOrder) { leafId, bookId in
+            LeafPageOrder.entered(leafId: leafId, bookId: bookId, api: api)
+        }
+    }
+
     /// Unmounts the live leaf now and mounts `target` on the next run-loop
     /// turn — see the type's documentation for why it takes two steps.
-    private func swapLive(to target: LeafViewModel, bridge photo: UIImage?, arrival: Arrival) {
+    private func swapLive(
+        to target: LeafViewModel, at arrived: LeafPagePosition, bridge photo: UIImage?, arrival: Arrival
+    ) {
         if let leaving = live {
             // `LeafView.onDisappear` flushes too; doing it here first makes
             // the order explicit — the leaf's pending typing burst and title
@@ -359,7 +377,7 @@ public struct LeafPager: View {
         scrollTarget = nil
         pending = target
         pendingArrival = arrival
-        currentLeafId = target.leafId
+        position = arrived
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { live = nil }

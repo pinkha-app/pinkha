@@ -1,5 +1,5 @@
 use crate::application::error::PinkhaError;
-use crate::domain::book::{Book, BookMeta};
+use crate::domain::book::{Book, BookLink, BookMeta};
 use uuid::Uuid;
 
 /// Persistence contract for books.
@@ -65,5 +65,31 @@ pub trait BookRepository: Send + Sync {
         Err(PinkhaError::InvalidOperation(
             "set_manual_order not supported by this repository".into(),
         ))
+    }
+
+    /// The link of every book to its next one, composted books included when
+    /// the store has a compost. Stores override it to answer without
+    /// decoding every book.
+    fn book_links(&self) -> Result<Vec<BookLink>, PinkhaError> {
+        self.list_meta()?
+            .into_iter()
+            .map(|meta| {
+                Ok(BookLink {
+                    book_id: meta.id,
+                    next: self.load(meta.id)?.next_book_id,
+                    live: true,
+                })
+            })
+            .collect()
+    }
+
+    /// Writes `Book::next_book_id` alone. Stores override it to reach a
+    /// composted book without restoring it, and to leave `updated_at` as it
+    /// was: placing a book in a chain is not editing it, as for
+    /// [`Self::set_manual_order`].
+    fn set_next_book(&self, id: Uuid, next: Option<Uuid>) -> Result<(), PinkhaError> {
+        let mut book = self.load(id)?;
+        book.next_book_id = next;
+        self.save(&book)
     }
 }

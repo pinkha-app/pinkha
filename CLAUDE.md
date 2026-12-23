@@ -689,6 +689,31 @@ l'accueil, le Book et Search (`PageTurnDirectionUITests`).
   (`markOpened` dans son `onAppear`) : onglets, récents et contexte de
   création suivent la leaf **à l'écran**, pas celle du chemin de navigation.
 
+**Passer d'un Book au suivant (#545).** Un Book peut avoir un Book suivant et
+un précédent (réglages du Book, section « Reading order »). Au-delà de la
+dernière leaf, le tour ouvre la première du suivant ; avant la première, la
+dernière du précédent — dans l'ordre que **chaque** Book affiche en ce moment.
+
+- **Un seul sens est stocké**, `Book.next_book_id` (blob SQLite ;
+  `pinkha.next_book` dans un vault, VAULT-FORMAT § 23). Le précédent est
+  toujours déduit par `BookChain` (`domain/book/chain.rs`), donc les deux ne
+  peuvent pas se contredire. Ne jamais stocker l'autre sens.
+- `link_books(first, second)` est la seule écriture ; `book_link_effect` dit
+  avant ce qu'elle remplacerait, ou qu'elle ferait une boucle (refusée).
+- Voisin vide ou au compost : enjambé en suivant **son** lien. Purger un Book
+  relie ses deux voisins.
+- **Rust choisit la leaf d'arrivée** (`BookCrossings`, dans
+  `leaf_book_context` ; `book_crossings` pour une leaf ouverte depuis une vue
+  du Book, qui a déjà son ordre). Seuls les Books voisins sont lus, jamais la
+  chaîne : en arrivant, le pager redemande par `leaf_context_in_book`.
+- Côté Swift, « où est le lecteur » = une leaf **et** un Book :
+  `LeafPagePosition`, structure pure testée. Une leaf reliée à deux Books a
+  une place dans chacun, donc l'id de leaf ne suffit pas.
+- L'étiquette du Slide nomme le Book quand le tour en change
+  (`LeafPageStop.enteredBook`). Le Curl n'a pas d'étiquette.
+- Une rangée dont la leaf est au compost ne compte plus dans
+  `leaf_book_context` : au bout d'un Book, elle barrerait le passage.
+
 Deux animations, réglage `AppSettings.bookPageTurn` :
 
 - **Slide** (défaut) — le balayage de chapitres d'ONT (`ChapterSwipe.swift`)
@@ -724,7 +749,9 @@ Tests : Rust `use_cases/page_turn.rs` (unitaires) + `tests/integration_page_turn
 (ouverture depuis l'accueil, Search et une vue du Book, FFI réelle) ;
 XCUITest `PageTurnUITests`, sur un Book semé par `--ui-test-book` (« Page
 One » à « Page Three », visibles sur l'accueil) — slide, curl, et leaf volante
-qui ne tourne pas. Le réglage d'animation se force au lancement par
+qui ne tourne pas. Books liés : `tests/integration_book_chain.rs` (les deux
+backends), `LeafPagePositionTests` (avec ce que le curl propose au bout d'un
+Book), `BookChainIntegrationTests`, `BookChainUITests` (`--ui-test-chained-books`). Le réglage d'animation se force au lancement par
 `-pinkha.settings.bookPageTurn slide|curl`.
 
 > ⚠️ **Le curl ne démarre pas sous XCUITest** (simulateur, 2026-12-17), ni

@@ -34,6 +34,7 @@
 15–20. Résultats, décisions, phases 1–2
 21. Phase 3 — la migration
 22. L'ordre de l'onglet Livres
+23. Livre suivant, livre précédent
 
 ---
 
@@ -850,6 +851,7 @@ pinkha:
   published_from: Lu le           # published_at_source, par nom de colonne
   notion_id: "…"
   order: 2                        # manual_order : l'ordre Manuel de l'onglet Livres (§ 22)
+  next_book: d741d561-…           # next_book_id : le livre suivant, par id (§ 23)
   schema:                         # Book.properties, dans l'ordre des colonnes
     - id: 9cf40adb-…
       name: Statut
@@ -2299,3 +2301,44 @@ sans ligne suit **sa propre création**, comme une feuille sans date.
 - **SQLite** : colonne `books.published_at`, recalculée par `save()` depuis
   le blob qu'il écrit — seul écrivain du blob, donc sans dérive possible ;
   remplie par la migration v19 (en Rust : `MAX()` en SQL compare du texte).
+
+## 23. Livre suivant, livre précédent (2026-12-23, #545)
+
+Deux livres se suivent : tourner la dernière feuille de A ouvre la première
+de B. **Un seul sens est écrit**, dans le `.base` de A :
+
+```yaml
+pinkha:
+  next_book: d741d561-…           # Book.id de B
+```
+
+Le `.base` de B ne dit rien. « Le précédent de B est A » se **déduit** : deux
+clés, une par fichier, finiraient par se contredire dès qu'un seul des deux
+fichiers se synchronise.
+
+- **Un id, pas un nom ni un lien** : B peut être renommé, dans Pinkha comme
+  dans Obsidian, sans que A soit réécrit.
+- **L'id de B doit donc être écrit chez lui.** Un livre sans `pinkha.id` a un
+  id provisoire tiré du nom de son dossier (§ 5.2), que le renommer
+  changerait. Lier un livre écrit son `pinkha.id` s'il manquait, et un id
+  écrit reste écrit, même s'il est égal à l'id provisoire.
+- **§ 17 tenu** : lier, délier ou relier à l'identique ne réécrit que les
+  `.base` dont `next_book` change, dans la forme normalisée (§ 18.1), comme
+  `pinkha.order`. Un livre au compost peut l'être sans en sortir.
+- **Lecture tolérante** : une valeur qui n'est pas un UUID se lit « pas de
+  suivant ». Un id que rien ne porte (fichier pas encore téléchargé, livre
+  supprimé hors de Pinkha) termine la chaîne et **reste écrit**.
+- **Conflits** : deux appareils, ou une main, peuvent écrire deux livres de
+  même suivant, ou une boucle. À la lecture, les liens sont pris dans l'ordre
+  des ids de livre et ceux qui ne tiennent pas avec les précédents sont
+  ignorés — le même choix sur tous les appareils (`BookChain::new`). Ils sont
+  effacés à la prochaine modification d'un lien.
+- **Compost** : un livre composté garde sa clé ; la lecture passe par-dessus
+  en suivant son lien, et le restaurer le remet à sa place. Le purger relie
+  ses deux voisins.
+- **Index** : `BookRecord.next_book_id`. `INDEX_VERSION` passe à 3 : un
+  Pinkha plus ancien a pu indexer un `.base` dont un autre appareil avait
+  écrit le lien, et ce fichier n'a pas changé depuis.
+
+Côté SQLite : champ `next_book_id` du blob, sans colonne ni migration
+(`json_set` pour l'écrire seul, sans toucher `updated_at`).

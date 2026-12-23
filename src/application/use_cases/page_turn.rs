@@ -9,11 +9,18 @@
 //! by `set_active_view`), with its sort, direction, date grouping and
 //! filters. Change the sort in the book, and the next opening anywhere
 //! follows it.
+//!
+//! Books can follow one another (#545). Past either end of a book, the page
+//! turn crosses into the neighbour [`BookChain`] gives. Only the books on
+//! each side are read, never the whole chain: the reader who crosses asks
+//! again from where they land ([`leaf_context_in_book`]).
 
 use crate::application::book_use_cases;
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::book::{Book, BookMeta, Entry, PropertyType, PropertyValue};
+use crate::domain::book::{
+    Book, BookChain, BookMeta, ChainDirection, Entry, PropertyType, PropertyValue,
+};
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -25,6 +32,24 @@ pub struct PageStop {
     pub title: String,
 }
 
+/// The leaf a page turn lands on when it leaves one book for another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookCrossing {
+    pub book_id: Uuid,
+    /// The book's title, flattened to plain text.
+    pub book_title: String,
+    pub stop: PageStop,
+}
+
+/// Where a page turn goes past either end of a book.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookCrossings {
+    /// The last leaf of the book before.
+    pub previous: Option<BookCrossing>,
+    /// The first leaf of the book after.
+    pub next: Option<BookCrossing>,
+}
+
 /// The book a leaf belongs to, and where the leaf sits in its pages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeafBookContext {
@@ -33,6 +58,7 @@ pub struct LeafBookContext {
     pub stops: Vec<PageStop>,
     /// The position of the asked leaf in `stops`.
     pub index: usize,
+    pub crossings: BookCrossings,
 }
 
 /// The book `leaf_id` is bound to (a live row whose `leaf_id`, or whose
@@ -59,10 +85,94 @@ pub fn leaf_book_context(
             Err(e) => return Err(e),
         };
         if let Some(context) = context_in(&book, leaf_id) {
-            return Ok(Some(context));
+            return with_crossings(uow, context).map(Some);
         }
     }
     Ok(None)
+}
+
+/// [`leaf_book_context`] in a book already known — the one a page turn just
+/// crossed into, which is not always the oldest book of the leaf. `None`
+/// when that book does not bind the leaf.
+pub fn leaf_context_in_book(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    book_id: Uuid,
+) -> Result<Option<LeafBookContext>, PinkhaError> {
+    let book = book_use_cases::load_book_for_reading(uow, book_id)?;
+    context_in(&book, leaf_id)
+        .map(|context| with_crossings(uow, context))
+        .transpose()
+}
+
+/// Where the page turn goes past either end of `book_id`. A neighbour that
+/// shows no leaf, or that is in the compost, is stepped over by following
+/// its own link.
+pub fn book_crossings(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<BookCrossings, PinkhaError> {
+    let chain = book_use_cases::book_chain(uow)?;
+    Ok(BookCrossings {
+        previous: crossing(uow, &chain, book_id, ChainDirection::Previous),
+        next: crossing(uow, &chain, book_id, ChainDirection::Next),
+    })
+}
+
+/// A book that cannot be read — its file not downloaded yet, say — ends the
+/// chain on that side: the reader keeps turning the pages of their own book.
+fn crossing(
+    uow: &dyn UnitOfWork,
+    chain: &BookChain,
+    from: Uuid,
+    direction: ChainDirection,
+) -> Option<BookCrossing> {
+    for book_id in chain.beyond(from, direction) {
+        let book = match book_use_cases::load_book_for_reading(uow, book_id) {
+            Ok(book) => book,
+            // Composted since the chain was read.
+            Err(PinkhaError::NotFound(_)) => continue,
+            Err(_) => return None,
+        };
+        let mut stops = page_order(&book, true).into_iter();
+        let mut readable = |stop: &PageStop| !is_gone(uow, stop.leaf_id);
+        let stop = match direction {
+            ChainDirection::Next => stops.find(&mut readable),
+            ChainDirection::Previous => stops.rfind(&mut readable),
+        };
+        if let Some(stop) = stop {
+            return Some(BookCrossing {
+                book_id,
+                book_title: book.title.iter().map(|s| s.content.as_str()).collect(),
+                stop,
+            });
+        }
+    }
+    None
+}
+
+/// Adds the ends of the book to a context, and drops the rows whose leaf is
+/// in the compost: one of them at an end would stand between the reader and
+/// the next book.
+fn with_crossings(
+    uow: &dyn UnitOfWork,
+    mut context: LeafBookContext,
+) -> Result<LeafBookContext, PinkhaError> {
+    let asked = context.stops[context.index].leaf_id;
+    context
+        .stops
+        .retain(|stop| stop.leaf_id == asked || !is_gone(uow, stop.leaf_id));
+    context.index = context
+        .stops
+        .iter()
+        .position(|stop| stop.leaf_id == asked)
+        .unwrap_or(0);
+    context.crossings = book_crossings(uow, context.book_id)?;
+    Ok(context)
+}
+
+fn is_gone(uow: &dyn UnitOfWork, leaf_id: Uuid) -> bool {
+    matches!(
+        uow.leaves().load_meta(leaf_id),
+        Err(PinkhaError::NotFound(_))
+    )
 }
 
 /// The page context of `leaf_id` inside `book`, or `None` when no live row
@@ -88,6 +198,7 @@ pub fn context_in(book: &Book, leaf_id: Uuid) -> Option<LeafBookContext> {
         book_id: book.id,
         stops,
         index,
+        crossings: BookCrossings::default(),
     })
 }
 
@@ -483,7 +594,7 @@ mod tests {
         let shared = Uuid::new_v4();
         young.bind_leaf(shared, "Shared", 1.0);
         young.bind("Young only", 2.0);
-        old.bind("Old only", 1.0);
+        let old_only = old.bind("Old only", 1.0);
         old.bind_leaf(shared, "Shared", 2.0);
         let old_id = old.book.id;
 
@@ -492,6 +603,9 @@ mod tests {
         books.put(young.book, "2026-05-01T00:00:00Z");
         books.put(old.book, "2025-01-01T00:00:00Z");
         let leaves = Leaves::default();
+        for leaf in [shared, old_only] {
+            leaves.put(leaf, "2025-01-01T00:00:00Z", "");
+        }
         let uow = MockUnitOfWork::with_leaves_and_books(&leaves, &books);
 
         let context = leaf_book_context(&uow, shared)

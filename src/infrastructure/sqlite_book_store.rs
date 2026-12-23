@@ -1,7 +1,7 @@
 use crate::application::book_repository::BookRepository;
 use crate::application::error::PinkhaError;
 use crate::application::resilience::retry_with_backoff;
-use crate::domain::book::{Book, BookMeta};
+use crate::domain::book::{Book, BookLink, BookMeta};
 use crate::domain::leaf::InlineText;
 use crate::infrastructure::migrations::apply_book_migrations;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -287,6 +287,61 @@ impl BookRepository for SqliteBookStore {
                 .map_err(|e| PinkhaError::Db(e.to_string()))?;
             }
             tx.commit().map_err(|e| PinkhaError::Db(e.to_string()))
+        })
+    }
+
+    /// The blob is only parsed for the few books that have a link. One that
+    /// is not valid JSON reads as unlinked: it must not cut every other book
+    /// from its neighbours.
+    fn book_links(&self) -> Result<Vec<BookLink>, PinkhaError> {
+        retry_with_backoff(|| {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, deleted_at IS NULL,
+                            CASE WHEN instr(data, '\"next_book_id\":\"') > 0 AND json_valid(data)
+                                 THEN json_extract(data, '$.next_book_id') END
+                       FROM books",
+                )
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, bool>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                })
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            let mut links = Vec::new();
+            for row in rows {
+                let (id, live, next) = row.map_err(|e| PinkhaError::Db(e.to_string()))?;
+                links.push(BookLink {
+                    book_id: Uuid::parse_str(&id).map_err(|_| {
+                        PinkhaError::InvalidOperation(format!("invalid UUID: {id}"))
+                    })?,
+                    next: next.and_then(|n| Uuid::parse_str(&n).ok()),
+                    live,
+                });
+            }
+            Ok(links)
+        })
+    }
+
+    /// The blob alone: the field has no column of its own.
+    fn set_next_book(&self, id: Uuid, next: Option<Uuid>) -> Result<(), PinkhaError> {
+        retry_with_backoff(|| {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let affected = conn
+                .execute(
+                    "UPDATE books SET data = json_set(data, '$.next_book_id', ?1) WHERE id = ?2",
+                    params![next.map(|n| n.to_string()), id.to_string()],
+                )
+                .map_err(|e| PinkhaError::Db(e.to_string()))?;
+            if affected == 0 {
+                return Err(PinkhaError::NotFound(id));
+            }
+            Ok(())
         })
     }
 }
