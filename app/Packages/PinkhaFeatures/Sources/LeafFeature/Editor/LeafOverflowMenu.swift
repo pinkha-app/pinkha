@@ -67,6 +67,9 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
     public let onShowReaderSettings: () -> Void
     public let onShare: (UIView) -> Void
     public let onShareText: (UIView) -> Void
+    /// False when this build has no publishing server: the entry is left out
+    /// rather than leading to a sheet that can only apologise.
+    public let offersPublishing: Bool
     public let isPublished: Bool
     public let onShowPublish: () -> Void
 
@@ -95,6 +98,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         onShowReaderSettings: @escaping () -> Void,
         onShare: @escaping (UIView) -> Void,
         onShareText: @escaping (UIView) -> Void,
+        offersPublishing: Bool,
         isPublished: Bool,
         onShowPublish: @escaping () -> Void,
         onMenuOpen: @escaping () -> Void,
@@ -119,6 +123,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         self.onShowReaderSettings = onShowReaderSettings
         self.onShare = onShare
         self.onShareText = onShareText
+        self.offersPublishing = offersPublishing
         self.isPublished = isPublished
         self.onShowPublish = onShowPublish
         self.onMenuOpen = onMenuOpen
@@ -431,7 +436,8 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         )
         let sheetGroup = UIMenu(
             title: "", options: .displayInline,
-            children: [publishAction, attachAction, shareTextAction, publishWebAction]
+            children: [publishAction, attachAction, shareTextAction]
+                + (offersPublishing ? [publishWebAction] : [])
         )
         let readerGroup = UIMenu(
             title: "", options: .displayInline,
