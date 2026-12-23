@@ -83,6 +83,9 @@ extension BookViewModel {
         loadBookLinks()
     }
 
+    /// This book's name as the interface shows it.
+    var shownTitle: String { title(of: bookId) }
+
     private func title(of id: String) -> String {
         let title = id == bookId ? titlePlain : linkableBooks.first { $0.id == id }?.titlePlain
         return title.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Untitled")
