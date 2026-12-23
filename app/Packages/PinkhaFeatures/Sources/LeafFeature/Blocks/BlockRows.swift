@@ -132,6 +132,7 @@ public struct BlockTextEditor: View {
     public var extraAttrs: [NSAttributedString.Key: Any]? = nil
     public var convertible: Bool = true
     public let cb: BlockCallbacks
+    public var onFocusChange: ((Bool) -> Void)? = nil
     @State private var focused = false
     @State private var cursorAt: Int?
 
@@ -171,7 +172,10 @@ public struct BlockTextEditor: View {
             onOpenInternalLeaf: cb.onOpenInternalLeaf)
         .autoFocusIfNeeded(blockId: block.id, autoFocusId: $autoFocusId,
                               autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused)
-        .onChange(of: focused) { _, f in if f { cb.onFocus?() } }
+        .onChange(of: focused) { _, f in
+            if f { cb.onFocus?() }
+            onFocusChange?(f)
+        }
     }
 }
 
@@ -237,6 +241,9 @@ public struct BlockRowView: View {
     @Binding var autoFocusId: String?
     @Binding var autoFocusOffset: Int?
     public let cb: BlockCallbacks
+    /// Glosses the reader opened in a verse block. Held here because the
+    /// block's menu closes them all.
+    @State private var openGlosses: Set<GlossKey> = []
 
     public var body: some View {
         Group {
@@ -277,7 +284,7 @@ public struct BlockRowView: View {
                 ImageRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                              file: file, width: width, cb: cb)
             case .verse(let reference, let passage):
-                VerseRowView(reference: reference, passage: passage)
+                VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses)
             case .raw(let markdown):
                 RawBlockRowView(markdown: markdown, cb: cb)
             case .unknown(let json):
@@ -300,6 +307,7 @@ public struct BlockRowView: View {
                 .padding(.horizontal, -8)
         )
         .contextMenu {
+            kindMenu
             // "Convert to embed" — appears when the block contains
             // exactly one URL (inline link or plain-text URL). Swaps
             // the text block for an `.embed` block that renders as
@@ -332,7 +340,9 @@ public struct BlockRowView: View {
             // Routes through the same FFI as markdown shortcuts.
             // Withheld from verbatim blocks: they have no spans, so a
             // conversion would replace their source with an empty block.
-            if !block.content.isPreservedVerbatim {
+            // From an image or a verse too: the picture or the passage
+            // would be gone, only a caption kept.
+            if !block.content.isPreservedVerbatim && !block.content.isImage && !block.content.isVerse {
                 Menu {
                     ForEach(NewBlockType.convertible) { type in
                         Button {
@@ -487,6 +497,50 @@ public struct BlockRowView: View {
                     Image(uiImage: Self.trashIcon)
                 }
             }
+        }
+    }
+
+    /// The entries only an image or a verse has, above the common ones.
+    @ViewBuilder
+    private var kindMenu: some View {
+        if case .image(let file, _, let width) = block.content, let onConvert = cb.onConvertContent {
+            Section("Image size") {
+                ForEach(ImageWidthFfi.steps, id: \.self) { step in
+                    Button {
+                        onConvert(.image(file: file, caption: block.spans, width: step))
+                    } label: {
+                        Label {
+                            Text(step.label)
+                        } icon: {
+                            Image(uiImage: Self.neutralIcon(step == width ? "checkmark" : step.systemImage))
+                        }
+                    }
+                }
+            }
+            if block.spans.isEmpty {
+                Button {
+                    autoFocusId = block.id
+                } label: {
+                    Label {
+                        Text("Add a caption")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("text.below.photo"))
+                    }
+                }
+            }
+            Divider()
+        }
+        if !openGlosses.isEmpty {
+            Button {
+                withAnimation(VerseRowView.glossAnimation) { openGlosses.removeAll() }
+            } label: {
+                Label {
+                    Text("Collapse all comments")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("rectangle.compress.vertical"))
+                }
+            }
+            Divider()
         }
     }
 

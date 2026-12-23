@@ -121,7 +121,7 @@ hr{{border:0;border-top:2px solid var(--muted);opacity:.5;margin:calc(var(--gap)
 margin-top:.28em;border:2px solid currentColor;border-radius:.28em;font-size:.95em;line-height:1}}\
 .done>.todo-body>.todo-text{{text-decoration:line-through;color:var(--muted)}}\
 .todo-body{{flex:1;min-width:0}}\
-figure{{margin-inline:0}}figure.image img{{display:block;max-width:100%;height:auto;margin-inline:auto;border-radius:.5em}}\
+figure{{margin-inline:0}}figure.image img{{display:block;max-width:100%;height:auto;max-height:80vh;object-fit:contain;margin-inline:auto;border-radius:.5em}}\
 .w-small img{{width:33.333%}}.w-medium img{{width:66.667%}}.w-full img{{width:100%}}\
 figcaption{{color:var(--muted);font-size:.9em;margin-top:.45em}}\
 .verse{{background:var(--surface);border-inline-start:.25em solid var(--c-brown);padding:.85em 1em;border-radius:.6em}}\

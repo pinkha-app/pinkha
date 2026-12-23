@@ -31,7 +31,7 @@ final class ImageInsertionUITests: XCTestCase {
     }
 
     /// Covers follow the same rules (`--ui-test-cover-heic`): a HEIC cover
-    /// is shown from `<leafId>.jpg`.
+    /// is shown from a `.jpg`.
     func testAHEICCoverIsShownFromAJPEGFile() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-data", "--ui-test-cover-heic"]

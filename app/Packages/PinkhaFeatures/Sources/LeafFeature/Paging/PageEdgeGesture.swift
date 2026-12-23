@@ -5,6 +5,9 @@ import PinkhaCore
 
 // MARK: - Where a page turn may start
 
+/// A view near the edge whose own horizontal drag is never a page turn.
+protocol OwnsHorizontalDrag: UIView {}
+
 /// The page turn starts from the edges of the screen, and only there.
 ///
 /// A leaf is an editor. In its middle, a horizontal drag already means
@@ -31,7 +34,7 @@ enum PageEdge {
         guard x <= band || x >= host.bounds.width - band else { return false }
         var view = touch.view
         while let current = view, current !== host {
-            if current is UITextView || current is UITextField { return false }
+            if current is UITextView || current is UITextField || current is OwnsHorizontalDrag { return false }
             if let collection = current as? UICollectionView, collection.isEditing { return false }
             if let table = current as? UITableView, table.isEditing { return false }
             view = current.superview

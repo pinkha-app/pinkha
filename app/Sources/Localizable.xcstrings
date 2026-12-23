@@ -96,6 +96,17 @@
         }
       }
     },
+    "%lld of %lld comments expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld commentaires ouverts sur %2$lld"
+          }
+        }
+      }
+    },
     "1.": {
       "extractionState": "stale",
       "localizations": {
@@ -103,6 +114,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "1."
+          }
+        }
+      }
+    },
+    "Add a caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une légende"
           }
         }
       }
@@ -1000,23 +1022,6 @@
         }
       }
     },
-    "Choose a file": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a file"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisir un fichier"
-          }
-        }
-      }
-    },
     "Choose book.sqlite…": {
       "extractionState": "manual",
       "localizations": {
@@ -1058,6 +1063,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choisir un fichier"
+          }
+        }
+      }
+    },
+    "Choose from Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir dans Fichiers"
           }
         }
       }
@@ -1214,6 +1230,28 @@
         }
       }
     },
+    "Collapse all comments": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire tous les commentaires"
+          }
+        }
+      }
+    },
+    "Collapse comments": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire les commentaires"
+          }
+        }
+      }
+    },
     "Color": {
       "extractionState": "stale",
       "localizations": {
@@ -1249,6 +1287,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Colonnes"
+          }
+        }
+      }
+    },
+    "Comments collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commentaires réduits"
+          }
+        }
+      }
+    },
+    "Comments expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commentaires ouverts"
           }
         }
       }
@@ -1976,6 +2036,17 @@
         }
       }
     },
+    "Expand comments": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les commentaires"
+          }
+        }
+      }
+    },
     "Export writes your whole library — leaves, books, shelves, covers and images — to a single file you can keep anywhere. The database inside is standard SQLite, readable without Pinkha.": {
       "extractionState": "manual",
       "localizations": {
@@ -2067,28 +2138,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Forêt"
-          }
-        }
-      }
-    },
-    "From Files": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Depuis Fichiers"
-          }
-        }
-      }
-    },
-    "From Photos": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Depuis Photos"
           }
         }
       }
@@ -2340,6 +2389,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image introuvable sur cet appareil"
+          }
+        }
+      }
+    },
+    "Image size": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille de l’image"
           }
         }
       }

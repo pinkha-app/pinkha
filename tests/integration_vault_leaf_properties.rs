@@ -330,7 +330,14 @@ fn content() -> impl Strategy<Value = BlockContent> {
                 "Photos/x.jpg",
             ]),
             rich(),
-            prop::sample::select(vec![ImageWidth::Small, ImageWidth::Medium, ImageWidth::Full]),
+            prop::sample::select(vec![
+                ImageWidth::Small,
+                ImageWidth::Medium,
+                ImageWidth::Full,
+                ImageWidth::Pixels(300),
+                ImageWidth::Pixels(1),
+                ImageWidth::Pixels(719),
+            ]),
         )
             .prop_map(|(file, caption, width)| BlockContent::Image {
                 file: file.into(),

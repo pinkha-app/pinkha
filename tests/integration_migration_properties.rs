@@ -343,7 +343,7 @@ fn blocks(specs: &[BlockSpec], leaf_ids: &[Uuid]) -> Vec<Block> {
             BlockSpec::Image => Block::new(BlockContent::Image {
                 file: IMAGE.into(),
                 caption: plain("caption"),
-                width: ImageWidth::Medium,
+                width: ImageWidth::Pixels(550),
             }),
             BlockSpec::LinkTo(n) => Block::new(BlockContent::Text(vec![InlineText {
                 content: "see".into(),

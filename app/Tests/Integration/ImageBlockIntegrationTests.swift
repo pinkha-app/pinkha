@@ -89,6 +89,85 @@ struct ImageBlockIntegrationTests {
         #expect(reopened.blocks.last?.content.isImage == true)
     }
 
+    @Test func aFreeWidthIsStoredAndUndone() async throws {
+        let (author, db) = try makeVM(); defer { try? FileManager.default.removeItem(at: db) }
+        await author.addImage(png, afterId: nil)
+        // A fresh editor: within one run-loop turn, UndoManager would group
+        // the insertion with the resize and undo both.
+        let vm = LeafViewModel(leafId: author.leafId, api: author.api)
+        vm.load()
+        let block = try #require(vm.blocks.last)
+        guard case .image(let file, _, _) = block.content else { Issue.record("no image block"); return }
+        defer { if let url = ImageStorage.url(for: file) { try? FileManager.default.removeItem(at: url) } }
+
+        let resized = BlockContentFfi.image(file: file, caption: [], width: ImageWidthFfi(pixels: 300))
+        vm.convertBlockContent(id: block.id, to: resized)
+        let reopened = LeafViewModel(leafId: vm.leafId, api: vm.api)
+        reopened.load()
+        #expect(reopened.blocks.last?.content == resized)
+
+        vm.undo()
+        #expect(vm.blocks.last?.content == block.content)
+    }
+
+    /// « une margin bottom inexpliquée »: what stands between the paragraphs
+    /// around a picture is the picture, and nothing else.
+    @Test func aPictureWithoutACaptionTakesOnlyItsOwnHeight() throws {
+        let (file, sizing) = try storeScreenshot()
+        defer { if let url = ImageStorage.url(for: file) { try? FileManager.default.removeItem(at: url) } }
+        let column: CGFloat = 402 - 2 * ReaderTypographyOverrides(LeafReaderSettings()).pageMargin
+
+        let bare = try heightBetweenParagraphs(around: imageBlock(file, caption: ""))
+        let picture = sizing.size(of: .full, inColumn: column).height
+        #expect(abs(bare - picture) <= 1, "\(bare) pt for a picture of \(picture) pt")
+        #expect(picture <= ImageSizing.currentScreenHeight * ImageSizing.screenShare + 1)
+
+        let captioned = try heightBetweenParagraphs(around: imageBlock(file, caption: "Lisbon"))
+        #expect(captioned > bare + 10, "a caption does take a line: \(captioned - bare) pt")
+    }
+
+    /// Decoded for its longer side at the column's width, a portrait
+    /// screenshot came out 498 pixels wide and was stretched over 1083.
+    @Test func aTallPictureIsDecodedAsLargeAsItIsShown() throws {
+        let (file, sizing) = try storeScreenshot()
+        defer { if let url = ImageStorage.url(for: file) { try? FileManager.default.removeItem(at: url) } }
+        let shown = sizing.size(of: .full, inColumn: 362)
+        let pixels = ImageRowView.decodedPixels(for: sizing, column: 362, scale: 3)
+        let decoded = try #require(ImageStorage.thumbnail(for: file, maxPixelSize: CGFloat(pixels)))
+        #expect(decoded.size.width * decoded.scale >= shown.width * 3 - 1)
+    }
+
+    @Test func theSizeReadFromTheHeaderIsTheRightWayUp() throws {
+        let data = try #require(TestPicture.make(.jpeg, gps: false, city: false))
+        let file = try ImageStorage.save(data, fileExtension: "jpg")
+        defer { if let url = ImageStorage.url(for: file) { try? FileManager.default.removeItem(at: url) } }
+        let size = try #require(ImageStorage.pixelSize(for: file))
+        let shown = try #require(ImageStorage.thumbnail(for: file, maxPixelSize: 4096))
+        #expect(size.width / size.height == shown.size.width / shown.size.height)
+        #expect(ImageStorage.pixelSize(for: "absent.png") == nil)
+    }
+
+    private func storeScreenshot() throws -> (String, ImageSizing) {
+        let picture = try #require(UITestImageSeed.phoneScreenshot())
+        let file = try ImageStorage.save(picture.data, fileExtension: "png")
+        let size = try #require(ImageStorage.pixelSize(for: file))
+        #expect(size == CGSize(width: 1206, height: 2622))
+        return (file, ImageSizing(picture: size, screenHeight: ImageSizing.currentScreenHeight))
+    }
+
+    private func imageBlock(_ file: String, caption: String) -> EditableBlock {
+        let spans = caption.isEmpty ? [] : [InlineTextFfi(content: caption, styles: [])]
+        return EditableBlock(id: UUID().uuidString, content: .image(file: file, caption: spans, width: .full),
+                             spans: spans, done: false)
+    }
+
+    private func heightBetweenParagraphs(around block: EditableBlock) throws -> CGFloat {
+        let page = RenderedBlocks(.leaf, blocks: [textBlock("Above"), block, textBlock("Below")],
+                                  settings: LeafReaderSettings())
+        defer { page.close() }
+        return try page.text(containing: "Below").frame.minY - page.text(containing: "Above").frame.maxY
+    }
+
     @Test func aThumbnailIsDecodedAtTheRequestedSize() throws {
         let file = try ImageStorage.save(png.data, fileExtension: "png")
         defer { if let url = ImageStorage.url(for: file) { try? FileManager.default.removeItem(at: url) } }

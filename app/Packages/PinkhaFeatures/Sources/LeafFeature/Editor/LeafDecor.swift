@@ -117,16 +117,8 @@ public struct LeafDecorView: View {
 
     @ViewBuilder
     private var coverMenuContenu: some View {
-        Button {
-            photosPickerOuvert = true
-        } label: {
-            Label("Choose from Photos", systemImage: "photo.on.rectangle")
-        }
-        Button {
-            fichierOuvert = true
-        } label: {
-            Label("Choose a file", systemImage: "shelf")
-        }
+        CoverSourceButtons(onPhotos: { photosPickerOuvert = true },
+                           onFiles: { fichierOuvert = true })
         Divider()
         ForEach(CoverPreset.all) { preset in
             Button(preset.label) { onCouverture(preset.id) }
