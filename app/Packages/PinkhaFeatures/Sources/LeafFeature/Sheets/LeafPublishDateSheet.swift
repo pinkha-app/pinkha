@@ -59,6 +59,7 @@ public struct LeafPublishDateSheet: View {
                             Label("Reset to created date",
                                   systemImage: "arrow.uturn.backward")
                         }
+                        .tint(.red)
                     }
                 }
             }

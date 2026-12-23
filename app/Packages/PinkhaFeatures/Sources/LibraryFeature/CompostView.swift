@@ -300,6 +300,7 @@ private struct TrashRow: View {
             } label: {
                 Label("Delete forever", systemImage: "trash")
             }
+            .tint(.red)
         }
         .confirmationDialog(
             "Delete forever?",

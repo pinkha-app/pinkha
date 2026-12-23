@@ -183,6 +183,7 @@ private struct PropertyHeaderCell: View {
                 Button(role: .destructive, action: onDelete) {
                     Label("Delete column", systemImage: "trash")
                 }
+                .tint(.red)
             }
         }
         .alert("Rename column", isPresented: $showRename) {
@@ -547,6 +548,7 @@ private struct SelectionPickerSheet: View {
                     Button(role: .destructive) { onSelect(nil) } label: {
                         Label("Clear", systemImage: "xmark.circle")
                     }
+                    .tint(.red)
                 }
                 ForEach(options, id: \.self) { opt in
                     Button {
@@ -638,6 +640,7 @@ private struct DatePickerSheet: View {
                     Button(role: .destructive) { onDone(nil) } label: {
                         Label("Clear date", systemImage: "xmark.circle")
                     }
+                    .tint(.red)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
