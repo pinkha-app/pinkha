@@ -67,6 +67,14 @@ private final class TypingHarness {
         }
     }
 
+    /// The row leaves the screen with the keyboard, still in a window.
+    func endEditing() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        window.addSubview(textView)
+        editor.textViewDidEndEditing(textView)
+        textView.removeFromSuperview()
+    }
+
     func press(_ key: UIKeyboardHIDUsage) -> Bool { editor.slashMenuHandles(key) }
     func moveCaret(to location: Int) { textView.selectedRange = NSRange(location: location, length: 0) }
 
@@ -162,6 +170,16 @@ struct MarkdownTypingTests {
         #expect(try harness.block().content.withSpans(try harness.block().spans, done: false)
                 == .numberedListItem(plain("a")))
         #expect(harness.vm.autoFocusOffset == nil)
+    }
+
+    /// The outgoing row still shows its own text when it loses the keyboard:
+    /// it must not write it over what the undo has just put back.
+    @Test func theReplacedRowDoesNotOverwriteWhatUndoGaveBack() throws {
+        let harness = try TypingHarness()
+        harness.type("- ")
+        harness.vm.undo()
+        harness.endEditing()
+        #expect(try harness.block().plainText == "- ")
     }
 
     @Test func aBulletBecomesATodo() throws {

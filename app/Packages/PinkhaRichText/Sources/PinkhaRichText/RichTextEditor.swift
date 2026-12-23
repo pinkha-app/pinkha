@@ -441,6 +441,7 @@ public struct RichTextEditor: UIViewRepresentable {
                     ? NSRange(location: editingText.length, length: 0)
                     : savedSelection
                 tv.typingAttributes = savedTyping
+                coord.storedSpans = attributedToSpans(tv.attributedText, police: baseFont)
                 if stringChanged {
                     coord.knownText = tv.text ?? ""
                     coord.endSlashSession()

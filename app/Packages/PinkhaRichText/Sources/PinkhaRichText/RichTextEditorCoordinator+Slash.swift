@@ -140,6 +140,7 @@ extension RichTextEditorCoordinator {
     func removeTypedCharacters(_ range: NSRange, from tv: UITextView, caret: Int) {
         tv.textStorage.replaceCharacters(in: range, with: "")
         knownText = tv.text ?? ""
+        storedSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
         tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
         tv.invalidateIntrinsicContentSize()
     }
