@@ -179,6 +179,7 @@ private struct RecentNoteCard: View {
             onTapPreview: onOpen
         )
         .frame(width: 165, height: 170)
+        .pinkhaHoverHighlight(cornerRadius: 16)
         .onTapGesture {
             Haptic.tap()
             onOpen()

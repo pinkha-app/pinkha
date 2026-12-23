@@ -534,6 +534,7 @@ public struct LeafView: View {
     var blockList: some View {
         List { documentRows }
             .modifier(LeafBlockListStyle())
+            .modifier(ReadableColumn())
             .modifier(BlockReorderContainerModifier(
                 isEnabled: !vm.locked, onLift: lift, onDrop: drop, onEnd: endDrag))
     }
