@@ -82,6 +82,7 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N13 | **Une source brute vaut sa lecture** : un bloc `Raw` ≡ le bloc que son Markdown donne aujourd'hui | une bibliothèque peut garder brut ce qu'une version récente sait lire ; le fichier, relu, donne le vrai bloc |
 | N14 | **Début de liste** : `list_start: 1` sur le premier élément d'une liste ≡ absent ; un début sur un bloc non numéroté ne compte pas | une liste commence à 1 toute seule |
 | N15 | **Titre sans lien ni image** : ne compte pas | rien ne le montrerait |
+| N16 | **Adresse nue** : `https://…`, `www.…` ou `a@b.org` dans un texte ≡ un lien vers elle-même | GFM en fait un lien, sans rien autour |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -2373,7 +2374,7 @@ dans `tests/fixtures/markdown/`. Trois propriétés :
 |---|---|---|
 | `write(parse(s)) = s` : un fichier non modifié ressort octet pour octet | 695 / 695 | 695 / 695 |
 | `parse(write(f)) ≅ f` : réécrit de zéro, il se relit pareil | 695 / 695 | 695 / 695 |
-| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **471** (293 au départ, 323 après le lot 1, 343 après le lot 2) |
+| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **594** (293 au départ, puis 323, 343, 471) |
 
 Les deux premières tiennent depuis la phase 1. La troisième est l'objet de ce
 chantier. « Compris autrement » est le cas à craindre : le fichier est intact
@@ -2398,7 +2399,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 |---|---|---|---|---|
 | Paragraphe, saut de ligne | `Text` | oui | oui | fait |
 | Gras, italique, barré | styles | oui | oui | fait |
-| … collés à un mot, imbriqués, ambigus (`foo**bar**baz`, `***a** b*`) | souvent autrement : pas l'algorithme de CommonMark | — | — | 5 |
+| … collés à un mot, imbriqués, ambigus (`foo**bar**baz`, `***a** b*`) | styles, par l'algorithme de CommonMark (§ 24.7) | oui | oui | fait |
 | Titres 1 à 3 | `Heading` | oui | oui | fait |
 | Titres 4 à 6 | `Heading` | oui | oui | fait |
 | Titres soulignés (`===`, `---`) | `Heading`, réécrit en `#` | oui | — | fait |
@@ -2416,9 +2417,9 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 | Tableau | `Table` (§ 24.4) | oui | oui | fait |
 | Lien `[texte](url)` | style `Link` | oui | oui | fait |
 | … avec un titre (`[a](u "titre")`) | `Link` + `Title` | oui, titre gardé | non | fait |
-| … par référence (`[a][b]`, `[a]`) | texte | abîmé si modifié | — | 5 |
+| … par référence (`[a][b]`, `[a]`) | `Link` ; sa définition reste un bloc brut | oui, réécrit `[a](url)` | — | fait |
 | Lien nu : `<https://…>` | `Link`, ou `Embed` seul sur sa ligne | oui | oui | fait |
-| … `https://…`, `www.…`, `a@b.fr` sans chevrons (GFM) | texte | oui, le texte est intact | — | 5 |
+| … `https://…`, `www.…`, `a@b.fr` sans chevrons (GFM) | `Link`, réécrit nu | oui | oui | fait |
 | Image seule `![[_assets/…]]` | `Image` | oui | oui | fait |
 | Image `![alt](url)` seule sur sa ligne | `Image` | oui | — | fait |
 | … dans le texte | style `Image`, montré par sa description | oui | oui, en la tapant | fait |
@@ -2437,7 +2438,7 @@ blocs de code : modifiables, sans rendu.
 
 Le **HTML** (bloc et en ligne) fait partie de CommonMark, mais Pinkha ne
 l'interprète pas : brut aussi, sauf ce que Pinkha écrit lui-même (`<u>`,
-`<span style="color: …">`, `<br>`).
+`<span style="color: …">`, `<br>`, `<code>`, `<strong>`, `<em>`, `<del>`).
 
 ### 24.4 Les tableaux (2026-12-23, #560)
 
@@ -2512,3 +2513,39 @@ Une affirmation[^1] et une autre[^source].
   dans l'ordre des appels, comme sur GitHub ; dans la feuille, elles restent où
   elles sont écrites, avec leur étiquette.
 - **Reste brut** : `^[note écrite dans le texte]`, propre à Obsidian.
+
+### 24.7 Emphase, références, adresses (2026-12-23, #566)
+
+- **Emphase** : `emphasis.rs` applique les règles de délimiteurs de
+  CommonMark. Un signe écrit sur une lettre (point-voyelle hébreu, accent
+  séparé) appartient à son mot, il n'est pas de la ponctuation.
+- **Ce qui est écrit est relu.** Contre une lettre, `a**(b)**` n'ouvre rien :
+  ni Obsidian ni GitHub n'y voient du gras. Le codec relit donc ce qu'il vient
+  d'écrire et n'épelle en balise que le groupe mal relu :
+  `a<strong>(b)</strong>`. Partout ailleurs, des étoiles.
+- **Conséquence pour les vaults d'avant** : Pinkha écrivait `a**(b)**` et le
+  relisait en gras. Il y lit maintenant ce qu'Obsidian y montre, des étoiles.
+  Le texte est intact ; le gras de ces quelques endroits est à remettre.
+- **Liens par référence** : les définitions sont cherchées dans toute la note,
+  la première d'une étiquette gagne. Un bloc non modifié garde `[a][b]` tant que
+  sa définition n'a pas changé ; sinon, il est réécrit `[a](url)`, et le lien ne
+  meurt pas avec elle.
+- **Adresses nues** : reconnues comme sur GitHub, ponctuation finale exclue.
+  Elles restent nues dans le fichier.
+- **Imports Bear et TextBundle** : lus par ce même codec. Leurs habitudes
+  restent : une ligne est un bloc, `---` sous un texte est un séparateur, un
+  `#tag` ou un `[[nom]]` est du texte. Une image livrée en fichier à côté de la
+  note n'est pas importée : son Markdown reste, en texte.
+
+### 24.8 Ce qui n'est toujours pas lu comme la spec le dit
+
+101 exemples sur 695 :
+
+- le **HTML**, gardé brut (§ 24.3), qui en fait les trois quarts ;
+- ce que Pinkha et Obsidian lisent autrement : `#hashtag`, `[[…]]`, `![[…]]` ;
+- les écarts voulus des §§ 24.4 et 24.5 (tableaux, listes) ;
+- trois adresses nues que CommonMark laisse en texte et que GFM lie ;
+- un appel de note sans sa note, que GFM laisse en texte ;
+- des cas limites : une tabulation coupée en deux dans du code, une adresse
+  coupée par un saut de ligne, une image dont la description contient un lien,
+  un `===` sous la suite sans `>` d'une citation.

@@ -18,7 +18,7 @@ use crate::domain::verse::{
 use super::block_parse::image_extension;
 use super::inline_parse::lone_image;
 use super::inline_write::{
-    Style, alias_is_safe, link_destination, normalize, write_cell, write_inline,
+    Style, alias_is_safe, link_destination, normalize, starts_entity, write_cell, write_inline,
 };
 use super::markers::write_marker;
 use super::tables::table_lines;
@@ -584,6 +584,20 @@ fn opens_on_its_own(block: &Block) -> bool {
         )
 }
 
+/// A language as an info string, where escapes and entities are read.
+fn info_string(language: &str) -> String {
+    let mut out = String::new();
+    for (at, c) in language.char_indices() {
+        let next = language[at + c.len_utf8()..].chars().next();
+        match c {
+            '\\' if next.is_some_and(|n| n.is_ascii_punctuation()) => out.push_str("\\\\"),
+            '&' if starts_entity(&language[at..]) => out.push_str("&amp;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 fn fenced(language: &str, text: &str) -> Vec<String> {
     let fence_char = if language.contains('`') { '~' } else { '`' };
     let longest = text
@@ -592,7 +606,7 @@ fn fenced(language: &str, text: &str) -> Vec<String> {
         .max()
         .unwrap_or(0);
     let fence: String = std::iter::repeat_n(fence_char, (longest + 1).max(3)).collect();
-    let mut lines = vec![format!("{fence}{language}")];
+    let mut lines = vec![format!("{fence}{}", info_string(language))];
     if !text.is_empty() {
         lines.extend(text.split('\n').map(str::to_string));
     }

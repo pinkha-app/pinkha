@@ -22,9 +22,11 @@
 //! raw block holding its source, so a misreading can only ever cost
 //! interpretation, never bytes.
 
+mod addresses;
 mod block_parse;
 mod block_write;
 mod colors;
+mod emphasis;
 mod entities;
 pub mod equivalence;
 mod frontmatter;
@@ -43,6 +45,7 @@ use crate::domain::table::{Table, TableEdit};
 use crate::domain::verse::VersePassage;
 
 use block_write::Mark;
+use inline_parse::{Definition, Definitions};
 
 use super::book_format::InlineMarkdown;
 use super::book_format::row::FrontmatterValue;
@@ -267,9 +270,23 @@ struct BlockSource {
 /// A link target as written in the file, and what it resolved to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SeenLink {
-    Leaf { target: String, id: Uuid },
-    SubPage { target: String, id: Uuid },
-    Book { target: String, id: Uuid },
+    Leaf {
+        target: String,
+        id: Uuid,
+    },
+    SubPage {
+        target: String,
+        id: Uuid,
+    },
+    Book {
+        target: String,
+        id: Uuid,
+    },
+    /// `[text][label]`: where the definition of the label led.
+    Reference {
+        label: String,
+        definition: Definition,
+    },
 }
 
 /// What separates two sibling blocks: a blank line, except between list
@@ -329,6 +346,7 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
     // The mark each source block has in the file. An item copied from the
     // source where another number or another delimiter is due would show a
     // stale one, or cut its list in two.
+    let definitions = Definitions::in_blocks(&leaf.blocks);
     let source_marks = previous.map(source_marks).unwrap_or_default();
     // The previous block written: its separation, and its index in the
     // source when it was read from there with the same separation.
@@ -350,7 +368,7 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
         let mark = Mark::after(continued, placed_mark, block, number);
         let kept = placed.filter(|(_, source)| {
             placed_mark == Some(mark)
-                && previous.is_some_and(|p| block_unchanged(block, source, p, ctx))
+                && previous.is_some_and(|p| block_unchanged(block, source, p, &definitions, ctx))
         });
         let gap = match (last, placed) {
             (None, Some((0, _))) if previous.is_some_and(|p| p.frontmatter.is_some()) => {
@@ -460,6 +478,7 @@ fn remap_tree(blocks: &mut [Block], lookup: &dyn Fn(Uuid) -> Uuid) {
 /// The whole file can be given back as read: nothing in the leaf, and
 /// nothing in what the context says about it, has moved.
 fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -> bool {
+    let definitions = Definitions::in_blocks(&leaf.blocks);
     !previous.edited_outside
         && !previous.claim_id
         && *leaf == previous.snapshot
@@ -472,7 +491,7 @@ fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -
         && previous
             .blocks
             .iter()
-            .all(|b| links_still_resolve(&b.links, ctx.links))
+            .all(|b| links_still_resolve(&b.links, ctx.links, &definitions))
 }
 
 /// The mark of every source block: its bullet and delimiter as typed, and the
@@ -507,6 +526,7 @@ fn block_unchanged(
     block: &Block,
     source: &BlockSource,
     previous: &LeafSource,
+    definitions: &Definitions,
     ctx: &WriteContext<'_>,
 ) -> bool {
     let Some(old) = previous.snapshot.blocks.iter().find(|b| b.id == block.id) else {
@@ -514,7 +534,7 @@ fn block_unchanged(
     };
     old == block
         && refs_unchanged(block, &previous.refs, ctx.block_refs)
-        && links_still_resolve(&source.links, ctx.links)
+        && links_still_resolve(&source.links, ctx.links, definitions)
 }
 
 fn refs_unchanged(
@@ -529,13 +549,18 @@ fn refs_unchanged(
             .all(|child| refs_unchanged(child, before, now))
 }
 
-fn links_still_resolve(links: &[SeenLink], vault: &dyn VaultLinks) -> bool {
+fn links_still_resolve(
+    links: &[SeenLink],
+    vault: &dyn VaultLinks,
+    definitions: &Definitions,
+) -> bool {
     links.iter().all(|link| match link {
         SeenLink::Leaf { target, id } => vault.leaf_by_target(target).map(|l| l.id) == Some(*id),
         SeenLink::SubPage { target, id } => vault
             .leaf_by_target(target)
             .is_some_and(|l| l.id == *id && l.is_subpage),
         SeenLink::Book { target, id } => vault.book_by_target(target) == Some(*id),
+        SeenLink::Reference { label, definition } => definitions.get(label) == Some(definition),
     })
 }
 
@@ -548,9 +573,8 @@ pub fn read_fragment(markdown: &str) -> Vec<Block> {
     blocks
 }
 
-/// The table whose header is `lines[at]`, and the index after it: for the
-/// importers that read the rest of a note their own way.
-pub fn table_in(lines: &[&str], at: usize) -> Option<(Table, usize)> {
+/// The table whose header is `lines[at]`, and the index after it.
+fn table_in(lines: &[&str], at: usize) -> Option<(Table, usize)> {
     let (source, next) = tables::table_at(lines, at, |_| false)?;
     let inline =
         |cell: &str| inline_parse::parse_inline(cell, &LinkTable::default(), &mut Vec::new());

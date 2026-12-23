@@ -16,7 +16,10 @@ use crate::domain::verse::SITE_PASSAGE_ROOT;
 
 use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
-use super::inline_parse::{is_footnote_label, lone_image, parse_inline, percent_decode};
+use super::inline_parse::{
+    Definitions, definition_at, is_footnote_label, lone_image, parse_inline_in, percent_decode,
+    unescape,
+};
 use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
 use super::tables::{starts_table, table_at};
 use super::{ASSETS_DIR, BLANKS, LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
@@ -107,7 +110,12 @@ pub(crate) fn parse_body(body: &str, leaf_id: Uuid, links: &dyn VaultLinks) -> P
         .iter()
         .map(|&(s, e)| body[s..e].strip_suffix('\r').unwrap_or(&body[s..e]))
         .collect();
-    let nodes = Scanner { links }.blocks(&lines);
+    let definitions = Definitions::of(&lines);
+    let nodes = Scanner {
+        links,
+        definitions: &definitions,
+    }
+    .blocks(&lines);
 
     let mut refs = HashMap::new();
     let mut blocks = Vec::with_capacity(nodes.len());
@@ -189,6 +197,7 @@ fn into_block(
 
 struct Scanner<'a> {
     links: &'a dyn VaultLinks,
+    definitions: &'a Definitions,
 }
 
 fn is_blank(line: &str) -> bool {
@@ -394,6 +403,7 @@ fn opens_inner_block(lines: &[&str]) -> bool {
             || is_indented_code(line)
             || footnote_definition(line).is_some()
             || starts_table(lines, 0)
+            || definition_at(lines, 0).is_some()
     })
 }
 
@@ -575,7 +585,7 @@ fn is_icon(title: &str) -> bool {
 
 impl Scanner<'_> {
     fn inline(&self, text: &str, links: &mut Vec<SeenLink>) -> Vec<InlineText> {
-        parse_inline(text, self.links, links)
+        parse_inline_in(text, self.links, self.definitions, links)
     }
 
     fn blocks(&self, lines: &[&str]) -> Vec<Node> {
@@ -772,7 +782,7 @@ impl Scanner<'_> {
             .map(|line| strip_columns(line, indent.min(indentation(line))))
             .collect();
         let content = BlockContent::Code {
-            language: info,
+            language: unescape(&info),
             text: text.join("\n"),
         };
         let last = close.unwrap_or(lines.len() - 1);
@@ -1061,6 +1071,17 @@ impl Scanner<'_> {
     }
 
     fn paragraph(&self, lines: &[&str], i: usize) -> (Node, usize) {
+        // Where reference links lead: the links that use them are read with
+        // it, and nothing shows it. Kept as it is written.
+        let mut after = i;
+        while after < lines.len()
+            && let Some((_, _, next)) = definition_at(lines, after)
+        {
+            after = next;
+        }
+        if after > i {
+            return (Node::raw(lines, i, after - 1), after);
+        }
         let mut end = i;
         while end + 1 < lines.len() && !is_blank(lines[end + 1]) {
             let next = lines[end + 1];
@@ -1132,7 +1153,7 @@ impl Scanner<'_> {
     fn markdown_image(&self, lines: &[&str], i: usize, end: usize) -> Option<Node> {
         let (label, address) = lone_image(lines[i].trim_matches(BLANKS))?;
         let (description, size) = match label.rsplit_once('|') {
-            Some((before, size)) if !before.ends_with('\\') && size.parse::<u32>().is_ok() => {
+            Some((before, size)) if !ends_with_escape(before) && size.parse::<u32>().is_ok() => {
                 (before, size.parse().ok())
             }
             _ => (label.as_str(), None),
@@ -1254,6 +1275,13 @@ enum TodoBox<'a> {
     Done(&'a str),
     /// `- [/]`, `- [-]`…: a status from a plugin, kept raw.
     Other,
+}
+
+/// Whether what follows `text` is escaped: an even number of backslashes is
+/// only backslashes.
+fn ends_with_escape(text: &str) -> bool {
+    let backslashes = text.chars().rev().take_while(|c| *c == '\\').count();
+    !backslashes.is_multiple_of(2)
 }
 
 fn todo_box(content: &str) -> TodoBox<'_> {

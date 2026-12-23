@@ -1,18 +1,20 @@
 //! Inline Markdown to rich text (`VAULT-FORMAT.md` §§ 5.3, 6.8, 7).
 //!
-//! A recursive reader: each emphasis, span or `<u>` opens a frame that ends
-//! at its own closer. A frame that never finds its closer gives its opener
-//! back as text — and is remembered as failed, so a line full of unmatched
-//! `*` costs a quadratic scan, not an exponential one.
+//! One pass over the characters, then CommonMark's delimiter rules
+//! ([`emphasis`](super::emphasis)) over the `*`, `_` and `~~` it met. Each
+//! `<u>`, `<code>` or colour opens a frame that ends at its own closer; one
+//! that never finds it gives its opener back, and is remembered as failed.
 //!
 //! What Pinkha cannot interpret — `#tag`, `[^1]`, `$x$`, `%%…%%`, `==…==`,
 //! unknown HTML, links to headings — becomes a **raw** run that
 //! keeps its exact source.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use crate::domain::leaf::{InlineStyle, InlineText};
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
 
+use super::addresses::{address_at, is_address_of};
+use super::emphasis::{self, Delimiter, Item};
 use super::{LEAF_LINK_PREFIX, SeenLink, VaultLinks, colors};
 
 /// Reads inline Markdown. `seen` collects the link targets resolved on the way.
@@ -21,15 +23,17 @@ pub(crate) fn parse_inline(
     links: &dyn VaultLinks,
     seen: &mut Vec<SeenLink>,
 ) -> Vec<InlineText> {
-    let mut reader = Reader {
-        chars: text.chars().collect(),
-        pos: 0,
-        links,
-        seen,
-        failed: HashSet::new(),
-        after_blank_entity: usize::MAX,
-        start_is_blank: true,
-    };
+    parse_inline_in(text, links, &Definitions::default(), seen)
+}
+
+/// [`parse_inline`] in a note whose reference links are defined.
+pub(crate) fn parse_inline_in(
+    text: &str,
+    links: &dyn VaultLinks,
+    definitions: &Definitions,
+    seen: &mut Vec<SeenLink>,
+) -> Vec<InlineText> {
+    let mut reader = Reader::new(text, links, definitions, seen);
     let runs = reader.frame(&[], None).unwrap_or_default();
     merge(runs)
 }
@@ -38,15 +42,12 @@ pub(crate) fn parse_inline(
 /// picture that is a block of its own. An address in `<…>` or a title says it
 /// is a paragraph that holds only a picture (§ 24.5).
 pub(crate) fn lone_image(line: &str) -> Option<(String, String)> {
-    let reader = Reader {
-        chars: line.chars().collect(),
-        pos: 0,
-        links: &super::LinkTable::default(),
-        seen: &mut Vec::new(),
-        failed: HashSet::new(),
-        after_blank_entity: usize::MAX,
-        start_is_blank: true,
-    };
+    let (links, definitions, mut seen) = (
+        super::LinkTable::default(),
+        Definitions::default(),
+        Vec::new(),
+    );
+    let reader = Reader::new(line, &links, &definitions, &mut seen);
     if !reader.starts_with(0, "![") || reader.starts_with(0, "![[") {
         return None;
     }
@@ -57,29 +58,174 @@ pub(crate) fn lone_image(line: &str) -> Option<(String, String)> {
     (is_alone && is_bare && !target.url.is_empty()).then(|| (reader.slice(2, close), target.url))
 }
 
+/// The definition `[label]: address "title"` that starts at `lines[at]`, and
+/// the index after it.
+pub(crate) fn definition_at(lines: &[&str], at: usize) -> Option<(String, Definition, usize)> {
+    let first = lines[at].trim_start_matches(' ');
+    if lines[at].len() - first.len() > 3 || !first.starts_with('[') || first.starts_with("[^") {
+        return None;
+    }
+    let text = lines[at..]
+        .iter()
+        .take_while(|line| !line.trim_matches([' ', '\t']).is_empty())
+        .map(|line| line.trim_start_matches([' ', '\t']))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (links, definitions, mut seen) = (
+        super::LinkTable::default(),
+        Definitions::default(),
+        Vec::new(),
+    );
+    let reader = Reader::new(&text, &links, &definitions, &mut seen);
+    let close = reader.label_end(0)?;
+    let label = Definitions::key(&reader.slice(1, close));
+    if label.is_empty() || reader.at(close + 1) != Some(':') {
+        return None;
+    }
+    let start = reader.skip_blanks(close + 2);
+    let (url, after) = if reader.at(start) == Some('<') {
+        reader.bracketed_url(start + 1)?
+    } else {
+        reader.bare_url(start)?
+    };
+    if url.is_empty() && reader.at(start) != Some('<') {
+        return None;
+    }
+    let line_end = |from: usize| {
+        (from..=reader.chars.len())
+            .find(|&i| !matches!(reader.at(i), Some(' ' | '\t')))
+            .filter(|&i| matches!(reader.at(i), None | Some('\n')))
+    };
+    let next = reader.skip_blanks(after);
+    let title = match reader.at(next) {
+        Some(quote @ ('"' | '\'' | '(')) if next > after => reader
+            .title(next + 1, if quote == '(' { ')' } else { quote })
+            .and_then(|(title, end)| line_end(end).map(|end| (title, end))),
+        _ => None,
+    };
+    // A title that is none is a text of its own, when it has its own line.
+    let (title, end) = match title {
+        Some((title, end)) => (Some(title), end),
+        None => (None, line_end(after)?),
+    };
+    let taken = reader.chars[..end].iter().filter(|c| **c == '\n').count() + 1;
+    Some((label, Definition { url, title }, at + taken))
+}
+
+/// Where the reference links of a note lead, by label.
+#[derive(Debug, Default)]
+pub(crate) struct Definitions(HashMap<String, Definition>);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Definition {
+    url: String,
+    title: Option<String>,
+}
+
+impl Definitions {
+    /// The definitions of a whole note, wherever they stand; the first one of
+    /// a label wins.
+    pub(crate) fn of(lines: &[&str]) -> Self {
+        let inside: Vec<&str> = lines.iter().map(|line| without_containers(line)).collect();
+        let mut found = Self::default();
+        let mut fence: Option<&str> = None;
+        let mut may_start = true;
+        let mut at = 0;
+        while at < inside.len() {
+            let line = inside[at].trim_matches([' ', '\t']);
+            let is_fence = line.starts_with("```") || line.starts_with("~~~");
+            match fence {
+                Some(open) => {
+                    if line.starts_with(open) {
+                        fence = None;
+                    }
+                }
+                None if is_fence => fence = line.get(..3),
+                None if may_start => {
+                    if let Some((label, definition, next)) = definition_at(&inside, at) {
+                        found.0.entry(label).or_insert(definition);
+                        at = next;
+                        continue;
+                    }
+                }
+                None => {}
+            }
+            // Inside a paragraph, `[a]: b` is text.
+            may_start = line.is_empty() || line.starts_with('#') || is_fence;
+            at += 1;
+        }
+        found
+    }
+
+    /// The definitions a leaf holds, in its raw blocks.
+    pub(crate) fn in_blocks(blocks: &[Block]) -> Self {
+        fn gather(blocks: &[Block], found: &mut Definitions) {
+            for block in blocks {
+                if let BlockContent::Raw { markdown } = &block.content {
+                    let lines: Vec<&str> = markdown.lines().collect();
+                    for (label, definition) in Definitions::of(&lines).0 {
+                        found.0.entry(label).or_insert(definition);
+                    }
+                }
+                gather(&block.children, found);
+            }
+        }
+        let mut found = Self::default();
+        gather(blocks, &mut found);
+        found
+    }
+
+    pub(crate) fn get(&self, label: &str) -> Option<&Definition> {
+        self.0.get(&Self::key(label))
+    }
+
+    /// Labels match whatever their case and their blanks.
+    fn key(label: &str) -> String {
+        label
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+            .replace('ß', "ss")
+    }
+}
+
+/// A line without the marks of the quotes and items it is in.
+fn without_containers(line: &str) -> &str {
+    let mut line = line;
+    loop {
+        let inner = line.trim_start_matches([' ', '\t']);
+        let rest = inner.strip_prefix('>').or_else(|| {
+            ["- ", "* ", "+ "]
+                .iter()
+                .find_map(|marker| inner.strip_prefix(marker))
+        });
+        match rest {
+            Some(rest) => line = rest,
+            None => return line,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Closer {
-    DoubleStar,
-    DoubleUnderscore,
-    Star,
-    Underscore,
-    Tilde,
     Underline,
     Code,
     Span,
+    Strong,
+    Emphasis,
+    Deleted,
 }
 
 impl Closer {
     fn text(self) -> &'static str {
         match self {
-            Self::DoubleStar => "**",
-            Self::DoubleUnderscore => "__",
-            Self::Star => "*",
-            Self::Underscore => "_",
-            Self::Tilde => "~~",
             Self::Underline => "</u>",
             Self::Code => "</code>",
             Self::Span => "</span>",
+            Self::Strong => "</strong>",
+            Self::Emphasis => "</em>",
+            Self::Deleted => "</del>",
         }
     }
 }
@@ -88,6 +234,7 @@ struct Reader<'a, 'b> {
     chars: Vec<char>,
     pos: usize,
     links: &'a dyn VaultLinks,
+    definitions: &'a Definitions,
     seen: &'b mut Vec<SeenLink>,
     failed: HashSet<(usize, Closer)>,
     /// The position just after an entity that decoded to a blank.
@@ -95,41 +242,75 @@ struct Reader<'a, 'b> {
     /// Whether the text starts after a blank: true for a whole text, false
     /// for a link's label, which starts after its `[` (#429).
     start_is_blank: bool,
+    /// Inside the label of a link: an address there is only its text.
+    in_label: bool,
 }
 
 struct Frame {
-    runs: Vec<InlineText>,
+    items: Vec<Item>,
     buffer: String,
     styles: Vec<InlineStyle>,
 }
 
 impl Frame {
-    fn flush(&mut self) {
-        if !self.buffer.is_empty() {
-            self.runs.push(InlineText {
-                content: std::mem::take(&mut self.buffer),
-                styles: self.styles.clone(),
-            });
+    fn new(styles: &[InlineStyle]) -> Self {
+        Self {
+            items: Vec::new(),
+            buffer: String::new(),
+            styles: styles.to_vec(),
         }
     }
 
-    fn raw(&mut self, source: String) {
+    fn flush(&mut self) {
+        if !self.buffer.is_empty() {
+            self.items.push(Item::Run(InlineText {
+                content: std::mem::take(&mut self.buffer),
+                styles: self.styles.clone(),
+            }));
+        }
+    }
+
+    fn push(&mut self, content: String, own: impl IntoIterator<Item = InlineStyle>) {
         self.flush();
-        let mut styles = self.styles.clone();
-        styles.push(InlineStyle::Raw);
-        self.runs.push(InlineText {
-            content: source,
-            styles,
-        });
+        let styles = self.styles.iter().cloned().chain(own).collect();
+        self.items.push(Item::Run(InlineText { content, styles }));
+    }
+
+    fn raw(&mut self, source: String) {
+        self.push(source, [InlineStyle::Raw]);
     }
 
     fn extend(&mut self, runs: Vec<InlineText>) {
         self.flush();
-        self.runs.extend(runs);
+        self.items.extend(runs.into_iter().map(Item::Run));
+    }
+
+    fn finish(mut self) -> Vec<InlineText> {
+        self.flush();
+        emphasis::resolve(self.items, &self.styles)
     }
 }
 
-impl Reader<'_, '_> {
+impl<'a, 'b> Reader<'a, 'b> {
+    fn new(
+        text: &str,
+        links: &'a dyn VaultLinks,
+        definitions: &'a Definitions,
+        seen: &'b mut Vec<SeenLink>,
+    ) -> Self {
+        Self {
+            chars: text.chars().collect(),
+            pos: 0,
+            links,
+            definitions,
+            seen,
+            failed: HashSet::new(),
+            after_blank_entity: usize::MAX,
+            start_is_blank: true,
+            in_label: false,
+        }
+    }
+
     fn at(&self, i: usize) -> Option<char> {
         self.chars.get(i).copied()
     }
@@ -168,48 +349,26 @@ impl Reader<'_, '_> {
     /// Reads until `closer` (consumed), or the end when there is none.
     /// `None` when the closer never comes.
     fn frame(&mut self, styles: &[InlineStyle], closer: Option<Closer>) -> Option<Vec<InlineText>> {
-        let mut frame = Frame {
-            runs: Vec::new(),
-            buffer: String::new(),
-            styles: styles.to_vec(),
-        };
+        let mut frame = Frame::new(styles);
         loop {
             if self.pos >= self.chars.len() {
                 if closer.is_some() {
                     return None;
                 }
-                frame.flush();
-                return Some(frame.runs);
+                return Some(frame.finish());
             }
             if let Some(closer) = closer
                 && self.at_closer(closer)
             {
                 self.pos += closer.text().chars().count();
-                frame.flush();
-                return Some(frame.runs);
+                return Some(frame.finish());
             }
             self.step(&mut frame);
         }
     }
 
     fn at_closer(&self, closer: Closer) -> bool {
-        let after = |len: usize| self.at(self.pos + len);
-        let prev_solid = self.pos > 0 && !self.previous_is_blank();
-        match closer {
-            Closer::DoubleStar | Closer::Tilde => {
-                prev_solid && self.starts_with(self.pos, closer.text())
-            }
-            Closer::Star => prev_solid && self.starts_with(self.pos, "*"),
-            Closer::DoubleUnderscore | Closer::Underscore => {
-                let len = closer.text().len();
-                prev_solid
-                    && self.starts_with(self.pos, closer.text())
-                    && !after(len).is_some_and(char::is_alphanumeric)
-            }
-            Closer::Underline | Closer::Code | Closer::Span => {
-                self.starts_with_ignore_case(self.pos, closer.text())
-            }
-        }
+        self.starts_with_ignore_case(self.pos, closer.text())
     }
 
     /// Tries to open a frame whose opener is `opener_len` characters long.
@@ -251,14 +410,18 @@ impl Reader<'_, '_> {
         let Some(c) = self.at(self.pos) else {
             return;
         };
+        if !self.in_label
+            && c.is_ascii_alphanumeric()
+            && let Some(address) = address_at(&self.chars, self.pos)
+        {
+            let text = self.slice(self.pos, address.end);
+            frame.push(text, [InlineStyle::Link(address.url)]);
+            self.pos = address.end;
+            return;
+        }
         let handled = match c {
             '\\' => self.escape(frame),
-            '*' | '_' => self.emphasis(frame, c),
-            '~' => {
-                self.starts_with(self.pos, "~~")
-                    && self.can_open(2, false)
-                    && self.open(frame, 2, Closer::Tilde, InlineStyle::Strikethrough)
-            }
+            '*' | '_' | '~' => self.delimiters(frame, c),
             '`' => self.code_span(frame),
             '<' => self.html(frame),
             '[' => self.bracket(frame),
@@ -281,14 +444,6 @@ impl Reader<'_, '_> {
         }
     }
 
-    fn can_open(&self, len: usize, intraword_closed: bool) -> bool {
-        let next_solid = self.at(self.pos + len).is_some_and(|n| !n.is_whitespace());
-        let prev_ok = !intraword_closed
-            || self.pos == 0
-            || !self.at(self.pos - 1).is_some_and(char::is_alphanumeric);
-        next_solid && prev_ok
-    }
-
     fn escape(&mut self, frame: &mut Frame) -> bool {
         match self.at(self.pos + 1) {
             Some(next) if next.is_ascii_punctuation() => {
@@ -306,20 +461,18 @@ impl Reader<'_, '_> {
         }
     }
 
-    fn emphasis(&mut self, frame: &mut Frame, c: char) -> bool {
-        let underscore = c == '_';
-        let (double, single) = if underscore {
-            (Closer::DoubleUnderscore, Closer::Underscore)
-        } else {
-            (Closer::DoubleStar, Closer::Star)
-        };
-        if self.at(self.pos + 1) == Some(c)
-            && self.can_open(2, underscore)
-            && self.open(frame, 2, double, InlineStyle::Bold)
-        {
-            return true;
-        }
-        self.can_open(1, underscore) && self.open(frame, 1, single, InlineStyle::Italic)
+    /// A run of `*`, `_` or `~`: what it opens and closes is known at the end
+    /// of the frame.
+    fn delimiters(&mut self, frame: &mut Frame, c: char) -> bool {
+        let count = self.run_length(self.pos, c);
+        let before = self.pos.checked_sub(1).and_then(|i| self.at(i));
+        let after = self.at(self.pos + count);
+        frame.flush();
+        frame
+            .items
+            .push(Item::Delimiter(Delimiter::new(c, count, before, after)));
+        self.pos += count;
+        true
     }
 
     fn take_raw(&mut self, frame: &mut Frame, end: usize) -> bool {
@@ -339,11 +492,7 @@ impl Reader<'_, '_> {
             return true;
         };
         let source = self.slice(self.pos + fence, close).replace('\n', " ");
-        frame.flush();
-        frame.runs.push(InlineText {
-            content: chaqaq::unpad_code(&source).to_string(),
-            styles: [frame.styles.clone(), vec![InlineStyle::Code]].concat(),
-        });
+        frame.push(chaqaq::unpad_code(&source).to_string(), [InlineStyle::Code]);
         self.pos = close + fence;
         true
     }
@@ -370,15 +519,17 @@ impl Reader<'_, '_> {
 
     fn html(&mut self, frame: &mut Frame) -> bool {
         let pos = self.pos;
-        if self.starts_with_ignore_case(pos, "<u>")
-            && self.open(frame, 3, Closer::Underline, InlineStyle::Underline)
-        {
-            return true;
-        }
-        if self.starts_with_ignore_case(pos, "<code>")
-            && self.open(frame, 6, Closer::Code, InlineStyle::Code)
-        {
-            return true;
+        for (tag, closer, style) in [
+            ("<u>", Closer::Underline, InlineStyle::Underline),
+            ("<code>", Closer::Code, InlineStyle::Code),
+            ("<strong>", Closer::Strong, InlineStyle::Bold),
+            ("<em>", Closer::Emphasis, InlineStyle::Italic),
+            ("<del>", Closer::Deleted, InlineStyle::Strikethrough),
+        ] {
+            if self.starts_with_ignore_case(pos, tag) && self.open(frame, tag.len(), closer, style)
+            {
+                return true;
+            }
         }
         for br in ["<br>", "<br/>", "<br />"] {
             if self.starts_with_ignore_case(pos, br) {
@@ -394,17 +545,20 @@ impl Reader<'_, '_> {
         }
         if let Some(end) = self.autolink_end(pos) {
             let url = self.slice(pos + 1, end);
-            frame.flush();
-            frame.runs.push(InlineText {
-                content: url.clone(),
-                styles: [frame.styles.clone(), vec![InlineStyle::Link(url)]].concat(),
-            });
+            frame.push(url.clone(), [InlineStyle::Link(url)]);
             self.pos = end + 1;
             return true;
         }
         let Some(end) = self.tag_end(pos) else {
             return false;
         };
+        let inside = self.slice(pos + 1, end);
+        let mail = format!("mailto:{inside}");
+        if is_address_of(&inside, &mail) {
+            frame.push(inside, [InlineStyle::Link(mail)]);
+            self.pos = end + 1;
+            return true;
+        }
         let tag = self.slice(pos, end + 1);
         if tag.to_ascii_lowercase().starts_with("<span")
             && let Some(color) = span_color(&tag)
@@ -478,11 +632,7 @@ impl Reader<'_, '_> {
             if !is_footnote_label(&label) {
                 return false;
             }
-            frame.flush();
-            frame.runs.push(InlineText {
-                content: label.clone(),
-                styles: vec![InlineStyle::Footnote(label)],
-            });
+            frame.push(label.clone(), [InlineStyle::Footnote(label)]);
             self.pos = end + 1;
             return true;
         }
@@ -500,6 +650,12 @@ impl Reader<'_, '_> {
                     let fence = self.run_length(i, '`');
                     i = self.code_span_close(i).unwrap_or(i) + fence;
                     continue;
+                }
+                // Nor inside a tag or an address in `<…>`.
+                '<' => {
+                    if let Some(end) = self.autolink_end(i).or_else(|| self.tag_end(i)) {
+                        i = end;
+                    }
                 }
                 '[' => depth += 1,
                 ']' => {
@@ -545,15 +701,10 @@ impl Reader<'_, '_> {
             Some(alias) if !alias.is_empty() => alias.to_string(),
             _ => leaf.title,
         };
-        frame.flush();
-        frame.runs.push(InlineText {
+        frame.push(
             content,
-            styles: [
-                frame.styles.clone(),
-                vec![InlineStyle::Link(format!("{LEAF_LINK_PREFIX}{}", leaf.id))],
-            ]
-            .concat(),
-        });
+            [InlineStyle::Link(format!("{LEAF_LINK_PREFIX}{}", leaf.id))],
+        );
         self.pos = end + 2;
         true
     }
@@ -563,11 +714,23 @@ impl Reader<'_, '_> {
         let Some(close) = self.matching_bracket(pos) else {
             return false;
         };
-        let Some(target) = self.target(close + 1) else {
+        let Some(target) = self
+            .target(close + 1)
+            .or_else(|| self.reference(pos, close))
+        else {
             return false;
         };
-        let url = self.resolve_destination(&target.url);
         let text: String = self.slice(pos + 1, close);
+        // A link holds no other: the inner one is the link.
+        let holds_a_link = self
+            .label(&text, &[])
+            .iter()
+            .flat_map(|run| &run.styles)
+            .any(|style| matches!(style, InlineStyle::Link(_)));
+        if holds_a_link {
+            return false;
+        }
+        let url = self.resolve_destination(&target.url);
         let mut styles = frame.styles.clone();
         styles.push(InlineStyle::Link(url));
         styles.extend(target.title.map(InlineStyle::Title));
@@ -580,15 +743,52 @@ impl Reader<'_, '_> {
     /// What a label holds, read inside `styles`.
     fn label(&mut self, text: &str, styles: &[InlineStyle]) -> Vec<InlineText> {
         let mut inner = Reader {
-            chars: text.chars().collect(),
-            pos: 0,
-            links: self.links,
-            seen: &mut *self.seen,
-            failed: HashSet::new(),
-            after_blank_entity: usize::MAX,
             start_is_blank: false,
+            in_label: true,
+            ..Reader::new(text, self.links, self.definitions, &mut *self.seen)
         };
         inner.frame(styles, None).unwrap_or_default()
+    }
+
+    /// `[text][label]`, `[text][]` or `[text]`, the brackets of `text` being
+    /// at `open` and `close`: where its definition leads.
+    fn reference(&mut self, open: usize, close: usize) -> Option<Target> {
+        let shortcut = |end: usize| {
+            let label = self.slice(open + 1, close);
+            (self.label_end(open) == Some(close)).then_some((label, end))
+        };
+        let (label, end) = if self.starts_with(close + 1, "[]") {
+            shortcut(close + 3)?
+        } else if self.at(close + 1) == Some('[')
+            && let Some(end) = self.label_end(close + 1)
+        {
+            (self.slice(close + 2, end), end + 1)
+        } else {
+            shortcut(close + 1)?
+        };
+        let definition = self.definitions.get(&label)?.clone();
+        self.seen.push(SeenLink::Reference {
+            label,
+            definition: definition.clone(),
+        });
+        Some(Target {
+            url: definition.url,
+            title: definition.title,
+            end,
+        })
+    }
+
+    /// The `]` that ends the label of a reference: no bracket inside.
+    fn label_end(&self, open: usize) -> Option<usize> {
+        let mut i = open + 1;
+        loop {
+            match self.at(i)? {
+                ']' => return Some(i),
+                '[' => return None,
+                '\\' => i += 2,
+                _ => i += 1,
+            }
+        }
     }
 
     /// `(url)`, `(<url>)`, either with a title, starting at `open`.
@@ -638,8 +838,8 @@ impl Reader<'_, '_> {
     fn bare_url(&self, from: usize) -> Option<(String, usize)> {
         let mut i = from;
         let mut depth = 0usize;
-        loop {
-            match self.at(i)? {
+        while let Some(c) = self.at(i) {
+            match c {
                 '\\' if self.at(i + 1).is_some_and(|c| c.is_ascii_punctuation()) => i += 1,
                 ')' if depth == 0 => break,
                 ')' => depth -= 1,
@@ -650,7 +850,7 @@ impl Reader<'_, '_> {
             }
             i += 1;
         }
-        Some((self.unescaped(from, i), i))
+        (depth == 0).then(|| (self.unescaped(from, i), i))
     }
 
     fn title(&self, from: usize, close: char) -> Option<(String, usize)> {
@@ -729,7 +929,10 @@ impl Reader<'_, '_> {
         else {
             return false;
         };
-        let Some(target) = self.target(close + 1) else {
+        let Some(target) = self
+            .target(close + 1)
+            .or_else(|| self.reference(pos + 1, close))
+        else {
             return false;
         };
         let label = self.slice(pos + 2, close);
@@ -739,21 +942,17 @@ impl Reader<'_, '_> {
             .iter()
             .map(|run| run.content.as_str())
             .collect();
-        frame.flush();
-        frame.runs.push(InlineText {
-            content: if description.is_empty() {
-                picture_name(&target.url)
-            } else {
-                description
-            },
-            styles: frame
-                .styles
-                .iter()
-                .cloned()
-                .chain([InlineStyle::Image(target.url)])
-                .chain(target.title.map(InlineStyle::Title))
-                .collect(),
-        });
+        let content = if description.is_empty() {
+            picture_name(&target.url)
+        } else {
+            description
+        };
+        frame.push(
+            content,
+            [InlineStyle::Image(target.url)]
+                .into_iter()
+                .chain(target.title.map(InlineStyle::Title)),
+        );
         self.pos = target.end;
         true
     }
@@ -901,6 +1100,17 @@ fn span_color(tag: &str) -> Option<String> {
     let class = attribute("class")?;
     let name = class.trim().strip_prefix("pinkha-")?;
     (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| colors::canonical(name))
+}
+
+/// The info string of a fence: no inline Markdown but escapes and entities.
+pub(crate) fn unescape(text: &str) -> String {
+    let (links, definitions, mut seen) = (
+        super::LinkTable::default(),
+        Definitions::default(),
+        Vec::new(),
+    );
+    let reader = Reader::new(text, &links, &definitions, &mut seen);
+    reader.unescaped(0, reader.chars.len())
 }
 
 pub(crate) fn percent_decode(text: &str) -> String {

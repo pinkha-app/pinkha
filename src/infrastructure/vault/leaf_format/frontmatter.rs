@@ -17,7 +17,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 use crate::domain::leaf::{InlineText, Leaf, ReaderSettings};
 
 use super::inline_parse::parse_inline;
-use super::inline_write::{Style, normalize, write_inline};
+use super::inline_write::{Style, normalize_styles, write_inline};
 use super::{
     ASSETS_DIR, LeafSource, ParseContext, RowFrontmatter, VaultFormatError, WriteContext,
     provisional_leaf_id,
@@ -446,7 +446,7 @@ fn desired(leaf: &Leaf, ctx: &WriteContext<'_>) -> Vec<(String, Wanted)> {
     let some = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
     put("id", Node::str(leaf.id.to_string()));
     let stem: String = ctx.file_stem.nfc().collect();
-    let styled = normalize(&leaf.title)
+    let styled = normalize_styles(&leaf.title)
         .iter()
         .any(|(_, style)| *style != Style::default());
     if styled || plain(&leaf.title) != stem {

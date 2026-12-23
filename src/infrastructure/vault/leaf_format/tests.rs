@@ -704,3 +704,108 @@ fn skin_toned_icons_round_trip_through_the_vault() {
         );
     }
 }
+
+#[test]
+fn a_reference_link_leads_where_its_definition_says() {
+    let source =
+        "See [the site][Ref] and [ref].\n\n[ref]: https://a.org \"Title\"\n[ref]: https://b.org";
+    let blocks = read_fragment(source);
+    assert_eq!(blocks.len(), 2, "the definitions are one raw block");
+    assert_eq!(
+        blocks[0].content.rich_texts()[0][1],
+        InlineText {
+            content: "the site".into(),
+            styles: vec![
+                InlineStyle::Link("https://a.org".into()),
+                InlineStyle::Title("Title".into()),
+            ],
+        }
+    );
+    // Without its definition, it is text.
+    assert_eq!(
+        write_fragment(&read_fragment("See [the site][ref].")),
+        "See \\[the site\\]\\[ref\\]."
+    );
+}
+
+/// Emphasis against a letter opens nothing in Markdown when it starts with a
+/// punctuation mark: it is spelt as a tag, there and nowhere else.
+#[test]
+fn emphasis_is_a_tag_only_where_stars_would_not_be_read() {
+    let run = |content: &str, styles: &[InlineStyle]| InlineText {
+        content: content.into(),
+        styles: styles.to_vec(),
+    };
+    for (runs, written) in [
+        (
+            vec![
+                run("a", &[]),
+                run("(b)", &[InlineStyle::Bold]),
+                run("c", &[]),
+            ],
+            "a<strong>(b)</strong>c",
+        ),
+        (
+            vec![
+                run("a ", &[]),
+                run("(b)", &[InlineStyle::Bold]),
+                run(" c", &[]),
+            ],
+            "a **(b)** c",
+        ),
+        (
+            vec![
+                run("\"x\"", &[InlineStyle::Italic]),
+                run("s, ", &[]),
+                run("y", &[InlineStyle::Italic]),
+            ],
+            "<em>\"x\"</em>s, *y*",
+        ),
+        (
+            vec![
+                run("sha", &[]),
+                run("לֹ", &[InlineStyle::Bold]),
+                run("m", &[]),
+            ],
+            "sha**לֹ**m",
+        ),
+    ] {
+        let block = Block::new(BlockContent::Text(runs));
+        let text = write_fragment(std::slice::from_ref(&block));
+        assert_eq!(text, written);
+        assert!(equivalence::inline_equivalent(
+            block.content.rich_texts()[0],
+            read_fragment(&text)[0].content.rich_texts()[0],
+        ));
+    }
+}
+
+#[test]
+fn an_address_is_a_link_and_stays_bare() {
+    let source = "See https://a.org/x_y, www.b.org and me@c.org.";
+    let blocks = read_fragment(source);
+    let links: Vec<_> = blocks[0].content.rich_texts()[0]
+        .iter()
+        .flat_map(|run| &run.styles)
+        .collect();
+    assert_eq!(
+        links,
+        [
+            &InlineStyle::Link("https://a.org/x_y".into()),
+            &InlineStyle::Link("http://www.b.org".into()),
+            &InlineStyle::Link("mailto:me@c.org".into()),
+        ]
+    );
+    assert_eq!(write_fragment(&blocks), source);
+}
+
+#[test]
+fn a_mail_address_in_brackets_is_a_link() {
+    let blocks = read_fragment("To <me+x@c.org>, please.");
+    let runs = blocks[0].content.rich_texts()[0];
+    assert_eq!(runs[1].content, "me+x@c.org");
+    assert_eq!(
+        runs[1].styles,
+        [InlineStyle::Link("mailto:me+x@c.org".into())]
+    );
+}

@@ -3,11 +3,18 @@
 //! Nesting, outside in: Markdown link, colour, underline, strikethrough,
 //! bold, italic, code — a fixed order, so one input always gives the same
 //! bytes. Code is innermost because nothing is read inside a code span.
+//! What is written is read again: emphasis that its neighbours would keep
+//! from opening or closing (`a**"b"**`) is spelt as a tag instead.
 //! A wikilink is the exception: its alias cannot hold Markdown, so its
 //! styles surround it (`**[[Cible]]**`, § 5.3).
 
 use crate::domain::leaf::{InlineStyle, InlineText};
 
+use std::collections::HashSet;
+
+use super::addresses::{is_address_of, split_addresses};
+use super::block_write::protect_line;
+use super::inline_parse::parse_inline;
 use super::{LEAF_LINK_PREFIX, VaultLinks, colors, leaf_link_id};
 
 /// The styles of a run, one field per kind: what the writer nests and what
@@ -89,11 +96,38 @@ impl Style {
     }
 }
 
+/// [`normalize_styles`], and N16: an address written bare is a link to itself.
+pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
+    let mut pieces = Vec::new();
+    for (text, style) in normalize_styles(runs) {
+        let is_text = style.link.is_none()
+            && style.image.is_none()
+            && style.footnote.is_none()
+            && !style.raw
+            && !style.code;
+        if !is_text {
+            push_piece(&mut pieces, &text, style);
+            continue;
+        }
+        for (part, link) in split_addresses(&text) {
+            push_with_plain_edges(
+                &mut pieces,
+                &part,
+                &Style {
+                    link,
+                    ..style.clone()
+                },
+            );
+        }
+    }
+    pieces
+}
+
 /// N2–N4: runs merged when their style sets are equal, empty runs dropped,
 /// bold / italic / strikethrough taken off blanks at a run's edges, colours
 /// by canonical name. A line break leaves its code span, which cannot hold
 /// one (Markdown reads it as a space): `a⏎b` in code is two spans (N12).
-pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
+pub(crate) fn normalize_styles(runs: &[InlineText]) -> Vec<(String, Style)> {
     let mut pieces: Vec<(String, Style)> = Vec::new();
     for run in runs {
         let style = Style::of(&run.styles);
@@ -119,18 +153,25 @@ pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
                 push_piece(&mut pieces, line, style.clone());
             }
         } else if style.has_emphasis() && !style.raw && style.image.is_none() {
-            let core = content.trim_matches(char::is_whitespace);
-            let lead_len = content.len() - content.trim_start_matches(char::is_whitespace).len();
-            let lead = &content[..lead_len];
-            let trail = &content[lead_len + core.len()..];
-            push_piece(&mut pieces, lead, style.without_emphasis());
-            push_piece(&mut pieces, core, style.clone());
-            push_piece(&mut pieces, trail, style.without_emphasis());
+            push_with_plain_edges(&mut pieces, &content, &style);
         } else {
             push_piece(&mut pieces, &content, style);
         }
     }
     pieces
+}
+
+/// Emphasis does not show on the blanks at its edges.
+fn push_with_plain_edges(pieces: &mut Vec<(String, Style)>, text: &str, style: &Style) {
+    let core = text.trim_matches(char::is_whitespace);
+    let lead_len = text.len() - text.trim_start_matches(char::is_whitespace).len();
+    push_piece(pieces, &text[..lead_len], style.without_emphasis());
+    push_piece(pieces, core, style.clone());
+    push_piece(
+        pieces,
+        &text[lead_len + core.len()..],
+        style.without_emphasis(),
+    );
 }
 
 fn push_piece(pieces: &mut Vec<(String, Style)>, text: &str, style: Style) {
@@ -155,6 +196,17 @@ struct Piece {
     start: usize,
     style: Style,
     link: LinkMode,
+    /// The text is an address, and the link leads there.
+    is_address: bool,
+}
+
+/// Something written the light way: emphasis between stars, an address with
+/// nothing around it, a character that only matters inside an address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Light {
+    level: usize,
+    from: usize,
+    to: usize,
 }
 
 /// Where inline Markdown is written.
@@ -190,19 +242,96 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
         raw.extend(std::iter::repeat_n(is_verbatim, count));
         piece_end.extend((0..count).map(|k| k + 1 == count));
         let link = classify_link(&text, &style, links);
+        let is_address = matches!(&link, LinkMode::Markdown { url, title: None } if is_address_of(&text, url))
+            && !is_verbatim
+            && style.image.is_none();
         pieces.push(Piece {
             text,
             start,
             style,
             link,
+            is_address,
         });
     }
     let mut plan = escape_plan(&chars, &raw, &piece_end);
     escape_label_starts(&pieces, &chars, &mut plan);
     let refs: Vec<&Piece> = pieces.iter().collect();
-    let mut out = String::new();
-    emit(&refs, 0, &Emitter { plan: &plan, place }, &mut out);
-    out
+    let mut emitter = Emitter {
+        plan: &plan,
+        place,
+        spelt_out: HashSet::new(),
+        light: Vec::new(),
+    };
+    loop {
+        let mut out = String::new();
+        emitter.light.clear();
+        emit(&refs, 0, &mut emitter, &mut out);
+        let Some(misread) = first_misread(&out, &pieces, &emitter.light, links) else {
+            return out;
+        };
+        emitter.spelt_out.insert((misread.level, misread.from));
+    }
+}
+
+/// The light spelling to blame when `out` does not read as `pieces`.
+fn first_misread(
+    out: &str,
+    pieces: &[Piece],
+    light: &[Light],
+    links: &dyn VaultLinks,
+) -> Option<Light> {
+    if light.is_empty() {
+        return None;
+    }
+    // As the block will write it: its edges protected, and its line breaks
+    // kept in a paragraph but spelt `<br>` in a heading or a cell.
+    let as_lines: Vec<String> = out
+        .split('\n')
+        .map(|line| match line {
+            "" => String::new(),
+            line => protect_line(line),
+        })
+        .collect();
+    let at = ["\n", "<br>"]
+        .iter()
+        .take(as_lines.len())
+        .find_map(|line_break| first_difference(&as_lines.join(line_break), pieces, links))?;
+    light.iter().copied().min_by_key(|spelling| {
+        let distance = if at < spelling.from {
+            spelling.from - at
+        } else {
+            (at + 1).saturating_sub(spelling.to)
+        };
+        (distance, spelling.level)
+    })
+}
+
+/// The first character that `written` does not give back as `pieces` had it.
+fn first_difference(written: &str, pieces: &[Piece], links: &dyn VaultLinks) -> Option<usize> {
+    let read = normalize(&parse_inline(written, links, &mut Vec::new()));
+    let mut read = read
+        .iter()
+        .flat_map(|(text, style)| text.chars().map(move |c| (c, visible(style))));
+    let mut wanted = pieces
+        .iter()
+        .flat_map(|piece| piece.text.chars().map(|c| (c, visible(&piece.style))));
+    let mut at = 0;
+    loop {
+        match (read.next(), wanted.next()) {
+            (None, None) => return None,
+            (read, wanted) if read == wanted => at += 1,
+            _ => return Some(at),
+        }
+    }
+}
+
+/// What a light spelling can get wrong.
+fn visible(style: &Style) -> (bool, bool, bool, Option<&str>) {
+    let web_link = style
+        .link
+        .as_deref()
+        .filter(|url| leaf_link_id(url).is_none());
+    (style.bold, style.italic, style.strike, web_link)
 }
 
 fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode {
@@ -268,7 +397,7 @@ fn percent_encode_path(path: &str) -> String {
 }
 
 /// `&name;` or `&#n;` at the start of `text`.
-fn starts_entity(text: &str) -> bool {
+pub(crate) fn starts_entity(text: &str) -> bool {
     text.strip_prefix('&')
         .and_then(|rest| rest.split_once(';'))
         .is_some_and(|(name, _)| {
@@ -385,9 +514,61 @@ fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
 struct Emitter<'a> {
     plan: &'a [Escape],
     place: Place,
+    /// The groups whose light spelling was misread, by level and start.
+    spelt_out: HashSet<(usize, usize)>,
+    /// The light spellings of what was just written.
+    light: Vec<Light>,
 }
 
-fn emit(pieces: &[&Piece], level: usize, emitter: &Emitter<'_>, out: &mut String) {
+/// The level of a character of an address in a text that is none.
+const ADDRESS_MARK: usize = 6;
+
+impl Emitter<'_> {
+    /// Whether the `k`-th character of a text needs no escape where it could
+    /// make an address of what it is in: `@`, `://`, `www.`.
+    fn is_plain(&mut self, piece: &Piece, k: usize) -> bool {
+        let mut around = piece.text.chars().skip(k.saturating_sub(1)).take(3);
+        let before = if k == 0 { None } else { around.next() };
+        let (c, after) = (around.next(), around.next());
+        let could_matter = match c {
+            Some('@') => true,
+            Some(':') => after == Some('/'),
+            Some('.') => before.is_some_and(|b| b.eq_ignore_ascii_case(&'w')),
+            _ => false,
+        };
+        let from = piece.start + k;
+        if !could_matter {
+            return true;
+        }
+        let is_light = !self.spelt_out.contains(&(ADDRESS_MARK, from));
+        if is_light {
+            self.light.push(Light {
+                level: ADDRESS_MARK,
+                from,
+                to: from + 1,
+            });
+        }
+        is_light
+    }
+
+    /// Whether `group` can take the light spelling, which is then noted.
+    fn is_light(&mut self, level: usize, group: &[&Piece]) -> bool {
+        let (Some(first), Some(last)) = (group.first(), group.last()) else {
+            return false;
+        };
+        let is_light = !self.spelt_out.contains(&(level, first.start));
+        if is_light {
+            self.light.push(Light {
+                level,
+                from: first.start,
+                to: last.start + last.text.chars().count(),
+            });
+        }
+        is_light
+    }
+}
+
+fn emit(pieces: &[&Piece], level: usize, emitter: &mut Emitter<'_>, out: &mut String) {
     if level == 6 {
         for piece in pieces {
             emit_text(piece, emitter, out);
@@ -404,6 +585,11 @@ fn emit(pieces: &[&Piece], level: usize, emitter: &Emitter<'_>, out: &mut String
         let group = &pieces[i..j];
         match key {
             LevelKey::Absent => emit(group, level + 1, emitter, out),
+            LevelKey::Link(..)
+                if group.len() == 1 && group[0].is_address && emitter.is_light(level, group) =>
+            {
+                emit(group, level + 1, emitter, out);
+            }
             LevelKey::Link(url, title) => {
                 out.push('[');
                 emit(group, level + 1, emitter, out);
@@ -424,9 +610,12 @@ fn emit(pieces: &[&Piece], level: usize, emitter: &Emitter<'_>, out: &mut String
             LevelKey::On => {
                 let (open, close) = match level {
                     2 => ("<u>", "</u>"),
-                    3 => ("~~", "~~"),
-                    4 => ("**", "**"),
-                    _ => ("*", "*"),
+                    3 if emitter.is_light(level, group) => ("~~", "~~"),
+                    3 => ("<del>", "</del>"),
+                    4 if emitter.is_light(level, group) => ("**", "**"),
+                    4 => ("<strong>", "</strong>"),
+                    _ if emitter.is_light(level, group) => ("*", "*"),
+                    _ => ("<em>", "</em>"),
                 };
                 out.push_str(open);
                 emit(group, level + 1, emitter, out);
@@ -464,7 +653,7 @@ fn level_key(piece: &Piece, level: usize) -> LevelKey {
     }
 }
 
-fn emit_text(piece: &Piece, emitter: &Emitter<'_>, out: &mut String) {
+fn emit_text(piece: &Piece, emitter: &mut Emitter<'_>, out: &mut String) {
     if let LinkMode::Wiki { path, alias } = &piece.link {
         out.push_str("[[");
         out.push_str(path);
@@ -476,7 +665,9 @@ fn emit_text(piece: &Piece, emitter: &Emitter<'_>, out: &mut String) {
         return;
     }
     if piece.style.code {
-        if emitter.place == Place::Cell && has_escaped_bar(&piece.text) {
+        // A paragraph that starts with `[`]:`](…)` defines a reference.
+        let is_definition = piece.style.link.is_some() && piece.text.contains("]:");
+        if is_definition || (emitter.place == Place::Cell && has_escaped_bar(&piece.text)) {
             out.push_str(&code_element(&piece.text));
         } else {
             out.push_str(&chaqaq::fence_code(&piece.text));
@@ -487,11 +678,22 @@ fn emit_text(piece: &Piece, emitter: &Emitter<'_>, out: &mut String) {
         out.push_str(&format!("[^{label}]"));
         return;
     }
+    if piece.is_address && !emitter.spelt_out.contains(&(0, piece.start)) {
+        out.push_str(&piece.text);
+        return;
+    }
     if piece.style.image.is_some() {
         out.push_str("![");
     }
+    // The label of a link holds no other link.
+    let is_verbatim = piece.style.raw || piece.link != LinkMode::None;
     for (k, c) in piece.text.chars().enumerate() {
-        match emitter.plan[piece.start + k] {
+        let planned = emitter.plan[piece.start + k];
+        let escape = match planned {
+            Escape::None if !is_verbatim && !emitter.is_plain(piece, k) => Escape::Backslash,
+            planned => planned,
+        };
+        match escape {
             Escape::None => out.push(c),
             Escape::Backslash => {
                 out.push('\\');

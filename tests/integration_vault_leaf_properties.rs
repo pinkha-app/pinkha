@@ -66,7 +66,7 @@ fn fragment() -> impl Strategy<Value = String> {
             "\\", "=", "==", "%", "%%", "$", "$$", "^", "^abc", "&", "&amp;", "&nbsp;", "&#32;",
             "!", "![", "(", ")", ":", ": ", "-", "- ", "+", "1.", "2)", "---", "<br>", "<u>",
             "</span>", "<!--", "-->", "[x]", "[ ]", "\"", "'", "{", "}", "@", "/", ".", ",",
-            "https://e.org", "pinkha:", " #", "a#b",
+            "https://e.org", "www.e.org/a_b(c).", "me@e.org", "(", "»", "pinkha:", " #", "a#b",
         ]),
         3 => prop::sample::select(vec![" ", "  ", "\t", "\n", "\n\n", " \n", "\u{a0}", "\u{2003}"]),
     ]
@@ -350,7 +350,7 @@ fn content() -> impl Strategy<Value = BlockContent> {
         3 => rich().prop_map(BlockContent::BulletedListItem),
         3 => rich().prop_map(BlockContent::NumberedListItem),
         2 => (
-            prop::sample::select(vec!["", "rust", "c++", "we`ird", "pinkha-verse"]),
+            prop::sample::select(vec!["", "rust", "c++", "we`ird", "pinkha-verse", "a\\+b", "&copy;"]),
             text(),
         )
             .prop_map(|(language, text)| BlockContent::Code {

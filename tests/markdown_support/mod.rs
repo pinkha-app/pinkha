@@ -85,7 +85,7 @@ pub fn write(parsed: &ParsedLeaf, with_source: bool) -> String {
 /// How much of what was read is kept as source text instead of understood.
 pub fn holds_raw(blocks: &[Block]) -> bool {
     blocks.iter().any(|b| {
-        matches!(b.content, BlockContent::Raw { .. })
+        matches!(&b.content, BlockContent::Raw { markdown } if !is_definitions(markdown))
             || b.content
                 .rich_texts()
                 .into_iter()
@@ -93,6 +93,12 @@ pub fn holds_raw(blocks: &[Block]) -> bool {
                 .any(|r| r.styles.contains(&InlineStyle::Raw))
             || holds_raw(&b.children)
     })
+}
+
+/// Where reference links lead: nothing shows it, so nothing is missing when
+/// it is kept as source.
+fn is_definitions(markdown: &str) -> bool {
+    markdown.trim_start().starts_with('[') && markdown.contains("]:")
 }
 
 type Styles = BTreeSet<String>;
@@ -160,9 +166,10 @@ impl Shape {
 
 /// What the spec expects.
 pub fn expected(html: &str) -> String {
+    let html = footnotes_as_pinkha_tells_them(html);
     let mut shape = Shape::default();
     let mut open: Vec<String> = Vec::new();
-    let mut rest = html;
+    let mut rest = html.as_str();
     while let Some(c) = rest.chars().next() {
         let styles: Styles = open.iter().cloned().collect();
         if c == '<'
@@ -199,6 +206,62 @@ pub fn expected(html: &str) -> String {
     shape.describe()
 }
 
+/// GFM numbers its footnotes and gathers them at the end, with links back.
+/// Here a mark is its label, and the notes follow in the order of theirs.
+fn footnotes_as_pinkha_tells_them(html: &str) -> String {
+    const MARK: &str = "<sup class=\"footnote-ref\"><a href=\"#fn-";
+    let (text, notes) = html
+        .split_once("<section class=\"footnotes\"")
+        .unwrap_or((html, ""));
+    let mut out = String::new();
+    for (k, part) in text.split(MARK).enumerate() {
+        match part.split_once('"') {
+            Some((label, rest)) if k > 0 => {
+                let after = rest.split_once("</sup>").map_or("", |(_, after)| after);
+                let label = percent_decode(label);
+                let shown = label.replace('<', "&lt;").replace('>', "&gt;");
+                let named = shown.replace('"', "&quot;");
+                out.push_str(&format!("<note name=\"{named}\">{shown}</note>{after}"));
+            }
+            _ => out.push_str(part),
+        }
+    }
+    let mut notes: Vec<(String, &str)> = notes
+        .split("<li id=\"fn-")
+        .skip(1)
+        .filter_map(|note| note.split_once("\">"))
+        .map(|(label, body)| {
+            let body = body
+                .split_once("<a href=\"#fnref-")
+                .map_or(body, |(b, _)| b);
+            (percent_decode(label).to_lowercase(), body)
+        })
+        .collect();
+    notes.sort();
+    for (_, body) in notes {
+        out.push_str(&format!("<footnote>{body}</footnote>"));
+    }
+    out
+}
+
+fn percent_decode(text: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut rest = text.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        let code = (byte == b'%')
+            .then(|| text_of(after.get(..2)?))
+            .flatten()
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+        bytes.push(code.unwrap_or(byte));
+        rest = if code.is_some() { &after[2..] } else { after };
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn text_of(bytes: &[u8]) -> Option<&str> {
+    std::str::from_utf8(bytes).ok()
+}
+
 fn html_tag(tag: &str, open: &mut Vec<String>, shape: &mut Shape, styles: &Styles) {
     let name = tag
         .trim_start_matches('/')
@@ -215,6 +278,7 @@ fn html_tag(tag: &str, open: &mut Vec<String>, shape: &mut Shape, styles: &Style
         "strong" => Some("strong".to_string()),
         "del" => Some("del".to_string()),
         "code" => Some("code".to_string()),
+        "note" => Some(format!("note {}", attribute("name").unwrap_or_default())),
         "a" => Some(link(
             &attribute("href").unwrap_or_default(),
             attribute("title").as_deref(),
@@ -291,6 +355,21 @@ fn decode(html: &str) -> String {
 pub fn read_shape(blocks: &[Block]) -> String {
     let mut shape = Shape::default();
     siblings(blocks, &mut shape);
+    let mut notes: Vec<_> = blocks
+        .iter()
+        .filter_map(|block| match &block.content {
+            BlockContent::Footnote { label, text } => Some((label.to_lowercase(), text, block)),
+            _ => None,
+        })
+        .collect();
+    notes.sort_by(|a, b| a.0.cmp(&b.0));
+    for (_, text, block) in notes {
+        shape.tag("footnote");
+        inline(text, &mut shape);
+        shape.text(" ", &Styles::new());
+        siblings(&block.children, &mut shape);
+        shape.tag("/footnote");
+    }
     shape.describe()
 }
 
@@ -339,6 +418,9 @@ fn one(block: &Block, shape: &mut Shape) {
             return;
         }
         BlockContent::Divider => shape.tag("hr"),
+        // Told after the text: `read_shape`.
+        BlockContent::Footnote { .. } => return,
+        BlockContent::Raw { markdown } if is_definitions(markdown) => return,
         BlockContent::Todo { text, done } => {
             shape.tag("li");
             shape.text(if *done { "☑ " } else { "☐ " }, &plain);

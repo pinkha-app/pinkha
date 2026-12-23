@@ -39,7 +39,7 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 ### Writing
 
 - **Blocks**: text, six heading levels, quote, callout, to-do, bulleted and
-  numbered lists, code, divider, sub-page, embedded book, web embed, image,
+  numbered lists, code, table, footnote, divider, sub-page, embedded book, web embed, image,
   verse. Blocks nest.
 - **Inline styles**: bold, italic, underline, strikethrough, links, nine
   colours, highlight. Block colour too.
