@@ -34,6 +34,7 @@
 15–20. Résultats, décisions, phases 1–2
 21. Phase 3 — la migration
 22. L'ordre de l'onglet Livres
+24. Tout Markdown, modifiable — l'audit et la cible
 
 ---
 
@@ -2299,3 +2300,86 @@ sans ligne suit **sa propre création**, comme une feuille sans date.
 - **SQLite** : colonne `books.published_at`, recalculée par `save()` depuis
   le blob qu'il écrit — seul écrivain du blob, donc sans dérive possible ;
   remplie par la migration v19 (en Rust : `MAX()` en SQL compare du texte).
+
+---
+
+## 24. Tout Markdown, modifiable — l'audit et la cible (2026-12-23)
+
+> Demande de Gloire : « tout ce que Markdown couvre doit être couvert par
+> Pinkha ». Le périmètre est **CommonMark 0.31.2** et **GitHub Flavored
+> Markdown**, notes de bas de page comprises. Ce tableau dit où l'on en est et
+> quand c'est fini : une ligne est faite quand elle porte « oui » partout.
+
+### 24.1 La mesure
+
+Les 652 exemples de CommonMark et 43 exemples de GFM (extensions, tableaux,
+notes) passent par le codec : `tests/integration_markdown_spec.rs`, exemples
+dans `tests/fixtures/markdown/`. Trois propriétés :
+
+| Propriété | Exigence | Au 2026-12-23 |
+|---|---|---|
+| `write(parse(s)) = s` : un fichier non modifié ressort octet pour octet | 695 / 695 | 695 / 695 |
+| `parse(write(f)) ≅ f` : réécrit de zéro, il se relit pareil | 695 / 695 | 695 / 695 |
+| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **293** ; 228 gardés bruts en tout ou partie ; 174 compris autrement |
+
+Les deux premières tiennent depuis la phase 1. La troisième est l'objet de ce
+chantier. « Compris autrement » est le cas à craindre : le fichier est intact
+tant qu'on n'y touche pas, mais **modifier** le bloc écrit la mauvaise lecture
+(`[texte][ref]` deviendrait `\[texte\]\[ref\]`, et le lien serait mort).
+
+La commande qui réimprime le détail, exemple par exemple :
+
+```bash
+cargo test --test integration_markdown_spec -- --ignored --nocapture
+```
+
+`READ_AS_SPECIFIED`, dans ce test, retient le compte de chaque section : il ne
+peut que monter.
+
+### 24.2 Par construction
+
+« Créable » : depuis le sélecteur de blocs, le menu `/`, un raccourci tapé ou
+la barre du clavier. **Lot** : la livraison qui ferme la ligne.
+
+| Construction | Lue comme | Modifiable | Créable | Lot |
+|---|---|---|---|---|
+| Paragraphe, saut de ligne | `Text` | oui | oui | fait |
+| Gras, italique, barré | styles | oui | oui | fait |
+| … collés à un mot, imbriqués, ambigus (`foo**bar**baz`, `***a** b*`) | souvent autrement : pas l'algorithme de CommonMark | — | — | 5 |
+| Titres 1 à 3 | `Heading` | oui | oui | fait |
+| Titres 4 à 6 | `Heading`, dessinés comme le niveau 3 | oui | non | 1 |
+| Titres soulignés (`===`, `---`) | brut | non | — | 5 |
+| Code en ligne | segment brut | non | non | 1 |
+| Bloc de code | `Code` | le texte, pas le langage | non | 1 |
+| … clôture indentée, jamais fermée, ou par 4 espaces | brut | non | — | 5 |
+| Séparateur | `Divider` | oui | oui | fait |
+| Citation d'un paragraphe | `Quote` | oui | oui | fait |
+| Citation qui **commence** par une liste, un titre, du code, une citation | brut | non | non | 3 |
+| Citation dont la suite n'a plus de `>` (*lazy continuation*) | coupée en deux | — | — | 5 |
+| Liste à puces, numérotée, à cocher | élément de liste | oui | oui | fait |
+| … sous-liste indentée de **2 ou 3 espaces** | aplatie : l'enfant devient un frère | — | — | 5 |
+| … second paragraphe, code ou citation dans un élément, indentés de 2 ou 3 | sortis de la liste | — | — | 5 |
+| … qui commence à un autre numéro que 1 | renumérotée à partir de 1 | — | non | 3 |
+| Tableau | brut (ou paragraphe, sans barre en tête) | non | non | 2 (#560) |
+| Lien `[texte](url)` | style `Link` | oui | oui | fait |
+| … avec un titre (`[a](u "titre")`), par référence (`[a][b]`, `[a]`) | texte | abîmé si modifié | — | 5 |
+| Lien nu : `<https://…>` | `Link`, ou `Embed` seul sur sa ligne | oui | oui | fait |
+| … `https://…`, `www.…`, `a@b.fr` sans chevrons (GFM) | texte | oui, le texte est intact | — | 5 |
+| Image seule `![[_assets/…]]` | `Image` | oui | oui | fait |
+| Image `![alt](url)` dans le texte | segment brut | non | non | 3 |
+| Note de bas de page | brut | non | non | 4 |
+| Échappements `\*` | texte | oui | — | fait |
+| Entités (`&copy;`, `&ouml;`) | les cinq de XML et les numériques ; le reste brut | non | — | 5 |
+| Tabulations, lignes vides | conservées | oui | — | fait |
+
+### 24.3 Ce qui reste brut, et c'est voulu
+
+Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
+comme source : maths (`$x$`, `$$…$$`), commentaires `%%…%%`, `#tags`,
+surlignage `==…==`, encadrés à titre ou pliables, statuts de tâche d'extension
+(`- [/]`), intégrations d'un titre ou d'un PDF. Mermaid et Dataview sont des
+blocs de code : modifiables, sans rendu.
+
+Le **HTML** (bloc et en ligne) fait partie de CommonMark, mais Pinkha ne
+l'interprète pas : brut aussi, sauf ce que Pinkha écrit lui-même (`<u>`,
+`<span style="color: …">`, `<br>`).
