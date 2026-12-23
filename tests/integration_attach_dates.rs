@@ -43,7 +43,7 @@ fn a_filed_leaf_keeps_its_creation_date() {
     .expect("book");
 
     let entry =
-        use_cases::attach_leaf_to_book(&uow, book.id, leaf.id, HashMap::new()).expect("attach");
+        use_cases::bind_leaf_to_book(&uow, book.id, leaf.id, HashMap::new()).expect("attach");
 
     assert_eq!(entry.created_at, MARCH, "not the moment it was filed");
     assert_eq!(entry.leaf_id, Some(leaf.id));
@@ -64,7 +64,7 @@ fn a_filed_leaf_keeps_its_publish_date() {
     .expect("book");
 
     let entry =
-        use_cases::attach_leaf_to_book(&uow, book.id, leaf.id, HashMap::new()).expect("attach");
+        use_cases::bind_leaf_to_book(&uow, book.id, leaf.id, HashMap::new()).expect("attach");
 
     assert_eq!(entry.published_at, published);
     let stored = book_use_cases::get_book(&uow, book.id).expect("book");

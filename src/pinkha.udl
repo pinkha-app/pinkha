@@ -168,6 +168,20 @@ dictionary BookLinkEffectFfi {
     sequence<LinkedBooksFfi> replaced;
 };
 
+/// A cell the new book has no column for. `value_json` is a PropertyValue.
+dictionary LeftBehindCellFfi {
+    string column;
+    string value_json;
+};
+
+/// What binding a leaf to a book would do. `values_json` is the
+/// UUID -> PropertyValue map the row would start with.
+dictionary LeafBindingPreviewFfi {
+    boolean already_bound;
+    string values_json;
+    sequence<LeftBehindCellFfi> left_behind;
+};
+
 /// Everything the library screen renders, fetched in one FFI crossing.
 /// How many items a library holds. Counts only, never content.
 dictionary LibraryCensusFfi {
@@ -1082,9 +1096,18 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     string create_leaf_in_book(string book_id, string title, string values_json);
 
-    /// Files an existing leaf as a row of an existing book.
+    /// The live books the leaf is a row of: one at most, but for old data.
+    [Throws=PinkhaError]
+    sequence<BookMetaFfi> books_of_leaf(string leaf_id);
+
+    /// What `attach_leaf_to_book` would do, without doing it.
+    [Throws=PinkhaError]
+    LeafBindingPreviewFfi preview_leaf_binding(string book_id, string leaf_id);
+
+    /// Makes an existing leaf a row of a book, moving it out of the book it
+    /// was in; bound there already, that row is returned as it is.
     /// `values_json` is the same UUID -> PropertyValue map as for
-    /// `add_entry`. Returns the new entry UUID.
+    /// `add_entry`. Returns the row's UUID.
     [Throws=PinkhaError]
     string attach_leaf_to_book(string book_id, string leaf_id, string values_json);
 

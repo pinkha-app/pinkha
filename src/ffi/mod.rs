@@ -7,6 +7,7 @@
 //! - [`books`] — books, entries, properties, views, queries
 //! - [`book_chain`] — a book's next and previous book, and crossing to them
 //! - [`books_order`] — the Books tab's sort and manual order
+//! - [`leaf_binding`] — which book holds a leaf, moving it to another
 //! - [`shelves`] — shelves and leaf placement
 //! - [`library`] — cross-domain operations (super search, empty trash)
 //! - [`extractors`] — Notion / Bear / Craft import endpoints
@@ -23,6 +24,7 @@ mod books_order;
 mod demo;
 mod error;
 mod extractors;
+mod leaf_binding;
 mod leaves;
 mod library;
 mod migration;
@@ -40,6 +42,7 @@ pub use block_selection::{BlockKindFfi, BlockSelectionActionFfi, BlockSelectionO
 pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
+pub use leaf_binding::{LeafBindingPreviewFfi, LeftBehindCellFfi};
 pub use migration::{
     MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,

@@ -571,6 +571,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_book_link_effect(uint64_t ptr, Rust
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_book_neighbours(uint64_t ptr, RustBuffer book_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_books_of_leaf(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CANCEL_IMPORT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CANCEL_IMPORT
 void uniffi_pinkha_fn_method_pinkhaapi_cancel_import(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -979,6 +984,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_order_library_items(uint64_t ptr, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 void uniffi_pinkha_fn_method_pinkhaapi_outdent_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_preview_leaf_binding(uint64_t ptr, RustBuffer book_id, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PURGE_BOOK
@@ -1916,6 +1926,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_book_neighbours(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_BOOKS_OF_LEAF
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_books_of_leaf(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CANCEL_IMPORT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CANCEL_IMPORT
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_cancel_import(void
@@ -2405,6 +2421,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_order_library_items(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_outdent_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_preview_leaf_binding(void
     
 );
 #endif

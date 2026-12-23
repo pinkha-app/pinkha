@@ -1,8 +1,9 @@
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::domain::book::{Book, BookMeta, Entry, PropertyValue};
-use crate::domain::leaf::InlineText;
+use crate::domain::leaf::{InlineText, LeafMeta};
 use std::collections::HashMap;
+use std::collections::hash_map::Entry as MapEntry;
 use uuid::Uuid;
 
 /// Creates a new book with the given title and properties, then persists it.
@@ -212,34 +213,6 @@ pub fn add_entry_with_leaf_and_created_at(
     Ok(entry)
 }
 
-/// Adds a row backed by an existing leaf, carrying the leaf's own dates:
-/// `created_at` when known, and `published_at` as is — an empty string
-/// keeps meaning "follow `created_at`", which is now the leaf's creation.
-/// A date the caller sets in the book's publish-date column still wins,
-/// as for every row of a book with `published_at_source`.
-pub fn add_entry_with_leaf_dated(
-    uow: &dyn UnitOfWork,
-    book_id: Uuid,
-    values: HashMap<Uuid, PropertyValue>,
-    leaf_id: Uuid,
-    created_at: Option<String>,
-    published_at: String,
-) -> Result<Entry, PinkhaError> {
-    let repo = uow.books();
-    let mut db = repo.load(book_id)?;
-    let mut entry = Entry::with_leaf(values, leaf_id);
-    if let Some(created_at) = created_at {
-        entry.created_at = created_at;
-    }
-    entry.published_at = published_at;
-    if let Some(published) = db.source_publish_date(&entry.values) {
-        entry.published_at = published;
-    }
-    db.entries.push(entry.clone());
-    repo.save(&db)?;
-    Ok(entry)
-}
-
 /// Overrides the `published_at` timestamp of an existing entry.
 /// Empty string resets the entry to "follow `created_at`" (the
 /// default behaviour). Used by the UI's publish-date picker.
@@ -277,20 +250,27 @@ pub fn update_entry_published_at(
 
 /// Loads a book the way it is read — by the book screen, the page turn, a
 /// search: each row names its leaf (`Book::row_leaf`), and a bound row
-/// carries its leaf's dates (`Book::adopt_leaf_dates`, #528). Derived at
-/// every reading, so the rows cannot drift from their leaves.
+/// carries its leaf's dates and title (`Book::adopt_leaf_dates`, #528;
+/// `Book::adopt_leaf_titles`, #542). Derived at every reading, so the rows
+/// cannot drift from their leaves.
 pub fn load_book_for_reading(uow: &dyn UnitOfWork, book_id: Uuid) -> Result<Book, PinkhaError> {
     let mut db = uow.books().load(book_id)?;
     db.resolve_row_leaves();
-    if db.entries.iter().any(|e| e.leaf_id.is_some()) {
-        let leaves = uow.leaves();
-        db.adopt_leaf_dates(|id| {
-            leaves
-                .load_meta(id)
-                .ok()
-                .map(|m| (m.created_at, m.published_at))
-        });
+    let leaves = uow.leaves();
+    let mut metas: HashMap<Uuid, LeafMeta> = HashMap::new();
+    for id in db.entries.iter().filter_map(|e| e.leaf_id) {
+        if let MapEntry::Vacant(slot) = metas.entry(id)
+            && let Ok(meta) = leaves.load_meta(id)
+        {
+            slot.insert(meta);
+        }
     }
+    db.adopt_leaf_dates(|id| {
+        metas
+            .get(&id)
+            .map(|m| (m.created_at.clone(), m.published_at.clone()))
+    });
+    db.adopt_leaf_titles(|id| metas.get(&id).map(|m| m.title.clone()));
     Ok(db)
 }
 

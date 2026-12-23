@@ -97,6 +97,66 @@ impl SqliteBookStore {
     }
 }
 
+/// Creates or replaces a book's row, its indexed columns and its blob
+/// together.
+fn upsert(conn: &Connection, db: &Book) -> Result<(), PinkhaError> {
+    let data = serde_json::to_string(db)?;
+    let title_text: String = db
+        .title
+        .iter()
+        .map(|i| i.content.as_str())
+        .collect::<Vec<_>>()
+        .join("");
+    let title_json = serde_json::to_string(&db.title)?;
+    let now = chrono::Utc::now().to_rfc3339();
+    let id = db.id.to_string();
+
+    let cover = db.cover.clone();
+    let icon = db.icon.clone();
+    // `created_at` on the row is set only at the very first INSERT
+    // and frozen on every subsequent UPSERT. Importers can pin the
+    // origin platform's creation timestamp via `db.created_at`
+    // (e.g. Notion's `created_time`) — `None` falls back to `now()`
+    // for native pinkha books.
+    let created_at = db.created_at.clone().unwrap_or_else(|| now.clone());
+    let notion_id = db.notion_id.clone();
+    let manual_order = db.manual_order;
+    // The publication date falls back to the row's frozen creation
+    // date, which only the database knows after the first INSERT.
+    let stored_created: Option<String> = conn
+        .query_row(
+            "SELECT created_at FROM books WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| PinkhaError::Db(e.to_string()))?;
+    let published_at = db.publication_date(
+        stored_created
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .unwrap_or(&created_at),
+    );
+    conn.execute(
+                "INSERT INTO books (id, title_text, title_json, cover, icon, updated_at, created_at, data, notion_id, manual_order, published_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 ON CONFLICT(id) DO UPDATE SET
+                    title_text   = excluded.title_text,
+                    title_json   = excluded.title_json,
+                    cover        = excluded.cover,
+                    icon         = excluded.icon,
+                    updated_at   = excluded.updated_at,
+                    data         = excluded.data,
+                    notion_id    = excluded.notion_id,
+                    manual_order = excluded.manual_order,
+                    published_at = excluded.published_at,
+                    deleted_at   = NULL",
+                params![id, title_text, title_json, cover, icon, now, created_at, data, notion_id, manual_order, published_at],
+            )
+            .map_err(|e| PinkhaError::Db(e.to_string()))?;
+    Ok(())
+}
+
 impl BookRepository for SqliteBookStore {
     fn find_by_notion_id(&self, notion_id: &str) -> Result<Option<Uuid>, PinkhaError> {
         retry_with_backoff(|| {
@@ -120,64 +180,22 @@ impl BookRepository for SqliteBookStore {
     }
 
     fn save(&self, db: &Book) -> Result<(), PinkhaError> {
-        // Pre-compute outside the retry closure: no extra cost on retries.
-        let data = serde_json::to_string(db)?;
-        let title_text: String = db
-            .title
-            .iter()
-            .map(|i| i.content.as_str())
-            .collect::<Vec<_>>()
-            .join("");
-        let title_json = serde_json::to_string(&db.title)?;
-        let now = chrono::Utc::now().to_rfc3339();
-        let id = db.id.to_string();
-
-        let cover = db.cover.clone();
-        let icon = db.icon.clone();
-        // `created_at` on the row is set only at the very first INSERT
-        // and frozen on every subsequent UPSERT. Importers can pin the
-        // origin platform's creation timestamp via `db.created_at`
-        // (e.g. Notion's `created_time`) — `None` falls back to `now()`
-        // for native pinkha books.
-        let created_at = db.created_at.clone().unwrap_or_else(|| now.clone());
-        let notion_id = db.notion_id.clone();
-        let manual_order = db.manual_order;
         retry_with_backoff(|| {
             let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-            // The publication date falls back to the row's frozen creation
-            // date, which only the database knows after the first INSERT.
-            let stored_created: Option<String> = conn
-                .query_row(
-                    "SELECT created_at FROM books WHERE id = ?1",
-                    params![id],
-                    |row| row.get(0),
-                )
-                .optional()
+            upsert(&conn, db)
+        })
+    }
+
+    fn save_together(&self, books: &[Book]) -> Result<(), PinkhaError> {
+        retry_with_backoff(|| {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let tx = conn
+                .transaction()
                 .map_err(|e| PinkhaError::Db(e.to_string()))?;
-            let published_at = db.publication_date(
-                stored_created
-                    .as_deref()
-                    .filter(|c| !c.is_empty())
-                    .unwrap_or(&created_at),
-            );
-            conn.execute(
-                "INSERT INTO books (id, title_text, title_json, cover, icon, updated_at, created_at, data, notion_id, manual_order, published_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-                 ON CONFLICT(id) DO UPDATE SET
-                    title_text   = excluded.title_text,
-                    title_json   = excluded.title_json,
-                    cover        = excluded.cover,
-                    icon         = excluded.icon,
-                    updated_at   = excluded.updated_at,
-                    data         = excluded.data,
-                    notion_id    = excluded.notion_id,
-                    manual_order = excluded.manual_order,
-                    published_at = excluded.published_at,
-                    deleted_at   = NULL",
-                params![id, title_text, title_json, cover, icon, now, created_at, data, notion_id, manual_order, published_at],
-            )
-            .map_err(|e| PinkhaError::Db(e.to_string()))?;
-            Ok(())
+            for book in books {
+                upsert(&tx, book)?;
+            }
+            tx.commit().map_err(|e| PinkhaError::Db(e.to_string()))
         })
     }
 
@@ -353,6 +371,28 @@ mod tests {
 
     fn store() -> SqliteBookStore {
         SqliteBookStore::in_memory().unwrap()
+    }
+
+    #[test]
+    fn books_saved_together_are_all_saved_or_none() {
+        let store = store();
+        let mut books = [Book::new(vec![], vec![]), Book::new(vec![], vec![])];
+        store.save_together(&books).unwrap();
+        store
+            .conn
+            .lock()
+            .unwrap()
+            .execute_batch(&format!(
+                "CREATE TRIGGER refuse BEFORE UPDATE ON books WHEN NEW.id = '{}'
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+                books[1].id
+            ))
+            .unwrap();
+        for book in &mut books {
+            book.locked = true;
+        }
+        assert!(store.save_together(&books).is_err());
+        assert!(!store.load(books[0].id).unwrap().locked, "rolled back");
     }
 
     fn title(s: &str) -> Vec<InlineText> {

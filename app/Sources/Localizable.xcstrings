@@ -456,6 +456,116 @@
         }
       }
     },
+    "Add to book": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à un livre"
+          }
+        }
+      }
+    },
+    "Couldn't add to the book": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ajouter au livre"
+          }
+        }
+      }
+    },
+    "Current book": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livre actuel"
+          }
+        }
+      }
+    },
+    "Move to": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer vers"
+          }
+        }
+      }
+    },
+    "Move to another book": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de livre"
+          }
+        }
+      }
+    },
+    "Move": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer"
+          }
+        }
+      }
+    },
+    "Move without these values?": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer sans ces valeurs ?"
+          }
+        }
+      }
+    },
+    "Values that will not follow": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valeurs qui ne suivront pas"
+          }
+        }
+      }
+    },
+    "The new book has no column for them. They come back if the leaf returns to its current book.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le nouveau livre n’a pas de colonne pour elles. Elles reviennent si la feuille retourne dans son livre actuel."
+          }
+        }
+      }
+    },
+    "A leaf is in one book at a time: choosing another book moves it there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une feuille est dans un seul livre à la fois : en choisir un autre l’y déplace."
+          }
+        }
+      }
+    },
     "All": {
       "comment": "Section header listing all library items (notes + books). Masculine plural — items are mixed.",
       "extractionState": "manual",

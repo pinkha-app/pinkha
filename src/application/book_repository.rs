@@ -1,5 +1,6 @@
 use crate::application::error::PinkhaError;
-use crate::domain::book::{Book, BookLink, BookMeta};
+use crate::domain::book::{Book, BookLink, BookMeta, PropertyValue};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Persistence contract for books.
@@ -20,6 +21,14 @@ pub trait BookRepository: Send + Sync {
     /// Persists a book, creating or replacing it as needed.
     fn save(&self, db: &Book) -> Result<(), PinkhaError>;
 
+    /// Saves several books as one change: all of them or none, on a store
+    /// that has transactions. The default saves them in order; a caller that
+    /// moves a row puts the book that receives it first, so that a failure
+    /// in between never leaves the row nowhere.
+    fn save_together(&self, books: &[Book]) -> Result<(), PinkhaError> {
+        books.iter().try_for_each(|book| self.save(book))
+    }
+
     /// Loads a full book including all properties, entries, and views.
     fn load(&self, id: Uuid) -> Result<Book, PinkhaError>;
 
@@ -32,6 +41,17 @@ pub trait BookRepository: Send + Sync {
     /// id, so opening a leaf does not decode the whole library.
     fn candidate_books_for_leaf(&self, _leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
         self.list_meta()
+    }
+
+    /// The cells `leaf_id` would bring to `book` by itself, before it is one
+    /// of its rows. A vault keeps cells in the leaf's own file, where those
+    /// of a book it left are still written; elsewhere they are in the book.
+    fn cells_kept_by_leaf(
+        &self,
+        _book: &Book,
+        _leaf_id: Uuid,
+    ) -> Result<HashMap<Uuid, PropertyValue>, PinkhaError> {
+        Ok(HashMap::new())
     }
 
     /// Soft-deletes (or permanently removes) a book by ID.

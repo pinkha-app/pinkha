@@ -1202,9 +1202,10 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func addView(bookId: String, viewJson: String) throws  -> String
     
     /**
-     * Files an existing leaf as a row of an existing book.
+     * Makes an existing leaf a row of a book, moving it out of the book it
+     * was in; bound there already, that row is returned as it is.
      * `values_json` is the same UUID -> PropertyValue map as for
-     * `add_entry`. Returns the new entry UUID.
+     * `add_entry`. Returns the row's UUID.
      */
     func attachLeafToBook(bookId: String, leafId: String, valuesJson: String) throws  -> String
     
@@ -1223,6 +1224,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * The books linked before and after one, composted ones stepped over.
      */
     func bookNeighbours(bookId: String) throws  -> BookNeighboursFfi
+    
+    /**
+     * The live books the leaf is a row of: one at most, but for old data.
+     */
+    func booksOfLeaf(leafId: String) throws  -> [BookMetaFfi]
     
     /**
      * Asks the in-flight import to stop. The import rolls back everything
@@ -1664,6 +1670,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * block is already at the root.
      */
     func outdentBlock(leafId: String, blockId: String) throws 
+    
+    /**
+     * What `attach_leaf_to_book` would do, without doing it.
+     */
+    func previewLeafBinding(bookId: String, leafId: String) throws  -> LeafBindingPreviewFfi
     
     /**
      * Permanently deletes a book from the trash (hard delete).
@@ -2230,9 +2241,10 @@ open func addView(bookId: String, viewJson: String)throws  -> String  {
 }
     
     /**
-     * Files an existing leaf as a row of an existing book.
+     * Makes an existing leaf a row of a book, moving it out of the book it
+     * was in; bound there already, that row is returned as it is.
      * `values_json` is the same UUID -> PropertyValue map as for
-     * `add_entry`. Returns the new entry UUID.
+     * `add_entry`. Returns the row's UUID.
      */
 open func attachLeafToBook(bookId: String, leafId: String, valuesJson: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
@@ -2283,6 +2295,19 @@ open func bookNeighbours(bookId: String)throws  -> BookNeighboursFfi  {
     uniffi_pinkha_fn_method_pinkhaapi_book_neighbours(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The live books the leaf is a row of: one at most, but for old data.
+     */
+open func booksOfLeaf(leafId: String)throws  -> [BookMetaFfi]  {
+    return try  FfiConverterSequenceTypeBookMetaFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_books_of_leaf(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
     )
 })
 }
@@ -3428,6 +3453,20 @@ open func outdentBlock(leafId: String, blockId: String)throws   {try rustCallWit
         FfiConverterString.lower(blockId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * What `attach_leaf_to_book` would do, without doing it.
+     */
+open func previewLeafBinding(bookId: String, leafId: String)throws  -> LeafBindingPreviewFfi  {
+    return try  FfiConverterTypeLeafBindingPreviewFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_preview_leaf_binding(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -6998,6 +7037,68 @@ public func FfiConverterTypeImportResultFfi_lower(_ value: ImportResultFfi) -> R
 
 
 /**
+ * What binding a leaf to a book would do. `values_json` is the
+ * UUID -> PropertyValue map the row would start with.
+ */
+public struct LeafBindingPreviewFfi: Equatable, Hashable {
+    public var alreadyBound: Bool
+    public var valuesJson: String
+    public var leftBehind: [LeftBehindCellFfi]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(alreadyBound: Bool, valuesJson: String, leftBehind: [LeftBehindCellFfi]) {
+        self.alreadyBound = alreadyBound
+        self.valuesJson = valuesJson
+        self.leftBehind = leftBehind
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafBindingPreviewFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafBindingPreviewFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafBindingPreviewFfi {
+        return
+            try LeafBindingPreviewFfi(
+                alreadyBound: FfiConverterBool.read(from: &buf), 
+                valuesJson: FfiConverterString.read(from: &buf), 
+                leftBehind: FfiConverterSequenceTypeLeftBehindCellFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafBindingPreviewFfi, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.alreadyBound, into: &buf)
+        FfiConverterString.write(value.valuesJson, into: &buf)
+        FfiConverterSequenceTypeLeftBehindCellFfi.write(value.leftBehind, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafBindingPreviewFfi_lift(_ buf: RustBuffer) throws -> LeafBindingPreviewFfi {
+    return try FfiConverterTypeLeafBindingPreviewFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafBindingPreviewFfi_lower(_ value: LeafBindingPreviewFfi) -> RustBuffer {
+    return FfiConverterTypeLeafBindingPreviewFfi.lower(value)
+}
+
+
+/**
  * The book a leaf pages through: its leaves in its active view's order,
  * the position of the asked leaf among them, and where the ends lead.
  */
@@ -7214,6 +7315,63 @@ public func FfiConverterTypeLeafPageStopFfi_lift(_ buf: RustBuffer) throws -> Le
 #endif
 public func FfiConverterTypeLeafPageStopFfi_lower(_ value: LeafPageStopFfi) -> RustBuffer {
     return FfiConverterTypeLeafPageStopFfi.lower(value)
+}
+
+
+/**
+ * A cell the new book has no column for. `value_json` is a PropertyValue.
+ */
+public struct LeftBehindCellFfi: Equatable, Hashable {
+    public var column: String
+    public var valueJson: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(column: String, valueJson: String) {
+        self.column = column
+        self.valueJson = valueJson
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeftBehindCellFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeftBehindCellFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeftBehindCellFfi {
+        return
+            try LeftBehindCellFfi(
+                column: FfiConverterString.read(from: &buf), 
+                valueJson: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeftBehindCellFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.column, into: &buf)
+        FfiConverterString.write(value.valueJson, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeftBehindCellFfi_lift(_ buf: RustBuffer) throws -> LeftBehindCellFfi {
+    return try FfiConverterTypeLeftBehindCellFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeftBehindCellFfi_lower(_ value: LeftBehindCellFfi) -> RustBuffer {
+    return FfiConverterTypeLeftBehindCellFfi.lower(value)
 }
 
 
@@ -11434,6 +11592,31 @@ fileprivate struct FfiConverterSequenceTypeLeafPageStopFfi: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLeftBehindCellFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [LeftBehindCellFfi]
+
+    public static func write(_ value: [LeftBehindCellFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLeftBehindCellFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LeftBehindCellFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LeftBehindCellFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLeftBehindCellFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLibraryOrderItemFfi: FfiConverterRustBuffer {
     typealias SwiftType = [LibraryOrderItemFfi]
 
@@ -11902,6 +12085,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_book_neighbours() != 27187) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_books_of_leaf() != 20858) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_cancel_import() != 54498) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12146,6 +12332,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_preview_leaf_binding() != 18089) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_purge_book() != 28814) {
