@@ -1,4 +1,5 @@
 import Testing
+@testable import LeafFeature
 import Foundation
 @testable import PinkhaCore
 
@@ -249,5 +250,39 @@ struct AppSettingsReaderTests {
         reopened.resetToDefaults()
         #expect(!reopened.locksLeafOnLeaving)
         #expect(!reopened.readsLockedLeavesInFullText)
+    }
+}
+
+@Suite("Full text — the bottom of a leaf on one clock")
+struct ReaderChromeMotionTests {
+    private let instants = stride(from: 0.0, through: 1.0, by: 0.01).map { CGFloat($0) }
+
+    @Test func fullTextHasNoBarsAndTheControlsHaveAll() {
+        #expect(ReaderChromeMotion.barsShare(at: 0) == 0)
+        #expect(ReaderChromeMotion.blurShare(at: 0) == 0)
+        #expect(ReaderChromeMotion.barsShare(at: 1) == 1)
+        #expect(ReaderChromeMotion.blurShare(at: 1) == 1)
+    }
+
+    /// A bar that shows brings its whole blur at once: what is not yet up
+    /// by then jumps.
+    @Test func theBlurIsUpBeforeAnyBarShows() {
+        for instant in instants where ReaderChromeMotion.barsShare(at: instant) > 0 {
+            #expect(ReaderChromeMotion.blurShare(at: instant) == 1)
+        }
+    }
+
+    @Test func nothingGoesBackOnItsWay() {
+        for (before, after) in zip(instants, instants.dropFirst()) {
+            #expect(ReaderChromeMotion.barsShare(at: before) <= ReaderChromeMotion.barsShare(at: after))
+            #expect(ReaderChromeMotion.blurShare(at: before) <= ReaderChromeMotion.blurShare(at: after))
+        }
+    }
+
+    /// A spring may read a hair outside its two ends.
+    @Test func outsideTheEndsStaysAtTheEnds() {
+        #expect(ReaderChromeMotion.barsShare(at: -0.01) == 0)
+        #expect(ReaderChromeMotion.barsShare(at: 1.01) == 1)
+        #expect(ReaderChromeMotion.blurShare(at: -0.01) == 0)
     }
 }

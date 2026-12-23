@@ -787,13 +787,23 @@ le bord, contre 189 sous la barre ouverte et la bulle, 126 sous la barre réduit
 - le système redessine l'effet **en une fois**, même dans une animation. La bande
   change donc de hauteur image par image, par une vue `Animatable` — SwiftUI
   n'interpole pas un `UIViewRepresentable` directement ;
-- les barres comptent pour le flou dès que leur opacité passe 0,01, donc à la
-  première image d'un fondu. Au retour, `ReaderChromeFade.reveal` les montre
-  par une animation de calque et ne rend leur opacité qu'à la fin. UIKit ne
-  donne aucun toucher à une vue à 0 : pendant ces 350 ms, `FirstTouch` la rend
-  dès le premier toucher, sans quoi un appui sur un onglet se perd ;
+- les barres comptent pour le flou, tout entier, dès que leur opacité passe 0,01 ;
 - la bande part de la hauteur exacte des barres et reste 150 ms après leur
   retour, pour que le flou ne soit jamais sans l'une ni l'autre.
+
+**Le bas revient sur une seule horloge** (`ReaderChromeMotion`, fonctions pures
+testées, #596), entraînée image par image par `ReaderMode.motion` : le flou monte
+d'abord, puis les barres se fondent en montant de 12 pt. Entrer est la même
+courbe lue à l'envers. La pilule d'annulation et le crayon font le même geste.
+
+- **Le verre ne se dessine pas** tant que l'opacité **réelle** de sa vue vaut 0,
+  même si une animation de calque prétend la montrer : les barres restaient
+  absentes 300 ms puis surgissaient en une image. Entre 0 et 1, il reste du verre.
+- UIKit ne donne aucun toucher à une vue sous 0,01 : `FirstTouch` rend les
+  barres touchables juste avant qu'il cherche qui reçoit le toucher, sans quoi
+  un appui rapide sur un onglet se perd.
+- Une transition `.scale` posée après `.frame(maxWidth: .infinity)` grandit
+  depuis le milieu de l'écran : la pilule traversait la page.
 
 **Le flou du haut est là tout le temps** (`SteadyScrollEdges`), feuille ordinaire
 comprise. Il suivait la barre : 156 pt sous la barre ouverte, 102 une fois

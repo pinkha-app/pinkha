@@ -40,14 +40,12 @@ public final class ReaderMode {
     /// The one timing of full text. Every way in or out goes through
     /// `setActive`, so whatever reads `isActive` moves together: the system
     /// bars (`ReaderChromeFade`), the floating controls, the status bar.
-    /// Curves without overshoot: the page comes forward, nothing bounces.
-    private static let entering: Animation = .easeInOut(duration: 0.5)
-    /// Quicker: the reader asked for the controls and is waiting for them.
-    public static let leaving: Animation = .easeOut(duration: leavingDuration)
-    public static let leavingDuration: TimeInterval = 0.35
+    /// One spring for both ways, without overshoot: leaving is entering read
+    /// backwards, and nothing bounces.
+    public static let motion: Animation = .smooth(duration: 0.4)
 
     private func setActive(_ active: Bool) {
-        withAnimation(active ? Self.entering : Self.leaving) { isActive = active }
+        withAnimation(Self.motion) { isActive = active }
     }
 
     /// The user asks for reader mode, or for its end, with a haptic cue.
@@ -69,7 +67,7 @@ public final class ReaderMode {
         automatic = nil
         // One change, not two: an unlock on its own reaches the bar first and
         // takes its animation away.
-        withAnimation(Self.leaving) {
+        withAnimation(Self.motion) {
             unlock?()
             isActive = false
         }

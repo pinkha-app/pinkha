@@ -13,22 +13,40 @@ import PinkhaCore
 /// kept by `SteadyScrollEdges`. No safe area moves, so this cannot feed the loop
 /// described in `LeafNavBarMinimizationModifier` either.
 ///
-/// The timing is the one of the transaction that changed `isHidden`, which
-/// `ReaderMode` sets.
-struct ReaderChromeFade: UIViewControllerRepresentable {
+/// The bars follow `controlsShare` at every frame, by their own alpha: glass is
+/// not drawn at all while the alpha of its view is 0, whatever a layer
+/// animation shows, and it stays glass in between.
+struct ReaderChromeFade: View, @MainActor Animatable {
     let isHidden: Bool
+    /// 0 in full text, 1 with the controls, and all there is between.
+    private var controlsShare: CGFloat
 
-    func makeUIViewController(context: Context) -> Fader { Fader(isHidden: isHidden) }
+    init(isHidden: Bool) {
+        self.isHidden = isHidden
+        controlsShare = isHidden ? 0 : 1
+    }
+
+    var animatableData: CGFloat {
+        get { controlsShare }
+        set { controlsShare = newValue }
+    }
+
+    var body: some View { BarsFader(isHidden: isHidden, controlsShare: controlsShare) }
+}
+
+private struct BarsFader: UIViewControllerRepresentable {
+    let isHidden: Bool
+    let controlsShare: CGFloat
+
+    func makeUIViewController(context: Context) -> Fader {
+        Fader(isHidden: isHidden, controlsShare: controlsShare)
+    }
 
     func updateUIViewController(_ fader: Fader, context: Context) {
-        guard fader.isHidden != isHidden else { return }
-        context.animate { fader.isHidden = isHidden }
+        fader.set(isHidden: isHidden, controlsShare: controlsShare)
     }
 
     final class Fader: UIViewController {
-        private static let revealKey = "pinkha.reveal"
-        /// How far the bars ease away while they fade.
-        private static let drift: CGFloat = 10
         /// Longer than the gap between two pages of a book: `LeafPager`
         /// unmounts a leaf, then mounts the next one a run-loop turn later.
         private static let pageSwapGrace: Duration = .milliseconds(120)
@@ -38,23 +56,28 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
         /// the next one hides.
         private static let speakers = NSMapTable<UITabBarController, Fader>.weakToWeakObjects()
 
-        var isHidden: Bool {
-            didSet { if isOnScreen { settleBars(keepsBlurForLast: true) } }
-        }
-        /// Tells a reveal that was overtaken from the one in progress.
-        private var reveals = 0
+        private var isHidden: Bool
+        private var controlsShare: CGFloat
         private let firstTouch = FirstTouch()
         private var isOnScreen = false
         /// Kept for the way out, when the leaf may already be detached.
         private weak var tabs: UITabBarController?
 
-        init(isHidden: Bool) {
+        init(isHidden: Bool, controlsShare: CGFloat) {
             self.isHidden = isHidden
+            self.controlsShare = controlsShare
             super.init(nibName: nil, bundle: nil)
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { nil }
+
+        func set(isHidden: Bool, controlsShare: CGFloat) {
+            guard (isHidden, controlsShare) != (self.isHidden, self.controlsShare) else { return }
+            self.isHidden = isHidden
+            self.controlsShare = controlsShare
+            if isOnScreen { settleBars() }
+        }
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
@@ -70,7 +93,7 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
             guard transitionCoordinator == nil else { return settleBarsAlongsideTransition() }
             Task { @MainActor in
                 try? await Task.sleep(for: Self.pageSwapGrace)
-                UIView.animate(ReaderMode.leaving) { self.settleBars() }
+                UIView.animate(ReaderMode.motion) { self.settleBars() }
             }
         }
 
@@ -82,17 +105,14 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
             coordinator.animate { _ in self.settleBars() } completion: { _ in self.settleBars() }
         }
 
-        /// - Parameter keepsBlurForLast: the bars count for the blur only once
-        ///   they are fully back. The system gives them their full blur as
-        ///   soon as their alpha passes 0.01, that is at the first frame of a
-        ///   fade, while `SteadyScrollEdges` is still easing it up.
-        private func settleBars(keepsBlurForLast: Bool = false) {
+        private func settleBars() {
             guard let tabs, let screen = tabs.selectedViewController?.view else { return }
-            let hides = Self.speakers.object(forKey: tabs).map { $0.isOnScreen && $0.isHidden } ?? false
-            let drifts = hides && !UIAccessibility.isReduceMotionEnabled
+            let speaker = Self.speakers.object(forKey: tabs).flatMap { $0.isOnScreen ? $0 : nil }
+            let hides = speaker?.isHidden ?? false
+            let share = ReaderChromeMotion.barsShare(at: speaker?.controlsShare ?? 1)
             // Towards the edge it stands at: the top on iPad.
             let away: CGFloat = tabs.traitCollection.userInterfaceIdiom == .pad ? -1 : 1
-            reveals += 1
+            let offset = UIAccessibility.isReduceMotionEnabled ? 0 : away * ReaderChromeMotion.rise * (1 - share)
             firstTouch.removeFromSuperview()
             // The bar and the create bubble share one container, beside the
             // selected screen; on iPad it holds the floating bar at the top,
@@ -100,74 +120,33 @@ struct ReaderChromeFade: UIViewControllerRepresentable {
             for container in tabs.view.subviews where !screen.isDescendant(of: container) {
                 // The sublayers, not the container: a bar that moves is a
                 // safe area that moves.
-                container.layer.sublayerTransform = drifts
-                    ? CATransform3DMakeTranslation(0, away * Self.drift, 0)
-                    : CATransform3DIdentity
-                for part in container.subviews {
-                    if hides {
-                        conceal(part)
-                    } else if keepsBlurForLast, part.alpha == 0 {
-                        reveal(part)
-                    } else {
-                        part.alpha = 1
-                    }
-                }
+                container.layer.sublayerTransform = CATransform3DMakeTranslation(0, offset, 0)
+                for part in container.subviews { part.alpha = share }
                 container.isUserInteractionEnabled = !hides
                 container.accessibilityElementsHidden = hides
+                if !hides, share < FirstTouch.touchable { firstTouch.lie(over: container) }
             }
-        }
-
-        private func conceal(_ part: UIView) {
-            if part.layer.animation(forKey: Self.revealKey) != nil {
-                let seen = part.layer.presentation()?.opacity ?? 1
-                part.layer.removeAnimation(forKey: Self.revealKey)
-                UIView.performWithoutAnimation { part.alpha = CGFloat(seen) }
-            }
-            part.alpha = 0
-        }
-
-        /// Fades the part in on screen while its alpha stays at 0, then hands
-        /// over to the alpha. UIKit gives no touch to a view at 0: whoever is
-        /// quicker than the fade gets the bars at once, blur and all.
-        private func reveal(_ part: UIView) {
-            let current = reveals
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = part.layer.presentation()?.opacity ?? 0
-            fade.toValue = 1
-            fade.duration = ReaderMode.leavingDuration
-            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            fade.fillMode = .forwards
-            fade.isRemovedOnCompletion = false
-            CATransaction.begin()
-            CATransaction.setCompletionBlock { [weak self, weak part] in
-                guard let self, let part, current == self.reveals,
-                      part.layer.animation(forKey: Self.revealKey) != nil else { return }
-                UIView.performWithoutAnimation { part.alpha = 1 }
-                part.layer.removeAnimation(forKey: Self.revealKey)
-                self.firstTouch.removeFromSuperview()
-            }
-            part.layer.add(fade, forKey: Self.revealKey)
-            CATransaction.commit()
-            guard let window = part.window else { return }
-            firstTouch.frame = window.bounds
-            firstTouch.revealed.append(part)
-            window.addSubview(firstTouch)
         }
     }
 
-    /// Lies over the window while the bars fade in, takes no touch, and gives
-    /// them their alpha back just before UIKit looks for who takes the first.
+    /// UIKit gives no touch to a view whose alpha is under 0.01, and the bars
+    /// are for the first frames of their return. This lies over the window
+    /// then, takes nothing, and makes them touchable just before UIKit looks
+    /// for who takes the touch: whoever is that quick does not miss their tab.
     private final class FirstTouch: UIView {
-        var revealed: [UIView] = []
+        static let touchable: CGFloat = 0.02
+        private weak var container: UIView?
 
-        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-            UIView.performWithoutAnimation { revealed.forEach { $0.alpha = 1 } }
-            return nil
+        func lie(over container: UIView) {
+            guard let window = container.window else { return }
+            self.container = container
+            frame = window.bounds
+            window.addSubview(self)
         }
 
-        override func removeFromSuperview() {
-            super.removeFromSuperview()
-            revealed = []
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            container?.subviews.forEach { $0.alpha = max($0.alpha, Self.touchable) }
+            return nil
         }
     }
 }

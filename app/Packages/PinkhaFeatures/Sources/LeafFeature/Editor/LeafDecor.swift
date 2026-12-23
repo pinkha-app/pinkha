@@ -60,7 +60,7 @@ public struct LeafDecorView: View {
             .padding(.horizontal, 20)
             .padding(.top, cover == nil && icone == nil ? 12 : 50)
             .opacity(verrouille ? 0 : 1)
-            .animation(ReaderMode.leaving, value: verrouille)
+            .animation(ReaderMode.motion, value: verrouille)
             .disabled(verrouille)
             .accessibilityHidden(verrouille)
         }
