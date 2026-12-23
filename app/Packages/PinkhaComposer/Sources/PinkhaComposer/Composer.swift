@@ -110,11 +110,11 @@ public final class Composer {
 
     public init() {}
 
-    /// The four pinkha tabs. `rawValue` is stable for `Codable` use if
+    /// The five pinkha tabs. `rawValue` is stable for `Codable` use if
     /// we ever persist the last-selected tab; the enum itself is
     /// `Hashable` so it works as a `TabView` selection binding.
     public enum TabKind: String, Hashable, Codable {
-        case leaves, books, inbox, search
+        case leaves, books, recents, inbox, search
     }
 
     public enum CreateMode { case leaf, book }

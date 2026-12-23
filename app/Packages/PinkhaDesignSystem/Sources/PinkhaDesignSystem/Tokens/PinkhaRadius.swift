@@ -16,6 +16,8 @@ public enum PinkhaRadius {
     public static let m: CGFloat = 14
     /// 20 pt — primary card, cover thumbnail.
     public static let l: CGFloat = 20
+    /// 22 pt — a page seen as a card (Recents).
+    public static let page: CGFloat = 22
     /// 28 pt — hero card, full-screen sheet corner.
     public static let xl: CGFloat = 28
 

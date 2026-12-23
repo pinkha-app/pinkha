@@ -87,7 +87,7 @@ public struct LeafFfi: Codable {
 /// Stored as a JSON blob on the leaf row ; updated via
 /// `PinkhaApi.updateLeafReaderSettings`. Defaults mirror Apple Books'
 /// `BookTheme` Core Data factory values (line_spacing 1.4, etc.).
-public struct LeafReaderSettings: Codable, Equatable {
+public struct LeafReaderSettings: Codable, Equatable, Sendable {
     public var fontScale: Double
     public var fontFamily: String?
     public var bold: Bool
@@ -290,7 +290,7 @@ public struct BlockFfi: Codable, Identifiable {
 }
 
 /// A run of text with zero or more inline styles applied to it.
-public struct InlineTextFfi: Codable, Equatable {
+public struct InlineTextFfi: Codable, Equatable, Sendable {
     public let content: String
     public let styles: [InlineStyleFfi]
 
@@ -299,7 +299,7 @@ public struct InlineTextFfi: Codable, Equatable {
         self.styles = styles
     }
 }
-public enum InlineStyleFfi: Codable, Equatable {
+public enum InlineStyleFfi: Codable, Equatable, Sendable {
     case bold, italic, underline, strikethrough
     case color(String)
     case link(String)

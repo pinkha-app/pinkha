@@ -8,6 +8,7 @@
 //! - [`book_chain`] — a book's next and previous book, and crossing to them
 //! - [`books_order`] — the Books tab's sort and manual order
 //! - [`leaf_binding`] — which book holds a leaf, moving it to another
+//! - [`recents`] — the Recents tab: open leaves as cards, in groups
 //! - [`shelves`] — shelves and leaf placement
 //! - [`library`] — cross-domain operations (super search, empty trash)
 //! - [`extractors`] — Notion / Bear / Craft import endpoints
@@ -29,6 +30,7 @@ mod leaves;
 mod library;
 mod migration;
 mod publish;
+mod recents;
 mod share;
 mod shelves;
 mod types;
@@ -53,6 +55,10 @@ pub use publish::{
     PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode, PublishImageCleaner,
     PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi, StoredPublication,
 };
+pub use recents::{
+    BlockPlaceFfi, ReadingPlaceFfi, RecentCardFfi, RecentChangeFfi, RecentGroupFfi, RecentOrderFfi,
+    RecentPageFfi, RecentReadingFfi, RecentsFfi, ResolvedPlaceFfi,
+};
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,
     DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi,
@@ -69,7 +75,7 @@ pub use vault_files::{
     VaultRead, VaultStat, VaultWalkEntry,
 };
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
@@ -77,6 +83,7 @@ use crate::application::error::PinkhaError as CoreError;
 use crate::infrastructure::no_op_unit_of_work::NoOpUnitOfWork;
 use crate::infrastructure::sqlite_book_store::SqliteBookStore;
 use crate::infrastructure::sqlite_leaf_store::SqliteLeafStore;
+use crate::infrastructure::sqlite_recents_store::SqliteRecentsStore;
 use crate::infrastructure::sqlite_shelf_store::SqliteShelfStore;
 use crate::infrastructure::vault::store::{MarkdownVaultStore, StdFileSystem};
 
@@ -93,6 +100,9 @@ use crate::infrastructure::vault::store::{MarkdownVaultStore, StdFileSystem};
 /// [`PinkhaApi::uow`].
 pub struct PinkhaApi {
     backend: Backend,
+    /// The Recents tab, kept in a file of its own whatever the backend.
+    /// `None` until `open_recents`.
+    recents: Mutex<Option<SqliteRecentsStore>>,
 }
 
 enum Backend {
@@ -136,6 +146,7 @@ impl PinkhaApi {
         let shelves = SqliteShelfStore::new(&resolved).map_err(PinkhaError::from)?;
         Ok(Self {
             backend: Backend::Classic { docs, dbs, shelves },
+            recents: Mutex::new(None),
         })
     }
 
@@ -162,6 +173,7 @@ impl PinkhaApi {
         .map_err(PinkhaError::from)?;
         Ok(Self {
             backend: Backend::Vault { store },
+            recents: Mutex::new(None),
         })
     }
 

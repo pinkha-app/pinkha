@@ -255,7 +255,7 @@ public struct LibraryView: View {
         pinnedSection
 
         if !store.listShelves().isEmpty {
-            ShelvesSectionView(store: store) { shelf in
+            ShelvesSectionView(store: store, isSelecting: selection.isActive) { shelf in
                 pendingShelfDeletion = shelf
             }
         }
@@ -400,7 +400,7 @@ public struct LibraryView: View {
     }
 
     public var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: Binding(get: { path }, set: { path = $0.withoutRepeats })) {
             stackContent
         }
         .onChange(of: composer.pendingOpenLeaf) { _, newValue in

@@ -1,0 +1,288 @@
+import XCTest
+
+/// The Recents tab as a finger uses it. The gestures are the point: a card
+/// that swipes, one that is carried, the capsule that slides from group to
+/// group, each on the same screen and none stealing the other's move.
+///
+/// The cards come from `--ui-test-recents`: invented leaves, three groups.
+/// Every test leaves a screenshot of what it saw.
+@MainActor
+final class RecentsUITests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+    }
+
+    private func openRecents(_ extra: [String] = [], in language: String = "fr") -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--store-screenshots", "--screen", "recents",
+            "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_FR" : "en_US",
+        ] + (extra.contains("--ui-test-recents") ? extra : ["--ui-test-recents"] + extra)
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 30), "Recents did not open")
+        // The cards come in, and their pages are drawn.
+        sleep(4)
+        return app
+    }
+
+    private func keep(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    private func cards(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(identifier: "tab-card")
+    }
+
+    private func labels(_ app: XCUIApplication) -> [String] {
+        cards(app).allElementsBoundByIndex.map(\.label)
+    }
+
+    private func groupSwitcher(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["group-switcher"]
+    }
+
+    /// Slides the capsule: to its left, the next group; to its right, the
+    /// one before.
+    private func slideGroups(_ app: XCUIApplication, to side: CGFloat) {
+        let bar = groupSwitcher(app)
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.25, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: side, dy: 0.5)),
+            withVelocity: 180, thenHoldForDuration: 0.4)
+        sleep(2)
+    }
+
+    private func middle(of card: XCUIElement) -> XCUICoordinate {
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    }
+
+    // MARK: - Opening
+
+    func testTheGridShowsTheOpenLeaves() {
+        let app = openRecents()
+        XCTAssertGreaterThanOrEqual(cards(app).count, 4)
+        keep("grid")
+    }
+
+    func testTappingACardOpensItsLeaf() {
+        let app = openRecents()
+        let title = cards(app).element(boundBy: 1).label
+        middle(of: cards(app).element(boundBy: 1)).tap()
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForNonExistence(timeout: 6), "the card did not open")
+        sleep(1)
+        keep("opened")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 6))
+        sleep(1)
+        let active = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'"))
+        XCTAssertEqual(active.firstMatch.label, title, "the leaf just read is not the one being read")
+        keep("back")
+    }
+
+    // MARK: - The menu
+
+    func testSettingACardAsReadingMovesTheMark() {
+        let app = openRecents()
+        guard let card = (0..<4).map({ cards(app).element(boundBy: $0) })
+            .first(where: { ($0.value as? String) != "En lecture" }) else { return XCTFail("all are being read") }
+        middle(of: card).press(forDuration: 1)
+        let entry = app.buttons["Marquer comme en lecture"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        keep("card-menu")
+        entry.tap()
+        sleep(2)
+        XCTAssertEqual(card.value as? String, "En lecture")
+        keep("reading-moved")
+    }
+
+    func testOneTapOnAnAlertButtonIsEnough() {
+        let app = openRecents()
+        app.buttons["options-menu"].tap()
+        let manage = app.buttons["Gérer les groupes"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        keep("options-menu")
+        manage.tap()
+        let newGroup = app.buttons["Nouveau groupe vide"]
+        XCTAssertTrue(newGroup.waitForExistence(timeout: 5))
+        sleep(1)
+        keep("groups")
+        newGroup.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Annuler"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3), "one tap was not enough")
+    }
+
+    // MARK: - Groups
+
+    func testSlidingTheCapsuleGoesFromGroupToGroup() {
+        let app = openRecents()
+        let before = labels(app)
+        let title = app.staticTexts.matching(identifier: "group-title")
+        slideGroups(app, to: 0.1)
+        keep("second-group")
+        XCTAssertNotEqual(labels(app), before)
+        XCTAssertTrue(title.containing(NSPredicate(format: "label == 'Garden'")).firstMatch.exists
+                      || title.allElementsBoundByIndex.contains { $0.label == "Garden" })
+        slideGroups(app, to: 0.95)
+        XCTAssertEqual(labels(app), before, "going and coming back changed the cards")
+    }
+
+    func testHoldingTheCapsuleOpensItsMenu() {
+        let app = openRecents()
+        groupSwitcher(app).press(forDuration: 1.2)
+        for entry in ["Gérer les groupes", "Sélectionner des cartes", "Copier les références", "Fermer toutes les cartes"] {
+            XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "« \(entry) » is missing")
+        }
+        keep("capsule-menu")
+        app.buttons["Sélectionner des cartes"].tap()
+        XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5))
+    }
+
+    // MARK: - Closing and carrying
+
+    func testSwipingACardClosesIt() {
+        let app = openRecents()
+        let before = labels(app)
+        let start = middle(of: cards(app).element(boundBy: 1))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -420, dy: 0)), withVelocity: .fast,
+            thenHoldForDuration: 0)
+        sleep(2)
+        XCTAssertFalse(labels(app).contains(before[1]), "the swipe did not close the card")
+        keep("closed")
+    }
+
+    func testAShortSwipeLetsTheCardComeBack() {
+        let app = openRecents()
+        let before = labels(app)
+        let start = middle(of: cards(app).element(boundBy: 1))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -60, dy: 0)), withVelocity: 200,
+            thenHoldForDuration: 0.4)
+        sleep(2)
+        XCTAssertEqual(labels(app), before)
+    }
+
+    func testCarryingACardOverItsNeighbourSwapsThem() {
+        let app = openRecents()
+        let before = labels(app)
+        middle(of: cards(app).element(boundBy: 1)).press(
+            forDuration: 0.7, thenDragTo: middle(of: cards(app).element(boundBy: 0)), withVelocity: 200,
+            thenHoldForDuration: 0.5)
+        sleep(2)
+        let after = labels(app)
+        XCTAssertEqual(after[0], before[1])
+        XCTAssertEqual(after[1], before[0])
+        keep("carried")
+    }
+
+    func testLettingGoWithoutSwappingBringsTheCardBack() {
+        let app = openRecents()
+        let before = labels(app)
+        let grip = middle(of: cards(app).element(boundBy: 1))
+        grip.press(
+            forDuration: 0.7, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: 250,
+            thenHoldForDuration: 0.3)
+        sleep(2)
+        XCTAssertEqual(labels(app), before)
+    }
+
+    func testTwoDragsInARow() {
+        let app = openRecents()
+        let first = middle(of: cards(app).element(boundBy: 0)), second = middle(of: cards(app).element(boundBy: 1))
+        first.press(forDuration: 0.6, thenDragTo: second, withVelocity: 400, thenHoldForDuration: 0.1)
+        first.press(forDuration: 0.6, thenDragTo: second, withVelocity: 400, thenHoldForDuration: 0.1)
+        sleep(2)
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertGreaterThanOrEqual(cards(app).count, 4)
+    }
+
+    func testACardHeldAtTheBottomScrollsTheGrid() {
+        let app = openRecents(["--ui-test-recents", "40"])
+        let held = cards(app).element(boundBy: 2)
+        let name = held.label, top = cards(app).element(boundBy: 0).label
+        let window = app.windows.firstMatch
+        middle(of: held).press(
+            forDuration: 0.7, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85)),
+            withVelocity: 300, thenHoldForDuration: 3)
+        sleep(2)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND label == %@", top))
+            .firstMatch.isHittable, "the grid did not scroll")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND label == %@", name))
+            .firstMatch.exists, "the held card is gone")
+        keep("scrolled-by-the-edge")
+    }
+
+    // MARK: - Selection
+
+    func testASelectionSpansTheGroups() {
+        let app = openRecents()
+        app.buttons["options-menu"].tap()
+        app.buttons["Sélectionner des cartes"].tap()
+        let done = app.buttons["done-selecting-button"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let count = app.staticTexts["selection-count"]
+        XCTAssertFalse(count.exists)
+        let active = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'"))
+        XCTAssertEqual(active.count, 0, "the mark of the card being read stays in selection")
+
+        middle(of: cards(app).element(boundBy: 1)).tap()
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertEqual(count.label, "1 sélectionnée")
+        keep("selection")
+        slideGroups(app, to: 0.1)
+        XCTAssertEqual(count.label, "1 sélectionnée")
+        middle(of: cards(app).element(boundBy: 0)).tap()
+        sleep(1)
+        XCTAssertEqual(count.label, "2 sélectionnées")
+        slideGroups(app, to: 0.95)
+        XCTAssertEqual(count.label, "2 sélectionnées")
+        XCTAssertTrue(cards(app).element(boundBy: 1).isSelected)
+        done.tap()
+        XCTAssertTrue(app.buttons["options-menu"].waitForExistence(timeout: 5))
+    }
+
+    // MARK: - Search
+
+    func testSearchingTheCards() {
+        let app = openRecents()
+        let all = labels(app)
+        app.buttons["tab-search-button"].tap()
+        let close = app.buttons["tab-search-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the search opens without its keyboard")
+        sleep(1)
+        keep("search-veil")
+        let word = String(all[1].prefix(6))
+        app.typeText(word)
+        sleep(1)
+        keep("search-found")
+        XCTAssertTrue(labels(app).contains(all[1]))
+        XCTAssertLessThan(labels(app).count, all.count)
+        close.tap()
+        sleep(1)
+        XCTAssertEqual(labels(app), all)
+    }
+
+    /// Two cards side by side left two letters of each title, and the bar of
+    /// the selection went off the screen with the button that ends it.
+    func testTheScreenHoldsAtALargeTextSize() {
+        let app = openRecents(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        let screen = app.windows.firstMatch.frame
+        let first = app.buttons.matching(identifier: "tab-card").firstMatch
+        XCTAssertGreaterThan(first.frame.width, screen.width * 0.8)
+        app.buttons["options-menu"].tap()
+        app.buttons["Sélectionner des cartes"].tap()
+        first.tap()
+        let done = app.buttons["done-selecting-button"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        keep("large-text-selection")
+        XCTAssertTrue(screen.contains(done.frame), "\(done.frame)")
+        done.tap()
+        XCTAssertTrue(app.buttons["options-menu"].waitForExistence(timeout: 5))
+    }
+}
