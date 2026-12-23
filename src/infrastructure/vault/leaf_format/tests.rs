@@ -982,6 +982,26 @@ fn a_note_in_the_text_holds_text() {
     let two = write_fragment(&read_fragment("a^[b]^[c]"));
     assert_eq!(two, "a^[b; c]");
     assert_eq!(write_fragment(&read_fragment("x^[]")), "x^\\[\\]");
+    // `<b")]$>` would be a tag around the end of the note.
+    let titled = vec![
+        InlineText {
+            content: "a".into(),
+            styles: vec![
+                InlineStyle::Note,
+                InlineStyle::Link("https://a.b".into()),
+                InlineStyle::Title("<b".into()),
+            ],
+        },
+        InlineText {
+            content: ">".into(),
+            styles: vec![InlineStyle::Math],
+        },
+    ];
+    let written = write_fragment(&[Block::new(BlockContent::Text(titled.clone()))]);
+    assert_eq!(
+        read_fragment(&written)[0].content,
+        BlockContent::Text(titled)
+    );
 }
 
 #[test]

@@ -1011,6 +1011,9 @@ fn target(url: &str, title: Option<&str>) -> String {
             .replace('\\', "\\\\")
             .replace('"', "\\\"")
             .replace('&', "&amp;")
+            // With a `>` further on it would be a tag, which hides the end of
+            // the note the link is in.
+            .replace('<', "&lt;")
             // A blank line would end the paragraph the title is in.
             .replace('\n', "&#10;");
         format!(" \"{escaped}\"")
