@@ -361,8 +361,12 @@ public struct LeafPager: View {
 
     /// Unmounts the live leaf now and mounts `target` on the next run-loop
     /// turn — see the type's documentation for why it takes two steps.
+    ///
+    /// `arrived` is evaluated once the leaving leaf is saved: entering a book
+    /// reads it, and the way back must name the leaf by its latest title.
     private func swapLive(
-        to target: LeafViewModel, at arrived: LeafPagePosition, bridge photo: UIImage?, arrival: Arrival
+        to target: LeafViewModel, at arrived: @autoclosure () -> LeafPagePosition,
+        bridge photo: UIImage?, arrival: Arrival
     ) {
         if let leaving = live {
             // `LeafView.onDisappear` flushes too; doing it here first makes
@@ -377,7 +381,7 @@ public struct LeafPager: View {
         scrollTarget = nil
         pending = target
         pendingArrival = arrival
-        position = arrived
+        position = arrived()
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { live = nil }
