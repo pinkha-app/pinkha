@@ -15,7 +15,8 @@ final class EditorGesturesTogetherUITests: XCTestCase {
         app.launch()
         let row = app.staticTexts.byLabel(title)
         XCTAssertTrue(row.waitForExistence(timeout: 20), "\(title) never appeared")
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        // Clear of the create bubble, which takes the tap on a row behind it.
+        for _ in 0..<4 where row.frame.maxY > app.frame.height * 0.75 { app.swipeUp() }
         row.tap()
         XCTAssertTrue(text(title, in: app).waitForExistence(timeout: 10), "\(title) did not open")
         return app
@@ -174,5 +175,18 @@ final class EditorGesturesTogetherUITests: XCTestCase {
         app.buttons["Undo"].firstMatch.tap()
         sleep(1)
         XCTAssertEqual(block.frame.minX, bulletX, accuracy: 1)
+    }
+
+    /// Looking at a picture full screen covers the leaf without leaving it.
+    func testLookingAtAPictureDoesNotLockTheLeaf() {
+        let app = launch("--ui-test-data", "--ui-test-insert-heic",
+                         "-pinkha.settings.locksLeafOnLeaving", "YES", opening: "Seeded Leaf 1")
+        XCTAssertTrue(picture(in: app).waitForExistence(timeout: 15))
+        picture(in: app).tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "the picture did not open")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Lock"].firstMatch.waitForExistence(timeout: 5), "the viewer locked the leaf")
     }
 }
