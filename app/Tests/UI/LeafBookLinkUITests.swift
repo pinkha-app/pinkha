@@ -48,12 +48,12 @@ final class LeafBookLinkUITests: XCTestCase {
         text(name, in: app).tap()
     }
 
-    func testARenamedLeafShowsItsNewNameInTheBookAndTheLibrary() {
-        let app = launch()
+    /// Opens « Filed Here » from « Bound Book » and types « Too » after its
+    /// title, which is left in edition.
+    private func renameFiledHereFromItsBook(in app: XCUIApplication) {
         openBook("Bound Book", in: app)
         XCTAssertTrue(row("Filed Here", in: app).waitForExistence(timeout: 8))
         row("Filed Here", in: app).tap()
-
         let title = app.textViews.matching(NSPredicate(format: "value == %@", "Filed Here")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 6), "the leaf did not open")
         // A tap during the push transition is lost: tap until it takes focus.
@@ -62,14 +62,31 @@ final class LeafBookLinkUITests: XCTestCase {
             title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         }
         app.typeText(" Too")
-        // Straight back, the title still being edited: it is saved on the way
-        // out, after the book is on screen again.
+    }
+
+    func testARenamedLeafShowsItsNewNameInTheBookAndTheLibrary() {
+        let app = launch()
+        renameFiledHereFromItsBook(in: app)
         app.navigationBars.buttons.firstMatch.tap()
 
         XCTAssertTrue(row("Filed Here Too", in: app).waitForExistence(timeout: 6),
                       "the row keeps the old name")
         XCTAssertFalse(row("Filed Here", in: app).exists)
 
+        openTab("Library", in: app)
+        XCTAssertTrue(row("Filed Here Too", in: app).waitForExistence(timeout: 6),
+                      "the Library keeps the old name")
+    }
+
+    /// Straight from the open leaf to the Library: the book it was opened
+    /// from is not left on the way, so nothing but the rename itself can
+    /// tell the Library.
+    func testTheLibraryShowsANameChangedInALeafStillOpenInTheBooksTab() {
+        let app = launch()
+        renameFiledHereFromItsBook(in: app)
+        // The keyboard covers the tab bar; putting it away saves the title.
+        app.swipeDown()
+        if app.keyboards.firstMatch.exists { button("Dismiss keyboard", in: app).tap() }
         openTab("Library", in: app)
         XCTAssertTrue(row("Filed Here Too", in: app).waitForExistence(timeout: 6),
                       "the Library keeps the old name")

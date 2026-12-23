@@ -99,11 +99,10 @@ public struct BookView: View {
             // of a loose leaf at the library root.
             composer.currentContext = .book(id: vm.bookId)
         }
-        // The library changed while the book shows: a leaf renamed on its way
-        // out (it saves its title after this screen is back), a leaf moved
-        // to another book. Off screen the rows are left alone — redrawing
-        // them would rebuild the link the open leaf was pushed from — and
-        // `onAppear` reads them again.
+        // The library changed while the book shows: a file of the vault
+        // edited elsewhere, a leaf renamed or moved. Off screen the rows are
+        // left alone — redrawing them would rebuild the link the open leaf
+        // was pushed from — and `onAppear` reads them again.
         .onChange(of: store.loadGeneration) { _, _ in
             if isOnScreen { vm.load() }
         }
