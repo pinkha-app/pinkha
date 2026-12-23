@@ -1,5 +1,7 @@
 //! Books: a folder, its `.base`, and one leaf per row (§ 9).
 
+use std::collections::HashMap;
+
 use uuid::Uuid;
 
 use super::index::{BookRecord, EntryAlias, LeafRecord, Place};
@@ -8,11 +10,13 @@ use super::write::RowWrite;
 use super::{MarkdownVaultStore, Vault, format_error, now, plain};
 use crate::application::book_repository::BookRepository;
 use crate::application::error::PinkhaError;
-use crate::domain::book::{Book, BookMeta, Entry, PropertyType, PropertyValue, latest_publication};
+use crate::domain::book::{
+    Book, BookLink, BookMeta, Entry, PropertyType, PropertyValue, latest_publication,
+};
 use crate::domain::leaf::{InlineText, Leaf};
 use crate::infrastructure::vault::book_format::{
-    BaseContext, BaseExtras, FrontmatterLookup, parse_base, plan_column_rename, should_write,
-    validate_column_name, values_equivalent, write_base,
+    BaseContext, BaseExtras, FrontmatterLookup, parse_base, plan_column_rename, read_row,
+    should_write, validate_column_name, values_equivalent, write_base,
 };
 use crate::infrastructure::vault::dates::same_date;
 use crate::infrastructure::vault::file_name::file_stem_for_title;
@@ -224,6 +228,7 @@ impl Vault<'_> {
             notion_id: book.notion_id.clone(),
             claimed_id: None,
             manual_order: book.manual_order,
+            next_book_id: book.next_book_id,
         })?;
         if with_rows {
             self.save_rows(&book, &folder)
@@ -561,23 +566,73 @@ impl Vault<'_> {
             if record.manual_order == order {
                 continue;
             }
-            let text = self.fs.read(&record.base_path)?;
-            if let Some(updated) = with_order(&text, order)? {
-                self.fs.write_atomic(&record.base_path, &updated)?;
-            }
-            self.forget_schema(*id);
+            let node = order.map(|o| Node::Int(i64::from(o)));
+            self.write_pinkha_key(&record, "order", node)?;
             record.manual_order = order;
             self.index.put_book(&record)?;
         }
         Ok(())
     }
+
+    /// Sets one key under `pinkha:` in a book's `.base`, live or composted,
+    /// and writes the file only if that changes it (§ 17).
+    fn write_pinkha_key(
+        &self,
+        record: &BookRecord,
+        key: &str,
+        value: Option<Node>,
+    ) -> Result<(), PinkhaError> {
+        let text = self.fs.read(&record.base_path)?;
+        if let Some(updated) = with_pinkha_key(&text, key, value)? {
+            self.fs.write_atomic(&record.base_path, &updated)?;
+        }
+        self.forget_schema(record.id);
+        Ok(())
+    }
+
+    /// Writes `pinkha.next_book` (§ 23). The next book's own file must state
+    /// its id: a provisional one comes from its folder's name (§ 5.2), and
+    /// renaming the folder would break the link.
+    fn set_next_book(&self, id: Uuid, next: Option<Uuid>) -> Result<(), PinkhaError> {
+        let record_of = |book| self.index.book(book)?.ok_or(PinkhaError::NotFound(book));
+        let mut record = record_of(id)?;
+        if record.next_book_id == next {
+            return Ok(());
+        }
+        if let Some(next) = next {
+            let mut target = record_of(next)?;
+            self.write_pinkha_key(&target, "id", Some(Node::str(next.to_string())))?;
+            if target.claimed_id.take().is_some() {
+                self.index.put_book(&target)?;
+            }
+        }
+        let node = next.map(|n| Node::str(n.to_string()));
+        self.write_pinkha_key(&record, "next_book", node)?;
+        record.next_book_id = next;
+        self.index.put_book(&record)
+    }
+
+    fn book_links(&self) -> Result<Vec<BookLink>, PinkhaError> {
+        let mut links = Vec::new();
+        for place in [Place::Live, Place::Compost] {
+            links.extend(self.index.books(place)?.iter().map(|record| BookLink {
+                book_id: record.id,
+                next: record.next_book_id,
+                live: place == Place::Live,
+            }));
+        }
+        Ok(links)
+    }
 }
 
-/// The `.base` text with `pinkha.order` set to `order` (removed for
-/// `None`), or `None` when it already says so.
-fn with_order(text: &str, order: Option<i32>) -> Result<Option<String>, PinkhaError> {
+/// The `.base` text with `pinkha.<key>` set to `value` (removed for `None`),
+/// or `None` when it already says so.
+fn with_pinkha_key(
+    text: &str,
+    key: &str,
+    value: Option<Node>,
+) -> Result<Option<String>, PinkhaError> {
     let mut tree = yaml::load(text).map_err(|e| format_error(".base", e))?;
-    let wanted = order.map(|o| Node::Int(i64::from(o)));
     let Node::Map(root) = &mut tree else {
         return Ok(None);
     };
@@ -586,14 +641,14 @@ fn with_order(text: &str, order: Option<i32>) -> Result<Option<String>, PinkhaEr
     };
     let current = pinkha
         .iter()
-        .find(|(k, _)| k == "order")
+        .find(|(k, _)| k == key)
         .map(|(_, v)| v.clone());
-    if current == wanted {
+    if current == value {
         return Ok(None);
     }
-    match wanted {
-        Some(node) => map_set(pinkha, "order", node),
-        None => map_remove(pinkha, "order"),
+    match value {
+        Some(node) => map_set(pinkha, key, node),
+        None => map_remove(pinkha, key),
     }
     Ok(Some(yaml::emit(
         &crate::infrastructure::vault::book_format::obsidian::normalise(&tree),
@@ -609,12 +664,42 @@ impl BookRepository for MarkdownVaultStore {
         self.with(|v| v.save_book(db))
     }
 
+    fn save_together(&self, books: &[Book]) -> Result<(), PinkhaError> {
+        self.with(|v| books.iter().try_for_each(|book| v.save_book(book)))
+    }
+
     fn load(&self, id: Uuid) -> Result<Book, PinkhaError> {
         self.with(|v| v.load_book(id))
     }
 
+    /// A leaf's file is in one folder, so in one book at most (§ 9.8).
+    fn candidate_books_for_leaf(&self, leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
+        self.with(|v| {
+            let book = match v.index.leaf(leaf_id)?.and_then(|leaf| leaf.book_id) {
+                Some(id) => v.index.book(id)?.filter(|b| b.place == Place::Live),
+                None => None,
+            };
+            v.book_metas(book.into_iter().collect(), false)
+        })
+    }
+
     fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError> {
         self.with(|v| v.book_metas(v.index.books(Place::Live)?, false))
+    }
+
+    fn cells_kept_by_leaf(
+        &self,
+        book: &Book,
+        leaf_id: Uuid,
+    ) -> Result<HashMap<Uuid, PropertyValue>, PinkhaError> {
+        self.with(|v| {
+            let Some(record) = v.index.leaf(leaf_id)?.filter(|r| r.place == Place::Live) else {
+                return Ok(HashMap::new());
+            };
+            let frontmatter = v.parse_record(&record)?.frontmatter;
+            let links = v.links(Some(leaf_id));
+            Ok(read_row(book, &frontmatter, &[], &links, v.zone).values)
+        })
     }
 
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {
@@ -635,5 +720,13 @@ impl BookRepository for MarkdownVaultStore {
 
     fn set_manual_order(&self, ordered_ids: &[Uuid]) -> Result<(), PinkhaError> {
         self.with(|v| v.set_book_manual_order(ordered_ids))
+    }
+
+    fn book_links(&self) -> Result<Vec<BookLink>, PinkhaError> {
+        self.with(|v| v.book_links())
+    }
+
+    fn set_next_book(&self, id: Uuid, next: Option<Uuid>) -> Result<(), PinkhaError> {
+        self.with(|v| v.set_next_book(id, next))
     }
 }

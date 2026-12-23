@@ -129,12 +129,20 @@ fn a_leaf_in_two_books_pages_through_the_oldest_book() {
     leaf(&a, &younger, "Younger first", 0.0);
     let shared = leaf(&a, &younger, "Shared", 1.0);
     leaf(&a, &older, "Older first", 0.0);
-    a.attach_leaf_to_book(
+    // Binding moves a leaf (#542); a second row naming it is older data.
+    let link = uuid::Uuid::new_v4().to_string();
+    a.add_property(
         older.id.clone(),
-        shared.clone(),
-        json!({ &older.rank: { "Number": 1.0 } }).to_string(),
+        json!({ "id": link, "name": "__pinkha_page__", "type_": "Text" }).to_string(),
     )
-    .expect("attach");
+    .expect("page link column");
+    a.add_entry(
+        older.id.clone(),
+        json!({ &older.rank: { "Number": 1.0 }, link: { "Text": shared } }).to_string(),
+    )
+    .expect("second row");
+    let holders = a.books_of_leaf(shared.clone()).expect("books");
+    assert_eq!(holders.len(), 2, "both are named");
 
     let ctx = context(&a, &shared);
     assert_eq!(ctx.book_id, older.id);

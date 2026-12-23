@@ -18,7 +18,7 @@ use pinkha::infrastructure::vault::store::fs::TrashOutcome;
 use pinkha::infrastructure::vault::store::{
     DirEntry, FileStat, Fingerprint, MemoryFileSystem, VaultFileSystem,
 };
-use pinkha::{PinkhaApi, PinkhaError};
+use pinkha::{BlockKindFfi, BlockSelectionActionFfi, PinkhaApi, PinkhaError};
 use proptest::prelude::*;
 use serde_json::Value;
 use uuid::Uuid;
@@ -284,6 +284,26 @@ const EDITS: &[(&str, Edit)] = &[
     }),
     ("outdent_block", |api, s, _| {
         api.outdent_block(s.leaf.clone(), s.bio.clone())
+    }),
+    ("edit_blocks", |api, s, _| {
+        api.edit_blocks(
+            s.leaf.clone(),
+            vec![s.eau.clone(), s.sel.clone()],
+            BlockSelectionActionFfi::ChangeKind {
+                kind: BlockKindFfi::Todo,
+            },
+        )
+        .map(|_| ())
+    }),
+    ("move_blocks", |api, s, _| {
+        api.move_blocks(s.leaf.clone(), vec![s.sel.clone()], Some(s.farine.clone()))
+            .map(|_| ())
+    }),
+    ("restore_blocks", |api, s, _| {
+        let mut leaf: Value = serde_json::from_str(&s.json).expect("json");
+        leaf["blocks"][0]["color"] = Value::String("red".into());
+        api.restore_blocks(s.leaf.clone(), leaf["blocks"].to_string())
+            .map(|_| ())
     }),
 ];
 

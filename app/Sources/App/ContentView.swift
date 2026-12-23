@@ -275,6 +275,13 @@ struct ContentView: View {
                 tabManager.switchLibrary(scope: Self.tabScope(for: settings.libraryBackend))
                 store.connect(backend: settings.libraryBackend)
             }
+            // A leaf was renamed, from its page or from its row in a book:
+            // the Library, the recents, Search and an open book all read the
+            // name from the store.
+            .onReceive(NotificationCenter.default.publisher(
+                for: Composer.docTitleChangedNotification)) { _ in
+                store.load()
+            }
             // Settings › Advanced › Library in files: close one library,
             // open the other (PHASE-2-VAULT-APP § 6.1).
             .onChange(of: settings.libraryBackend) { _, backend in

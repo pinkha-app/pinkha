@@ -28,6 +28,19 @@ fn an_image_block_persists_its_file_caption_and_width() {
 }
 
 #[test]
+fn a_free_width_persists_beside_the_nearest_step() {
+    let api = api();
+    let leaf = api.create_leaf("Trip".into()).expect("leaf");
+    let content =
+        json!({"Image": {"file": "a.png", "caption": [], "width": "Medium", "pixels": 400}});
+    api.add_block(leaf.clone(), content.to_string())
+        .expect("image");
+
+    let stored: Value = serde_json::from_str(&api.get_leaf_json(leaf).expect("get")).expect("json");
+    assert_eq!(stored["blocks"][0]["content"], content);
+}
+
+#[test]
 fn a_caption_is_found_by_search() {
     let api = api();
     let leaf = api.create_leaf("Trip".into()).expect("leaf");

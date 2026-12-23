@@ -23,6 +23,19 @@ private struct SelectionTapModifier: ViewModifier {
     }
 }
 
+/// Takes a row's height away without removing it from the list, which would
+/// disturb the drag in progress.
+private struct FoldedRowModifier: ViewModifier {
+    let isFolded: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(height: isFolded ? 0 : nil)
+            .opacity(isFolded ? 0 : 1)
+            .accessibilityHidden(isFolded)
+    }
+}
+
 public extension LeafView {
 
     /// Builds the full row for a block in the List: selection HStack + content + gestures.
@@ -48,10 +61,14 @@ public extension LeafView {
             autoFocusId: $vm.autoFocusId,
             autoFocusOffset: $vm.autoFocusOffset,
             cb: blockCallbacks(for: b),
-            editable: !((vm.locked || editMode == .active) && !b.content.isNavigationTarget),
-            interactive: (!vm.locked && editMode != .active) || b.content.isNavigationTarget
+            ordinal: vm.numberedListOrdinal(of: b),
+            editable: !((vm.locked || isSelecting) && !b.content.isNavigationTarget),
+            // In selection mode every tap selects, whatever the block opens.
+            interactive: !isSelecting && (!vm.locked || b.content.isNavigationTarget),
+            offersMenu: !isSelecting,
+            card: blockCard(b.id)
         ) {
-            if editMode == .active { selectionButton(b.id) }
+            if isSelecting { selectionMark(b) }
         }
         // contentShape + onTapGesture used to be unconditional, which
         // installed an HStack-level tap recogniser that swallowed taps
@@ -59,14 +76,13 @@ public extension LeafView {
         // inside ChildLeafRowView, killing navigation on locked docs).
         // We now only install the tap-to-toggle handler in selection
         // mode, where the behaviour is actually wanted.
-        .modifier(SelectionTapModifier(active: editMode == .active,
+        .modifier(SelectionTapModifier(active: isSelecting,
                                        onTap: {
-            withAnimation(.easeInOut(duration: 0.15)) { toggleSelection(b.id) }
+            toggleSelection(b.id)
         }))
-        // Long-press is now reserved for the row's `.contextMenu`
-        // (Change to / Delete). Reorganize mode is reachable via the
-        // "Select" toolbar button at the top — keeping a competing
-        // long-press here would steal the gesture and block the menu.
+        .modifier(FoldedRowModifier(isFolded: isFolded(b.id)))
+        // No long-press here: outside selection mode it opens the row's
+        // `.contextMenu`, inside it lifts the block (`offersMenu`).
         // Spotlight visuals — the matched block stays sharp while every
         // other block is blurred + dimmed. An optional accent tint
         // behind the focused row is shown only when the user opted into
@@ -90,7 +106,7 @@ public extension LeafView {
             // direction). FFI's `indentBlock` no-ops if the block is
             // already the first child or has no previous sibling, so
             // we don't need to gate the button on hierarchy state.
-            if !vm.locked && editMode != .active {
+            if !vm.locked && !isSelecting {
                 Button {
                     Haptic.tap()
                     vm.indentBlock(id: b.id)
@@ -101,7 +117,7 @@ public extension LeafView {
             }
         }
         .swipeActions(edge: .trailing) {
-            if !vm.locked && editMode != .active {
+            if !vm.locked && !isSelecting {
                 // Destructive primary stays as `.delete` — full-swipe
                 // triggers it (preserves the long-standing UX).
                 Button(role: .destructive) { vm.deleteBlock(id: b.id) } label: {
@@ -163,7 +179,8 @@ public extension LeafView {
                 }()
                 let blockIsEmpty = block.spans.allSatisfy { $0.content.isEmpty }
                 if isListRow && blockIsEmpty && afterSpans.isEmpty {
-                    vm.convertBlockContent(id: block.id, to: .text([]))
+                    vm.convertWhileTyping(id: block.id, TypedConversion(
+                        typed: [], content: .text([]), caret: 0))
                     return
                 }
                 let nextType: NewBlockType
@@ -210,11 +227,21 @@ public extension LeafView {
                 vm.startNavigationRepeat(from: nid, next: true)
             },
             onStopNavigationRepeat: { vm.stopNavigationRepeat() },
-            onLongPressSelection: { selectFromLongPress(block.id) },
             onFocus: { vm.activeBlockId = block.id },
             onToggleDone: { vm.toggleBlockDone(id: block.id) },
             onChangeIcon: { icon in vm.updateBlockIcon(id: block.id, icon: icon) },
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
+            onChangeKind: { kind in vm.editBlocks([block.id], .changeKind(kind: kind)) },
+            onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
+            takesKeyboardOnEntry: vm.keyboardHandoverId == block.id,
+            onSlashCommand: { pick in
+                guard let type = NewBlockType(rawValue: pick.command.id) else { return }
+                vm.applySlashCommand(type, to: block.id, pick: pick)
+                if type == .image || type == .verse {
+                    vm.activeBlockId = block.id
+                    insertBlock(type)
+                }
+            },
             onUndo: { vm.undo() },
             onRedo: { vm.redo() },
             canUndoProvider: { vm.canUndo },

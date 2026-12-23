@@ -36,6 +36,54 @@ struct ReaderModeTests {
         r.deactivate()
         #expect(r.isActive == false)
     }
+
+    // MARK: - #532 : full text that comes and goes with a locked leaf.
+
+    @Test func automatic_full_text_leaves_with_its_leaf() {
+        let r = ReaderMode()
+        r.activateAutomatically(for: "a")
+        #expect(r.isActive)
+        r.leafLeft("a")
+        #expect(!r.isActive)
+        #expect(r.automaticLeafId == nil)
+    }
+
+    /// SwiftUI announces the leaf that arrives before the one that leaves.
+    @Test func the_leaf_that_took_over_keeps_full_text() {
+        let r = ReaderMode()
+        r.activateAutomatically(for: "a")
+        r.activateAutomatically(for: "b")
+        r.leafLeft("a")
+        #expect(r.isActive)
+        r.leafLeft("b")
+        #expect(!r.isActive)
+    }
+
+    @Test func an_unlocked_leaf_brings_the_chrome_back() {
+        let r = ReaderMode()
+        r.activateAutomatically(for: "a")
+        r.unlockedLeafArrived()
+        #expect(!r.isActive)
+    }
+
+    @Test func reader_mode_the_user_chose_stays_theirs() {
+        let r = ReaderMode()
+        r.toggle()
+        r.activateAutomatically(for: "a")
+        r.leafLeft("a")
+        r.unlockedLeafArrived()
+        #expect(r.isActive)
+    }
+
+    @Test func leaving_full_text_by_hand_forgets_the_leaf() {
+        let r = ReaderMode()
+        r.activateAutomatically(for: "a")
+        r.deactivate()
+        #expect(!r.isActive)
+        r.toggle()
+        r.leafLeft("a")
+        #expect(r.isActive)
+    }
 }
 
 @MainActor
@@ -51,6 +99,8 @@ struct AppSettingsReaderTests {
             "pinkha.settings.readerLongPressFingerCount",
             "pinkha.settings.readerHidesStatusBar",
             "pinkha.settings.hidesAccessoryOutsideLibraryRoot",
+            "pinkha.settings.locksLeafOnLeaving",
+            "pinkha.settings.readsLockedLeavesInFullText",
         ]
         for key in keys {
             UserDefaults.standard.removeObject(forKey: key)
@@ -122,5 +172,28 @@ struct AppSettingsReaderTests {
         s.hidesAccessoryOutsideLibraryRoot = true
         s.resetToDefaults()
         #expect(s.hidesAccessoryOutsideLibraryRoot == false)
+    }
+
+    // MARK: - #532 : locked leaves.
+
+    @Test func locked_leaf_settings_are_off_by_default() {
+        clearReaderKeys()
+        let s = AppSettings()
+        #expect(!s.locksLeafOnLeaving)
+        #expect(!s.readsLockedLeavesInFullText)
+    }
+
+    @Test func locked_leaf_settings_round_trip_and_reset() {
+        clearReaderKeys()
+        defer { clearReaderKeys() }
+        let s = AppSettings()
+        s.locksLeafOnLeaving = true
+        s.readsLockedLeavesInFullText = true
+        let reopened = AppSettings()
+        #expect(reopened.locksLeafOnLeaving)
+        #expect(reopened.readsLockedLeavesInFullText)
+        reopened.resetToDefaults()
+        #expect(!reopened.locksLeafOnLeaving)
+        #expect(!reopened.readsLockedLeavesInFullText)
     }
 }

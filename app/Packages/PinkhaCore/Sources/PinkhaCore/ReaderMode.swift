@@ -25,10 +25,17 @@ public final class ReaderMode {
     /// Set from `LeafView.onAppear` / `onChange` / `onDisappear`.
     public var activeLeafColorScheme: ColorScheme? = nil
 
+    /// The locked leaf that brought reader mode on by itself (« Full text
+    /// when locked »); `nil` when the user asked for it. What came by itself
+    /// leaves by itself, with that leaf; what the user asked for stays until
+    /// they say otherwise.
+    public private(set) var automaticLeafId: String?
+
     public init() {}
 
     /// Flips reader mode on / off with a haptic cue.
     public func toggle() {
+        automaticLeafId = nil
         isActive.toggle()
         Haptic.soft()
     }
@@ -36,9 +43,35 @@ public final class ReaderMode {
     /// Forces reader mode off — used by the floating exit button so a
     /// repeated tap doesn't accidentally re-enter the mode.
     public func deactivate() {
+        automaticLeafId = nil
         guard isActive else { return }
         isActive = false
         Haptic.soft()
+    }
+
+    /// A locked leaf is on screen and asks for full text. Silent: the user
+    /// did not touch anything, so there is nothing to confirm by touch.
+    /// Reader mode the user turned on stays theirs.
+    public func activateAutomatically(for leafId: String) {
+        guard !isActive || automaticLeafId != nil else { return }
+        automaticLeafId = leafId
+        isActive = true
+    }
+
+    /// `leafId` left the screen: gives back the chrome it had hidden. Does
+    /// nothing when another leaf has taken over since — SwiftUI announces
+    /// the leaf that arrives before the one that leaves.
+    public func leafLeft(_ leafId: String) {
+        guard automaticLeafId == leafId else { return }
+        automaticLeafId = nil
+        isActive = false
+    }
+
+    /// An unlocked leaf arrived where a locked one had hidden the chrome.
+    public func unlockedLeafArrived() {
+        guard automaticLeafId != nil else { return }
+        automaticLeafId = nil
+        isActive = false
     }
 }
 

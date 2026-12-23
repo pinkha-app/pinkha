@@ -92,11 +92,12 @@ struct ReaderThemePreview: View {
                 .padding(.top, 12)
                 .padding(.bottom, 4)
                 .modifier(LeafBlockRowChrome(margin: typography.pageMargin))
-            ForEach(content.blocks) { block in
+            ForEach(Array(content.blocks.enumerated()), id: \.element.id) { index, block in
                 LeafBlockRow(block: .constant(block),
                              autoFocusId: .constant(nil),
                              autoFocusOffset: .constant(nil),
                              cb: content.callbacks(block),
+                             ordinal: content.blocks.numberedListOrdinal(at: index),
                              editable: content.editable,
                              interactive: false) { EmptyView() }
             }

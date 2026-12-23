@@ -362,12 +362,26 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
 
 fn blocks_to_markdown(
     blocks: &[Block],
-    depth: usize,
+    indent: &str,
     title_of_leaf: &dyn Fn(Uuid) -> Option<String>,
     out: &mut Vec<String>,
 ) {
-    let indent = "  ".repeat(depth);
+    // The item's place in its list, back to 0 whenever another block comes
+    // between: a list is a run of numbered siblings.
+    let mut ordinal = 0;
     for block in blocks {
+        ordinal = match block.content {
+            BlockContent::NumberedListItem(_) => ordinal + 1,
+            _ => 0,
+        };
+        // Markdown nests a block under a list item only past its marker:
+        // two columns after `- `, three after `1. `.
+        let child_indent = match block.content {
+            BlockContent::NumberedListItem(_) => {
+                format!("{indent}{}", " ".repeat(format!("{ordinal}. ").len()))
+            }
+            _ => format!("{indent}  "),
+        };
         let line = match &block.content {
             BlockContent::Text(runs) => format!("{indent}{}", runs_to_markdown(runs)),
             BlockContent::Heading { text, level } => {
@@ -393,7 +407,7 @@ fn blocks_to_markdown(
             }
             BlockContent::BulletedListItem(runs) => format!("{indent}- {}", runs_to_markdown(runs)),
             BlockContent::NumberedListItem(runs) => {
-                format!("{indent}1. {}", runs_to_markdown(runs))
+                format!("{indent}{ordinal}. {}", runs_to_markdown(runs))
             }
             BlockContent::Code { language, text } => format!("```{language}\n{text}\n```"),
             // Markdown cannot carry a local file: the caption stands in.
@@ -411,7 +425,7 @@ fn blocks_to_markdown(
             BlockContent::Embed { url } if url.starts_with("pinkha://") => continue,
             BlockContent::Embed { url } => format!("{indent}{url}"),
             BlockContent::Verse { reference, passage } => {
-                match verse_to_markdown(reference, passage.as_ref(), &indent) {
+                match verse_to_markdown(reference, passage.as_ref(), indent) {
                     Some(quote) => quote,
                     None => continue,
                 }
@@ -421,7 +435,7 @@ fn blocks_to_markdown(
             BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
         };
         out.push(line);
-        blocks_to_markdown(&block.children, depth + 1, title_of_leaf, out);
+        blocks_to_markdown(&block.children, &child_indent, title_of_leaf, out);
     }
 }
 
@@ -455,7 +469,7 @@ pub fn leaf_to_markdown(leaf: &Leaf, title_of_leaf: &dyn Fn(Uuid) -> Option<Stri
     if !title.trim().is_empty() {
         lines.push(format!("# {title}"));
     }
-    blocks_to_markdown(&leaf.blocks, 0, title_of_leaf, &mut lines);
+    blocks_to_markdown(&leaf.blocks, "", title_of_leaf, &mut lines);
     let mut text = lines.join("\n\n");
     text.push('\n');
     text
@@ -518,6 +532,25 @@ mod tests {
         assert_eq!(
             md,
             "# Title\n\n## Part\n\n**bold** and [site](https://example.com)\n\n- [x] done\n\n- item\n\n> 💡 tip\n\n```rust\nfn main() {}\n```\n\n---\n"
+        );
+    }
+
+    #[test]
+    fn markdown_numbers_each_list_and_nests_under_its_item() {
+        let numbered = |text: &str| block(BlockContent::NumberedListItem(vec![run(text, vec![])]));
+        let mut parent = numbered("two");
+        parent.children = vec![numbered("inner one"), numbered("inner two")];
+        let mut leaf = Leaf::new(vec![]);
+        leaf.blocks = vec![
+            numbered("one"),
+            parent,
+            numbered("three"),
+            block(BlockContent::Text(vec![run("between", vec![])])),
+            numbered("again"),
+        ];
+        assert_eq!(
+            leaf_to_markdown(&leaf, &|_| None),
+            "1. one\n\n2. two\n\n   1. inner one\n\n   2. inner two\n\n3. three\n\nbetween\n\n1. again\n"
         );
     }
 

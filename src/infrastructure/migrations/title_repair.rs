@@ -1,10 +1,13 @@
-//! v21 (#543): gives leaves back the part of their title the old inline
+//! v21 (#543) and v22 (#542): the title a leaf shares with its row.
+//!
+//! v21 gives leaves back the part of their title the old inline
 //! parser dropped.
 //!
 //! A leaf titled `Word [x] rest` was stored as `Word  rest`. When the leaf
 //! is a row of a book, the row's Title cell was stored without going through
 //! the parser and still holds the whole name: the only surviving copy. It
-//! must be read before anything copies the leaf's title over the row's.
+//! must be read before anything copies the leaf's title over the row's, which
+//! is what v22 does.
 
 use rusqlite::Connection;
 use uuid::Uuid;
@@ -40,22 +43,10 @@ fn joined(runs: &[InlineText]) -> Vec<InlineText> {
     out
 }
 
-/// Restores every damaged title from its row. A blob that does not parse is
-/// left alone rather than failing the opening of the whole library. The
-/// leaf's `updated_at` stays: this is not an edit.
+/// Restores every damaged title from its row. The leaf's `updated_at` stays:
+/// this is not an edit.
 pub(super) fn restore_titles_from_rows(conn: &Connection) -> Result<(), PinkhaError> {
-    let db = |e: rusqlite::Error| PinkhaError::Db(e.to_string());
-    let blobs: Vec<String> = {
-        let mut stmt = conn.prepare("SELECT data FROM books").map_err(db)?;
-        stmt.query_map([], |row| row.get(0))
-            .map_err(db)?
-            .collect::<Result<_, _>>()
-            .map_err(db)?
-    };
-    for book in blobs
-        .iter()
-        .filter_map(|data| serde_json::from_str::<Book>(data).ok())
-    {
+    for (_, book) in stored_books(conn)? {
         for entry in &book.entries {
             if let (Some(leaf), Some(name)) = (book.row_leaf(entry), book.row_title(entry)) {
                 restore_title(conn, leaf, &plain(name))?;
@@ -65,17 +56,51 @@ pub(super) fn restore_titles_from_rows(conn: &Connection) -> Result<(), PinkhaEr
     Ok(())
 }
 
-fn restore_title(conn: &Connection, leaf: Uuid, row_name: &str) -> Result<(), PinkhaError> {
-    let stored: Option<String> = conn
+fn stored_title(conn: &Connection, leaf: Uuid) -> Option<Vec<InlineText>> {
+    let json: Option<String> = conn
         .query_row(
             "SELECT json_extract(data, '$.title') FROM leaves WHERE id = ?1",
             [leaf.to_string()],
             |row| row.get(0),
         )
         .unwrap_or(None);
-    let Some(title) = stored
-        .and_then(|json| serde_json::from_str::<Vec<InlineText>>(&json).ok())
-        .and_then(|leaf_title| undamaged_title(row_name, &leaf_title))
+    serde_json::from_str(&json?).ok()
+}
+
+/// Copies each leaf's title into the rows bound to it. The book's
+/// `updated_at` stays: this is not an edit.
+pub(super) fn copy_titles_to_rows(conn: &Connection) -> Result<(), PinkhaError> {
+    for (id, mut book) in stored_books(conn)? {
+        if book.adopt_leaf_titles(|leaf| stored_title(conn, leaf)) {
+            conn.execute(
+                "UPDATE books SET data = ?1 WHERE id = ?2",
+                rusqlite::params![serde_json::to_string(&book)?, id],
+            )
+            .map_err(|e| PinkhaError::Db(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Every book, composted ones included. A blob that does not parse is left
+/// alone rather than failing the opening of the whole library.
+fn stored_books(conn: &Connection) -> Result<Vec<(String, Book)>, PinkhaError> {
+    let db = |e: rusqlite::Error| PinkhaError::Db(e.to_string());
+    let mut stmt = conn.prepare("SELECT id, data FROM books").map_err(db)?;
+    let rows: Vec<(String, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(db)?
+        .collect::<Result<_, _>>()
+        .map_err(db)?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, data)| Some((id, serde_json::from_str(&data).ok()?)))
+        .collect())
+}
+
+fn restore_title(conn: &Connection, leaf: Uuid, row_name: &str) -> Result<(), PinkhaError> {
+    let Some(title) =
+        stored_title(conn, leaf).and_then(|leaf_title| undamaged_title(row_name, &leaf_title))
     else {
         return Ok(());
     };
@@ -347,7 +372,7 @@ mod tests {
     }
 
     #[test]
-    fn v21_restores_cut_titles_once_and_leaves_renames_alone() {
+    fn v21_restores_cut_titles_once_then_v22_names_the_rows() {
         let mut conn = Connection::open_in_memory().expect("open");
         apply_migrations(&mut conn).expect("initial");
 
@@ -397,6 +422,17 @@ mod tests {
             assert_eq!(runs, [run(whole)]);
             assert_eq!(updated, "before", "a repair is not an edit");
         }
+
+        // v22: the row of the renamed leaf now has the leaf's name; the
+        // restored titles were read before being copied over.
+        let names = |conn: &Connection| -> Vec<String> {
+            let (_, book) = stored_books(conn).expect("books").remove(0);
+            book.entries
+                .iter()
+                .map(|e| plain(book.row_title(e).expect("name")))
+                .collect()
+        };
+        assert_eq!(names(&conn), ["Word [x] rest", "Page [y]", "A new name"]);
 
         // Once only: a leaf later named like a cut title keeps that name.
         restore_title(&conn, cut, "unrelated").expect("no-op");

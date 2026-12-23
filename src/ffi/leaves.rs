@@ -4,7 +4,7 @@ use crate::application::use_cases;
 use crate::domain::leaf::BlockContent;
 
 use super::types::{
-    BlockSearchHitFfi, BookMetaFfi, LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, ShelfMetaFfi,
+    BlockSearchHitFfi, BookMetaFfi, LeafBookContextFfi, LeafMetaFfi, ShelfMetaFfi,
     book_meta_to_ffi, leaf_meta_to_ffi, shelf_meta_to_ffi,
 };
 use super::validation::{get_block_id, parse_json, parse_uuid, parse_uuids, validate_string};
@@ -61,12 +61,13 @@ impl PinkhaApi {
         Ok(count)
     }
 
-    /// Replaces the leaf title with a plain-text string parsed into inline spans.
+    /// Replaces the leaf title with a plain-text string parsed into inline
+    /// spans. The rows bound to the leaf follow (#542).
     pub fn update_leaf_title(&self, id: String, new_title: String) -> Result<(), PinkhaError> {
         validate_string(&new_title, "new_title")?;
         let uuid = parse_uuid(&id)?;
         self.edit_leaf(uuid, |uow| {
-            use_cases::update_leaf_title(uow, uuid, &new_title)
+            use_cases::update_leaf_title_with_rows(uow, uuid, &new_title)
         })
     }
 
@@ -523,17 +524,20 @@ impl PinkhaApi {
     ) -> Result<Option<LeafBookContextFfi>, PinkhaError> {
         let uuid = parse_uuid(&leaf_id)?;
         let context = use_cases::leaf_book_context(&self.uow(), uuid).map_err(PinkhaError::from)?;
-        Ok(context.map(|c| LeafBookContextFfi {
-            book_id: c.book_id.to_string(),
-            stops: c
-                .stops
-                .into_iter()
-                .map(|s| LeafPageStopFfi {
-                    leaf_id: s.leaf_id.to_string(),
-                    title: s.title,
-                })
-                .collect(),
-            index: u32::try_from(c.index).unwrap_or(u32::MAX),
-        }))
+        Ok(context.map(Into::into))
+    }
+
+    /// [`Self::leaf_book_context`] in the book a page turn just crossed
+    /// into. `None` when that book does not bind the leaf.
+    pub fn leaf_context_in_book(
+        &self,
+        leaf_id: String,
+        book_id: String,
+    ) -> Result<Option<LeafBookContextFfi>, PinkhaError> {
+        let leaf = parse_uuid(&leaf_id)?;
+        let book = parse_uuid(&book_id)?;
+        let context =
+            use_cases::leaf_context_in_book(&self.uow(), leaf, book).map_err(PinkhaError::from)?;
+        Ok(context.map(Into::into))
     }
 }

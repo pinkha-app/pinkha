@@ -168,12 +168,8 @@ public struct BookHeaderView: View {
 
     @ViewBuilder
     private var coverMenuContent: some View {
-        Button { photosPickerOpen = true } label: {
-            Label("Choose from Photos", systemImage: "photo.on.rectangle")
-        }
-        Button { filePickerOpen = true } label: {
-            Label("Choose a file", systemImage: "shelf")
-        }
+        CoverSourceButtons(onPhotos: { photosPickerOpen = true },
+                           onFiles: { filePickerOpen = true })
         Divider()
         ForEach(CoverPreset.all) { preset in
             Button(preset.label) { vm.saveCover(preset.id) }

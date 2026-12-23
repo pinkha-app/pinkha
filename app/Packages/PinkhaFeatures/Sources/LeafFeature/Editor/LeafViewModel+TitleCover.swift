@@ -186,13 +186,30 @@ public extension LeafViewModel {
         } catch { report(error) }
     }
 
+    /// Locks the leaf because the user left it (« Lock a leaf when leaving
+    /// it »).
+    ///
+    /// What was typed is written first, and the lock waits if it could not
+    /// be: a refused save must be met by an editor the user can still act
+    /// in. A leaf already locked is not written again. Not an undo step —
+    /// nobody did it, and ↩︎ should bring back the last edit, not the lock.
+    func lockOnLeaving() {
+        guard !locked else { return }
+        flushAllBursts()
+        saveTitle()
+        guard conflict == nil, errorMessage == nil else { return }
+        do {
+            try api.updateLeafLocked(id: leafId, locked: true)
+            locked = true
+        } catch { report(error) }
+    }
+
     /// Stores a picked cover — re-encoded and without its location, off
     /// the main thread (`CoverImageStorage.save`) — then points the leaf at it.
     func saveCoverImage(data: Data, fileExtension: String = "jpg") async {
-        let leafId = leafId
         do {
             let name = try await Task.detached(priority: .userInitiated) {
-                try Self.writeCoverImage(data: data, leafId: leafId, fileExtension: fileExtension)
+                try Self.writeCoverImage(data: data, fileExtension: fileExtension)
             }.value
             saveCover(name)
         } catch { report(error) }
@@ -209,10 +226,12 @@ public extension LeafViewModel {
         } catch { report(error) }
     }
 
-    /// The file is named after the leaf; its extension follows the bytes
-    /// once prepared (a HEIC lands as `<leafId>.jpg`).
-    nonisolated static func writeCoverImage(data: Data, leafId: String, fileExtension: String) throws -> String {
-        try CoverImageStorage.save(data, baseName: leafId, fileExtension: fileExtension)
+    /// Every cover gets a name of its own, as a book's does. Named after the
+    /// leaf, a second photo overwrote the first under the same name: the leaf
+    /// saw no change and kept showing the old one, and undo had nothing to
+    /// go back to. The extension follows the bytes (a HEIC lands as `.jpg`).
+    nonisolated static func writeCoverImage(data: Data, fileExtension: String) throws -> String {
+        try CoverImageStorage.save(data, baseName: UUID().uuidString.lowercased(), fileExtension: fileExtension)
     }
 
     /// Storage directory for cover images. Accessible by `LeafDecorView`.
