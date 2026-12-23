@@ -245,8 +245,11 @@ public final class DiagramRenderer: NSObject {
         return String(decoding: source as Data, as: UTF8.self)
     }
 
+    /// Shipped by the app target (`app/Resources/Diagrams`), not by this
+    /// package: Xcode tracks the app's files one by one, but can keep an old
+    /// copy of a package's bundle, without the files added since.
     nonisolated private static func resource(_ name: String, _ type: String) -> Data? {
-        Bundle.module.url(forResource: name, withExtension: type).flatMap { try? Data(contentsOf: $0) }
+        Bundle.main.url(forResource: name, withExtension: type).flatMap { try? Data(contentsOf: $0) }
     }
 }
 

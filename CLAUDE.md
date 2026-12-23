@@ -712,6 +712,11 @@ section, et ne peut que monter.
   Monter de version : recompresser `dist/mermaid.min.js` par `xz -9e`, changer
   l'empreinte dans `DiagramIntegrationTests`, regarder un diagramme de chaque
   sorte en sombre.
+  Ses fichiers vivent dans `app/Resources/Diagrams`, pas dans le paquet : le
+  2026-12-23, la CI a gardé dans l'app une copie du matin du bundle de
+  `LeafFeature`, sans eux, et aucun diagramme ne se dessinait. Rien, dans le
+  plan de Xcode, ne lui fait relire ce bundle après l'écriture du paquet. Les
+  fichiers de la cible app, eux, sont suivis un par un.
 - **Un commentaire ne sort jamais** : toute sortie nouvelle (page, partage,
   export pour quelqu'un d'autre) part de `domain::aside::without_comments` ou
   `for_a_reader`, jamais de la feuille elle-même. Dans l'éditeur, sa marque est
