@@ -170,9 +170,21 @@ public enum BlockContentFfi: Codable, Equatable {
         }
     }
 
+    /// Whether Rust's `edit_blocks` can give the block another type and keep
+    /// all of its text. Only decides what the menu offers: Rust leaves any
+    /// other block as it is.
+    public var canChangeKind: Bool {
+        switch self {
+        case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem, .code:
+            return true
+        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .raw, .unknown:
+            return false
+        }
+    }
+
     /// `true` for content the editor must show but never rewrite: Markdown
-    /// kept byte for byte, and variants this build does not know. "Change
-    /// to" and text edits are withheld from these blocks.
+    /// kept byte for byte, and variants this build does not know. Text edits
+    /// are withheld from these blocks.
     public var isPreservedVerbatim: Bool {
         switch self {
         case .raw, .unknown: return true

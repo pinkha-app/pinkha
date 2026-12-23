@@ -335,7 +335,7 @@ Moteur type Notion (défini dans pinkha, pas dans chaqaq) :
 - `get_leaf_meta(id)` — méta légère sans l'arbre de blocs (icône/cover/titre)
 
 ### `infrastructure/migrations.rs`
-Migrations **écrites à la main** (le crate `rusqlite_migration` est déclaré dans Cargo.toml mais jamais importé). `apply_leaf_migrations` / `apply_book_migrations` délèguent toutes deux à `apply_migrations`, qui s'exécute en entier à chaque ouverture de store — donc 3× par démarrage à froid. Chaque évolution = un `add_column_if_missing` / `CREATE INDEX IF NOT EXISTS` de plus, suivi d'un bump de `PRAGMA user_version` (20 aujourd'hui). Tout doit donc rester idempotent — ou, pour une réparation qui décode chaque Book (v20), être gardé par la version lue **à l'ouverture** (`opened_at`), puisque chaque bloc relève la version en passant.
+Migrations **écrites à la main** (le crate `rusqlite_migration` est déclaré dans Cargo.toml mais jamais importé). `apply_leaf_migrations` / `apply_book_migrations` délèguent toutes deux à `apply_migrations`, qui s'exécute en entier à chaque ouverture de store — donc 3× par démarrage à froid. Chaque évolution = un `add_column_if_missing` / `CREATE INDEX IF NOT EXISTS` de plus, suivi d'un bump de `PRAGMA user_version` (22 aujourd'hui). Tout doit donc rester idempotent — ou, pour une réparation qui décode chaque Book (v20, v21, v22 — dans cet ordre), être gardé par la version lue **à l'ouverture** (`opened_at`), puisque chaque bloc relève la version en passant.
 
 ### `infrastructure/sqlite_leaf_store.rs` + `sqlite_book_store.rs`
 Stockage SQLite local-first. Schéma : leaf-as-JSON dans une colonne `data`, avec colonnes indexées (`title_text`, `title_json`, `cover`) pour `list()` rapide sans désérialiser les blocs.
@@ -385,7 +385,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - Inits publics memberwise pour `InlineTextFfi`, `BlockFfi`, `PropertyFfi` (auto-synth Swift = internal pour structs publics).
 - Helpers sur `BlockContentFfi` : `plainText`, `spansOrEmpty`, `isTodo`, `doneTodo`, `withText`, `withSpans`, `toAttributedString`.
 - **Décodage tolérant aux variantes futures** : une variante inconnue de `BlockContentFfi` ou d'`InlineStyleFfi` se décode en `.unknown(JSONValueFfi)`, qui garde le JSON d'origine et le réécrit tel quel — une variante ajoutée côté Rust ne rend plus jamais une leaf illisible. Seule une valeur qui n'a pas la forme d'une variante serde (`{}`, un nombre, un objet à plusieurs clés) lève encore. Les entiers restent entiers (`Int64`/`UInt64`), jamais arrondis par `Double`.
-- **`.raw(markdown:)` / `InlineStyleFfi.raw`** (Markdown que Pinkha n'interprète pas, venu d'un vault) : bloc rendu en lecture seule, monospace, étiqueté « Markdown » (`RawBlockRowView`) ; « Change to » et la fusion par retour arrière lui sont retirés (`isPreservedVerbatim`), pour que ses octets repartent intacts. Une portion inline `.raw` s'affiche en monospace et survit à l'aller-retour `NSAttributedString` par `.pinkhaRaw` ; les styles inconnus, par `.pinkhaUnknownStyles`.
+- **`.raw(markdown:)` / `InlineStyleFfi.raw`** (Markdown que Pinkha n'interprète pas, venu d'un vault) : bloc rendu en lecture seule, monospace, étiqueté « Markdown » (`RawBlockRowView`) ; « Change to » (`canChangeKind`) et la fusion par retour arrière (`isPreservedVerbatim`) lui sont retirés, pour que ses octets repartent intacts. Une portion inline `.raw` s'affiche en monospace et survit à l'aller-retour `NSAttributedString` par `.pinkhaRaw` ; les styles inconnus, par `.pinkhaUnknownStyles`.
 
 **RichTextEditor** (`PinkhaRichText`) :
 - `ExpandingTextView : UITextView` — hauteur auto via `intrinsicContentSize`, hooks pour Shift+Enter et toggles bold/italic/underline (clavier hardware).
@@ -610,6 +610,23 @@ LeafView+Selection · BlockSelectionBar   mode, cartes, barre d'actions, glisser
 > tour de boucle suivant.
 
 `--ui-test-every-block` sème un bloc de chaque sorte, listes imbriquées en tête.
+
+**« Change to » d'un seul bloc passe par la même action** (`edit_blocks`,
+`NewBlockType.convertible` pour les deux menus). Il reconstruisait le bloc
+depuis ses spans, qu'un bloc de code, un embed ou un lien de sous-page n'a
+pas : le contenu partait. `BlockContentFfi.canChangeKind` ne décide que de ce
+que le menu montre ; un test vérifie qu'il dit la même chose que Rust. Le
+séparateur n'y est plus (il effaçait le texte) : `/` ou `---`. « Convert to
+embed » n'est offert que si le bloc **est** un lien, rien d'autre.
+
+**Un verrou pose fin au mode** : « verrouiller en quittant » (#532) peut
+verrouiller la leaf depuis l'arrière-plan, blocs encore choisis. Hors du mode,
+la poignée d'une image et le bord qui tourne la page se touchent presque (4 pt
+de recouvrement, la poignée gagne) ; dans le mode, ni l'une ni l'autre ne
+répond. `EditorGesturesTogetherUITests` garde ces rencontres.
+
+Tout bloc neuf — frappe, image, verset — s'insère par
+`LeafViewModel.insertNewBlock` : même place à l'écran et dans l'arbre de Rust.
 
 ### La leaf et l'aperçu « Customize Theme » : une seule mise en page
 

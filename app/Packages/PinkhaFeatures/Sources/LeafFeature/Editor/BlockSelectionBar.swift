@@ -4,28 +4,6 @@ import PinkhaFFI
 
 // ── Actions on the selected blocks ────────────────────────────────────────────
 
-/// A block type the bar offers, with the look `NewBlockType` gives it in every
-/// other menu. A divider holds no text, so it is not one of them.
-private struct SelectableKind: Identifiable {
-    let kind: BlockKindFfi
-    let type: NewBlockType
-    var id: String { type.id }
-
-    static var all: [SelectableKind] {
-        [
-            SelectableKind(kind: .text, type: .text),
-            SelectableKind(kind: .heading1, type: .title1),
-            SelectableKind(kind: .heading2, type: .title2),
-            SelectableKind(kind: .heading3, type: .title3),
-            SelectableKind(kind: .quote, type: .quote),
-            SelectableKind(kind: .callout, type: .callout),
-            SelectableKind(kind: .todo, type: .todo),
-            SelectableKind(kind: .bulleted, type: .bulleted),
-            SelectableKind(kind: .numbered, type: .numbered),
-        ]
-    }
-}
-
 /// The glass capsule shown at the bottom of a leaf in selection mode. Without
 /// a selection it says what to do; with one, it holds the actions.
 struct BlockSelectionBar: View {
@@ -67,9 +45,11 @@ struct BlockSelectionBar: View {
     private var actions: some View {
         HStack(spacing: 0) {
             Menu {
-                ForEach(SelectableKind.all) { option in
-                    Button { onAction(.changeKind(kind: option.kind)) } label: {
-                        menuLabel(option.type.displayName, image: BlockRowView.neutralIcon(option.type.icone))
+                ForEach(NewBlockType.convertible) { type in
+                    Button {
+                        if let kind = type.blockKind { onAction(.changeKind(kind: kind)) }
+                    } label: {
+                        menuLabel(type.displayName, image: BlockRowView.neutralIcon(type.icone))
                     }
                 }
             } label: { icon("arrow.triangle.2.circlepath") }

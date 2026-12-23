@@ -29,24 +29,32 @@ public extension LeafViewModel {
             // Verses come with a passage: `addVerse(_:afterId:)`.
             case .verse:    return nil
             }
-            let newId = UUID().uuidString.lowercased()
-            let slot = insertionSlot(afterId: afterId, atStart: atStart)
-            let newBlock = EditableBlock(id: newId, content: content, spans: initialSpans, done: false,
-                                         depth: slot.depth)
-            let data = try JSONEncoder().encode(Self.blockTree(from: [newBlock]))
-            try api.insertBlockTree(leafId: leafId, blockJson: String(decoding: data, as: UTF8.self),
-                                    parentId: slot.parentId, index: UInt32(slot.siblingIndex))
-            blocks.insert(newBlock, at: slot.row)
-            blockSnapshots[newId] = snapshotOf(newBlock)
+            let newId = try insertNewBlock(content, spans: initialSpans, afterId: afterId, atStart: atStart)
             autoFocusOffset = 0
             autoFocusId = newId
-            // Undo: delete the just-created block. deleteBlock auto-registers the redo (reinsertion).
-            undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
             return newId
         } catch {
             report(error)
             return nil
         }
+    }
+
+    /// Saves a new block and shows it, in the same place in both. Its undo
+    /// deletes it (and `deleteBlock` registers the redo).
+    @discardableResult
+    internal func insertNewBlock(_ content: BlockContentFfi, spans: [InlineTextFfi] = [],
+                                 afterId: String?, atStart: Bool = false) throws -> String {
+        let newId = UUID().uuidString.lowercased()
+        let slot = insertionSlot(afterId: afterId, atStart: atStart)
+        let newBlock = EditableBlock(id: newId, content: content, spans: spans, done: false,
+                                     depth: slot.depth)
+        let data = try JSONEncoder().encode(Self.blockTree(from: [newBlock]))
+        try api.insertBlockTree(leafId: leafId, blockJson: String(decoding: data, as: UTF8.self),
+                                parentId: slot.parentId, index: UInt32(slot.siblingIndex))
+        blocks.insert(newBlock, at: slot.row)
+        blockSnapshots[newId] = snapshotOf(newBlock)
+        undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
+        return newId
     }
 
     /// Where a new block goes, in the rows and in the tree Rust keeps.
@@ -80,19 +88,7 @@ public extension LeafViewModel {
                 let prepared = try VaultImageEncoder.prepare(picked.data, fileExtension: picked.fileExtension)
                 return try ImageStorage.save(prepared.data, fileExtension: prepared.fileExtension)
             }.value
-            let content = BlockContentFfi.image(file: file, caption: [], width: .full)
-            let data = try JSONEncoder().encode(content)
-            let newId = try api.addBlock(leafId: leafId,
-                                         blockContentJson: String(decoding: data, as: UTF8.self))
-            let newBlock = EditableBlock(id: newId, content: content, spans: [], done: false)
-            if let afterId, let idx = blocks.firstIndex(where: { $0.id == afterId }) {
-                blocks.insert(newBlock, at: idx + 1)
-                try? api.reorderBlocks(leafId: leafId, order: blocks.map(\.id))
-            } else {
-                blocks.append(newBlock)
-            }
-            blockSnapshots[newId] = snapshotOf(newBlock)
-            undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
+            try insertNewBlock(.image(file: file, caption: [], width: .full), afterId: afterId)
         } catch { report(error) }
     }
 

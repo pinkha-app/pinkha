@@ -231,6 +231,7 @@ public extension LeafView {
             onToggleDone: { vm.toggleBlockDone(id: block.id) },
             onChangeIcon: { icon in vm.updateBlockIcon(id: block.id, icon: icon) },
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
+            onChangeKind: { kind in vm.editBlocks([block.id], .changeKind(kind: kind)) },
             onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
             takesKeyboardOnEntry: vm.keyboardHandoverId == block.id,
             onSlashCommand: { pick in

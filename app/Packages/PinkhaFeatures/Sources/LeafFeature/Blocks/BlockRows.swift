@@ -60,6 +60,8 @@ public struct BlockCallbacks {
     public var onToggleDone: (() -> Void)? = nil
     public var onChangeIcon: ((String) -> Void)? = nil
     public var onConvertContent: ((BlockContentFfi) -> Void)? = nil
+    /// "Change to" in the block's menu. Rust decides what the block keeps.
+    public var onChangeKind: ((BlockKindFfi) -> Void)? = nil
     /// A conversion triggered by typing in the block (markdown shortcut,
     /// auto-embed): unlike `onConvertContent`, the caret must survive it.
     public var onConvertTyped: ((TypedConversion) -> Void)? = nil
@@ -203,9 +205,8 @@ public struct BlockTextEditor: View {
 // ── Block content factory ─────────────────────────────────────────────────────
 
 /// Builds a `BlockContentFfi` for the given `NewBlockType`, carrying
-/// over the supplied spans (inline text + styles) so a "Change to"
-/// conversion keeps what the user already wrote. `.divider` ignores
-/// the spans by definition.
+/// over the supplied spans (inline text + styles), so a `/` command keeps
+/// what is written around it. `.divider` ignores the spans by definition.
 func blockContent(for type: NewBlockType,
                   preserving spans: [InlineTextFfi]) -> BlockContentFfi {
     switch type {
@@ -219,25 +220,23 @@ func blockContent(for type: NewBlockType,
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
     case .divider:  return .divider
-    // Not offered in "Change to" (`NewBlockType.convertible`): an image
-    // needs a file. Keep the text if it is ever reached.
+    // `applySlashCommand` never comes here with these two: an image needs a
+    // file. Keep the text if it is ever reached.
     case .image:    return .text(spans)
     // Same: a verse needs a passage, chosen in its own sheet.
     case .verse:    return .text(spans)
     }
 }
 
-/// Walks the block's spans looking for a URL we can promote to a
-/// `.embed` card : either an inline `.link(...)` style, or — when no
-/// link style is present — the block's plain text if it parses as a
-/// single URL. Returns `nil` when there's nothing embeddable.
+/// The URL a block is made of, which an `.embed` card can stand for: a link
+/// that covers all of its text, or a bare URL. `nil` when the card would
+/// replace anything else — a sentence around the link, a captioned picture.
 func extractEmbedURL(from block: EditableBlock) -> String? {
-    for span in block.spans {
-        for style in span.styles {
-            if case .link(let url) = style, !url.isEmpty {
-                return url
-            }
-        }
+    guard block.content.canChangeKind else { return nil }
+    let words = block.spans.filter { !$0.content.allSatisfy(\.isWhitespace) }
+    let links = Set(words.map(\.linkURL))
+    if links.count == 1, let link = links.first, let url = link {
+        return url.hasPrefix("pinkha://") ? nil : url
     }
     let plain = block.spans.map(\.content).joined()
         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -252,6 +251,13 @@ func extractEmbedURL(from block: EditableBlock) -> String? {
           let url = match.url
     else { return nil }
     return url.absoluteString
+}
+
+private extension InlineTextFfi {
+    var linkURL: String? {
+        for case .link(let url) in styles where !url.isEmpty { return url }
+        return nil
+    }
 }
 
 // ── Block row dispatcher ──────────────────────────────────────────────────────
@@ -354,10 +360,9 @@ public struct BlockRowView: View {
     @ViewBuilder
     private var menu: some View {
         kindMenu
-        // "Convert to embed" — appears when the block contains
-        // exactly one URL (inline link or plain-text URL). Swaps
-        // the text block for an `.embed` block that renders as
-        // a rich preview card.
+        // "Convert to embed" — appears when the block is one URL and
+        // nothing else (`extractEmbedURL`). Swaps the text block for an
+        // `.embed` block that renders as a rich preview card.
         if let urlForEmbed = extractEmbedURL(from: block) {
             Button {
                 cb.onConvertContent?(.embed(url: urlForEmbed))
@@ -381,20 +386,14 @@ public struct BlockRowView: View {
                 }
             }
         }
-        // "Change to" — convert the existing block to another
-        // type while preserving its inline content (text spans).
-        // Routes through the same FFI as markdown shortcuts.
-        // Withheld from verbatim blocks: they have no spans, so a
-        // conversion would replace their source with an empty block.
-        // From an image or a verse too: the picture or the passage
-        // would be gone, only a caption kept.
-        if !block.content.isPreservedVerbatim && !block.content.isImage && !block.content.isVerse {
+        // "Change to" — the same Rust action as the selection bar's. Offered
+        // only where it does something: a picture, a passage, a link or a
+        // source has no text another type could hold.
+        if block.content.canChangeKind, let onChangeKind = cb.onChangeKind {
             Menu {
                 ForEach(NewBlockType.convertible) { type in
                     Button {
-                        cb.onConvertContent?(
-                            blockContent(for: type, preserving: block.spans)
-                        )
+                        if let kind = type.blockKind { onChangeKind(kind) }
                     } label: {
                         Label {
                             Text(type.displayName)

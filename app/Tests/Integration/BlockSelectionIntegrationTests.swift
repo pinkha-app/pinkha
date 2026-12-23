@@ -122,4 +122,42 @@ struct BlockSelectionIntegrationTests {
         #expect(orphan.errorMessage != nil)
         #expect(vm.blocks == before)
     }
+
+    // MARK: "Change to" from one block's menu
+
+    /// Every kind of block there is, each holding something to lose.
+    private static let everyKind: [BlockContentFfi] = {
+        let text = [InlineTextFfi(content: "Kept", styles: [.italic])]
+        return [
+            .text(text), .heading(level: 2, text: text), .quote(icon: "", text: text),
+            .quote(icon: "🌿", text: text), .todo(done: true, text: text),
+            .bulletedListItem(text), .numberedListItem(text), .code(language: "swift", text: "Kept"),
+            .divider, .breadcrumb, .book(id: UUID().uuidString.lowercased()),
+            .leaf(id: UUID().uuidString.lowercased()), .embed(url: "https://example.com"),
+            .image(file: "p.jpg", caption: text, width: .small),
+            .verse(reference: "sample/sample-1?v=1", passage: nil), .raw(markdown: "| Kept |"),
+        ]
+    }()
+
+    /// It used to rebuild the block from its spans, which a code block, an
+    /// embed or a sub-page link does not have: they came out empty.
+    @Test(arguments: everyKind)
+    func changingOneBlockKeepsItsContentOrLeavesItAlone(_ content: BlockContentFfi) throws {
+        let id = try vm.insertNewBlock(content, spans: content.spansOrEmpty, afterId: nil)
+        vm.startNewUndoStep()
+        let before = try #require(vm.blocks.last)
+
+        for type in NewBlockType.convertible {
+            let kind = try #require(type.blockKind)
+            let outcome = try #require(vm.editBlocks([id], .changeKind(kind: kind)))
+            let after = try #require(vm.blocks.last)
+            #expect((outcome.skipped == 0) == content.canChangeKind, "the menu and Rust disagree")
+            if content.canChangeKind {
+                #expect(after.plainText == "Kept")
+            } else {
+                #expect(after == before)
+            }
+            #expect(try saved() == vm.blocks)
+        }
+    }
 }

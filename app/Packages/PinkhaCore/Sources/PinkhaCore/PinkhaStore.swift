@@ -252,13 +252,18 @@ public final class PinkhaStore {
 
     /// Three books to link to one another, not linked yet: « Volume One »,
     /// « Volume Two » and « Volume Three », two leaves each (#545).
+    /// `--ui-test-linked-books` makes the second follow the first.
     private static func seedUITestVolumes(api: PinkhaApi) throws {
-        for number in ["One", "Two", "Three"] {
+        let ids = try ["One", "Two", "Three"].map { number in
             try seedBook("Volume \(number)", leaves: ["\(number) Start", "\(number) End"], api: api)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-linked-books") {
+            try api.linkBooks(firstId: ids[0], secondId: ids[1])
         }
     }
 
-    private static func seedBook(_ title: String, leaves: [String], api: PinkhaApi) throws {
+    @discardableResult
+    private static func seedBook(_ title: String, leaves: [String], api: PinkhaApi) throws -> String {
         let bookId = try api.createBook(title: title)
         let columns = [("Name", "\"Title\""), ("__pinkha_page__", "\"Text\"")]
         for (name, type) in columns {
@@ -271,6 +276,7 @@ public final class PinkhaStore {
         for title in leaves {
             _ = try api.createLeafInBook(bookId: bookId, title: title, valuesJson: "{}")
         }
+        return bookId
     }
 
     /// « Long Leaf » and « Long Covered Leaf », forty paragraphs each, the

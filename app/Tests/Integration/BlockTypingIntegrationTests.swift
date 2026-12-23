@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UIKit
+import PinkhaCore
 import PinkhaFFI
 @testable import LeafFeature
 @testable import Pinkha
@@ -342,5 +343,25 @@ struct NumberedListEditingTests {
         vm.addBlock(type: .numbered, initialSpans: plain("new"), afterId: ids[0])
         #expect(numbers(vm) == ["1.a", "  1.new", "  2.b", "2.c"])
         try expectStoredAsShown(vm)
+    }
+
+    /// A verse or a picture added below a nested item was shown there and
+    /// saved at the root, after the whole list.
+    @Test func aVerseOrAPictureBelowANestedItemStaysThere() async throws {
+        let vm = try makeVM()
+        let ids = try list(["a", "b", "c"], in: vm)
+        vm.indentBlock(id: ids[1])
+        vm.addVerse(.verse(reference: "sample/sample-1?v=1", passage: nil), afterId: ids[1])
+        let pixel = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 2, height: 2)) }
+        await vm.addImage(PickedImage(data: pixel, fileExtension: "png"), afterId: ids[1])
+
+        #expect(vm.blocks.map(\.depth) == [0, 1, 1, 1, 0])
+        #expect(vm.blocks[2].content.isImage && vm.blocks[3].content.isVerse)
+        if case .image(let file, _, _) = vm.blocks[2].content, let url = ImageStorage.url(for: file) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        let reopened = LeafViewModel(leafId: vm.leafId, api: vm.api)
+        reopened.load()
+        #expect(reopened.blocks == vm.blocks)
     }
 }
