@@ -143,7 +143,7 @@ final class BlockTypingUITests: XCTestCase {
         XCTAssertTrue(marker(app, "13."), "the list goes on from there")
     }
 
-    func testAFootnoteIsWrittenAndItsMarkLeadsToIt() {
+    func testAFootnoteIsWrittenFromTheText() {
         let app = openEmptyBlock()
         app.typeText("A claim /footnote")
         app.typeText("\n")
