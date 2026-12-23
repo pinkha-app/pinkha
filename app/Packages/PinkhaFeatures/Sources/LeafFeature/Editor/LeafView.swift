@@ -43,6 +43,9 @@ public struct LeafView: View {
     /// Drives the flush-on-background below.
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.readingSession) var readingSession
+    @Environment(\.dynamicTypeSize) var textSize
+    @State var readingPause = ReadingPause()
     @State var showingBlockPicker = false
     /// The image sources dialog (Photos, camera, Files, paste).
     @State var showingImageInsertion = false
@@ -478,11 +481,11 @@ public struct LeafView: View {
     var blockRows: some View {
         let chrome = LeafBlockRowChrome(margin: ReaderTypographyOverrides(vm.readerSettings).pageMargin)
         if #available(iOS 27.0, *) {
-            ForEach($vm.blocks) { $block in blockListRow($block) }
+            ForEach($vm.blocks) { $block in blockListRow($block).stillWhileSettling(readingPause) }
                 .reorderable()
                 .modifier(chrome)
         } else {
-            ForEach($vm.blocks) { $block in blockListRow($block) }
+            ForEach($vm.blocks) { $block in blockListRow($block).stillWhileSettling(readingPause) }
                 .onMove(perform: moveOnIOS26)
                 .modifier(chrome)
         }
@@ -570,6 +573,16 @@ public struct LeafView: View {
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
             .moveDisabled(true).deleteDisabled(true)
+    }
+
+    /// What the leaf shows as it goes, for its card in Recents.
+    private func photograph(_ list: UICollectionView, _ ruler: ReadingPlaceRuler) {
+        guard let readingSession, let picture = PagePicture.taken(
+            of: list, ruler: ruler, paper: UIColor(leafPaper), isCovered: vm.cover != nil,
+            followsAmbient: ReaderAppearance.parse(vm.readerSettings.themeAppearance) == .ambient)
+        else { return }
+        readingSession.left(vm.leafId, showing: picture, look: PageLook(
+            settings: settings, ambient: ambientLight, width: list.bounds.width, textSize: textSize))
     }
 
     private var offersNewBlock: Bool { !vm.locked && !readerMode.isActive && !isSelecting }
@@ -736,6 +749,14 @@ public struct LeafView: View {
         // exactly when the editor is still on screen for the final
         // frame.
         .background(LeafSnapshotHook(leafId: vm.leafId).frame(width: 0, height: 0))
+        .background(ReadingPlaceHost(
+            vm: vm, session: readingSession, glimpse: glimpse,
+            opensElsewhere: scrollToBlockId != nil,
+            layout: ReadingLayout(theme: effectiveTheme, settings: vm.readerSettings, textSize: textSize),
+            pause: readingPause,
+            onLeaving: photograph
+        ).frame(width: 0, height: 0))
+        .onScrollPhaseChange { _, phase in if phase == .idle { readingPause.note() } }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in
             // Breadcrumb tapped an ancestor. We need to clear
@@ -838,6 +859,7 @@ public struct LeafView: View {
             guard phase != .active else { return }
             vm.flushAllBursts()
             vm.saveTitle()
+            readingPause.note()
             // Not on `.inactive`: that is a glance at the control centre,
             // or a call that is declined.
             if phase == .background { lockIfLeft() }

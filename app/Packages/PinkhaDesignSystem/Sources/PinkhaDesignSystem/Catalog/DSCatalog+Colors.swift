@@ -16,6 +16,7 @@ struct DSCatalogColorsSection: View {
                 }
                 group("Surface (base)") {
                     swatch("pinkhaSurface", .pinkhaSurface)
+                    swatch("pinkhaGround", .pinkhaGround)
                     swatch("pinkhaSurfaceElevated", .pinkhaSurfaceElevated)
                     swatch("pinkhaSurfaceNested", .pinkhaSurfaceNested)
                 }

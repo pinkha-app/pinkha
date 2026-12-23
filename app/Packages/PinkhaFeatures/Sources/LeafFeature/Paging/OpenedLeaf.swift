@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 import PinkhaFFI
 
 /// How a leaf opens: turning the pages of its book, or on its own.
@@ -64,6 +65,8 @@ extension LeafPageOrder {
 /// before `body` — the Rust read happens there, once per opening.
 public struct OpenedLeaf: View {
     @Environment(TabManager.self) private var tabManager
+    @Environment(RecentsModel.self) private var recents: RecentsModel?
+    @Environment(CardPictures.self) private var pictures: CardPictures?
 
     private let leafId: String
     private let api: PinkhaApi
@@ -72,6 +75,7 @@ public struct OpenedLeaf: View {
     private let scrollToBlockId: String?
 
     @State private var memo = OpeningMemo()
+    @State private var session = ReadingSession()
 
     /// - Parameter bookOrder: what the book view the leaf is opened from
     ///   shows; `nil` from anywhere else.
@@ -91,12 +95,16 @@ public struct OpenedLeaf: View {
 
     public var body: some View {
         let vm = tabManager.open(leafId: leafId, api: api)
-        switch memo.opening(leafId: leafId, bookOrder: bookOrder, api: api) {
-        case .paged(let order):
-            LeafPager(startVM: vm, order: order, onDisappear: onDisappear, scrollToBlockId: scrollToBlockId)
-        case .alone:
-            LeafView(vm: vm, onDisappear: onDisappear, scrollToBlockId: scrollToBlockId)
+        let _ = session.attach(recents, pictures: pictures)
+        Group {
+            switch memo.opening(leafId: leafId, bookOrder: bookOrder, api: api) {
+            case .paged(let order):
+                LeafPager(startVM: vm, order: order, onDisappear: onDisappear, scrollToBlockId: scrollToBlockId)
+            case .alone:
+                LeafView(vm: vm, onDisappear: onDisappear, scrollToBlockId: scrollToBlockId)
+            }
         }
+        .environment(\.readingSession, session)
     }
 }
 

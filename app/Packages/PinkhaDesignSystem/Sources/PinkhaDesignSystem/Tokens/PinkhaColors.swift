@@ -38,6 +38,15 @@ public extension Color {
     /// Nested layer — a card *inside* an elevated card.
     static let pinkhaSurfaceNested: Color = Color(uiColor: .tertiarySystemBackground)
 
+    /// The ground under objects that are themselves pages (Recents' cards).
+    /// Darker than `pinkhaSurface` in the dark, so a page of the app's own
+    /// colour still stands out from it.
+    static let pinkhaGround: Color = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0.055, alpha: 1)
+            : UIColor.systemGroupedBackground.resolvedColor(with: traits)
+    })
+
     // MARK: Surface (grouped family — for grouped lists / settings)
     /// Grouped-list root background.
     static let pinkhaGrouped: Color = Color(uiColor: .systemGroupedBackground)
