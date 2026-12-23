@@ -1,5 +1,6 @@
 //! Dictionary types crossing the FFI boundary and their converters.
 
+use crate::application::use_cases::{BookCrossing, BookCrossings, LeafBookContext, PageStop};
 use crate::domain::book::BookMeta;
 use crate::domain::leaf::LeafMeta;
 use crate::domain::shelf::ShelfMeta;
@@ -245,12 +246,67 @@ pub struct LeafPageStopFfi {
     pub title: String,
 }
 
+/// The leaf a page turn lands on when it leaves one book for another.
+#[derive(Debug, Clone)]
+pub struct BookCrossingFfi {
+    pub book_id: String,
+    pub book_title: String,
+    pub stop: LeafPageStopFfi,
+}
+
+/// Where a page turn goes past either end of a book.
+#[derive(Debug, Clone)]
+pub struct BookCrossingsFfi {
+    pub previous: Option<BookCrossingFfi>,
+    pub next: Option<BookCrossingFfi>,
+}
+
 /// The book a leaf pages through, and where the leaf sits in it.
 #[derive(Debug, Clone)]
 pub struct LeafBookContextFfi {
     pub book_id: String,
     pub stops: Vec<LeafPageStopFfi>,
     pub index: u32,
+    pub crossings: BookCrossingsFfi,
+}
+
+impl From<PageStop> for LeafPageStopFfi {
+    fn from(stop: PageStop) -> Self {
+        Self {
+            leaf_id: stop.leaf_id.to_string(),
+            title: stop.title,
+        }
+    }
+}
+
+impl From<BookCrossing> for BookCrossingFfi {
+    fn from(crossing: BookCrossing) -> Self {
+        Self {
+            book_id: crossing.book_id.to_string(),
+            book_title: crossing.book_title,
+            stop: crossing.stop.into(),
+        }
+    }
+}
+
+impl From<BookCrossings> for BookCrossingsFfi {
+    fn from(crossings: BookCrossings) -> Self {
+        Self {
+            previous: crossings.previous.map(Into::into),
+            next: crossings.next.map(Into::into),
+        }
+    }
+}
+
+impl From<LeafBookContext> for LeafBookContextFfi {
+    fn from(context: LeafBookContext) -> Self {
+        Self {
+            book_id: context.book_id.to_string(),
+            stops: context.stops.into_iter().map(Into::into).collect(),
+            index: u32::try_from(context.index).unwrap_or(u32::MAX),
+            crossings: context.crossings.into(),
+        }
+    }
 }
 
 /// One copy in a duplicate group (PRO-236). Dates are RFC 3339.

@@ -9531,6 +9531,176 @@
           }
         }
       }
+    },
+    "Next book": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next book"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livre suivant"
+          }
+        }
+      }
+    },
+    "Previous book": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous book"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livre précédent"
+          }
+        }
+      }
+    },
+    "No book": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No book"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun livre"
+          }
+        }
+      }
+    },
+    "Reading order": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading order"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordre de lecture"
+          }
+        }
+      }
+    },
+    "Turning past the last leaf opens the next book. Turning back from the first leaf opens the previous one. Setting it here also sets it in the other book.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning past the last leaf opens the next book. Turning back from the first leaf opens the previous one. Setting it here also sets it in the other book."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tourner la dernière feuille ouvre le livre suivant. Revenir avant la première ouvre le livre précédent. Le réglage fait ici vaut aussi dans l’autre livre."
+          }
+        }
+      }
+    },
+    "Replace this link?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace this link?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer ce lien ?"
+          }
+        }
+      }
+    },
+    "Replace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer"
+          }
+        }
+      }
+    },
+    "“%@” is followed by “%@” now. That link will be removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” is followed by “%2$@” now. That link will be removed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %1$@ » est suivi de « %2$@ » pour l’instant. Ce lien sera retiré."
+          }
+        }
+      }
+    },
+    "This link would make a loop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link would make a loop"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce lien ferait une boucle"
+          }
+        }
+      }
+    },
+    "“%@” already leads to “%@”: reading on would come back to where it started.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” already leads to “%2$@”: reading on would come back to where it started."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %1$@ » mène déjà à « %2$@ » : la lecture reviendrait à son point de départ."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

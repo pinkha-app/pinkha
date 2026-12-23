@@ -126,12 +126,46 @@ dictionary LeafPageStopFfi {
     string title;
 };
 
+/// The leaf a page turn lands on when it leaves one book for another.
+dictionary BookCrossingFfi {
+    string book_id;
+    string book_title;
+    LeafPageStopFfi stop;
+};
+
+/// Where a page turn goes past either end of a book: the last leaf of the
+/// book before, the first of the book after.
+dictionary BookCrossingsFfi {
+    BookCrossingFfi? previous;
+    BookCrossingFfi? next;
+};
+
 /// The book a leaf pages through: its leaves in its active view's order,
-/// and the position of the asked leaf among them.
+/// the position of the asked leaf among them, and where the ends lead.
 dictionary LeafBookContextFfi {
     string book_id;
     sequence<LeafPageStopFfi> stops;
     u32 index;
+    BookCrossingsFfi crossings;
+};
+
+/// The books read just before and just after one.
+dictionary BookNeighboursFfi {
+    BookMetaFfi? previous;
+    BookMetaFfi? next;
+};
+
+/// « `second` follows `first` », a link that exists now.
+dictionary LinkedBooksFfi {
+    BookMetaFfi first;
+    BookMetaFfi second;
+};
+
+/// What `link_books` would do: refuse, because the books would follow each
+/// other in a loop, or replace the links listed (none when it is empty).
+dictionary BookLinkEffectFfi {
+    boolean loops;
+    sequence<LinkedBooksFfi> replaced;
 };
 
 /// Everything the library screen renders, fetched in one FFI crossing.
@@ -811,6 +845,36 @@ interface PinkhaApi {
     /// A leaf in several books pages through the oldest one.
     [Throws=PinkhaError]
     LeafBookContextFfi? leaf_book_context(string leaf_id);
+
+    /// The same in one given book: the one a page turn just crossed into.
+    /// `null` when that book does not bind the leaf.
+    [Throws=PinkhaError]
+    LeafBookContextFfi? leaf_context_in_book(string leaf_id, string book_id);
+
+    /// Where the page turn goes past either end of a book, for a leaf whose
+    /// page order the book screen already has.
+    [Throws=PinkhaError]
+    BookCrossingsFfi book_crossings(string book_id);
+
+    /// The books linked before and after one, composted ones stepped over.
+    [Throws=PinkhaError]
+    BookNeighboursFfi book_neighbours(string book_id);
+
+    /// What `link_books(first_id, second_id)` would do. Writes nothing.
+    [Throws=PinkhaError]
+    BookLinkEffectFfi book_link_effect(string first_id, string second_id);
+
+    /// Makes `second_id` the next book of `first_id`, which is then its
+    /// previous one. Replaces the links they had on that side; a loop is
+    /// refused.
+    [Throws=PinkhaError]
+    void link_books(string first_id, string second_id);
+
+    [Throws=PinkhaError]
+    void unlink_next_book(string book_id);
+
+    [Throws=PinkhaError]
+    void unlink_previous_book(string book_id);
 
     /// Lists trashed leaves (soft-deleted), most recently deleted first.
     [Throws=PinkhaError]

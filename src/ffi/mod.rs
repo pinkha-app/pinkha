@@ -5,6 +5,7 @@
 //! Method implementations are grouped by domain:
 //! - [`leaves`] — leaves, blocks, search, leaf trash
 //! - [`books`] — books, entries, properties, views, queries
+//! - [`book_chain`] — a book's next and previous book, and crossing to them
 //! - [`books_order`] — the Books tab's sort and manual order
 //! - [`shelves`] — shelves and leaf placement
 //! - [`library`] — cross-domain operations (super search, empty trash)
@@ -16,6 +17,7 @@
 //! - [`vault_backup`] — a vault's snapshots, restore and launch census
 
 mod block_selection;
+mod book_chain;
 mod books;
 mod books_order;
 mod demo;
@@ -35,6 +37,7 @@ pub mod vault_files;
 mod verses;
 
 pub use block_selection::{BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi};
+pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
 pub use migration::{
@@ -48,10 +51,11 @@ pub use publish::{
     PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi, StoredPublication,
 };
 pub use types::{
-    BlockSearchHitFfi, BookMetaFfi, BulkOutcomeFfi, DemoLibraryFfi, DuplicateGroupFfi,
-    DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi, LeafBookContextFfi, LeafMetaFfi,
-    LeafPageStopFfi, LibraryCensusFfi, LibrarySnapshotFfi, NotionDatabaseSummaryFfi,
-    NotionPageSummaryFfi, RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi,
+    BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,
+    DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi,
+    LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi, LibrarySnapshotFfi,
+    NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi, ShelfMetaFfi,
+    SuperSearchResultsFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

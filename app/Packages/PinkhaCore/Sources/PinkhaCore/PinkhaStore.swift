@@ -223,6 +223,9 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-book"), let api {
                 try Self.seedUITestBook(api: api)
             }
+            if isUITest, args.contains("--ui-test-chained-books"), let api {
+                try Self.seedUITestVolumes(api: api)
+            }
             // Books made in the app, the way the author made his (#526).
             if isUITest, args.contains("--ui-test-book-kinds"), let api {
                 try Self.seedUITestBookKinds(api: api)
@@ -244,7 +247,19 @@ public final class PinkhaStore {
     /// Three », shaped like a book made in the app: a Title column and the
     /// hidden page-link column the book views read.
     private static func seedUITestBook(api: PinkhaApi) throws {
-        let bookId = try api.createBook(title: "Seeded Book")
+        try seedBook("Seeded Book", leaves: ["Page One", "Page Two", "Page Three"], api: api)
+    }
+
+    /// Three books to link to one another, not linked yet: « Volume One »,
+    /// « Volume Two » and « Volume Three », two leaves each (#545).
+    private static func seedUITestVolumes(api: PinkhaApi) throws {
+        for number in ["One", "Two", "Three"] {
+            try seedBook("Volume \(number)", leaves: ["\(number) Start", "\(number) End"], api: api)
+        }
+    }
+
+    private static func seedBook(_ title: String, leaves: [String], api: PinkhaApi) throws {
+        let bookId = try api.createBook(title: title)
         let columns = [("Name", "\"Title\""), ("__pinkha_page__", "\"Text\"")]
         for (name, type) in columns {
             let id = UUID().uuidString.lowercased()
@@ -253,7 +268,7 @@ public final class PinkhaStore {
                 propertyJson: "{\"id\":\"\(id)\",\"name\":\"\(name)\",\"type_\":\(type)}")
         }
         // In reading order: the book's default view, unsorted, keeps it.
-        for title in ["Page One", "Page Two", "Page Three"] {
+        for title in leaves {
             _ = try api.createLeafInBook(bookId: bookId, title: title, valuesJson: "{}")
         }
     }

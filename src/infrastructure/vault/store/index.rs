@@ -34,7 +34,10 @@ use super::fs::{Download, EntryKind, FileStat};
 
 /// The version of the index's schema. An index of another version is
 /// rebuilt from the files at opening (PHASE-2-VAULT-APP § 7.1).
-pub const INDEX_VERSION: i32 = 2;
+///
+/// 3: `BookRecord.next_book_id`. An older Pinkha may have indexed a `.base`
+/// whose link another device wrote, and the file has not changed since.
+pub const INDEX_VERSION: i32 = 3;
 
 /// Where an item is: in the library, or in the compost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,6 +195,9 @@ pub struct BookRecord {
     /// `pinkha.order` of the `.base`: the Books tab's manual order.
     #[serde(default)]
     pub manual_order: Option<i32>,
+    /// `pinkha.next_book` of the `.base`: the book read after this one.
+    #[serde(default)]
+    pub next_book_id: Option<Uuid>,
 }
 
 impl BookRecord {

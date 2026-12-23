@@ -107,6 +107,13 @@ pub struct Book {
     /// `.base` in a vault.
     #[serde(default)]
     pub active_view_id: Option<Uuid>,
+    /// The book read after this one (#545): turning past the last leaf opens
+    /// its first. The previous book is never stored, only derived from this
+    /// field (`BookChain`). An id, so it survives the other book being
+    /// renamed. Stored in the JSON blob on SQLite, in `pinkha.next_book` of
+    /// the `.base` in a vault.
+    #[serde(default)]
+    pub next_book_id: Option<Uuid>,
 }
 
 impl Book {
@@ -291,6 +298,7 @@ impl Book {
             notion_id: None,
             manual_order: None,
             active_view_id: None,
+            next_book_id: None,
         }
     }
 

@@ -338,6 +338,7 @@ fn books() -> impl Strategy<Value = Book> {
                 // The last active view travels in `pinkha.active_view`;
                 // half the books remember one.
                 active_view_id: views.last().map(|v| v.id).filter(|_| locked),
+                next_book_id: manual_order.map(|n| Uuid::from_u128(n as u128)),
                 views,
             },
         )
