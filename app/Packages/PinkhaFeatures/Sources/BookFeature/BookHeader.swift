@@ -179,6 +179,7 @@ public struct BookHeaderView: View {
             Button(role: .destructive) { vm.saveCover(nil) } label: {
                 Label("Remove cover", systemImage: "trash")
             }
+            .tint(.red)
         }
     }
 
@@ -199,6 +200,7 @@ public struct BookHeaderView: View {
             Button(role: .destructive) { vm.saveIcon(nil) } label: {
                 Label("Remove icon", systemImage: "trash")
             }
+            .tint(.red)
         }
     }
 

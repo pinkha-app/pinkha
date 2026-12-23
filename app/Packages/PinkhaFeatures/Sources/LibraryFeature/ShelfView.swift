@@ -303,7 +303,7 @@ public struct ShelfView: View {
                 } label: {
                     Label("Remove icon", systemImage: "xmark.circle")
                 }
-                .tint(.primary)
+                .tint(.red)
             }
             Divider()
             Menu {
@@ -428,7 +428,7 @@ public struct ShelfRow: View {
                 } label: {
                     Label("Remove icon", systemImage: "xmark.circle")
                 }
-                .tint(.primary)
+                .tint(.red)
             }
             Divider()
             Menu {

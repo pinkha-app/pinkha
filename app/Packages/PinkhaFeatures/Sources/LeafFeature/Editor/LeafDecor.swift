@@ -132,6 +132,7 @@ public struct LeafDecorView: View {
             Button(role: .destructive) { onCouverture(nil) } label: {
                 Label("Remove cover", systemImage: "trash")
             }
+            .tint(.red)
         }
     }
 
@@ -154,6 +155,7 @@ public struct LeafDecorView: View {
             Button(role: .destructive) { onIcone(nil) } label: {
                 Label("Remove icon", systemImage: "trash")
             }
+            .tint(.red)
         }
     }
 

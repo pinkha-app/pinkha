@@ -220,6 +220,7 @@ public struct CreateLeafSheet: View {
                             } label: {
                                 Label("Remove", systemImage: "trash")
                             }
+                            .tint(.red)
                         }
                     } label: {
                         VStack(spacing: 4) {
