@@ -120,12 +120,14 @@ final class BlockSelectionUITests: XCTestCase {
         XCTAssertEqual(Array(moved.suffix(2)), ["Vegetables", "A detail"])
     }
 
-    /// Held at the bottom edge, the list scrolls under the finger.
+    /// Held at the bottom edge, the list scrolls under the finger. At 0.82
+    /// of the screen the finger was at the limit of UIKit's zone: it scrolled
+    /// or not with the size of the rows.
     func testTheListScrollsWhileABlockIsHeldAtTheEdge() {
         let app = openLeaf()
         enterSelection(app)
         let start = block("Vegetables", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
         start.press(forDuration: 0.8, thenDragTo: edge, withVelocity: .slow, thenHoldForDuration: 3)
         sleep(1)
         attach("after-autoscroll")
