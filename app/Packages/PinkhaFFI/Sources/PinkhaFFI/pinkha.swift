@@ -1306,6 +1306,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      */
     func duplicateBlock(leafId: String, blockId: String) throws  -> String
     
+    /**
+     * Applies one action to several blocks, in one save.
+     */
+    func editBlocks(leafId: String, blockIds: [String], action: BlockSelectionActionFfi) throws  -> BlockSelectionOutcomeFfi
+    
     func emptyTrash() throws  -> UInt32
     
     /**
@@ -1586,6 +1591,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      */
     func moveBlock(leafId: String, blockId: String, newParentId: String?) throws 
     
+    /**
+     * Moves blocks, each with its children, before the row `before_id` of
+     * the leaf read top to bottom; null is the end.
+     */
+    func moveBlocks(leafId: String, blockIds: [String], beforeId: String?) throws  -> BlockSelectionOutcomeFfi
+    
     func moveLeafToShelf(leafId: String, shelfId: String?) throws 
     
     func moveShelfTo(id: String, newParentId: String?) throws 
@@ -1716,6 +1727,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Same for a near group: refuses another title or a drifted text.
      */
     func resolveNearDuplicateLeaves(keepId: String, discardIds: [String]) throws  -> BulkOutcomeFfi
+    
+    /**
+     * Puts back the `previous_blocks_json` of an outcome: undo, then redo.
+     */
+    func restoreBlocks(leafId: String, blocksJson: String) throws  -> BlockSelectionOutcomeFfi
     
     /**
      * Restores a book from the trash.
@@ -2465,6 +2481,21 @@ open func duplicateBlock(leafId: String, blockId: String)throws  -> String  {
 })
 }
     
+    /**
+     * Applies one action to several blocks, in one save.
+     */
+open func editBlocks(leafId: String, blockIds: [String], action: BlockSelectionActionFfi)throws  -> BlockSelectionOutcomeFfi  {
+    return try  FfiConverterTypeBlockSelectionOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_edit_blocks(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterSequenceString.lower(blockIds),
+        FfiConverterTypeBlockSelectionActionFfi_lower(action),uniffiCallStatus
+    )
+})
+}
+    
 open func emptyTrash()throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
@@ -3173,6 +3204,22 @@ open func moveBlock(leafId: String, blockId: String, newParentId: String?)throws
 }
 }
     
+    /**
+     * Moves blocks, each with its children, before the row `before_id` of
+     * the leaf read top to bottom; null is the end.
+     */
+open func moveBlocks(leafId: String, blockIds: [String], beforeId: String?)throws  -> BlockSelectionOutcomeFfi  {
+    return try  FfiConverterTypeBlockSelectionOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_move_blocks(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterSequenceString.lower(blockIds),
+        FfiConverterOptionString.lower(beforeId),uniffiCallStatus
+    )
+})
+}
+    
 open func moveLeafToShelf(leafId: String, shelfId: String?)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_move_leaf_to_shelf(
@@ -3522,6 +3569,20 @@ open func resolveNearDuplicateLeaves(keepId: String, discardIds: [String])throws
             self.uniffiCloneHandle(),
         FfiConverterString.lower(keepId),
         FfiConverterSequenceString.lower(discardIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Puts back the `previous_blocks_json` of an outcome: undo, then redo.
+     */
+open func restoreBlocks(leafId: String, blocksJson: String)throws  -> BlockSelectionOutcomeFfi  {
+    return try  FfiConverterTypeBlockSelectionOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_restore_blocks(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blocksJson),uniffiCallStatus
     )
 })
 }
@@ -5937,6 +5998,76 @@ public func FfiConverterTypeBlockSearchHitFfi_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeBlockSearchHitFfi_lower(_ value: BlockSearchHitFfi) -> RustBuffer {
     return FfiConverterTypeBlockSearchHitFfi.lower(value)
+}
+
+
+/**
+ * `skipped` counts the selected blocks the action could not apply to; they
+ * keep their content. The JSON fields are arrays of Block.
+ */
+public struct BlockSelectionOutcomeFfi: Equatable, Hashable {
+    public var changed: UInt32
+    public var skipped: UInt32
+    public var createdIds: [String]
+    public var blocksJson: String
+    public var previousBlocksJson: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(changed: UInt32, skipped: UInt32, createdIds: [String], blocksJson: String, previousBlocksJson: String) {
+        self.changed = changed
+        self.skipped = skipped
+        self.createdIds = createdIds
+        self.blocksJson = blocksJson
+        self.previousBlocksJson = previousBlocksJson
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BlockSelectionOutcomeFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlockSelectionOutcomeFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlockSelectionOutcomeFfi {
+        return
+            try BlockSelectionOutcomeFfi(
+                changed: FfiConverterUInt32.read(from: &buf), 
+                skipped: FfiConverterUInt32.read(from: &buf), 
+                createdIds: FfiConverterSequenceString.read(from: &buf), 
+                blocksJson: FfiConverterString.read(from: &buf), 
+                previousBlocksJson: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BlockSelectionOutcomeFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.changed, into: &buf)
+        FfiConverterUInt32.write(value.skipped, into: &buf)
+        FfiConverterSequenceString.write(value.createdIds, into: &buf)
+        FfiConverterString.write(value.blocksJson, into: &buf)
+        FfiConverterString.write(value.previousBlocksJson, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockSelectionOutcomeFfi_lift(_ buf: RustBuffer) throws -> BlockSelectionOutcomeFfi {
+    return try FfiConverterTypeBlockSelectionOutcomeFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockSelectionOutcomeFfi_lower(_ value: BlockSelectionOutcomeFfi) -> RustBuffer {
+    return FfiConverterTypeBlockSelectionOutcomeFfi.lower(value)
 }
 
 
@@ -8810,6 +8941,238 @@ public func FfiConverterTypeAttestError_lower(_ value: AttestError) -> RustBuffe
 
 
 /**
+ * A block type a selection can be turned into.
+ */
+
+public enum BlockKindFfi: Equatable, Hashable {
+    
+    case text
+    case heading1
+    case heading2
+    case heading3
+    case quote
+    case callout
+    case todo
+    case bulleted
+    case numbered
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension BlockKindFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlockKindFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BlockKindFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlockKindFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .text
+        
+        case 2: return .heading1
+        
+        case 3: return .heading2
+        
+        case 4: return .heading3
+        
+        case 5: return .quote
+        
+        case 6: return .callout
+        
+        case 7: return .todo
+        
+        case 8: return .bulleted
+        
+        case 9: return .numbered
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: BlockKindFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .text:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .heading1:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .heading2:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .heading3:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .quote:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .callout:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .todo:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .bulleted:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .numbered:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockKindFfi_lift(_ buf: RustBuffer) throws -> BlockKindFfi {
+    return try FfiConverterTypeBlockKindFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockKindFfi_lower(_ value: BlockKindFfi) -> RustBuffer {
+    return FfiConverterTypeBlockKindFfi.lower(value)
+}
+
+
+
+/**
+ * What to do with the selected blocks of a leaf. A null colour returns to
+ * the default.
+ */
+
+public enum BlockSelectionActionFfi: Equatable, Hashable {
+    
+    case changeKind(kind: BlockKindFfi
+    )
+    case setTextColor(color: String?
+    )
+    case setBackgroundColor(color: String?
+    )
+    case indent
+    case outdent
+    case duplicate
+    case delete
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension BlockSelectionActionFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlockSelectionActionFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BlockSelectionActionFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlockSelectionActionFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .changeKind(kind: try FfiConverterTypeBlockKindFfi.read(from: &buf)
+        )
+        
+        case 2: return .setTextColor(color: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 3: return .setBackgroundColor(color: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 4: return .indent
+        
+        case 5: return .outdent
+        
+        case 6: return .duplicate
+        
+        case 7: return .delete
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: BlockSelectionActionFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .changeKind(kind):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeBlockKindFfi.write(kind, into: &buf)
+            
+        
+        case let .setTextColor(color):
+            writeInt(&buf, Int32(2))
+            FfiConverterOptionString.write(color, into: &buf)
+            
+        
+        case let .setBackgroundColor(color):
+            writeInt(&buf, Int32(3))
+            FfiConverterOptionString.write(color, into: &buf)
+            
+        
+        case .indent:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .outdent:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .duplicate:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .delete:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockSelectionActionFfi_lift(_ buf: RustBuffer) throws -> BlockSelectionActionFfi {
+    return try FfiConverterTypeBlockSelectionActionFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockSelectionActionFfi_lower(_ value: BlockSelectionActionFfi) -> RustBuffer {
+    return FfiConverterTypeBlockSelectionActionFfi.lower(value)
+}
+
+
+
+/**
  * What the Books tab sorts on. `Manual` ignores the direction.
  */
 
@@ -11103,6 +11466,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_duplicate_block() != 16574) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_edit_blocks() != 29880) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_empty_trash() != 53275) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11250,6 +11616,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_move_block() != 4264) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_move_blocks() != 10662) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_move_leaf_to_shelf() != 42073) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11329,6 +11698,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_resolve_near_duplicate_leaves() != 62879) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_restore_blocks() != 8053) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_restore_book() != 13460) {

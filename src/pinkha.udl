@@ -298,6 +298,35 @@ dictionary MigrationReportFfi {
     string text;
 };
 
+/// A block type a selection can be turned into.
+enum BlockKindFfi {
+    "Text", "Heading1", "Heading2", "Heading3", "Quote", "Callout",
+    "Todo", "Bulleted", "Numbered",
+};
+
+/// What to do with the selected blocks of a leaf. A null colour returns to
+/// the default.
+[Enum]
+interface BlockSelectionActionFfi {
+    ChangeKind(BlockKindFfi kind);
+    SetTextColor(string? color);
+    SetBackgroundColor(string? color);
+    Indent();
+    Outdent();
+    Duplicate();
+    Delete();
+};
+
+/// `skipped` counts the selected blocks the action could not apply to; they
+/// keep their content. The JSON fields are arrays of Block.
+dictionary BlockSelectionOutcomeFfi {
+    u32 changed;
+    u32 skipped;
+    sequence<string> created_ids;
+    string blocks_json;
+    string previous_blocks_json;
+};
+
 /// What `seed_demo_library` created that the screenshots open.
 dictionary DemoLibraryFfi {
     string showcase_leaf_id;
@@ -733,6 +762,19 @@ interface PinkhaApi {
     /// block is already at the root.
     [Throws=PinkhaError]
     void outdent_block(string leaf_id, string block_id);
+
+    /// Applies one action to several blocks, in one save.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi edit_blocks(string leaf_id, sequence<string> block_ids, BlockSelectionActionFfi action);
+
+    /// Moves blocks, each with its children, before the row `before_id` of
+    /// the leaf read top to bottom; null is the end.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi move_blocks(string leaf_id, sequence<string> block_ids, string? before_id);
+
+    /// Puts back the `previous_blocks_json` of an outcome: undo, then redo.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi restore_blocks(string leaf_id, string blocks_json);
 
     /// Case-insensitive search across leaf titles.
     [Throws=PinkhaError]

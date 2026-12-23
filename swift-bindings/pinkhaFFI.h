@@ -661,6 +661,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_delete_view(uint64_t ptr, RustBuffer book
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_duplicate_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EDIT_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EDIT_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_edit_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_ids, RustBuffer action, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EMPTY_TRASH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EMPTY_TRASH
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_empty_trash(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -906,6 +911,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_migration_destination_state(uint64_
 void uniffi_pinkha_fn_method_pinkhaapi_move_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer new_parent_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_move_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_ids, RustBuffer before_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 void uniffi_pinkha_fn_method_pinkhaapi_move_leaf_to_shelf(uint64_t ptr, RustBuffer leaf_id, RustBuffer shelf_id, RustCallStatus *_Nonnull out_status
@@ -1039,6 +1049,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_resolve_duplicate_leaves(uint64_t p
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_resolve_near_duplicate_leaves(uint64_t ptr, RustBuffer keep_id, RustBuffer discard_ids, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_restore_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer blocks_json, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESTORE_BOOK
@@ -1974,6 +1989,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_duplicate_block(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EDIT_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EDIT_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_edit_blocks(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EMPTY_TRASH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EMPTY_TRASH
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_empty_trash(void
@@ -2268,6 +2289,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_move_block(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_move_blocks(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MOVE_LEAF_TO_SHELF
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_move_leaf_to_shelf(void
@@ -2427,6 +2454,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_resolve_duplicate_leaves(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESOLVE_NEAR_DUPLICATE_LEAVES
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_resolve_near_duplicate_leaves(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESTORE_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESTORE_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_restore_blocks(void
     
 );
 #endif

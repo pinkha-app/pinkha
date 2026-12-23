@@ -54,6 +54,11 @@ public struct LeafView: View {
     @State var documentIcon: String?
     @State var recentEmojis: [String]
     @State var selectedBlocks: Set<String> = []
+    /// Selected blocks the last action could not apply to.
+    @State var skippedBlockCount = 0
+    /// The block held by the finger, and all those that move with it.
+    @State var draggedBlock: String?
+    @State var carriedBlocks: Set<String> = []
     @State var keyboardVisible = false
     /// Set when the user taps a `pinkha://leaf/{uuid}` link inside the
     /// editor. The `navigationDestination` below pushes a new
@@ -469,16 +474,23 @@ public struct LeafView: View {
                 .modifier(chrome)
         } else {
             ForEach($vm.blocks) { $block in blockListRow($block) }
-                .onMove(perform: vm.moveBlock)
+                .onMove(perform: moveOnIOS26)
                 .modifier(chrome)
         }
+    }
+
+    /// A locked leaf does not move.
+    private var moveOnIOS26: ((IndexSet, Int) -> Void)? {
+        guard !vm.locked else { return nil }
+        return { vm.moveBlock(from: $0, to: $1) }
     }
 
     /// The list itself, built like the preview's (`LeafBlockListStyle`).
     var blockList: some View {
         List { documentRows }
             .modifier(LeafBlockListStyle())
-            .modifier(BlockReorderContainerModifier(vm: vm))
+            .modifier(BlockReorderContainerModifier(
+                isEnabled: !vm.locked, onLift: lift, onDrop: drop, onEnd: endDrag))
     }
 
     /// Everything the leaf's list holds, top to bottom. Its own property so
@@ -543,6 +555,9 @@ public struct LeafView: View {
 
         if !vm.locked && !readerMode.isActive {
             AddBlockButton { showingBlockPicker = true }
+                // Its row stays: it is the room under the last block.
+                .opacity(isSelecting ? 0 : 1)
+                .disabled(isSelecting)
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 70, trailing: 20))
                 .moveDisabled(true).deleteDisabled(true)
@@ -608,7 +623,7 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
-        .toolbar { documentToolbar }
+        .toolbar { if isSelecting { selectionToolbar } else { documentToolbar } }
         // Reader mode : when active, hide every chrome surface so the
         // leaf content fills the screen edge-to-edge. The tab bar
         // disappears too because LeafView's NavigationStack lives
@@ -623,7 +638,8 @@ public struct LeafView: View {
         // and restores when they reverse direction. In reader mode the
         // bar is fully hidden by the modifiers above so minimisation is
         // irrelevant. iOS 26 falls back to the fixed nav bar (no-op).
-        .modifier(LeafNavBarMinimizationModifier(active: !readerMode.isActive))
+        .modifier(LeafNavBarMinimizationModifier(active: !readerMode.isActive,
+                                                 staysExpanded: isSelecting))
         // `.persistentSystemOverlays(.hidden)` is the iOS 16+ way to
         // collapse the home-indicator gloss + any system-reserved
         // bottom slot. Without it, the `.tabViewBottomAccessory` slot
@@ -896,6 +912,7 @@ public struct LeafView: View {
             if UITestParitySeed.isRequested {
                 vm.seedPreviewParity(paragraphSpacing: UITestParitySeed.paragraphSpacing)
             }
+            if UITestBlockKindsSeed.isRequested { await vm.seedEveryBlockKind() }
         }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
@@ -951,24 +968,7 @@ public struct LeafView: View {
         }
     }
 
-    // ── Selection / helpers ───────────────────────────────────────────────────
-
-    func selectionButton(_ id: String) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.15)) { toggleSelection(id) }
-        } label: {
-            Image(systemName: selectedBlocks.contains(id) ? "checkmark.circle.fill" : "circle")
-                .font(.title3)
-                .foregroundStyle(selectedBlocks.contains(id) ? effectiveAccentColor : .secondary)
-                .frame(width: 28, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    func toggleSelection(_ id: String) {
-        if selectedBlocks.contains(id) { selectedBlocks.remove(id) } else { selectedBlocks.insert(id) }
-    }
+    // ── Helpers ───────────────────────────────────────────────────
 
     /// Fades out the search-hit spotlight, restoring the rest of the doc
     /// Mirrors the doc's effective Books-theme `colorScheme` onto the
@@ -1033,19 +1033,6 @@ public struct LeafView: View {
             spotlightBlockId = nil
         }
         spotlightArmedAt = nil
-    }
-
-    func selectFromLongPress(_ id: String) {
-        guard !vm.locked else { return }
-        withAnimation(.easeInOut(duration: 0.18)) {
-            editMode = .active; selectedBlocks.insert(id)
-            focusTitle = false; vm.stopNavigationRepeat()
-        }
-    }
-
-    func deleteSelectedBlocks() {
-        let ids = selectedBlocks
-        withAnimation(.easeInOut(duration: 0.18)) { selectedBlocks.removeAll(); vm.deleteBlocks(ids: ids) }
     }
 
     static func lockKeyFor(leafId: String) -> String { "leaf.locked.\(leafId)" }

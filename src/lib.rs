@@ -21,10 +21,11 @@ pub mod ffi;
 pub mod infrastructure;
 
 pub use ffi::{
-    AppAttestProvider, AttestError, BlockSearchHitFfi, BookMetaFfi, BookSortKeyFfi, BulkOutcomeFfi,
-    CleanImage, DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi,
-    ImageCleanError, ImportResultFfi, KeychainError, LeafBookContextFfi, LeafMetaFfi,
-    LeafPageStopFfi, LibraryCensusFfi, LibraryOrderItemFfi, LibrarySnapshotFfi, MigrationAssetsFfi,
+    AppAttestProvider, AttestError, BlockKindFfi, BlockSearchHitFfi, BlockSelectionActionFfi,
+    BlockSelectionOutcomeFfi, BookMetaFfi, BookSortKeyFfi, BulkOutcomeFfi, CleanImage,
+    DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImageCleanError,
+    ImportResultFfi, KeychainError, LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi,
+    LibraryCensusFfi, LibraryOrderItemFfi, LibrarySnapshotFfi, MigrationAssetsFfi,
     MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi, MigrationMismatchFfi,
     MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi,
     MigrationSourcesFfi, MigrationStepFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,

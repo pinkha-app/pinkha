@@ -325,6 +325,7 @@ Moteur type Notion (défini dans pinkha, pas dans chaqaq) :
 ### Use cases Rust-first (la donnée ne se traite jamais en Swift)
 - `library_snapshot()` — root leaves + all leaves + books + shelves en **un** crossing (`ffi/library.rs`). Remplace les 4 appels de `PinkhaStore.load()`, qui tourne après chaque mutation depuis ~20 sites. Au-delà du coût : 4 lectures séparées peuvent observer 4 états différents de la base si une écriture s'intercale. Root-ness délègue à `list_root_leaves` — surtout ne pas en écrire une 2ᵉ définition.
 - `super_search(query)` — toutes les surfaces de recherche en un appel, dédup titre/contenu côté Rust (`use_cases/search.rs`)
+- `edit_blocks` / `move_blocks` / `restore_blocks` — agir sur plusieurs blocs en un save (`use_cases/block_selection.rs`)
 - `empty_trash()` — purge bulk docs + books + shelves (`use_cases/trash.rs`)
 - `delete_items` / `restore_items` / `purge_items(leaf_ids, book_ids, shelf_ids)` — sélection mixte en **un** appel, retourne `BulkOutcomeFfi { affected, skipped }` (`use_cases/trash.rs`). Les ids déjà disparus sont `skipped`, pas une erreur : une sélection est un snapshot pris avant la confirmation, elle peut légitimement périmer. Remplace les boucles Swift qui payaient 1 crossing FFI + 1 `load()` complet **par item**.
 - `list_child_shelves(parent_id)` — filtrage parent/enfant côté Rust (`shelf_use_cases.rs`)
@@ -408,7 +409,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - Blocs supportés : Text, Heading (1/2/3), Quote, Callout (Quote + icône emoji), Todo, Divider, BulletedListItem, NumberedListItem, Code, Page, Book, Embed, Breadcrumb.
 - `ForEach($vm.blocks) { $block in }` — two-way binding pour l'édition en place.
 - **Retour arrière en début de bloc** : décidé par `BackspaceAtStart.decide` (fonction pure, testée), appliqué par `vm.backspaceAtStart(of:spans:)`. Règle : aucun texte ne disparaît. Fusion seulement dans un bloc dont le contenu *est* ses spans (texte, titre, citation, todo, listes) et si le bloc n'a pas d'enfants ; derrière un Divider, c'est le séparateur qui part ; derrière tout autre bloc (verset, embed, image, book, lien, code, raw…), rien ne bouge (retour haptique). Chaque issue est une seule étape d'annulation. Avant, les spans étaient ajoutés à un bloc qui les ignore, puis le bloc de texte supprimé : le texte était perdu.
-- Drag & drop natif via `.onMove` + `EditMode`, swipe-to-delete + menu contextuel, `.scrollDismissesKeyboard(.interactively)`, `autoFocusId` (focus auto sur bloc créé OU réinséré via undo).
+- **Mode sélection** (bouton ⇅) : choisir, déplacer, agir sur plusieurs blocs — cf. section dédiée. Swipe-to-delete + menu contextuel, `.scrollDismissesKeyboard(.interactively)`, `autoFocusId` (focus auto sur bloc créé OU réinséré via undo).
 
 **Undo / redo unifié** :
 - `UndoManager` natif, `levelsOfUndo = 1000` (aligné sur la capacité du back Rust).
@@ -566,6 +567,48 @@ Deux bugs visuels distincts en sont déjà venus :
 Règle : quand `.reorderable()` est là, **tout** modificateur `listRow*` se pose
 sur le `ForEach`, jamais dans `blockListRow`. Ils sont regroupés dans
 `LeafBlockRowChrome`, posé sur le `ForEach` de `LeafView.blockRows`.
+
+### Mode sélection : choisir, déplacer, agir sur plusieurs blocs (#536, #537, #538)
+
+Un seul mode, une seule entrée : le bouton ⇅ de la barre. **Aucun geste sur la
+page n'y mène.** Chaque vue de texte portait un appui long « à un doigt » qui
+l'ouvrait ; deux doigts posés sur deux blocs (le geste du mode lecture) étaient
+pour chaque vue un appui à un doigt. Le reconnaisseur a été retiré
+(`testTwoFingersHeldOnTwoBlocksDoNotSelect`, événements posés par
+`MultiTouch.press`).
+
+```
+LeafView+Selection · BlockSelectionBar   mode, cartes, barre d'actions, glisser
+  └─ LeafViewModel+Selection             applyBlockEdit : un appel, un undo
+       └─ edit_blocks / move_blocks / restore_blocks   (ffi/block_selection.rs)
+            └─ use_cases/block_selection.rs            un load, un save
+```
+
+- **Un geste = un appel Rust = un save = une étape d'annulation.** L'issue
+  porte les blocs avant et après ; annuler rend l'arbre d'avant à
+  `restore_blocks`. Les trois passent par `edit_leaf`, donc par la garde de
+  conflit du vault. Indent / Outdent d'une rangée seule suivent ce chemin
+  (ils n'étaient pas annulables).
+- **Aucun texte perdu.** Un bloc qui ne peut pas prendre le type (image,
+  séparateur, verset, embed, leaf, book, raw) garde son contenu et compte dans
+  `skipped`, affiché. Le séparateur n'est pas un type proposé. Supprimer
+  épargne un enfant laissé hors de la sélection : il prend la place du parent.
+- **Déplacer** : `reorder_blocks` ne connaît que la racine, or la liste est
+  l'arbre aplati. Un enfant déplacé, ou les enfants d'un parent déplacé, ne
+  bougeaient qu'à l'écran. `move_blocks` déplace les sous-arbres ; un bloc
+  garde son niveau si l'endroit le permet, sinon le plus proche.
+- **Glisser (iOS 27)** : le menu contextuel d'une rangée est coupé dans le
+  mode, son appui long prenait celui du glisser. Les rangées qui voyagent
+  (enfants, ou reste de la sélection) se replient à hauteur nulle, sans
+  quitter la liste.
+
+> ⚠️ **Le `move` de `.reorderContainer` ne doit bouger que la rangée tenue**
+> avant de rendre la main : la liste anime elle-même ce déplacement, et un
+> second dans la même mise à jour fait planter `UICollectionView` (« attempt
+> to move item … to both … and … »). D'où `placeRow`, puis `moveBlocks` au
+> tour de boucle suivant.
+
+`--ui-test-every-block` sème un bloc de chaque sorte, listes imbriquées en tête.
 
 ### La leaf et l'aperçu « Customize Theme » : une seule mise en page
 
