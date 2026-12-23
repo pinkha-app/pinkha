@@ -261,7 +261,10 @@ extension RichTextEditorCoordinator {
             styleAction(label: String(localized: "Inline code"),
                         symbol: "chevron.left.forwardslash.chevron.right",
                         active: code)      { [weak self] in self?.toggleCode() },
-        ]
+        ] + (parent.onEditFormula == nil ? [] : [
+            styleAction(label: String(localized: "Formula"), symbol: "function",
+                        active: false)     { [weak self] in self?.insertFormula() },
+        ])
     }
 
     func updateTextStyleButton(bold: Bool, italic: Bool, underline: Bool, strike: Bool, code: Bool) {

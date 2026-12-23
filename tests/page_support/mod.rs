@@ -14,7 +14,7 @@ pub const OTHER_PAGE_ID: &str = "abcdefghijklmnopqrstuvwxyz";
 pub const OTHER_PAGE_URL: &str = "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz";
 
 /// Tags a page may contain, document structure included.
-const ALLOWED_TAGS: [&str; 65] = [
+const ALLOWED_TAGS: [&str; 89] = [
     "section",
     "html",
     "head",
@@ -80,11 +80,35 @@ const ALLOWED_TAGS: [&str; 65] = [
     "dl",
     "dt",
     "dd",
+    "math",
+    "mrow",
+    "mi",
+    "mn",
+    "mo",
+    "mtext",
+    "mspace",
+    "mfrac",
+    "msqrt",
+    "mroot",
+    "msub",
+    "msup",
+    "msubsup",
+    "munder",
+    "mover",
+    "munderover",
+    "mmultiscripts",
+    "mprescripts",
+    "mtable",
+    "mtr",
+    "mtd",
+    "mpadded",
+    "mphantom",
+    "menclose",
 ];
 
 const VOID_TAGS: [&str; 5] = ["meta", "br", "wbr", "hr", "img"];
 
-const ALLOWED_ATTRIBUTES: [&str; 24] = [
+const ALLOWED_ATTRIBUTES: [&str; 45] = [
     "open",
     "lang",
     "charset",
@@ -109,6 +133,27 @@ const ALLOWED_ATTRIBUTES: [&str; 24] = [
     "colspan",
     "rowspan",
     "start",
+    "display",
+    "mathvariant",
+    "stretchy",
+    "symmetric",
+    "largeop",
+    "movablelimits",
+    "form",
+    "lspace",
+    "rspace",
+    "minsize",
+    "maxsize",
+    "linethickness",
+    "displaystyle",
+    "scriptlevel",
+    "width",
+    "height",
+    "voffset",
+    "accent",
+    "accentunder",
+    "notation",
+    "columnspan",
 ];
 
 struct Tag {
@@ -448,6 +493,8 @@ mod tests {
             "<form></form>",
             "a < b",
             "<svg></svg>",
+            "<math href=\"https://e.org\"></math>",
+            "<math><annotation-xml></annotation-xml></math>",
         ] {
             let page = ok.replace("<p>x</p>", bad);
             assert!(audit(&page, PAGE_ID).is_err(), "{bad}");

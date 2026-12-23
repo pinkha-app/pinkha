@@ -503,6 +503,7 @@ fn inline(runs: &[InlineText], shape: &mut Shape) {
                 InlineStyle::Link(url) => link(url, title),
                 InlineStyle::Color(name) => format!("color {name}"),
                 InlineStyle::Code => "code".to_string(),
+                InlineStyle::Math => "math".to_string(),
                 InlineStyle::Raw => "raw".to_string(),
             });
         }

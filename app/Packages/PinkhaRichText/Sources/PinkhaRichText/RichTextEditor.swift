@@ -73,6 +73,8 @@ public struct RichTextEditor: UIViewRepresentable {
     var onOpenFootnote: ((String) -> Void)? = nil
     /// A mark was just typed. `nil` where a note cannot be marked (a title).
     var onTypeFootnoteMark: ((String) -> Void)? = nil
+    /// A formula to edit in a sheet: tapped, or asked for in the style menu.
+    var onEditFormula: ((FormulaEdit) -> Void)? = nil
     /// A tap on a tag, by its name; and the tags to offer once `#` is typed.
     var onOpenTag: ((String) -> Void)? = nil
     var onTagLookup: (() -> [String])? = nil
@@ -178,6 +180,7 @@ public struct RichTextEditor: UIViewRepresentable {
         onPasteText: ((String) -> Bool)? = nil,
         onOpenFootnote: ((String) -> Void)? = nil,
         onTypeFootnoteMark: ((String) -> Void)? = nil,
+        onEditFormula: ((FormulaEdit) -> Void)? = nil,
         onOpenTag: ((String) -> Void)? = nil,
         onTagLookup: (() -> [String])? = nil,
         onSettleTyping: (([InlineTextFfi]) -> Void)? = nil,
@@ -222,6 +225,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onPasteText = onPasteText
         self.onOpenFootnote = onOpenFootnote
         self.onTypeFootnoteMark = onTypeFootnoteMark
+        self.onEditFormula = onEditFormula
         self.onOpenTag = onOpenTag
         self.onTagLookup = onTagLookup
         self.onSettleTyping = onSettleTyping
@@ -278,6 +282,8 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.onNavigatePrevious  = { [weak coord] in coord?.parent.onNavigatePrevious?() }
         tv.onNavigateNext      = { [weak coord] in coord?.parent.onNavigateNext?() }
         tv.onPasteText = { [weak coord] in coord?.parent.onPasteText?($0) ?? false }
+        tv.runsToCopy = { [weak coord] in coord?.spans(of: $0) ?? [] }
+        tv.onPasteRuns = { [weak coord] in coord?.pasteRuns($0) ?? false }
         tv.onTab = { [weak coord] in coord?.parent.onReturn?() != nil }
         tv.onMenuKey = { [weak coord] key in coord?.slashMenuHandles(key) ?? false }
         tv.onStopNavigationRepeat = { [weak coord] in coord?.parent.onStopNavigationRepeat?() }
@@ -393,6 +399,8 @@ public struct RichTextEditor: UIViewRepresentable {
         if isFocused && !tv.isFirstResponder && !coord.refocusSuppressed {
             let pos = focusCursorAt
             DispatchQueue.main.async {
+                // Another block may have taken the keyboard since.
+                guard isFocused else { return }
                 _ = tv.becomeFirstResponder()
                 // UTF-16: an emoji is one character and two units, so a
                 // character count would stop short of the end.
@@ -438,7 +446,7 @@ public struct RichTextEditor: UIViewRepresentable {
             if !coord.isEditing {
                 tv.font = baseFont
                 tv.attributedText = spans.isEmpty ? coord.placeholder() : editingText
-            } else if tv.attributedText.string != editingText.string
+            } else if tv.attributedText.sourceText != editingText.sourceText
                         || coord.lastSyncedBlockColor != blockColor
                         || coord.lastSyncedThemeForeground != themeForegroundColor
                         || typographyChanged {
@@ -469,7 +477,7 @@ public struct RichTextEditor: UIViewRepresentable {
                     savedTyping.merge(extras) { _, new in new }
                 }
                 let savedSelection = tv.selectedRange
-                let stringChanged = tv.attributedText.string != editingText.string
+                let stringChanged = tv.attributedText.sourceText != editingText.sourceText
                 tv.attributedText = editingText
                 tv.selectedRange = stringChanged
                     ? NSRange(location: editingText.length, length: 0)

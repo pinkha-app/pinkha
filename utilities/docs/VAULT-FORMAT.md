@@ -85,6 +85,7 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N16 | **Adresse nue** : `https://…`, `www.…` ou `a@b.org` dans un texte ≡ un lien vers elle-même | GFM en fait un lien, sans rien autour |
 | N17 | **`\#mot`** ≡ `#mot` quand le mot fait un tag | un tag est du texte (§ 25.2), et Pinkha a longtemps échappé ceux qu'on y tapait |
 | N18 | **`[!note] 💡`** est l'encadré à icône de Pinkha ; un encadré `note` *titré* 💡 s'écrit `[!NOTE] 💡` ; la casse d'un type ne compte pas | les deux ont la même écriture |
+| N19 | deux **formules** qui se touchent n'en font qu'une, un blanc entre les deux ; dans une cellule, `\|` s'écrit `\Vert` ; dans le nom d'un lien, un crochet seul, `<` et l'accent grave s'écrivent `\lbrack`, `\rbrack`, `\lt`, `\lq` ; `$$x$$` au milieu d'un texte est `$x$` | `$a$$b$` ne se relit pas, et la barre, le crochet et le `<` appartiennent d'abord à Markdown (§ 25.4) |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -2431,7 +2432,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 ### 24.3 Ce qui reste brut, et c'est voulu
 
 Hors de CommonMark et de GFM, donc gardé et réécrit octet pour octet, affiché
-comme source : maths (`$x$`, `$$…$$`), commentaires `%%…%%`,
+comme source : commentaires `%%…%%`,
 statuts de tâche d'extension
 (`- [/]`), intégrations d'un titre ou d'un PDF. Mermaid et Dataview sont des
 blocs de code : modifiables, sans rendu.
@@ -2610,3 +2611,28 @@ Une affirmation[^1] et une autre[^source].
   comment l'encadré s'ouvre (`+`, `-`), et se change dans son menu.
 - L'encadré à icône de Pinkha (`> [!note] 💡`) ne bouge pas (N18).
 - Sur une page, il se replie sans script : `<details>`.
+
+### 25.4 Formules (#581)
+
+```markdown
+Un texte avec $x^2$ dedans.
+
+$$
+\frac{a}{b}
+$$
+```
+
+- Style `Math` pour une formule dans un texte, dont le contenu est le TeX sans
+  les dollars ; bloc `Math { tex }` pour une formule sur ses lignes. `$$x$$` seul
+  sur une ligne est un bloc aussi.
+- **`$5 et $10` n'est pas une formule.** La règle est celle de Pandoc et
+  d'Obsidian : rien de blanc contre un dollar, à l'intérieur, et pas de chiffre
+  après le second. Revers, le même que chez eux : `$5 et 10$` en est une.
+- Un `$$` jamais fermé est un texte ; il rendait brut tout le reste de la feuille.
+- **Un titre nomme son fichier** : une formule qui devrait s'y écrire autrement
+  qu'elle n'est n'y est que son texte.
+- Dans l'app, SwiftMath dessine (police Fira Math, sans réseau). Sur une page,
+  `math-core` donne du MathML. Les deux ne connaissent pas les mêmes commandes :
+  ce que l'un ne sait pas dessiner montre sa source, sans rien perdre. Au-delà de
+  soixante-quatre groupes l'un dans l'autre, aucun n'essaie (`is_readable`).
+- VoiceOver la lit en mots (`domain::math::spoken`), en français ou en anglais.

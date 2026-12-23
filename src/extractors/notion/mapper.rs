@@ -71,9 +71,13 @@ pub fn map_rich_text(items: &[NotionRichText]) -> Vec<InlineText> {
             // canonical Notion URL so the post-import rewrite pass can
             // swap it for the matching `pinkha://leaf/{uuid}` link.
             let href = r.href.clone().or_else(|| mention_href(r));
+            let mut styles = map_annotations(&r.annotations, href.as_deref());
+            if r.run_type == "equation" {
+                styles.push(InlineStyle::Math);
+            }
             InlineText {
                 content: r.plain_text.clone(),
-                styles: map_annotations(&r.annotations, href.as_deref()),
+                styles,
             }
         })
         .collect()
@@ -239,6 +243,9 @@ pub fn map_block(block: &NotionBlock) -> Option<BlockContent> {
             let rt = block.numbered_list_item.as_ref()?;
             Some(BlockContent::NumberedListItem(map_rich_text(&rt.rich_text)))
         }
+        "equation" => Some(BlockContent::Math {
+            tex: block.equation.as_ref()?.expression.clone(),
+        }),
         "code" => {
             let cb = block.code.as_ref()?;
             let text = cb
@@ -517,6 +524,27 @@ mod tests {
         );
     }
 
+    #[test]
+    fn equations_are_formulas() {
+        let run: NotionRichText = serde_json::from_str(
+            r#"{"type": "equation", "plain_text": "x^2", "href": null,
+                "equation": {"expression": "x^2"},
+                "annotations": {"color": "default"}}"#,
+        )
+        .expect("a Notion run");
+        assert_eq!(map_rich_text(&[run])[0].styles, [InlineStyle::Math]);
+        let block: NotionBlock = serde_json::from_str(
+            r#"{"id": "e", "type": "equation", "equation": {"expression": "e=mc^2"}}"#,
+        )
+        .expect("a Notion block");
+        assert_eq!(
+            map_block(&block),
+            Some(BlockContent::Math {
+                tex: "e=mc^2".into()
+            })
+        );
+    }
+
     // ── Block mapping tests ───────────────────────────────────────────────────
 
     /// Builds a `RichTextBlock` with a single plain-text run.
@@ -578,6 +606,7 @@ mod tests {
                 None
             },
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -649,6 +678,7 @@ mod tests {
                 language: "rust".to_string(),
                 color: "default".into(),
             }),
+            equation: None,
         };
         let result = map_block(&block);
         match result {
@@ -676,6 +706,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -731,6 +762,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -772,6 +804,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -816,6 +849,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -859,6 +893,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -901,6 +936,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -934,6 +970,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -1087,6 +1124,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -1131,6 +1169,7 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,
@@ -1207,6 +1246,7 @@ mod link_to_page_tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
             table: None,
             table_row: None,
             child_page: None,

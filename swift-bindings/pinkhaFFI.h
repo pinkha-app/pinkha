@@ -1616,6 +1616,21 @@ RustBuffer uniffi_pinkha_fn_func_edit_table(RustBuffer table_json, RustBuffer ed
 RustBuffer uniffi_pinkha_fn_func_evaluate_vault_launch(RustBuffer previous, RustBuffer current, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_FORMULA_FROM_TYPED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_FORMULA_FROM_TYPED
+RustBuffer uniffi_pinkha_fn_func_formula_from_typed(RustBuffer source, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_FORMULA_IS_READABLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_FORMULA_IS_READABLE
+int8_t uniffi_pinkha_fn_func_formula_is_readable(RustBuffer tex, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_SPOKEN_FORMULA
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_SPOKEN_FORMULA
+RustBuffer uniffi_pinkha_fn_func_spoken_formula(RustBuffer tex, int8_t in_french, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_TABLE_FROM_HEADER
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_TABLE_FROM_HEADER
 RustBuffer uniffi_pinkha_fn_func_table_from_header(RustBuffer line, RustCallStatus *_Nonnull out_status
@@ -1907,6 +1922,24 @@ uint16_t uniffi_pinkha_checksum_func_edit_table(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_EVALUATE_VAULT_LAUNCH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_EVALUATE_VAULT_LAUNCH
 uint16_t uniffi_pinkha_checksum_func_evaluate_vault_launch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FORMULA_FROM_TYPED
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FORMULA_FROM_TYPED
+uint16_t uniffi_pinkha_checksum_func_formula_from_typed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FORMULA_IS_READABLE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_FORMULA_IS_READABLE
+uint16_t uniffi_pinkha_checksum_func_formula_is_readable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_SPOKEN_FORMULA
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_SPOKEN_FORMULA
+uint16_t uniffi_pinkha_checksum_func_spoken_formula(void
     
 );
 #endif

@@ -9,10 +9,13 @@ import PinkhaCore
 enum UITestBlockKindsSeed {
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-every-block")
-            || isMarkdownRequested || areQuotesRequested
+            || isMarkdownRequested || areQuotesRequested || areFormulasRequested
     }
     private static var areQuotesRequested: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-test-quotes")
+    }
+    private static var areFormulasRequested: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-formulas")
     }
     /// `--ui-test-markdown`: what Markdown adds, on its own. The other seed
     /// keeps its length, which the drag tests measure against the screen.
@@ -53,6 +56,25 @@ enum UITestBlockKindsSeed {
         ]
     }
 
+    /// `--ui-test-formulas`: in a text, in a table, alone, too wide for the
+    /// page, and one nothing can draw.
+    private static func formulaBlocks() -> [BlockFfi] {
+        func formula(_ tex: String) -> InlineTextFfi { InlineTextFfi(content: tex, styles: [.math]) }
+        var table = TableFfi.blank(columns: 2, rows: 2)
+        table[0, 0] = spans("Name"); table[0, 1] = spans("Value")
+        table[1, 0] = spans("Circle"); table[1, 1] = spans("Area ") + [formula("\\pi r^2")]
+        return [
+            block(.text(spans("The energy ") + [formula("E = mc^2")] + spans(" costs $5 or $10 a day, for a speed of ")
+                        + [formula("\\frac{d}{t}")] + spans(" at most."))),
+            block(.math(tex: "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}")),
+            block(.table(table)),
+            block(.math(tex: "\\sum_{i=1}^{n} i = 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + \\cdots + n = \\frac{n(n+1)}{2}")),
+            block(.text(spans("Not drawn: ") + [formula("\\ce{H2O}")])),
+            block(.math(tex: "\\frac{1}{")),
+            block(.text(spans("The last paragraph."))),
+        ]
+    }
+
     /// `--ui-test-quotes`: a quote holding a list, a heading and a quote, and
     /// a list that starts at 5.
     private static func quoteBlocks() -> [BlockFfi] {
@@ -73,6 +95,7 @@ enum UITestBlockKindsSeed {
     static func blocks() -> [BlockFfi] {
         if isMarkdownRequested { return markdownBlocks() }
         if areQuotesRequested { return quoteBlocks() }
+        if areFormulasRequested { return formulaBlocks() }
         let verse = VersePassageFfi(
             bookTitle: "Sample", bookFrench: nil, unitNumber: 1,
             verses: [PassageVerseFfi(n: 1, runs: [

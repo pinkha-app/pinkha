@@ -24,7 +24,7 @@ public extension LeafViewModel {
             // "The end" rather than its offset: a letter typed before the new
             // row has the focus still lands in the text, and the caret must
             // come after it.
-            let length = conversion.content.plainText.utf16.count
+            let length = conversion.content.spansOrEmpty.editorLength
             autoFocusOffset = conversion.caret < length ? conversion.caret : nil
             autoFocusId = id
         }
@@ -48,9 +48,9 @@ public extension LeafViewModel {
             removeSlashQuery(from: id, pick: pick)
             guard let dividerId = addBlock(type: .divider, afterId: id) else { return }
             keyboardHandoverId = addBlock(type: .text, afterId: dividerId)
-        case .table where keepsText:
+        case .table where keepsText, .formula where keepsText:
             removeSlashQuery(from: id, pick: pick)
-            keyboardHandoverId = addBlock(type: .table, afterId: id)
+            keyboardHandoverId = addBlock(type: type, afterId: id)
         default:
             convertWhileTyping(id: id, TypedConversion(
                 typed: pick.typed,

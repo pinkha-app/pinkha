@@ -125,9 +125,9 @@ fn collect_block_snippets(blocks: &[Block], query: &Query, out: &mut Vec<(uuid::
 fn block_plain_text(content: &BlockContent) -> Option<String> {
     match content {
         BlockContent::Table(table) => Some(table.plain_text()),
-        BlockContent::Code { text, .. } | BlockContent::Raw { markdown: text } => {
-            Some(text.clone())
-        }
+        BlockContent::Code { text, .. }
+        | BlockContent::Math { tex: text }
+        | BlockContent::Raw { markdown: text } => Some(text.clone()),
         BlockContent::Verse {
             passage: Some(passage),
             ..

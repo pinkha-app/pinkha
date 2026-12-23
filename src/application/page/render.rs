@@ -1,5 +1,6 @@
 //! The document itself: header, blocks, inline runs, verses.
 
+use math_core::MathDisplay;
 use publish_api::{AssetEntry, HtmlEntry, Manifest, is_page_id};
 use uuid::Uuid;
 
@@ -15,6 +16,7 @@ use crate::domain::verse::{ONT_ATTRIBUTION, PassageRun, RunTone, VersePassage, V
 
 use super::assets::{AssetCollector, sha256_hex};
 use super::html::{attr, push_text, push_text_with_breaks, text};
+use super::math::formula;
 use super::palette::Theme;
 use super::sanitize::{Flow, is_safe_href, sanitize};
 use super::style::stylesheet;
@@ -32,6 +34,7 @@ struct Strings {
     done: &'static str,
     not_done: &'static str,
     table: &'static str,
+    formula: &'static str,
     gloss: &'static str,
     published_with: &'static str,
 }
@@ -45,6 +48,7 @@ const FRENCH: Strings = Strings {
     done: "Fait",
     not_done: "À faire",
     table: "Tableau",
+    formula: "Formule",
     gloss: "Note du traducteur",
     published_with: "Publié avec Pinkha",
 };
@@ -58,9 +62,38 @@ const ENGLISH: Strings = Strings {
     done: "Done",
     not_done: "To do",
     table: "Table",
+    formula: "Formula",
     gloss: "Translator’s note",
     published_with: "Published with Pinkha",
 };
+
+/// Stands for a formula while the text around it is sanitised: a character
+/// Unicode keeps out of every text.
+const FORMULA_PLACE: char = '\u{FDD0}';
+
+/// Puts the formulas in their places. One that source HTML drew into a tag
+/// shows nowhere.
+fn with_formulas(html: &str, formulas: Vec<String>) -> String {
+    let mut formulas = formulas.into_iter();
+    let mut is_in_tag = false;
+    let mut out = String::with_capacity(html.len());
+    for c in html.chars() {
+        match c {
+            FORMULA_PLACE => {
+                let formula = formulas.next().unwrap_or_default();
+                if !is_in_tag {
+                    out.push_str(&formula);
+                }
+                continue;
+            }
+            '<' => is_in_tag = true,
+            '>' => is_in_tag = false,
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ListKind {
@@ -535,6 +568,13 @@ impl Renderer<'_, '_> {
                 return Ok(());
             }
             BlockContent::Table(table) => self.table(block, table, out),
+            // Like a table, a long one scrolls in its own frame.
+            BlockContent::Math { tex } => out.push_str(&format!(
+                "<div{} role=\"region\" aria-label=\"{}\" tabindex=\"0\">{}</div>\n",
+                self.attributes(block, &["formula"], false),
+                attr(self.strings.formula),
+                formula(tex, MathDisplay::Block)
+            )),
             BlockContent::Raw { markdown } => out.push_str(&format!(
                 "<div{}>{}</div>\n",
                 self.attributes(block, &["raw"], true),
@@ -682,6 +722,7 @@ impl Renderer<'_, '_> {
     /// through the sanitiser at once, the renderer's own tags included.
     fn inline(&self, runs: &[InlineText]) -> String {
         let mut fragment = String::new();
+        let mut formulas = Vec::new();
         for run in runs {
             if let Some(label) = run.styles.iter().find_map(|style| match style {
                 InlineStyle::Footnote(label) => Some(label),
@@ -695,7 +736,7 @@ impl Renderer<'_, '_> {
                 continue;
             }
             if run.styles.contains(&InlineStyle::Raw) {
-                fragment.push_str(&run.content);
+                fragment.push_str(&run.content.replace(FORMULA_PLACE, ""));
                 continue;
             }
             let mut closes: Vec<&str> = Vec::new();
@@ -752,12 +793,17 @@ impl Renderer<'_, '_> {
                     closes.push(close);
                 }
             }
-            push_text_with_breaks(&mut fragment, &run.content);
+            if run.styles.contains(&InlineStyle::Math) {
+                formulas.push(formula(&run.content, MathDisplay::Inline));
+                fragment.push(FORMULA_PLACE);
+            } else {
+                push_text_with_breaks(&mut fragment, &run.content.replace(FORMULA_PLACE, ""));
+            }
             for close in closes.iter().rev() {
                 fragment.push_str(close);
             }
         }
-        sanitize(&fragment, Flow::Inline)
+        with_formulas(&sanitize(&fragment, Flow::Inline), formulas)
     }
 
     fn link_href(&self, url: &str) -> Option<String> {

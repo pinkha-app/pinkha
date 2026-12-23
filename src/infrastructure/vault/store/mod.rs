@@ -473,7 +473,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             | BlockContent::Footnote { text: runs, .. }
             | BlockContent::Image { caption: runs, .. } => plain(runs),
             BlockContent::Table(table) => table.plain_text(),
-            BlockContent::Code { text, .. } => text.clone(),
+            BlockContent::Code { text, .. } | BlockContent::Math { tex: text } => text.clone(),
             BlockContent::Raw { markdown } => markdown.clone(),
             BlockContent::Embed { url } => url.clone(),
             BlockContent::Verse { reference, .. } => reference.clone(),

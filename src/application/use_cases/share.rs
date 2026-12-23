@@ -37,7 +37,7 @@ use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 8;
+pub const BUNDLE_VERSION: u32 = 9;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -53,7 +53,11 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
     let holds = |wanted: fn(&BlockContent) -> bool| {
         leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
     };
-    if holds(|content| matches!(content, BlockContent::Callout { .. })) {
+    if has_style(|style| *style == InlineStyle::Math)
+        || holds(|content| matches!(content, BlockContent::Math { .. }))
+    {
+        9
+    } else if holds(|content| matches!(content, BlockContent::Callout { .. })) {
         8
     } else if has_style(|style| matches!(style, InlineStyle::Highlight(_))) {
         7
@@ -297,6 +301,7 @@ fn remap_blocks_with_images(
             | BlockContent::Table(_)
             | BlockContent::Footnote { .. }
             | BlockContent::Code { .. }
+            | BlockContent::Math { .. }
             | BlockContent::Verse { .. }
             | BlockContent::Raw { .. } => {}
         }
@@ -389,7 +394,9 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
             continue;
         }
         let mut text = run.content.clone();
-        if run.styles.contains(&InlineStyle::Code) {
+        if run.styles.contains(&InlineStyle::Math) {
+            text = format!("${text}$");
+        } else if run.styles.contains(&InlineStyle::Code) {
             text = chaqaq::fence_code(&text);
         } else if text.trim().is_empty() {
             out.push_str(&text);
@@ -525,6 +532,10 @@ fn blocks_to_markdown(
                 format!("{indent}[^{label}]: {}", runs_to_markdown(text))
             }
             BlockContent::Table(table) => table_to_markdown(table, indent),
+            BlockContent::Math { tex } => {
+                let source = tex.replace('\n', &format!("\n{indent}"));
+                format!("{indent}$$\n{indent}{source}\n{indent}$$")
+            }
             BlockContent::Divider => "---".to_string(),
             BlockContent::Leaf { id } => format!(
                 "{indent}→ {}",

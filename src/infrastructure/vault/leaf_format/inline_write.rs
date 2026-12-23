@@ -10,6 +10,7 @@
 
 use crate::domain::highlight;
 use crate::domain::leaf::{InlineStyle, InlineText};
+use crate::domain::math;
 use crate::domain::tag::tag_at;
 
 use std::collections::HashSet;
@@ -32,6 +33,7 @@ pub(crate) struct Style {
     pub bold: bool,
     pub italic: bool,
     pub code: bool,
+    pub math: bool,
     pub image: Option<String>,
     pub footnote: Option<String>,
     pub title: Option<String>,
@@ -48,6 +50,7 @@ impl Style {
                 InlineStyle::Underline => style.underline = true,
                 InlineStyle::Strikethrough => style.strike = true,
                 InlineStyle::Code => style.code = true,
+                InlineStyle::Math => style.math = true,
                 InlineStyle::Image(url) => {
                     style.image.get_or_insert_with(|| url.clone());
                 }
@@ -72,7 +75,8 @@ impl Style {
             }
         }
         // Source text is already Markdown: a fence around it would hide it.
-        style.code &= !style.raw && style.image.is_none();
+        style.math &= !style.raw && style.image.is_none();
+        style.code &= !style.raw && !style.math && style.image.is_none();
         // A mark is its label and nothing else: no style shows on it.
         if let Some(label) = style.footnote.filter(|_| !style.raw) {
             return Self {
@@ -113,6 +117,7 @@ pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
             && style.image.is_none()
             && style.footnote.is_none()
             && !style.raw
+            && !style.math
             && !style.code;
         if !is_text {
             push_piece(&mut pieces, &text, style);
@@ -139,8 +144,26 @@ pub(crate) fn normalize(runs: &[InlineText]) -> Vec<(String, Style)> {
 pub(crate) fn normalize_styles(runs: &[InlineText]) -> Vec<(String, Style)> {
     let mut pieces: Vec<(String, Style)> = Vec::new();
     for run in runs {
-        let style = Style::of(&run.styles);
+        let mut style = Style::of(&run.styles);
         let content = run.content.replace("\r\n", "\n").replace('\r', "\n");
+        if style.math {
+            if let Some(formula) = math::inline_formula(&content) {
+                let formula = match style.link {
+                    Some(_) => math::in_a_label(&formula),
+                    None => formula,
+                };
+                push_piece(&mut pieces, &formula, style);
+                continue;
+            }
+            // What no dollars can hold is the text it is.
+            style = Style::of(
+                &run.styles
+                    .iter()
+                    .filter(|s| **s != InlineStyle::Math)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            );
+        }
         if let Some(label) = &style.footnote {
             // One mark, whatever was typed in it, and once however many runs
             // it was cut into (N2).
@@ -189,7 +212,8 @@ fn trim_highlights(pieces: Vec<(String, Style)>) -> Vec<(String, Style)> {
         rest = after;
         // Code and pictures are never blank to a marker pen.
         let blank_edge = |text: &str, style: &Style, from_end: bool| -> usize {
-            if style.highlight.is_none() || style.code || style.raw || style.image.is_some() {
+            let is_drawn = style.code || style.math || style.image.is_some();
+            if style.highlight.is_none() || is_drawn || style.raw {
                 0
             } else if from_end {
                 text.len() - text.trim_end().len()
@@ -254,9 +278,34 @@ fn push_piece(pieces: &mut Vec<(String, Style)>, text: &str, style: Style) {
         return;
     }
     match pieces.last_mut() {
-        Some((last, last_style)) if *last_style == style => last.push_str(text),
+        Some((last, last_style)) if *last_style == style => {
+            // N19: two formulas that touch are one.
+            if style.math {
+                last.push(' ');
+            }
+            last.push_str(text);
+        }
         _ => pieces.push((text.to_string(), style)),
     }
+}
+
+/// A title, which names the file: its characters cannot change. A formula
+/// that would need to be spelt otherwise is only its text there.
+pub(crate) fn in_a_title(runs: &[InlineText]) -> Vec<InlineText> {
+    let mut follows_a_formula = false;
+    let mut runs = runs.to_vec();
+    for run in runs.iter_mut().filter(|run| !run.content.is_empty()) {
+        let is_formula = run.styles.contains(&InlineStyle::Math);
+        let is_linked = run.styles.iter().any(|s| matches!(s, InlineStyle::Link(_)));
+        let is_kept = !follows_a_formula
+            && math::inline_formula(&run.content).as_ref() == Some(&run.content)
+            && (!is_linked || math::in_a_label(&run.content) == run.content);
+        if is_formula && !is_kept {
+            run.styles.retain(|style| *style != InlineStyle::Math);
+        }
+        follows_a_formula = is_formula && is_kept;
+    }
+    runs
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -300,7 +349,18 @@ pub(crate) fn write_inline(runs: &[InlineText], links: &dyn VaultLinks) -> Strin
 
 /// [`write_inline`] for a cell of a table.
 pub(crate) fn write_cell(runs: &[InlineText], links: &dyn VaultLinks) -> String {
-    write(runs, links, Place::Cell)
+    write(&in_a_cell(runs), links, Place::Cell)
+}
+
+/// N19: a formula in a cell writes `\|` under its other name.
+pub(crate) fn in_a_cell(runs: &[InlineText]) -> Vec<InlineText> {
+    let mut runs = runs.to_vec();
+    for run in &mut runs {
+        if run.styles.contains(&InlineStyle::Math) {
+            run.content = math::without_escaped_bars(&run.content);
+        }
+    }
+    runs
 }
 
 fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
@@ -313,7 +373,7 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
         let start = chars.len();
         chars.extend(text.chars());
         let count = text.chars().count();
-        let is_verbatim = style.raw || style.code || style.footnote.is_some();
+        let is_verbatim = style.raw || style.code || style.math || style.footnote.is_some();
         raw.extend(std::iter::repeat_n(is_verbatim, count));
         piece_end.extend((0..count).map(|k| k + 1 == count));
         let link = classify_link(&text, &style, links);
@@ -331,6 +391,7 @@ fn write(runs: &[InlineText], links: &dyn VaultLinks, place: Place) -> String {
     let mut plan = escape_plan(&chars, &raw, &piece_end);
     escape_label_starts(&pieces, &chars, &mut plan);
     escape_highlight_starts(&pieces, &chars, &mut plan);
+    escape_digits_after_formulas(&pieces, &chars, &mut plan);
     let refs: Vec<&Piece> = pieces.iter().collect();
     let mut emitter = Emitter {
         plan: &plan,
@@ -435,7 +496,8 @@ fn classify_link(text: &str, style: &Style, links: &dyn VaultLinks) -> LinkMode 
             title,
         };
     };
-    if !style.raw && !style.code && style.image.is_none() && title.is_none() {
+    let is_words = !style.raw && !style.code && !style.math && style.image.is_none();
+    if is_words && title.is_none() {
         if text == target.title {
             return LinkMode::Wiki {
                 path: target.path,
@@ -513,7 +575,8 @@ enum Escape {
     None,
     Backslash,
     Ampersand,
-    /// Its number: an emoji that would give a highlight its colour.
+    /// Its number: an emoji that would give a highlight its colour, a digit
+    /// that would make money of a formula.
     Number,
     /// `&#93;`: a `]` that a backslash cannot keep apart (`- [\] ` is a task box).
     Bracket,
@@ -589,7 +652,11 @@ fn escape_label_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
     for piece in pieces {
         let opens_label =
             matches!(piece.link, LinkMode::Markdown { .. }) && previous != Some(&piece.link);
-        if opens_label && !piece.style.raw && !piece.style.code && piece.style.footnote.is_none() {
+        let is_verbatim = piece.style.raw
+            || piece.style.code
+            || piece.style.math
+            || piece.style.footnote.is_some();
+        if opens_label && !is_verbatim {
             match chars.get(piece.start) {
                 Some('!') => plan[piece.start] = Escape::Backslash,
                 Some(']') => plan[piece.start] = Escape::Bracket,
@@ -605,10 +672,23 @@ fn escape_highlight_starts(pieces: &[Piece], chars: &[char], plan: &mut [Escape]
     for piece in pieces {
         let is_plain = piece.style.highlight.as_deref() == Some(highlight::DEFAULT)
             && !piece.style.raw
+            && !piece.style.math
             && !piece.style.code;
         let first = chars.get(piece.start).copied();
         if is_plain && first.and_then(highlight::from_emoji).is_some() {
             plan[piece.start] = Escape::Number;
+        }
+    }
+}
+
+/// `$x$5` would be money.
+fn escape_digits_after_formulas(pieces: &[Piece], chars: &[char], plan: &mut [Escape]) {
+    for pair in pieces.windows(2) {
+        let after = &pair[1];
+        let is_text = !after.style.raw && !after.style.code && !after.style.math;
+        let starts_with_digit = chars.get(after.start).is_some_and(char::is_ascii_digit);
+        if pair[0].style.math && is_text && starts_with_digit {
+            plan[after.start] = Escape::Number;
         }
     }
 }
@@ -798,6 +878,10 @@ fn emit_text(piece: &Piece, emitter: &mut Emitter<'_>, out: &mut String) {
         }
         return;
     }
+    if piece.style.math {
+        out.push_str(&format!("${}$", piece.text));
+        return;
+    }
     if let Some(label) = &piece.style.footnote {
         out.push_str(&format!("[^{label}]"));
         return;
@@ -959,6 +1043,29 @@ mod tests {
     fn raw_runs_are_written_verbatim() {
         let runs = [run("see ", vec![]), run("#tag", vec![InlineStyle::Raw])];
         assert_eq!(plain(&runs), "see #tag");
+    }
+
+    #[test]
+    fn formulas_stand_between_dollars() {
+        let math = |tex: &str, mut styles: Vec<InlineStyle>| {
+            styles.push(InlineStyle::Math);
+            run(tex, styles)
+        };
+        assert_eq!(
+            plain(&[math("a_1*b", vec![]), run("5 $", vec![])]),
+            "$a_1*b$&#53; \\$"
+        );
+        assert_eq!(plain(&[math("a", vec![]), math("b", vec![])]), "$a b$");
+        assert_eq!(plain(&[math("a$b", vec![])]), "a\\$b", "no formula");
+        assert_eq!(plain(&[math("x", vec![InlineStyle::Bold])]), "**$x$**");
+        assert_eq!(
+            plain(&[math("[0,1[", vec![InlineStyle::Link("https://a.b".into())])]),
+            "[$\\lbrack 0,1\\lbrack$](https://a.b)"
+        );
+        assert_eq!(
+            write_cell(&[math("\\|x|", vec![])], &LinkTable::default()),
+            "$\\Vert x|$"
+        );
     }
 
     #[test]

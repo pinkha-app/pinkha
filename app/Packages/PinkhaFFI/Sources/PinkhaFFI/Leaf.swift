@@ -326,6 +326,8 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
     /// A band behind the text, by the name of its colour; empty for the usual
     /// one. Mirrors chaqaq `InlineStyle::Highlight`.
     case highlight(String)
+    /// A formula: the run's `content` is its TeX, without the dollars.
+    case math
     /// A style this build does not know, kept as the JSON it arrived in so
     /// that saving the run writes it back unchanged.
     case unknown(JSONValueFfi)
@@ -342,6 +344,7 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
             case "Strikethrough":self = .strikethrough; return
             case "Raw":          self = .raw;          return
             case "Code":         self = .code;         return
+            case "Math":         self = .math;         return
             default: break
             }
         }
@@ -372,7 +375,22 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
         case .title(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Title)
         case .raw:          var c = encoder.singleValueContainer(); try c.encode("Raw")
         case .code:         var c = encoder.singleValueContainer(); try c.encode("Code")
+        case .math:         var c = encoder.singleValueContainer(); try c.encode("Math")
         case .unknown(let json): var c = encoder.singleValueContainer(); try c.encode(json)
         }
     }
+}
+
+public extension InlineTextFfi {
+    /// Whether `content` is the TeX of a formula. The editor shows it as one
+    /// character.
+    var isFormula: Bool { styles.contains(.math) }
+}
+
+public extension [InlineTextFfi] {
+    /// The text with its formulas as they are written, between dollars.
+    var sourceText: String { map { $0.isFormula ? "$\($0.content)$" : $0.content }.joined() }
+
+    /// Its length in the editor, in UTF-16.
+    var editorLength: Int { reduce(0) { $0 + ($1.isFormula ? 1 : $1.content.utf16.count) } }
 }

@@ -16,7 +16,10 @@ let package = Package(
     dependencies: [
         .package(path: "../PinkhaFFI"),
         .package(path: "../PinkhaCore"),
-        .package(path: "../PinkhaDesignSystem")
+        .package(path: "../PinkhaDesignSystem"),
+        // Draws formulas, offline (MIT). An exact version: what it reads is
+        // whatever a file holds.
+        .package(url: "https://github.com/mgriebling/SwiftMath.git", exact: "1.8.1")
     ],
     targets: [
         .target(
@@ -24,7 +27,8 @@ let package = Package(
             dependencies: [
                 .product(name: "PinkhaFFI", package: "PinkhaFFI"),
                 .product(name: "PinkhaCore", package: "PinkhaCore"),
-                .product(name: "PinkhaDesignSystem", package: "PinkhaDesignSystem")
+                .product(name: "PinkhaDesignSystem", package: "PinkhaDesignSystem"),
+                .product(name: "SwiftMath", package: "SwiftMath")
             ],
             path: "Sources/PinkhaRichText"
         )

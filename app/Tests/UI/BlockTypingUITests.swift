@@ -193,6 +193,62 @@ final class BlockTypingUITests: XCTestCase {
         attach(app, "callout-folded")
     }
 
+    func testAFormulaIsTypedThenEditedInItsSheet() {
+        let app = openEmptyBlock()
+        app.typeText("It costs $5 and $10, or $x^2$ more")
+        let value = NSPredicate(format: "value CONTAINS 'squared' OR value CONTAINS 'carré'")
+        XCTAssertTrue(app.textViews.matching(value).firstMatch.waitForExistence(timeout: 5), "read in words")
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS '$5 and $10'")).firstMatch.exists)
+        attach(app, "formula-typed")
+        app.typeText("\n")
+        XCTAssertTrue(blockText(app, is: ""))
+        app.typeText("$$")
+        let source = app.textViews["formula-source"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5), "an empty formula opens its source")
+        source.typeText("a+b")
+        attach(app, "formula-sheet")
+        app.buttons.byLabel("Done").firstMatch.tap()
+        XCTAssertTrue(app.buttons["formula"].waitForExistence(timeout: 5))
+        attach(app, "formula-block")
+    }
+
+    /// The row just left used to take the keyboard back, its caret at the start.
+    func testReturnLeavesTheRowForGood() {
+        for _ in 0..<3 {
+            let app = openEmptyBlock()
+            app.typeText("first")
+            XCTAssertTrue(blockText(app, is: "first"))
+            app.typeText("\n")
+            XCTAssertTrue(blockText(app, is: ""))
+            app.typeText("second")
+            XCTAssertTrue(blockText(app, is: "second"))
+        }
+    }
+
+    func testFormulasAreDrawnAndOpenOnATap() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-formulas"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let wide = app.buttons["formula"].firstMatch
+        XCTAssertTrue(wide.waitForExistence(timeout: 10))
+        attach(app, "formulas")
+        wide.tap()
+        XCTAssertTrue(app.textViews["formula-source"].waitForExistence(timeout: 5))
+        attach(app, "formula-block-sheet")
+        app.buttons.byLabel("Cancel").firstMatch.tap()
+        XCTAssertTrue(app.textViews["formula-source"].waitForNonExistence(timeout: 5))
+        // The first formula of the first paragraph, right after its two words.
+        let text = app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'The energy'")).firstMatch
+        let words = ("The energy " as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
+        text.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: words.width + 25, dy: text.frame.height * 0.2)).tap()
+        XCTAssertTrue(app.textViews["formula-source"].waitForExistence(timeout: 5), "a formula in a text opens too")
+        attach(app, "formula-text-sheet")
+    }
+
     func testInlineCodeBetweenBackticks() {
         let app = openEmptyBlock()
         app.typeText("run `cargo test` now")

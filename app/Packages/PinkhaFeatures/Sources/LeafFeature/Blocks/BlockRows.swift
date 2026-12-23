@@ -75,6 +75,8 @@ public struct BlockCallbacks {
     public var onOpenFootnote: ((String) -> Void)? = nil
     public var onOpenFootnoteMark: ((String) -> Void)? = nil
     public var onTypeFootnoteMark: ((String) -> Void)? = nil
+    /// The source of a formula, in its sheet.
+    public var onEditFormula: ((FormulaEdit) -> Void)? = nil
     /// A tag: the leaves behind it, and those to offer after `#`.
     public var onOpenTag: ((String) -> Void)? = nil
     public var onTagLookup: (() -> [String])? = nil
@@ -199,6 +201,7 @@ public struct BlockTextEditor: View {
             onPasteText: convertible ? cb.onPasteText : nil,
             onOpenFootnote: cb.onOpenFootnote,
             onTypeFootnoteMark: isCode ? nil : cb.onTypeFootnoteMark,
+            onEditFormula: isCode ? nil : cb.onEditFormula,
             onOpenTag: cb.onOpenTag,
             onTagLookup: isCode ? nil : cb.onTagLookup,
             onSettleTyping: isCode ? nil : cb.onSettleTyping,
@@ -256,7 +259,8 @@ func blockContent(for type: NewBlockType,
     case .todo:     return .todo(done: false, text: spans)
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
-    case .code:     return .code(language: "", text: spans.map(\.content).joined())
+    case .code:     return .code(language: "", text: spans.sourceText)
+    case .formula:  return .math(tex: formulaFromTyped(source: spans.sourceText))
     case .table:
         var table = TableFfi.blank()
         table[0, 0] = spans
@@ -311,7 +315,7 @@ private extension InlineTextFfi {
 /// Which editable row `BlockRowView` builds. A block going from one to another
 /// gets a new view; within one (heading 1 to 2) it keeps the same.
 enum BlockRowKind: Equatable {
-    case text, heading, quote, callout, calloutBox, todo, bulleted, numbered, code, table, footnote, other
+    case text, heading, quote, callout, calloutBox, todo, bulleted, numbered, code, formula, table, footnote, other
 
     init(_ content: BlockContentFfi) {
         switch content {
@@ -323,6 +327,7 @@ enum BlockRowKind: Equatable {
         case .bulletedListItem:   self = .bulleted
         case .numberedListItem:   self = .numbered
         case .code:               self = .code
+        case .math:               self = .formula
         case .table:              self = .table
         case .footnote:           self = .footnote
         default:                  self = .other
@@ -380,6 +385,8 @@ public struct BlockRowView: View {
             case .code(let language, _):
                 CodeRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                             language: language, cb: cb)
+            case .math(let tex):
+                FormulaRowView(blockId: block.id, tex: tex, blockColor: block.color, autoFocusId: $autoFocusId, cb: cb)
             case .table(let table):
                 TableRowView(blockId: block.id, table: table, blockColor: block.color,
                              autoFocusId: $autoFocusId, cb: cb)

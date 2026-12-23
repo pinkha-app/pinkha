@@ -8,7 +8,8 @@
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineText};
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use crate::domain::math;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -327,6 +328,18 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
             content: text.clone(),
             styles: vec![],
         }]),
+        // A formula stays one, in the text.
+        BlockContent::Math { tex } => Some(match math::inline_formula(tex) {
+            Some(formula) => vec![InlineText {
+                content: formula,
+                styles: vec![InlineStyle::Math],
+            }],
+            None if tex.is_empty() => vec![],
+            None => vec![InlineText {
+                content: tex.clone(),
+                styles: vec![],
+            }],
+        }),
         BlockContent::Divider
         | BlockContent::Breadcrumb
         | BlockContent::Book { .. }

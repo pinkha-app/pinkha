@@ -408,6 +408,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     public func textView(_ textView: UITextView,
                   primaryActionFor textItem: UITextItem,
                   defaultAction: UIAction) -> UIAction? {
+        if case .textAttachment(let attachment) = textItem.content, attachment is FormulaAttachment {
+            let range = textItem.range
+            return UIAction { [weak self] _ in self?.editFormula(in: range) }
+        }
         if case .link(let url) = textItem.content {
             if url.scheme == "pinkha", url.host == "leaf" {
                 let uuid = String(url.path.dropFirst())
@@ -468,6 +472,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         if convertTypedInlineCode(tv, previousText: previousText) || convertTypedLink(tv, previousText: previousText)
             || convertTypedFootnoteMark(tv, previousText: previousText)
             || convertTypedHighlight(tv, previousText: previousText)
+            || convertTypedFormula(tv, previousText: previousText)
             || linkifyWordEndingAtCursor(tv) {
             currentSpans = spans(of: tv.attributedText)
         }

@@ -328,6 +328,48 @@ fn inline_code_travels_and_asks_for_an_app_that_reads_it() {
     assert!(markdown.contains("`cargo *test*`"), "{markdown}");
 }
 
+#[test]
+fn formulas_travel_are_found_and_are_shared_as_they_are_written() {
+    let sender_api = api();
+    let note = sender_api.create_leaf("Notes".into()).expect("leaf");
+    let text = json!({"Text": [
+        {"content": "So ", "styles": []},
+        {"content": "\\sin^2 x", "styles": ["Math"]},
+    ]});
+    let block = json!({"Math": {"tex": "\\frac{a}{b}\n= c"}});
+    for content in [&text, &block] {
+        sender_api
+            .add_block(note.clone(), content.to_string())
+            .expect("block");
+    }
+    let file = scratch().join("Notes.pinkha");
+    sender_api
+        .export_leaf_bundle(
+            note.clone(),
+            path(&file),
+            path(&scratch()),
+            path(&scratch()),
+        )
+        .expect("export");
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 9);
+
+    let recipient = api();
+    let copy = recipient
+        .import_leaf_bundle(path(&file), path(&scratch()), path(&scratch()))
+        .expect("import");
+    let blocks = &leaf(&recipient, &copy)["blocks"];
+    assert_eq!(blocks[0]["content"], text);
+    assert_eq!(blocks[1]["content"], block);
+    for source in ["sin^2", "frac{a}"] {
+        let hits = recipient.search_in_blocks(source.into()).expect("search");
+        assert_eq!(hits.len(), 1, "{source}");
+    }
+    let markdown = sender_api.export_leaf_markdown(note).expect("markdown");
+    assert!(markdown.contains("So $\\sin^2 x$"), "{markdown}");
+    assert!(markdown.contains("$$\n\\frac{a}{b}\n= c\n$$"), "{markdown}");
+}
+
 /// A skin-toned icon (one person, and a ZWJ pair with a tone on each
 /// person) survives SQLite, the `.pinkha` file and the import, byte for byte.
 #[test]

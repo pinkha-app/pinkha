@@ -26,6 +26,7 @@ private let prefixShortcuts: [(prefix: String, build: @Sendable ([InlineTextFfi]
 ]
 
 private let dividerShortcut = "---"
+private let formulaShortcut = "$$"
 
 /// Three hyphens and nothing else, as typed or as iOS smart punctuation
 /// rewrites them while they are typed: `--` becomes `—` before the third.
@@ -44,6 +45,7 @@ private func isDividerShortcut(_ text: String) -> Bool {
 /// keyboards insert one after punctuation.
 private func shortcutPrefix(of text: String) -> String? {
     if isDividerShortcut(text) { return dividerShortcut }
+    if text == formulaShortcut { return formulaShortcut }
     let longest = 7
     let head = String(text.prefix(longest).map { "\u{00A0}\u{202F}".contains($0) ? " " : $0 })
     return prefixShortcuts.first { head.hasPrefix($0.prefix) }?.prefix
@@ -90,6 +92,22 @@ func typedHighlight(
     let skipped = String(first).utf16.count
     let rest = NSRange(location: content.location + skipped, length: content.length - skipped)
     return (match.range, rest, color)
+}
+
+/// The formula that going from `previous` to `current` closed by typing its
+/// last `$`. The rule of the files (`inline_parse.rs`): no blank inside
+/// either dollar, and no digit after, so that `$5 and $10` stays money.
+func typedFormula(previous: String, current: String, caret: Int) -> (whole: NSRange, tex: String)? {
+    let text = current as NSString
+    let close = caret - 1
+    guard close > 1, close < text.length, text.character(at: close) == 0x24,
+          text.replacingCharacters(in: NSRange(location: close, length: 1), with: "") == previous,
+          caret == text.length || !(0x30...0x39).contains(text.character(at: caret)),
+          let pattern = try? NSRegularExpression(
+            pattern: #"(?<![\\$])(\$\$?)(?!\s)((?:\\.|[^\\$\n\x{FFFC}])+)(?<!\s)\1$"#),
+          let match = pattern.firstMatch(in: text.substring(to: caret), range: NSRange(location: 0, length: caret))
+    else { return nil }
+    return (match.range, text.substring(with: match.range(at: 2)))
 }
 
 /// The mark `[^label]` that going from `previous` to `current` closed by
@@ -145,12 +163,13 @@ public extension InlineTextFfi {
 /// `BlockContentFfi` equivalent. Whatever follows the prefix is kept, with its
 /// inline styles, so `# **Hello**` becomes an H1 with the bold preserved.
 ///
-/// `---` is the one exception: it only matches as the whole text and produces
-/// a `.divider`, which holds no text.
+/// `---` and `$$` are the exceptions: they only match as the whole text, and
+/// produce a `.divider` and an empty `.math`.
 ///
 /// Pure function — independently testable without a UI layer.
 public func markdownShortcut(for text: String, spans: [InlineTextFfi]) -> BlockContentFfi? {
     guard let prefix = shortcutPrefix(of: text) else { return nil }
+    if prefix == formulaShortcut { return .math(tex: "") }
     guard let shortcut = prefixShortcuts.first(where: { $0.prefix == prefix }) else { return .divider }
     return shortcut.build(stripLeadingChars(prefix.count, from: spans))
 }

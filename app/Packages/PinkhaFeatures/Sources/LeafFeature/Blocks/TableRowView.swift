@@ -132,8 +132,8 @@ struct TableRowView: View {
     }
 
     private func shown(_ place: TableCell, font: UIFont) -> some View {
-        Text(displayedText(table[place.row, place.column], font: font,
-                           foreground: blockColor.map { Color(uiColor: uiColorFromName($0)) } ?? foreground))
+        displayedText(table[place.row, place.column], font: font,
+                      foreground: blockColor.map { Color(uiColor: uiColorFromName($0)) } ?? foreground)
             .multilineTextAlignment(textAlignment(place.column))
             .frame(maxWidth: .infinity, minHeight: font.lineHeight, alignment: frameAlignment(place.column))
             .padding(.vertical, Self.cellMargin)
@@ -151,6 +151,7 @@ struct TableRowView: View {
             alignment: uiAlignment(place.column),
             onOpenFootnote: cb.onOpenFootnote,
             onTypeFootnoteMark: cb.onTypeFootnoteMark,
+            onEditFormula: cb.onEditFormula,
             onOpenTag: cb.onOpenTag,
             onTagLookup: cb.onTagLookup,
             onSettleTyping: { spans in
@@ -325,14 +326,14 @@ struct TableRowView: View {
     }
 
     private func label(of place: TableCell) -> Text {
-        let text = table.plainText(row: place.row, column: place.column)
+        let text = spokenText(table[place.row, place.column])
         return text.isEmpty ? Text("Empty cell") : Text(verbatim: text)
     }
 
     /// "Row 2, column 3, Height": where the cell is, and what its column is
     /// called.
     private func position(of place: TableCell) -> Text {
-        let header = table.plainText(row: 0, column: place.column)
+        let header = spokenText(table[0, place.column])
         return place.row == 0 || header.isEmpty
             ? Text("Row \(place.row + 1), column \(place.column + 1)")
             : Text("Row \(place.row + 1), column \(place.column + 1), \(header)")

@@ -874,3 +874,43 @@ fn a_callout_has_a_type_a_title_and_blocks() {
         BlockContent::Callout { .. }
     ));
 }
+
+#[test]
+fn a_formula_has_its_lines_or_a_line_of_its_own() {
+    let tex_of = |source: &str| match &read_fragment(source)[0].content {
+        BlockContent::Math { tex } => tex.clone(),
+        other => panic!("{source}: {other:?}"),
+    };
+    let source = "$$\n\\begin{vmatrix}a & b\\\\\n\nc & d\n\\end{vmatrix}\n$$";
+    assert_eq!(write_fragment(&read_fragment(source)), source);
+    assert_eq!(tex_of("$$x^2$$"), "x^2");
+    assert_eq!(tex_of("$$ a\nb $$"), "a\nb");
+    assert_eq!(tex_of("$$\n$$"), "");
+    let inside = read_fragment("Text\n$$x$$\nmore\n- $$y$$\n> $$\n> z\n> $$");
+    assert_eq!(inside.len(), 5, "{inside:?}");
+    for (at, tex) in [(3, "y"), (4, "z")] {
+        assert_eq!(
+            inside[at].children[0].content,
+            BlockContent::Math { tex: tex.into() }
+        );
+    }
+    // A text goes on after it, or nothing ends it: a paragraph.
+    for source in ["$$x$$ is a square", "$$ never closed\n\nNext"] {
+        assert!(matches!(
+            read_fragment(source)[0].content,
+            BlockContent::Text(_)
+        ));
+    }
+}
+
+#[test]
+fn a_formula_in_a_cell_keeps_its_bars() {
+    let source = "| Norm |\n| --- |\n| $\\Vert x\\|$ |";
+    let BlockContent::Table(table) = &read_fragment(source)[0].content else {
+        panic!("a table");
+    };
+    let cell = &table.rows()[1][0][0];
+    assert_eq!(cell.content, "\\Vert x|");
+    assert_eq!(cell.styles, [InlineStyle::Math]);
+    assert_eq!(write_fragment(&read_fragment(source)), source);
+}

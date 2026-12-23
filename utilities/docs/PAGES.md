@@ -78,6 +78,7 @@ Georgia, Iowan Old Style, Palatino…) ; un nom inconnu est ignoré.
 | Quote | `<blockquote>` | |
 | Encadré (Quote + icône) | `<div class="callout">` + emoji | icône `sf:` → encadré sans icône |
 | Code | `<pre dir="ltr"><code class="language-x">` | langue réduite à `[a-z0-9+#._-]` |
+| Formule | `<div class="formula" role="region" tabindex="0">` + MathML | plus large que la colonne, elle défile ; § 5 bis |
 | Divider | `<hr>` | |
 | Image | `<figure class="image w-small|w-medium|w-full|w-free">` + `<figcaption>` | 1/3, 2/3, pleine colonne, ou la largeur libre en `style="width:…%"` ; jamais plus haute que 80 % de l'écran ; `alt` = légende en texte |
 | Verset | `<figure class="verse">` | § 5 |
@@ -142,6 +143,18 @@ passage sur chaque bloc.
 - Gloses : `<details>` / `<summary>[…]</summary>` — repliées, ouvertes au
   toucher, **sans une ligne de script**.
 - Sans texte (jamais chargé) : libellé, attribution et lien restent.
+
+## 5 bis. Formules
+
+En **MathML**, que le navigateur compose et que les lecteurs d'écran lisent :
+ni script, ni image, ni police à charger. `math-core` (MIT, version exacte)
+traduit le TeX, et sa sortie est **relue balise par balise** contre deux listes,
+balises et attributs ; `\href`, les couleurs et ce qu'il ne connaît pas n'y
+passent pas. La formule montre alors sa source, `<code>$…$</code>`.
+
+Elle entre dans le texte **après** l'assainisseur, à la place d'un caractère que
+personne ne peut taper (U+FDD0), et jamais dans une balise : le `<math>` d'un
+HTML brut reste refusé (§ 7).
 
 ## 6. Images
 

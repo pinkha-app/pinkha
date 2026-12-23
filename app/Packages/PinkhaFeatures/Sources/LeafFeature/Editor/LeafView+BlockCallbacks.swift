@@ -71,10 +71,10 @@ public extension LeafView {
             // A table is told it is read-only instead (`isReadOnly`): under
             // `.disabled` it would get no touch, and a wide one could not be
             // scrolled on the locked leaf where it is read.
-            editable: !((vm.locked || isSelecting) && !b.content.isNavigationTarget && !b.content.isTable),
+            editable: !((vm.locked || isSelecting) && !b.content.isNavigationTarget && !b.content.scrollsSideways),
             // In selection mode every tap selects, whatever the block opens.
-            interactive: !isSelecting && (!vm.locked || b.content.isNavigationTarget || b.content.isTable),
-            offersMenu: !isSelecting && !(vm.locked && b.content.isTable),
+            interactive: !isSelecting && (!vm.locked || b.content.isNavigationTarget || b.content.scrollsSideways),
+            offersMenu: !isSelecting && !(vm.locked && b.content.scrollsSideways),
             card: blockCard(b.id)
         ) {
             if isSelecting { selectionMark(b) }
@@ -253,6 +253,7 @@ public extension LeafView {
             onOpenFootnote: { label in showBlock(vm.note(for: label)) },
             onOpenFootnoteMark: { label in showBlock(vm.firstMark(of: label)) },
             onTypeFootnoteMark: { label in vm.addNoteIfMissing(for: label) },
+            onEditFormula: { edit in editedFormula = edit },
             onOpenTag: { name in openedTag = OpenedTag(name: name) },
             onTagLookup: { [weak vm] in (try? vm?.api.listTags())?.map(\.name) ?? [] },
             isFolded: vm.foldedCallouts.contains(block.id),

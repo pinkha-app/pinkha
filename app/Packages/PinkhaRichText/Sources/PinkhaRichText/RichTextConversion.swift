@@ -34,6 +34,7 @@ public func spansToAttributed(
         var isItalic = false
         var isRaw    = false
         var isCode   = false
+        var isFormula = false
         var highlight: HighlightColor?
         var unknownStyles: [JSONValueFfi] = []
         var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: defaultForeground]
@@ -47,6 +48,7 @@ public func spansToAttributed(
             case .link(let url):     if let u = URL(string: url) { attrs[.link] = u }
             case .raw:               isRaw = true
             case .code:              isCode = true
+            case .math:              isFormula = true
             case .image(let url):    attrs[.pinkhaImage] = url
             case .title(let title):  attrs[.pinkhaTitle] = title
             case .footnote:          break // Drawn above, whole.
@@ -82,7 +84,13 @@ public func spansToAttributed(
             attrs[.pinkhaItalic] = true
             attrs[.pinkhaObliqueness] = 0.2
         }
-        result.append(NSAttributedString(string: span.content, attributes: attrs))
+        guard isFormula else {
+            result.append(NSAttributedString(string: span.content, attributes: attrs))
+            continue
+        }
+        let formula = NSMutableAttributedString(attachment: FormulaAttachment(tex: span.content, font: police))
+        formula.addAttributes(attrs, range: NSRange(location: 0, length: formula.length))
+        result.append(formula)
     }
     result.decorateTags()
     return result
@@ -90,7 +98,29 @@ public func spansToAttributed(
 
 /// The same text for a SwiftUI `Text`: a table shows its cells this way, and
 /// only the one being written in has a text view.
-public func displayedText(_ spans: [InlineTextFfi], font: UIFont, foreground: Color) -> AttributedString {
+public func displayedText(_ spans: [InlineTextFfi], font: UIFont, foreground: Color) -> Text {
+    var shown = Text(verbatim: "")
+    var words: [InlineTextFfi] = []
+    func flushWords() {
+        guard !words.isEmpty else { return }
+        shown = Text("\(shown)\(Text(displayedWords(words, font: font, foreground: foreground)))")
+        words = []
+    }
+    for span in spans {
+        guard span.isFormula else {
+            words.append(span)
+            continue
+        }
+        flushWords()
+        let drawing = Formula.inText(span.content, font: font)
+        let formula = Text(Image(uiImage: drawing.image)).baselineOffset(-drawing.descent).foregroundStyle(foreground)
+        shown = Text("\(shown)\(formula)")
+    }
+    flushWords()
+    return shown
+}
+
+private func displayedWords(_ spans: [InlineTextFfi], font: UIFont, foreground: Color) -> AttributedString {
     var result = AttributedString()
     for span in spans {
         let styled = spansToAttributed([span], police: font)
@@ -128,7 +158,8 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         let isTag = (attrs[.link] as? URL).flatMap(TagLink.name(of:)) != nil
         let mayJoin = isTag || isAfterTag
         isAfterTag = isTag
-        let text = (attrStr.string as NSString).substring(with: range)
+        let formula = attrs[.attachment] as? FormulaAttachment
+        let text = formula?.tex ?? (attrStr.string as NSString).substring(with: range)
         guard !text.isEmpty else { return }
         if let label = attrs[.pinkhaFootnote] as? String {
             spans.append(InlineTextFfi(content: text, styles: [.footnote(label)]))
@@ -156,6 +187,7 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if let title = attrs[.pinkhaTitle] as? String { styles.append(.title(title)) }
         if (attrs[.pinkhaRaw] as? Bool) == true         { styles.append(.raw) }
         if attributesAreCode(attrs, baseFont: police)   { styles.append(.code) }
+        if formula != nil                               { styles.append(.math) }
         if let json = attrs[.pinkhaUnknownStyles] as? String {
             styles.append(contentsOf: decodeUnknownStyles(json).map(InlineStyleFfi.unknown))
         }

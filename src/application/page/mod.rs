@@ -28,6 +28,7 @@
 
 mod assets;
 mod html;
+mod math;
 pub mod palette;
 mod render;
 mod sanitize;

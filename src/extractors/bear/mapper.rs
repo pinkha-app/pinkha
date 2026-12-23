@@ -471,4 +471,21 @@ mod tests {
         let web = parse_note_blocks("![a plan](https://e.org/plan.png)");
         assert!(matches!(web[0].content, BlockContent::Image { .. }));
     }
+
+    #[test]
+    fn a_note_keeps_its_formulas_and_its_prices() {
+        let blocks = parse_note_blocks("It is $x^2$, for $5 and $10\n$$\na + b\n$$");
+        let BlockContent::Text(runs) = &blocks[0].content else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(runs[1].content, "x^2");
+        assert_eq!(runs[1].styles, vec![InlineStyle::Math]);
+        assert_eq!(runs[2].content, ", for $5 and $10");
+        assert_eq!(
+            blocks[1].content,
+            BlockContent::Math {
+                tex: "a + b".into()
+            }
+        );
+    }
 }

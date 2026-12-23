@@ -4,6 +4,7 @@ pub mod commands;
 pub mod editor;
 pub mod highlight;
 pub mod leaf;
+pub mod math;
 pub mod parser;
 pub mod rich_text;
 pub mod shelf;

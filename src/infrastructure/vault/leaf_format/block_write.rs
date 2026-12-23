@@ -12,6 +12,7 @@ use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, is_web_address, list_numbers,
 };
+use crate::domain::math;
 use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
@@ -287,6 +288,13 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
         BlockContent::Table(table) => lines.extend(table_lines(table, |cell| {
             protect_edges(&write_cell(cell, env.links).replace('\n', "<br>"))
         })),
+        BlockContent::Math { tex } => {
+            lines.push("$$".to_string());
+            if !tex.is_empty() {
+                lines.extend(math::block_source(tex).split('\n').map(str::to_string));
+            }
+            lines.push("$$".to_string());
+        }
         BlockContent::Raw { markdown } => lines.extend(markdown.split('\n').map(str::to_string)),
     }
     let inline_reference = matches!(
@@ -607,6 +615,7 @@ fn opens_on_its_own(block: &Block) -> bool {
                 | BlockContent::NumberedListItem(_)
                 | BlockContent::Code { .. }
                 | BlockContent::Table(_)
+                | BlockContent::Math { .. }
                 | BlockContent::Footnote { .. }
         )
 }

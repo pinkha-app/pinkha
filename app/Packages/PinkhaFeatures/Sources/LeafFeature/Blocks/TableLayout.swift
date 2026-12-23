@@ -56,7 +56,10 @@ final class TableColumnWidths {
             let text = table.rows.indices.map { row in
                 width(of: table.plainText(row: row, column: column), font: font, bold: row == 0)
             }.max() ?? 0
-            return min(max(text, narrowest), widest) + 2 * Self.padding
+            // A formula does not wrap.
+            let formulas = table.rows.indices.flatMap { table[$0, column] }.filter(\.isFormula)
+                .map { Formula.inText($0.content, font: font).image.size.width + 4 }.max() ?? 0
+            return max(min(max(text, narrowest), widest), formulas) + 2 * Self.padding
         }
         let spare = page - widths.reduce(0, +)
         if spare > 0 { widths = widths.map { $0 + spare / CGFloat(widths.count) } }

@@ -17,7 +17,7 @@ use crate::infrastructure::vault::leaf_format::{
 
 /// The `user_version` of the last release that taught the codec a construct.
 /// Raise it, and the libraries are read again once.
-pub(super) const READER_VERSION: i32 = 30;
+pub(super) const READER_VERSION: i32 = 31;
 
 /// The leaf's `updated_at` stays: this is not an edit. A blob that does not
 /// parse is left alone rather than failing the opening of the whole library.
@@ -149,7 +149,7 @@ mod tests {
         interpret_runs(&mut runs);
         assert_eq!(runs, [raw("``x``", &[])]);
 
-        let source = "$$\nx^2\n$$";
+        let source = "%%\na comment\n%%";
         let mut blocks = vec![Block::new(BlockContent::Raw {
             markdown: source.into(),
         })];
@@ -160,6 +160,19 @@ mod tests {
                 markdown: source.into()
             }
         );
+    }
+
+    #[test]
+    fn a_formula_kept_as_source_is_read() {
+        let mut blocks = vec![Block::new(BlockContent::Raw {
+            markdown: "$$\nx^2\n$$".into(),
+        })];
+        interpret_blocks(&mut blocks);
+        assert_eq!(blocks[0].content, BlockContent::Math { tex: "x^2".into() });
+        let mut runs = vec![raw("$x$", &[InlineStyle::Bold])];
+        interpret_runs(&mut runs);
+        assert_eq!(runs[0].content, "x");
+        assert_eq!(runs[0].styles, [InlineStyle::Bold, InlineStyle::Math]);
     }
 
     #[test]

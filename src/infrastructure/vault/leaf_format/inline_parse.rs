@@ -5,14 +5,14 @@
 //! `<u>`, `<code>` or colour opens a frame that ends at its own closer; one
 //! that never finds it gives its opener back, and is remembered as failed.
 //!
-//! What Pinkha cannot interpret — `#tag`, `[^1]`, `$x$`, `%%…%%`, `==…==`,
-//! unknown HTML, links to headings — becomes a **raw** run that
+//! What Pinkha cannot interpret — `%%…%%`, `^[…]`, unknown HTML, links to headings — becomes a **raw** run that
 //! keeps its exact source.
 
 use std::collections::{HashMap, HashSet};
 
 use crate::domain::highlight;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use crate::domain::math;
 
 use super::addresses::{address_at, is_address_of};
 use super::emphasis::{self, Delimiter, Item};
@@ -135,6 +135,14 @@ impl Definitions {
         while at < inside.len() {
             let line = inside[at].trim_matches([' ', '\t']);
             let is_fence = line.starts_with("```") || line.starts_with("~~~");
+            if fence.is_none()
+                && opens_formula(line)
+                && let Some(end) = formula_end(&inside, at)
+            {
+                may_start = true;
+                at = end + 1;
+                continue;
+            }
             match fence {
                 Some(open) => {
                     if line.starts_with(open) {
@@ -991,6 +999,40 @@ impl<'a, 'b> Reader<'a, 'b> {
             )
     }
 
+    /// `$x^2$`, and `$$x^2$$` inside a text. As in Pandoc, `$5 and $10` is
+    /// money: a formula touches its dollars, and no digit follows it.
+    fn math(&mut self, frame: &mut Frame) -> bool {
+        let pos = self.pos;
+        let fence = if self.starts_with(pos, "$$") { 2 } else { 1 };
+        let start = pos + fence;
+        let mut i = start;
+        let end = loop {
+            match self.at(i) {
+                None => return false,
+                Some('\\') => i += 2,
+                Some('$') if fence == 1 || self.at(i + 1) == Some('$') => break i,
+                Some('\n') if fence == 1 => return false,
+                Some(_) => i += 1,
+            }
+        };
+        if end <= start {
+            return false;
+        }
+        let is_blank = |c: Option<char>| c.is_none_or(char::is_whitespace);
+        let is_money = is_blank(self.at(start))
+            || is_blank(self.at(end - 1))
+            || self.at(end + 1).is_some_and(|c| c.is_ascii_digit());
+        if fence == 1 && is_money {
+            return false;
+        }
+        let Some(formula) = math::inline_formula(&self.slice(start, end)) else {
+            return false;
+        };
+        frame.push(formula, [InlineStyle::Math]);
+        self.pos = end + fence;
+        true
+    }
+
     fn delimited_raw(&mut self, frame: &mut Frame, delimiter: &str) -> bool {
         let pos = self.pos;
         if !self.starts_with(pos, delimiter) {
@@ -1001,28 +1043,6 @@ impl<'a, 'b> Reader<'a, 'b> {
             Some(end) if end > pos + len => self.take_raw(frame, end + len),
             _ => false,
         }
-    }
-
-    fn math(&mut self, frame: &mut Frame) -> bool {
-        let pos = self.pos;
-        if self.starts_with(pos, "$$") {
-            return self.delimited_raw(frame, "$$");
-        }
-        if !self.at(pos + 1).is_some_and(|n| !n.is_whitespace()) {
-            return false;
-        }
-        let mut i = pos + 1;
-        while let Some(c) = self.at(i) {
-            match c {
-                '\\' => i += 1,
-                '$' if self.at(i - 1).is_some_and(|p| !p.is_whitespace()) => {
-                    return self.take_raw(frame, i + 1);
-                }
-                _ => {}
-            }
-            i += 1;
-        }
-        false
     }
 
     fn entity(&mut self, frame: &mut Frame) -> bool {
@@ -1062,6 +1082,30 @@ impl<'a, 'b> Reader<'a, 'b> {
         }?;
         Some((text, end + 1))
     }
+}
+
+/// `$$` at the start of a line opens a block, unless a text follows the `$$`
+/// that ends it.
+pub(crate) fn opens_formula(line: &str) -> bool {
+    line.trim_start_matches([' ', '\t'])
+        .strip_prefix("$$")
+        .is_some_and(|rest| {
+            math::block_fence(rest).is_none_or(|end| rest[end + 2..].trim().is_empty())
+        })
+}
+
+/// The line that ends the block opened at `lines[at]`: its own, or the next
+/// one with `$$` at its end.
+pub(crate) fn formula_end(lines: &[&str], at: usize) -> Option<usize> {
+    let closes =
+        |line: &str| math::block_fence(line).is_some_and(|end| line[end + 2..].trim().is_empty());
+    let first = lines[at]
+        .trim_start_matches([' ', '\t'])
+        .strip_prefix("$$")?;
+    if closes(first) {
+        return Some(at);
+    }
+    (at + 1..lines.len()).find(|&k| closes(lines[k]))
 }
 
 /// What names a footnote: no blank and no bracket.
@@ -1154,7 +1198,13 @@ fn merge(runs: Vec<InlineText>) -> Vec<InlineText> {
             continue;
         }
         match out.last_mut() {
-            Some(last) if last.styles == run.styles => last.content.push_str(&run.content),
+            Some(last) if last.styles == run.styles => {
+                // Two formulas that touch: `\pi` and `x` are not `\pix`.
+                if run.styles.contains(&InlineStyle::Math) {
+                    last.content.push(' ');
+                }
+                last.content.push_str(&run.content);
+            }
             _ => out.push(run),
         }
     }
@@ -1262,8 +1312,6 @@ mod tests {
     fn obsidian_syntax_stays_raw() {
         for (source, raw) in [
             ("x ^[inline note] y", "^[inline note]"),
-            ("x $e^{i\\pi}$ y", "$e^{i\\pi}$"),
-            ("x $$a$$ y", "$$a$$"),
             ("x %%hidden%% y", "%%hidden%%"),
             ("x <!-- c --> y", "<!-- c -->"),
             ("x <kbd> y", "<kbd>"),
@@ -1277,6 +1325,37 @@ mod tests {
         }
         assert_eq!(read("#123 c#d"), vec![run("#123 c#d", vec![])]);
         assert_eq!(read("$ 5 and ``"), vec![run("$ 5 and ``", vec![])]);
+    }
+
+    #[test]
+    fn formulas_and_money() {
+        for (source, tex) in [
+            ("x $e^{i\\pi}$ y", "e^{i\\pi}"),
+            ("x $$ a $$ y", "a"),
+            ("x $5x$ y", "5x"),
+            ("x $a*b*c_1_$ y", "a*b*c_1_"),
+            ("x $\\text{5\\$}$ y", "\\text{5\\$}"),
+        ] {
+            let math = run(tex, vec![InlineStyle::Math]);
+            assert_eq!(read(source), [run("x ", vec![]), math, run(" y", vec![])]);
+        }
+        for source in [
+            "$5 and $10",
+            "$5/$10",
+            "US$5 or A$6",
+            "5 $ or 10 $",
+            "$ x $",
+            "$5\n6$",
+            "$$",
+            "$$$$",
+        ] {
+            assert_eq!(read(source), [run(source, vec![])]);
+        }
+        assert_eq!(
+            read("$\\pi$$x$"),
+            [run("\\pi x", vec![InlineStyle::Math])],
+            "two that touch are one"
+        );
     }
 
     #[test]

@@ -20,6 +20,16 @@ namespace pinkha {
     /// The tags of a text.
     sequence<TagRangeFfi> tags_in_text(string text);
 
+    /// A formula (TeX) in words, for VoiceOver.
+    string spoken_formula(string tex, boolean in_french);
+
+    /// Whether a formula may be given to what draws it: not nested so deep
+    /// that reading it would run out of stack.
+    boolean formula_is_readable(string tex);
+
+    /// A formula written by hand, without the dollars around it.
+    string formula_from_typed(string source);
+
     /// A block's content as Markdown, to copy it.
     [Throws=PinkhaError]
     string content_markdown(string content_json);

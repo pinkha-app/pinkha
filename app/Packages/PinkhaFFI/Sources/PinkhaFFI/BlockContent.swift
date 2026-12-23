@@ -35,8 +35,10 @@ public enum BlockContentFfi: Codable, Equatable {
     case footnote(label: String, text: [InlineTextFfi])
     /// Mirrors Rust `BlockContent::Table`.
     case table(TableFfi)
-    /// Markdown Pinkha does not interpret (a titled callout, a math
-    /// block…), read from a vault file. Mirrors Rust
+    /// A formula on lines of its own, in TeX. Mirrors Rust
+    /// `BlockContent::Math`.
+    case math(tex: String)
+    /// Markdown Pinkha does not interpret, read from a vault file. Mirrors Rust
     /// `BlockContent::Raw`. Shown read-only: its bytes go back to the file
     /// unchanged, so nothing in the editor may rewrite them.
     case raw(markdown: String)
@@ -46,7 +48,7 @@ public enum BlockContentFfi: Codable, Equatable {
     case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Callout, Raw
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Verse, Table, Footnote, Callout, Math, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -65,6 +67,7 @@ public enum BlockContentFfi: Codable, Equatable {
     private struct PayloadVerse:   Codable { let reference: String; let passage: VersePassageFfi? }
     private struct PayloadFootnote: Codable { let label: String; let text: [InlineTextFfi] }
     private struct PayloadCallout: Codable { let kind: String; let title: [InlineTextFfi]; let fold: CalloutFoldFfi? }
+    private struct PayloadMath:    Codable { let tex: String }
     private struct PayloadRaw:     Codable { let markdown: String }
 
     public init(from decoder: Decoder) throws {
@@ -100,6 +103,7 @@ public enum BlockContentFfi: Codable, Equatable {
         if let v = try? c.decode(PayloadCallout.self, forKey: .Callout) {
             self = .callout(kind: v.kind, title: v.title, fold: v.fold ?? .fixed); return
         }
+        if let v = try? c.decode(PayloadMath.self,     forKey: .Math)             { self = .math(tex: v.tex); return }
         if let v = try? c.decode(PayloadRaw.self,      forKey: .Raw)              { self = .raw(markdown: v.markdown); return }
         // A newer variant, or a known one whose payload changed shape: keep
         // the JSON rather than make the whole leaf unreadable.
@@ -154,6 +158,9 @@ public enum BlockContentFfi: Codable, Equatable {
         case .footnote(let label, let text):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadFootnote(label: label, text: text), forKey: .Footnote)
+        case .math(let tex):
+            var c = encoder.container(keyedBy: K.self)
+            try c.encode(PayloadMath(tex: tex), forKey: .Math)
         case .raw(let markdown):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadRaw(markdown: markdown), forKey: .Raw)
@@ -173,6 +180,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .bulletedListItem(let s):  return s.map(\.content).joined()
         case .numberedListItem(let s):  return s.map(\.content).joined()
         case .code(_, let t):           return t
+        case .math(let tex):            return tex
         case .image(_, let s, _):       return s.map(\.content).joined()
         case .footnote(_, let s):       return s.map(\.content).joined()
         case .table(let table):
@@ -207,7 +215,7 @@ public enum BlockContentFfi: Codable, Equatable {
     /// other block as it is.
     public var canChangeKind: Bool {
         switch self {
-        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .code:
+        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .code, .math:
             return true
         case .divider, .breadcrumb, .book, .leaf, .embed, .image, .verse, .table, .footnote, .raw, .unknown:
             return false
@@ -236,9 +244,14 @@ public enum BlockContentFfi: Codable, Equatable {
     public var isTodo: Bool { if case .todo = self { return true }; return false }
     /// `true` if this is a `.todo` block with `done == true`.
     public var isTodoDone: Bool { if case .todo(let d, _) = self { return d }; return false }
-    /// `true` for a table: wider than the page, it scrolls to be read, on a
-    /// locked leaf too.
-    public var isTable: Bool { if case .table = self { return true }; return false }
+    /// `true` for a table or a formula: wider than the page, it scrolls to be
+    /// read, on a locked leaf too.
+    public var scrollsSideways: Bool {
+        switch self {
+        case .table, .math: return true
+        default:            return false
+        }
+    }
     /// `true` for blocks that exist purely to be tapped — child-leaf
     /// references and embed cards. The editor keeps these interactive
     /// even on a locked leaf or in selection mode : disabling them
@@ -283,7 +296,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .image(let f, _, let w):   return .image(file: f, caption: spans, width: w)
         case .footnote(let label, _):   return .footnote(label: label, text: spans)
         case .code(let language, _):
-            return .code(language: language, text: spans.map(\.content).joined())
+            return .code(language: language, text: spans.sourceText)
         default:                        return self
         }
     }

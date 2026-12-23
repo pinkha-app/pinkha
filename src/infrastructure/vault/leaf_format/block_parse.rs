@@ -13,13 +13,14 @@ use uuid::Uuid;
 
 use crate::domain::callout::CalloutFold;
 use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineText, is_web_address};
+use crate::domain::math;
 use crate::domain::verse::SITE_PASSAGE_ROOT;
 
 use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
 use super::inline_parse::{
-    Definitions, definition_at, is_footnote_label, lone_image, parse_inline_in, percent_decode,
-    unescape,
+    Definitions, definition_at, formula_end, is_footnote_label, lone_image, opens_formula,
+    parse_inline_in, percent_decode, unescape,
 };
 use super::markers::{Marker, looks_like_marker, parse_marker, split_trailing_block_marker};
 use super::tables::{starts_table, table_at};
@@ -404,6 +405,7 @@ fn opens_inner_block(lines: &[&str]) -> bool {
             || is_html_block_start(line)
             || is_indented_code(line)
             || footnote_definition(line).is_some()
+            || opens_formula(line)
             || starts_table(lines, 0)
             || definition_at(lines, 0).is_some()
     })
@@ -504,7 +506,7 @@ fn interrupts_paragraph(line: &str) -> bool {
         || matches!(list_marker(line), Some((ListKind::Bullet | ListKind::Ordered { first: true }, rest)) if !rest.trim_matches(BLANKS).is_empty())
         || footnote_definition(line).is_some()
         || trimmed.starts_with("<!--")
-        || trimmed.starts_with("$$")
+        || opens_formula(line)
         || is_html_block_start(line)
 }
 
@@ -690,6 +692,11 @@ impl Scanner<'_> {
         if is_quote(line) {
             return self.quote(lines, i);
         }
+        if opens_formula(line)
+            && let Some((tex, end)) = formula(lines, i)
+        {
+            return (Node::new(BlockContent::Math { tex }, i, end), end + 1);
+        }
         if let Some((source, next)) = table_at(lines, i, interrupts_paragraph) {
             let mut links = Vec::new();
             let table = source.read(|cell| self.inline(cell, &mut links));
@@ -707,10 +714,9 @@ impl Scanner<'_> {
                 .unwrap_or(i);
             return (Node::raw(lines, i, end), end + 1);
         }
-        if trimmed.starts_with("$$") || trimmed.starts_with("%%") {
-            let delimiter = &trimmed[..2];
-            let closes_itself =
-                trimmed.len() >= 4 && trimmed[2..].trim_end_matches(BLANKS).ends_with(delimiter);
+        if let Some(opened) = trimmed.strip_prefix("%%") {
+            let delimiter = "%%";
+            let closes_itself = opened.trim_end_matches(BLANKS).ends_with(delimiter);
             let end = if closes_itself {
                 i
             } else {
@@ -1294,6 +1300,23 @@ impl Scanner<'_> {
             None => Node::raw(lines, i, i),
         }
     }
+}
+
+/// The TeX of the block whose `$$` opens `lines[at]`, and its last line. A
+/// line of dollars alone adds nothing to it.
+fn formula(lines: &[&str], at: usize) -> Option<(String, usize)> {
+    let first = lines[at].trim_start_matches(BLANKS).strip_prefix("$$")?;
+    let end = formula_end(lines, at)?;
+    if end == at {
+        let fence = math::block_fence(first)?;
+        return Some((first[..fence].trim().to_string(), at));
+    }
+    let last = math::block_fence(lines[end]).map_or("", |fence| &lines[end][..fence]);
+    let mut tex: Vec<&str> = Vec::new();
+    tex.extend(Some(first.trim()).filter(|line| !line.is_empty()));
+    tex.extend(&lines[at + 1..end]);
+    tex.extend(Some(last.trim_end()).filter(|line| !line.is_empty()));
+    Some((tex.join("\n"), end))
 }
 
 enum TodoBox<'a> {

@@ -12615,6 +12615,41 @@ public func evaluateVaultLaunch(previous: VaultLaunchRecordFfi?, current: VaultL
 })
 }
 /**
+ * A formula written by hand, without the dollars around it.
+ */
+public func formulaFromTyped(source: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_formula_from_typed(
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a formula may be given to what draws it: not nested so deep
+ * that reading it would run out of stack.
+ */
+public func formulaIsReadable(tex: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_formula_is_readable(
+        FfiConverterString.lower(tex),uniffiCallStatus
+    )
+})
+}
+/**
+ * A formula (TeX) in words, for VoiceOver.
+ */
+public func spokenFormula(tex: String, inFrench: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_spoken_formula(
+        FfiConverterString.lower(tex),
+        FfiConverterBool.lower(inFrench),uniffiCallStatus
+    )
+})
+}
+/**
  * The table a line typed as `| a | b |` starts, with a blank row below
  * its header; null for any other line.
  */
@@ -12663,6 +12698,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_evaluate_vault_launch() != 3274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_formula_from_typed() != 30195) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_formula_is_readable() != 1223) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_spoken_formula() != 35568) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_table_from_header() != 18316) {

@@ -137,8 +137,10 @@ pub enum BlockContent {
         label: String,
         text: Vec<InlineText>,
     },
-    /// Markdown that Pinkha cannot interpret (a titled callout, a math
-    /// block…), read from a vault file. `markdown` is the exact source
+    /// A formula on lines of its own, in TeX, without the `$$` around it.
+    Math { tex: String },
+    /// Markdown that Pinkha cannot interpret (a comment, an embedded
+    /// heading…), read from a vault file. `markdown` is the exact source
     /// text, shown as plain text and written back byte for byte.
     Raw { markdown: String },
 }
@@ -162,6 +164,7 @@ impl BlockContent {
             | Self::Breadcrumb
             | Self::Book { .. }
             | Self::Code { .. }
+            | Self::Math { .. }
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Verse { .. }
@@ -186,6 +189,7 @@ impl BlockContent {
             | Self::Breadcrumb
             | Self::Book { .. }
             | Self::Code { .. }
+            | Self::Math { .. }
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Verse { .. }

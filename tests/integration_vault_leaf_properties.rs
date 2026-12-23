@@ -152,7 +152,6 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             },
         );
     let raw = prop::sample::select(vec![
-        "$x^2$",
         "%%note%%",
         "<kbd>",
         "[[Missing note]]",
@@ -174,6 +173,19 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             blank(),
         ]
     });
+    let formula = (
+        tex(),
+        prop::option::weighted(0.3, link()),
+        prop::option::weighted(0.2, Just(InlineStyle::Bold)),
+        prop::option::weighted(0.2, Just(InlineStyle::Highlight("red".into()))),
+    )
+        .prop_map(|(content, link, bold, band)| {
+            let mut styles = vec![InlineStyle::Math];
+            styles.extend(link.map(InlineStyle::Link));
+            styles.extend(bold);
+            styles.extend(band);
+            vec![InlineText { content, styles }]
+        });
     let mark = prop::sample::select(vec!["1", "42", "source"]).prop_map(|label| {
         // Apart from the next one: a mark repeated on the spot is one mark.
         vec![
@@ -187,7 +199,52 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             },
         ]
     });
-    prop_oneof![8 => styled, 1 => raw, 1 => mark]
+    prop_oneof![8 => styled, 1 => raw, 1 => mark, 2 => formula]
+}
+
+/// TeX with everything Markdown could take for its own.
+fn tex() -> impl Strategy<Value = String> {
+    prop::collection::vec(
+        prop::sample::select(vec![
+            "x",
+            "^2",
+            "_{i}",
+            "\\frac{a}{b}",
+            "\\|",
+            "|",
+            "\\",
+            "\\\\",
+            "$",
+            "$$",
+            "\\$",
+            "[",
+            "]",
+            "<b",
+            ">",
+            " ",
+            "\n",
+            "\n\n",
+            "*",
+            "`",
+            "5",
+            "\\pi",
+            "&",
+            "&amp;",
+            "%",
+            "%%",
+            "- ",
+            "> ",
+            "# ",
+            "~~",
+            "==",
+            "^[",
+            "```",
+            "[a]: b",
+            "<!--",
+        ]),
+        0..6,
+    )
+    .prop_map(|parts| parts.concat())
 }
 
 fn rich() -> impl Strategy<Value = Vec<InlineText>> {
@@ -378,6 +435,7 @@ fn content() -> impl Strategy<Value = BlockContent> {
             }
         ),
         2 => grid().prop_map(BlockContent::Table),
+        2 => tex().prop_map(|tex| BlockContent::Math { tex }),
         1 => Just(BlockContent::Breadcrumb),
         1 => prop::sample::select(vec![BOOK, UNKNOWN]).prop_map(|id| BlockContent::Book { id }),
         1 => prop::sample::select(vec![SUBPAGE, KNOWN, UNKNOWN])
@@ -418,7 +476,6 @@ fn content() -> impl Strategy<Value = BlockContent> {
             passage,
         }),
         1 => prop::sample::select(vec![
-            "$$\nx^2\n$$",
             "- [/] a plugin status",
             "%% a comment %%",
             "<div>\nhi\n</div>",

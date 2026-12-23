@@ -1,9 +1,10 @@
-//! Tables, footnotes, and what is pasted or copied as Markdown, on the [`PinkhaApi`]
+//! Tables, footnotes, formulas, and what is pasted or copied as Markdown, on the [`PinkhaApi`]
 //! facade.
 
 use crate::application::unit_of_work::UnitOfWork;
 use crate::application::use_cases;
 use crate::domain::leaf::{Block, BlockContent, free_footnote_label};
+use crate::domain::math;
 use crate::domain::table::{ColumnAlignment, Table, TableEdit};
 use crate::infrastructure::vault::leaf_format::{self, read_pasted, write_fragment};
 
@@ -74,6 +75,26 @@ pub fn content_markdown(content_json: String) -> Result<String, PinkhaError> {
 /// The type a callout is shown as, whatever it is named (`domain::callout`).
 pub fn callout_shown_as(kind: String) -> String {
     crate::domain::callout::shown_as(&kind).to_string()
+}
+
+/// A formula in words, for VoiceOver: in French, or in English.
+pub fn spoken_formula(tex: String, in_french: bool) -> String {
+    let language = if in_french {
+        math::Speech::French
+    } else {
+        math::Speech::English
+    };
+    math::spoken(&tex, language)
+}
+
+/// Whether a formula may be given to what draws it.
+pub fn formula_is_readable(tex: String) -> bool {
+    math::is_readable(&tex)
+}
+
+/// A formula written by hand, without the dollars around it.
+pub fn formula_from_typed(source: String) -> String {
+    math::from_typed(&source)
 }
 
 impl PinkhaApi {

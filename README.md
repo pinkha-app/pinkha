@@ -39,11 +39,11 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 ### Writing
 
 - **Blocks**: text, six heading levels, quote, callout, to-do, bulleted and
-  numbered lists, code, table, footnote, divider, sub-page, embedded book, web embed, image,
+  numbered lists, code, table, formula, footnote, divider, sub-page, embedded book, web embed, image,
   verse. Blocks nest.
 - **Inline styles**: bold, italic, underline, strikethrough, links, nine
-  colours, highlight. Block colour too.
-- **Markdown shortcuts while typing**: `# ` to `###### ` `> ` `!! ` `[ ] ` `- ` `* ` `1. ` `---`, three backticks for a code block, `` `code` `` for inline code. `| a | b |` then Return starts a table. `[text](url)` makes a link, `![text](url)` a picture, `[^1]` a footnote, `==text==` a highlight (`==🔴text==` for a colour), `#word` a tag, `[!warning] ` a callout with a title. Undo gives the typed characters back.
+  colours, highlight, formulas. Block colour too.
+- **Markdown shortcuts while typing**: `# ` to `###### ` `> ` `!! ` `[ ] ` `- ` `* ` `1. ` `---`, three backticks for a code block, `` `code` `` for inline code. `| a | b |` then Return starts a table. `[text](url)` makes a link, `![text](url)` a picture, `[^1]` a footnote, `==text==` a highlight (`==🔴text==` for a colour), `#word` a tag, `[!warning] ` a callout with a title, `$x^2$` a formula, `$$` one on its own lines. Undo gives the typed characters back.
 - **Slash menu**: `/` at the start of a block or after a space changes the block's type; it filters as you type, in English or French, accents ignored.
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
 - **Locked leaves**: lock a leaf to read it safely. Two settings, off by

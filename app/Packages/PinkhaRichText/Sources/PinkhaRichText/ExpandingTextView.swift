@@ -1,4 +1,5 @@
 import UIKit
+import PinkhaFFI
 
 // ── Menu button with present/close hooks ──────────────────────────────────────
 
@@ -47,7 +48,51 @@ public final class ExpandingTextView: UITextView {
     /// The Tab key; `true` when it means something here.
     var onTab: (() -> Bool)?
 
+    /// The runs of a copied text, and what takes them back.
+    var runsToCopy: ((NSAttributedString) -> [InlineTextFfi])?
+    var onPasteRuns: (([InlineTextFfi]) -> Bool)?
+    private static let runsType = "com.gloiiire.pinkha.runs"
+
+    public override func copy(_ sender: Any?) {
+        if !copyFormulas() { super.copy(sender) }
+    }
+
+    public override func cut(_ sender: Any?) {
+        guard copyFormulas(), let selection = selectedTextRange else { return super.cut(sender) }
+        replace(selection, withText: "")
+    }
+
+    /// A selection with formulas: their source for other apps, the runs for
+    /// this one. UIKit would copy pictures. `false` when it holds none.
+    private func copyFormulas() -> Bool {
+        let selected = attributedText.attributedSubstring(from: selectedRange)
+        let source = selected.sourceText
+        guard source != selected.string, let runs = runsToCopy?(selected),
+              let data = try? JSONEncoder().encode(runs) else { return false }
+        let copied = NSItemProvider(object: source as NSString)
+        copied.registerDataRepresentation(forTypeIdentifier: Self.runsType, visibility: .ownProcess) { take in
+            take(data, nil)
+            return nil
+        }
+        UIPasteboard.general.itemProviders = [copied]
+        return true
+    }
+
+    /// VoiceOver reads the formulas in words.
+    public override var accessibilityValue: String? {
+        get {
+            guard let text = attributedText, text.sourceText != text.string, let runsToCopy else {
+                return super.accessibilityValue
+            }
+            return spokenText(runsToCopy(text))
+        }
+        set { super.accessibilityValue = newValue }
+    }
+
     public override func paste(_ sender: Any?) {
+        if let data = UIPasteboard.general.data(forPasteboardType: Self.runsType),
+           let runs = try? JSONDecoder().decode([InlineTextFfi].self, from: data),
+           onPasteRuns?(runs) == true { return }
         // Over a selection, a paste replaces words: it stays in the line.
         if selectedRange.length == 0, let onPasteText,
            let text = UIPasteboard.general.string, onPasteText(text) { return }

@@ -694,6 +694,12 @@ section, et ne peut que monter.
 - **Les rangées cachées par un encadré replié** ne sont pas retirées de
   `vm.blocks` : `rowsHidden(by:)` les rend vides, pour que déplacer, annuler et
   numéroter continuent de compter juste.
+- **Une formule est un seul caractère dans l'éditeur** (`FormulaAttachment`),
+  quelle que soit la longueur de son TeX. Une position se compte avec
+  `editorLength`, jamais avec la longueur de `content` ; un texte se compare et
+  se copie avec `sourceText`, car deux formules ont le même `string`. SwiftMath
+  et `math-core` sont épinglés à une version exacte : changer l'un, c'est
+  repasser `no_formula_breaks_the_page` et `FormulaTests`.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

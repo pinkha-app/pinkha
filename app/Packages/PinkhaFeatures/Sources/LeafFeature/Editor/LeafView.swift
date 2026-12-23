@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaFFI
+import PinkhaRichText
 import PinkhaCore
 import PinkhaComposer
 import PinkhaDesignSystem
@@ -87,6 +88,7 @@ public struct LeafView: View {
     /// its mark). Counted, so that asking twice for the same one works.
     @State var requestedBlock: BlockRequest? = nil
     @State var openedTag: OpenedTag? = nil
+    @State var editedFormula: FormulaEdit? = nil
     /// Locks the auto-spotlight to the very first scroll movement we
     /// initiated — without this, the programmatic `proxy.scrollTo` below
     /// would itself trigger the "user scrolled, drop the spotlight" path.
@@ -243,6 +245,7 @@ public struct LeafView: View {
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
+        .sheet(item: $editedFormula) { FormulaSheet(edit: $0) }
         .sheet(item: $openedTag) { tag in
             TagLeavesSheet(tag: tag.name, api: vm.api) { leafId in
                 openedTag = nil

@@ -57,7 +57,7 @@ pub use publish::{
 };
 pub use tables::{
     ColumnAlignmentFfi, TableEditFfi, callout_shown_as, content_markdown, edit_table,
-    table_from_header,
+    formula_from_typed, formula_is_readable, spoken_formula, table_from_header,
 };
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,

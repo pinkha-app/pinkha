@@ -12,9 +12,10 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::domain::leaf::{Block, BlockContent, InlineText, Leaf};
+use crate::domain::math;
 use crate::infrastructure::vault::dates::same_date as same_instant;
 
-use super::inline_write::normalize;
+use super::inline_write::{in_a_cell, in_a_title, normalize};
 use super::{colors, read_fragment};
 
 /// `None` when `actual ≅ expected`; otherwise where they first differ.
@@ -26,7 +27,10 @@ pub fn leaf_difference(
 ) -> Option<String> {
     let check = |same: bool, what: &str| (!same).then(|| what.to_string());
     check(expected.id == actual.id, "id")
-        .or_else(|| check(inline_equivalent(&expected.title, &actual.title), "title"))
+        .or_else(|| {
+            let same = inline_equivalent(&in_a_title(&expected.title), &in_a_title(&actual.title));
+            check(same, "title")
+        })
         .or_else(|| check(same_optional(&expected.icon, &actual.icon), "icon"))
         .or_else(|| check(same_optional(&expected.cover, &actual.cover), "cover"))
         .or_else(|| check(expected.shelf_id == actual.shelf_id, "shelf_id"))
@@ -236,6 +240,7 @@ pub fn content_kind(content: &BlockContent) -> &'static str {
         BlockContent::Verse { .. } => "Verse",
         BlockContent::Table(_) => "Table",
         BlockContent::Footnote { .. } => "Footnote",
+        BlockContent::Math { .. } => "Math",
         BlockContent::Raw { .. } => "Raw",
     }
 }
@@ -287,8 +292,9 @@ fn content_equivalent(a: &BlockContent, b: &BlockContent) -> bool {
                 && x.rows().len() == y.rows().len()
                 && x.cells()
                     .zip(y.cells())
-                    .all(|(a, b)| inline_equivalent(a, b))
+                    .all(|(a, b)| inline_equivalent(&in_a_cell(a), &in_a_cell(b)))
         }
+        (C::Math { tex: x }, C::Math { tex: y }) => math::block_source(x) == math::block_source(y),
         (C::Divider, C::Divider) | (C::Breadcrumb, C::Breadcrumb) => true,
         _ => a == b,
     }

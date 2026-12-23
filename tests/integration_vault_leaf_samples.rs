@@ -166,6 +166,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
             BlockContent::Callout { .. } => "callout",
             BlockContent::Table(_) => "table",
             BlockContent::Footnote { .. } => "footnote",
+            BlockContent::Math { .. } => "math",
             BlockContent::Raw { .. } => "raw",
         })
         .collect();

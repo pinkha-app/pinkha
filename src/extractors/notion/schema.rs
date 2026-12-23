@@ -442,6 +442,7 @@ pub struct NotionBlock {
     pub bulleted_list_item: Option<RichTextBlock>,
     pub numbered_list_item: Option<RichTextBlock>,
     pub code: Option<CodeBlock>,
+    pub equation: Option<EquationBlock>,
     pub table: Option<TableBlock>,
     pub table_row: Option<TableRowBlock>,
     /// Child-page block payload — present when `type_ == "child_page"`. The
@@ -458,6 +459,13 @@ pub struct NotionBlock {
     /// it to an inline link that the mention-rewriting pass resolves to a
     /// `pinkha://leaf/{uuid}` when the target belongs to the same import.
     pub link_to_page: Option<LinkToPageBlock>,
+}
+
+/// Body of an `equation` block: its TeX.
+#[derive(Debug, Deserialize)]
+pub struct EquationBlock {
+    #[serde(default)]
+    pub expression: String,
 }
 
 /// Body of a `link_to_page` block. Exactly one of the two ids is set,

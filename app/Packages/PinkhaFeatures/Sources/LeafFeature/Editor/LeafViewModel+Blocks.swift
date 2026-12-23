@@ -28,6 +28,7 @@ public extension LeafViewModel {
             case .bulleted: content = .bulletedListItem([])
             case .numbered: content = .numberedListItem([])
             case .code:     content = .code(language: "", text: "")
+            case .formula:  content = .math(tex: "")
             case .table:    content = .table(.blank())
             // A note comes with its mark: `addFootnote(in:)`.
             case .footnote: return nil
@@ -256,7 +257,7 @@ public extension LeafViewModel {
 
         case .mergeIntoTitle:
             undoMgr.beginUndoGrouping()
-            title += spans.map(\.content).joined()
+            title += spans.sourceText
             saveTitle()
             deleteBlock(id: id)
             undoMgr.endUndoGrouping()
@@ -264,7 +265,7 @@ public extension LeafViewModel {
         case .mergeIntoPrevious(let previousId):
             guard let previousIndex = blocks.firstIndex(where: { $0.id == previousId }) else { return .keep }
             let before = snapshotOf(blocks[previousIndex])
-            let mergeOffset = blocks[previousIndex].spans.map(\.content).joined().count
+            let mergeOffset = blocks[previousIndex].spans.editorLength
             undoMgr.beginUndoGrouping()
             blocks[previousIndex].spans += spans
             persistBlockRaw(blocks[previousIndex])

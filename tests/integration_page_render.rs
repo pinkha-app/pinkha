@@ -631,6 +631,49 @@ fn a_highlight_is_a_mark_with_its_colour() {
     );
 }
 
+/// Typeset by the browser itself; what it could not be given shows its source.
+#[test]
+fn formulas_are_mathml_or_their_source() {
+    let math = |tex: &str| InlineText {
+        content: tex.into(),
+        styles: vec![InlineStyle::Math],
+    };
+    let mut text = run("Soit \u{FDD0}", vec![]);
+    text.extend([math("x^2"), math("\\oups{")]);
+    let leaf = leaf_with(vec![
+        block(BlockContent::Text(text)),
+        block(BlockContent::Math {
+            tex: "\\frac{1}{2}".into(),
+        }),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\">Soit <math><msup><mi>x</mi><mn>2</mn></msup></math><code>$\\oups{$</code></p>\n\
+<div class=\"formula\" role=\"region\" aria-label=\"Formule\" tabindex=\"0\">\
+<math display=\"block\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math></div>\n"
+    );
+}
+
+/// Source HTML that opens a tag before a formula cannot take it in.
+#[test]
+fn a_formula_never_lands_in_a_tag() {
+    let raw = |source: &str| InlineText {
+        content: source.into(),
+        styles: vec![InlineStyle::Raw],
+    };
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![
+        raw("<span title=\""),
+        InlineText {
+            content: "x".into(),
+            styles: vec![InlineStyle::Math],
+        },
+        raw("\">y</span>"),
+    ]))]);
+    let html = render(&leaf, &resources());
+    assert_eq!(audit(&html, PAGE_ID), Ok(()));
+    assert!(!body(&html).contains("<math"), "{}", body(&html));
+}
+
 #[test]
 fn footnotes_gather_at_the_end_in_the_order_of_their_marks() {
     let mark = |label: &str| InlineText {
@@ -1235,8 +1278,69 @@ fn arbitrary_resources() -> PageResources {
     r
 }
 
+/// TeX, well formed or not, and what someone could hope to slip in it.
+fn arbitrary_tex() -> impl Strategy<Value = String> {
+    let piece = prop::sample::select(vec![
+        "x",
+        "^",
+        "_",
+        "{",
+        "}",
+        "\\frac",
+        "\\sqrt",
+        "[3]",
+        "\\text{<b>\"x\"}",
+        "\\begin{matrix}",
+        "\\end{matrix}",
+        "&",
+        "\\\\",
+        "\\left(",
+        "\\right)",
+        "\\href{javascript:x}{y}",
+        "\\color{red}",
+        "\\label{a}",
+        "\\ref{a}",
+        "\\tag{1}",
+        "\\begin{align}",
+        "\\end{align}",
+        "<",
+        ">",
+        "'",
+        "\"",
+        "\\cancel{x}",
+        "\\boxed{x}",
+        "\\vec x",
+        "é",
+        "\\newcommand{\\a}{\\a\\a}",
+        "\\a",
+        "\\def",
+        "%",
+        "#",
+        "\\hline",
+        "\\overbrace{a}^{b}",
+        "\\mathbb R",
+        "\\char",
+        "\\operatorname{f}",
+        "\\hspace{1em}",
+        "\\style{a}{b}",
+        "\0",
+    ]);
+    prop::collection::vec(piece, 0..12).prop_map(|parts| parts.concat())
+}
+
 proptest! {
     #![proptest_config(vault_support::proptest_ci::config(256))]
+
+    #[test]
+    fn no_formula_breaks_the_page(tex in arbitrary_tex()) {
+        let inline = InlineText { content: tex.clone(), styles: vec![InlineStyle::Math] };
+        let leaf = leaf_with(vec![
+            block(BlockContent::Text(vec![inline])),
+            block(BlockContent::Math { tex }),
+        ]);
+        let html = render(&leaf, &resources());
+        prop_assert_eq!(audit(&html, PAGE_ID), Ok(()));
+    }
 
     #[test]
     fn arbitrary_leaves_render_valid_deterministic_pages(leaf in arbitrary_leaf()) {
