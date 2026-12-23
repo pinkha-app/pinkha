@@ -1046,16 +1046,43 @@ vivent dans `Application Support/Pinkha/Images/` (`ImageStorage`).
 - **Couvertures, mêmes règles** (#498) : `CoverImageStorage.save` passe par
   le même encodeur — feuille (`LeafViewModel.saveCoverImage`, `async`),
   livre (`BookViewModel.saveCoverFromData`, `async`), feuille créée avec
-  une couverture (`CreateLeafSheet`). Test UI `--ui-test-cover-heic` ; la
+  une couverture (`CreateLeafSheet`). Les trois menus partagent
+  `CoverSourceButtons` (Photos, Fichiers, icônes neutres). `shelf` n'est
+  **pas** un SF Symbol : ce nom, laissé par le renommage Folder → Shelf,
+  n'affichait rien. Test UI `--ui-test-cover-heic` ; la
   couverture porte `leaf-cover-<fichier>` en identifiant d'accessibilité.
   Images de test : `app/Tests/Shared/TestPicture.swift`, partagé par les
   cibles unitaire et d'intégration.
 - L'affichage passe TOUJOURS par `ImageStorage.thumbnail(maxPixelSize:)`
-  (ImageIO), à la largeur de colonne × l'échelle d'écran — une photo de
-  12 Mpx décodée entière pèse ~48 Mo. Plein écran plafonné à 4 096 px.
+  (ImageIO) — une photo de 12 Mpx décodée entière pèse ~48 Mo. Plein écran
+  plafonné à 4 096 px. `maxPixelSize` borne le **grand côté** : pour un
+  portrait, c'est la hauteur affichée qu'il faut donner, pas la largeur de
+  colonne (`ImageRowView.decodedPixels`). L'oublier décodait une capture
+  d'iPhone à 498 px pour l'étirer sur 1 083 : floue (#539).
+- **Taille à l'écran** (`ImageSizing`, pur, testé ; #539) : proportions
+  gardées, **jamais plus de 65 % de la hauteur de l'écran** — ce que les
+  barres laissent libre — et 80 % sur la page publiée, qui n'en a pas
+  (`max-height:80vh`). « Pleine largeur » veut dire « aussi large que ça
+  tient ». `ImageFrame` est un `Layout`, pas une largeur mesurée : la rangée a
+  sa bonne hauteur dès le premier passage (taille lue dans l'en-tête du
+  fichier, `ImageStorage.pixelSize`).
+- **Largeur libre** : poignée sur le bord droit, crans à ⅓, ⅔ et plein.
+  `ImageWidth::Pixels(n)`, en pixels d'une colonne de **720** — ceux qu'écrit
+  Obsidian (`|300`). JSON : `"width":"Small","pixels":300`, le palier voisin
+  restant lisible par une version antérieure. Toujours construire par
+  `from_pixels` / `init(pixels:)`, qui ramène 240, 480 et 720 à leur palier.
+- **La poignée est en UIKit** (`ImageResizeHandle`) : elle passe avant les
+  actions de balayage, le réordonnancement et la page qu'on tourne
+  (`OwnsHorizontalDrag`, lu par `PageEdge.accepts`) ; un geste vertical est
+  rendu à la liste.
+- **Pas de `.contextMenu` dans une rangée** : il cache celui du bloc
+  (Dupliquer, Supprimer…). Ce qui est propre à un type va dans
+  `BlockRowView.kindMenu`.
 - **Légende = les spans du bloc** (`spansOrEmpty` / `withSpans`) : éditeur
   riche, rafales et annulation réutilisés tels quels. Recherche, Markdown
-  (`🖼 légende`) et réécriture des liens la voient.
+  (`🖼 légende`) et réécriture des liens la voient. Vide, elle ne prend
+  **aucune place** : le champ n'existe que s'il y a une légende ou si on en
+  demande une (menu « Ajouter une légende », ou `autoFocusId`).
 - **Pièges clavier** : Retour arrière au début d'une légende ne fusionne pas
   (ça supprimerait l'image) ; un texte ne se fusionne pas DANS une légende.
 - **Sources** (`ImageInsertion.swift`) : Photos (`loadTransferable(Data)`,
@@ -1351,6 +1378,10 @@ ontbible.com/corpus/manifeste.json   schema 2, contrat 4, ETag, cache 5 min
   puis écrit **bloc par bloc** ; Swift ne remplace que ces blocs en mémoire.
 - Cache disque : `Caches/Pinkha/OntCorpus/` (`VerseCorpusCache`), une version
   par livre.
+- **Gloses** : fermées en `[…]` ; ouverte, **toute** la glose est un lien qui
+  la referme, et finit par un ✕ (#541). Les seuls crochets, larges de quelques
+  points, passaient pour impossibles à refermer. L'état ouvert vit dans
+  `BlockRowView`, dont le menu les referme toutes.
 - **Droits** : décision de l'auteur du 2026-12-16 (relayée par la session
   Pinkha) — Gloire s'accorde l'usage du texte ONT dans Pinkha, et chaque bloc
   porte « La Bible ONT » et un lien vers le passage

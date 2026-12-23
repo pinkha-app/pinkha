@@ -887,6 +887,12 @@ public struct LeafView: View {
             }
         }
         .task {
+            if UITestImageSeed.insertsScreenshot, let picture = UITestImageSeed.phoneScreenshot() {
+                await vm.addImage(picture, afterId: nil)
+            }
+            if UITestVerseSeed.isRequested { vm.addVerse(UITestVerseSeed.passage, afterId: nil) }
+        }
+        .task {
             if UITestParitySeed.isRequested {
                 vm.seedPreviewParity(paragraphSpacing: UITestParitySeed.paragraphSpacing)
             }

@@ -234,6 +234,28 @@ fn images_keep_their_width_and_caption_and_are_named_by_content() {
 }
 
 #[test]
+fn a_free_image_width_is_its_share_of_the_column_and_no_image_outgrows_the_screen() {
+    let leaf = leaf_with(vec![block(BlockContent::Image {
+        file: "photo.png".into(),
+        caption: vec![],
+        width: ImageWidth::from_pixels(300),
+    })]);
+    let html = render(&leaf, &resources());
+    assert!(
+        body(&html).contains("<figure class=\"image w-free\"><img style=\"width:41.667%\" src="),
+        "{}",
+        body(&html)
+    );
+    // A tall screenshot is bounded by the screen, and never squashed by it.
+    let rule = html
+        .split("figure.image img{")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("the image rule");
+    assert!(rule.contains("max-height:80vh") && rule.contains("object-fit:contain"));
+}
+
+#[test]
 fn refused_and_missing_images_are_typed_errors() {
     let r = resources();
     let image = |file: &str| {
@@ -934,7 +956,8 @@ fn arbitrary_content() -> impl Strategy<Value = BlockContent> {
             prop::sample::select(vec![
                 ImageWidth::Small,
                 ImageWidth::Medium,
-                ImageWidth::Full
+                ImageWidth::Full,
+                ImageWidth::Pixels(300)
             ]),
         )
             .prop_map(|(file, caption, width)| BlockContent::Image {

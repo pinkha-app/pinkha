@@ -8,7 +8,8 @@ import PinkhaCore
 /// Verses of the ONT Bible, set like the ONT reader: verse numbers raised,
 /// Hebrew after its transliteration in parentheses, untranslated words in
 /// the accent colour. Glosses stay closed as `[…]` and open in place on
-/// tap, so a quotation does not weigh a note down.
+/// tap, so a quotation does not weigh a note down; a tap anywhere on an open
+/// gloss, or on the ✕ that ends it, closes it.
 ///
 /// Every block ends with where the text comes from — « La Bible ONT » and
 /// the passage — as a link to it on ontbible.com.
@@ -22,9 +23,12 @@ struct VerseRowView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(PinkhaStore.self) private var store
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Glosses the reader opened, by position (`verse.gloss`).
-    @State private var openGlosses: Set<GlossKey> = []
+    @Binding var openGlosses: Set<GlossKey>
+
+    static let glossAnimation = Animation.snappy(duration: 0.25)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -34,6 +38,8 @@ struct VerseRowView: View {
                         .tint(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
+                        .accessibilityValue(glossState(of: verse) ?? Text(verbatim: ""))
+                        .accessibilityActions { glossActions(for: verse) }
                 }
             } else {
                 Text("The text of this passage has not been loaded yet.")
@@ -51,10 +57,36 @@ struct VerseRowView: View {
         .padding(.vertical, 4)
         .environment(\.openURL, OpenURLAction { url in
             guard let key = GlossKey(url: url) else { return .systemAction }
-            if openGlosses.contains(key) { openGlosses.remove(key) } else { openGlosses.insert(key) }
+            withAnimation(reduceMotion ? nil : Self.glossAnimation) {
+                openGlosses.formSymmetricDifference([key])
+            }
             return .handled
         })
-        .accessibilityElement(children: .combine)
+        // One stop per verse: each says whether its comments are open.
+        .accessibilityElement(children: .contain)
+    }
+
+    // ── VoiceOver ────────────────────────────────────────────────────────
+
+    /// SwiftUI has no expanded/collapsed trait, so the state is the value.
+    private func glossState(of verse: PassageVerseFfi) -> Text? {
+        let keys = GlossKey.all(in: verse)
+        guard !keys.isEmpty else { return nil }
+        let open = openGlosses.intersection(keys).count
+        if open == 0 { return Text("Comments collapsed") }
+        if open == keys.count { return Text("Comments expanded") }
+        return Text("\(open) of \(keys.count) comments expanded")
+    }
+
+    @ViewBuilder
+    private func glossActions(for verse: PassageVerseFfi) -> some View {
+        let keys = Set(GlossKey.all(in: verse))
+        if !keys.isSubset(of: openGlosses) {
+            Button("Expand comments") { openGlosses.formUnion(keys) }
+        }
+        if !keys.isDisjoint(with: openGlosses) {
+            Button("Collapse comments") { openGlosses.subtract(keys) }
+        }
     }
 
     // ── Source line ──────────────────────────────────────────────────────
@@ -154,21 +186,27 @@ struct VerseRowView: View {
         }
     }
 
-    /// A closed gloss is a tappable `[…]`; an open one shows its text, in
-    /// brackets like the ONT reader, and closes on the same tap.
+    /// A closed gloss is a tappable `[…]`. An open one shows its text in
+    /// brackets like the ONT reader, all of it tappable: when only the two
+    /// brackets closed it, each a few points wide, it read as impossible to
+    /// close.
     private func gloss(_ inner: [PassageRunFfi], key: GlossKey) -> AttributedString {
-        let isOpen = openGlosses.contains(key)
-        var open = AttributedString(isOpen ? " [" : " […]")
-        open.font = .system(size: bodySize * 0.86)
-        open.link = key.url
-        open.foregroundColor = Color.secondary
-        guard isOpen else { return open }
+        guard openGlosses.contains(key) else { return glossMark(" […]", link: key.url) }
         var text = inner.map { piece($0, secondary: true) }.reduce(AttributedString(), +)
         text.font = .system(size: bodySize * 0.86)
-        var close = AttributedString("]")
-        close.font = .system(size: bodySize * 0.86)
-        close.link = key.url
-        return open + text + close
+        text.link = key.url
+        var close = glossMark("\u{00A0}✕", link: key.url)
+        close.font = .system(size: bodySize * 0.86, weight: .bold)
+        close.foregroundColor = Color.primary
+        return glossMark(" [", link: key.url) + text + close + glossMark("]", link: key.url)
+    }
+
+    private func glossMark(_ mark: String, link: URL?) -> AttributedString {
+        var s = AttributedString(mark)
+        s.font = .system(size: bodySize * 0.86)
+        s.link = link
+        s.foregroundColor = Color.secondary
+        return s
     }
 }
 
@@ -182,6 +220,12 @@ struct GlossKey: Hashable {
     var url: URL? { URL(string: "\(Self.scheme)://\(verse)/\(index)") }
 
     init(verse: Int, index: Int) { self.verse = verse; self.index = index }
+
+    /// The glosses of a verse, in reading order.
+    static func all(in verse: PassageVerseFfi) -> [GlossKey] {
+        let count = verse.runs.count { if case .gloss = $0 { true } else { false } }
+        return (0..<count).map { GlossKey(verse: verse.n, index: $0) }
+    }
 
     init?(url: URL) {
         guard url.scheme == Self.scheme, let host = url.host(), let verse = Int(host),

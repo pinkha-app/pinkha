@@ -132,7 +132,7 @@ public struct CraftCombinedImportView: View {
             Section {
                 Button { showingShelfPicker = true } label: {
                     HStack {
-                        Image(systemName: "shelf")
+                        Image(systemName: "folder")
                             .foregroundStyle(.tint)
                         VStack(alignment: .leading, spacing: 2) {
                             if let path = tbPath {
@@ -224,7 +224,7 @@ public struct CraftCombinedImportView: View {
                         }
                         if r.textbundleOnly > 0 {
                             BreakdownRow(
-                                icon: "shelf",
+                                icon: "folder",
                                 color: .blue,
                                 label: "TextBundle uniquement",
                                 count: Int(r.textbundleOnly)

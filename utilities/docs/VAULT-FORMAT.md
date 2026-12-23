@@ -1064,19 +1064,26 @@ Obsidian intègre la note, Pinkha montre sa carte (titre + icône). Les trois
 
 ### O6 — Image : largeur, légende, format
 
-`width` vaut `Small` (⅓ de la colonne), `Medium` (⅔) ou `Full`. Obsidian
-dimensionne en **pixels** (`![[img.png|240]]`).
+`width` vaut `Small` (⅓ de la colonne), `Medium` (⅔), `Full`, ou **une largeur
+libre** depuis #539. Obsidian dimensionne en **pixels** (`![[img.png|240]]`) :
+une largeur libre se compte donc en pixels, sur une colonne de **720**
+(`|300` = 300/720 de la colonne, sur tous les écrans).
 
 | | Syntaxe | Obsidian montre | Pinkha garde |
 |---|---|---|---|
-| **A** | `![[_assets/x.png\|240]]` puis, **même paragraphe**, la légende | l'image à 240 px, la légende dessous | tout : `240` = Small, `480` = Medium, rien = Full |
+| **A** | `![[_assets/x.png\|240]]` puis, **même paragraphe**, la légende | l'image à 240 px, la légende dessous | tout : `240` = Small, `480` = Medium, rien = Full, tout autre nombre = lui-même |
 | **B** | `![[_assets/x.png\|small]]` puis `*légende*` | l'image en **pleine largeur** (un `\|texte` non numérique n'est pas une taille) | tout |
 | **C** | `<figure><img src="_assets/x.png" width="33%"><figcaption>légende</figcaption></figure>` | **incertain** : un `src` relatif en HTML n'est pas résolu comme un lien du vault ; pas de suivi au renommage | tout, en pourcentage exact |
 
-**Recommandation : A.** Une largeur en pixels que Pinkha relit en *small /
-medium*. Une largeur écrite dans Obsidian (`|300`) : arrondie à la plus
-proche pour l'affichage, et **réécrite telle quelle** tant que le bloc n'est
-pas modifié (§ 1.2). Légende = texte riche, sur les lignes qui suivent
+**Recommandation : A.** Une largeur en pixels, que Pinkha relit exactement.
+Une largeur écrite dans Obsidian (`|300`) s'affiche à 300/720 et se réécrit
+`|300`, bloc modifié ou non ; à partir de `|720`, c'est `Full`, réécrit sans
+nombre si le bloc est modifié. (Jusqu'au 2026-12-23, elle était arrondie à
+*small* ou *medium*, et perdue à la première modification.)
+
+En JSON (base, `.pinkha`), une largeur libre est `"width": "Small",
+"pixels": 300` : le palier le plus proche reste écrit pour un Pinkha
+antérieur, qui ignore `pixels`. Légende = texte riche, sur les lignes qui suivent
 l'image dans le même paragraphe (sans ligne vide).
 
 **Format.** Obsidian **ne lit pas le HEIC**, que le sélecteur de photos de

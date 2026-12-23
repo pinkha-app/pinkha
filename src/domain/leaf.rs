@@ -103,7 +103,8 @@ pub enum BlockContent {
         file: String,
         #[serde(default)]
         caption: Vec<InlineText>,
-        #[serde(default)]
+        /// Stored beside `file` as `width`, plus `pixels` for a free width.
+        #[serde(flatten)]
         width: ImageWidth,
     },
     /// Verses of the ONT Bible. `reference` is the passage in the site's
@@ -123,13 +124,103 @@ pub enum BlockContent {
     Raw { markdown: String },
 }
 
-/// How wide an image block renders, relative to the text column.
+/// How wide an image block renders, relative to the text column: one of
+/// three steps, or any width in between.
+///
+/// Free widths are counted in the pixels Obsidian writes (`![[x|300]]`), on a
+/// column of [`ImageWidth::COLUMN_PIXELS`]: a third is 240, two thirds 480.
+/// A width in pixels is therefore a share of the column on every screen.
+///
+/// In JSON a free width is `"width":"Small","pixels":300`: the nearest step
+/// stays readable by a Pinkha from before free widths, which ignores `pixels`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "ImageWidthFields", into = "ImageWidthFields")]
 pub enum ImageWidth {
     Small,
     Medium,
     #[default]
     Full,
+    /// Built by [`ImageWidth::from_pixels`], so that a width which is one of
+    /// the steps is always that step.
+    Pixels(u32),
+}
+
+impl ImageWidth {
+    /// The text column, in the pixels a free width is counted in.
+    pub const COLUMN_PIXELS: u32 = 720;
+    const SMALL_PIXELS: u32 = Self::COLUMN_PIXELS / 3;
+    const MEDIUM_PIXELS: u32 = Self::COLUMN_PIXELS * 2 / 3;
+
+    /// The width for a number of pixels: a step when it is exactly one,
+    /// `Full` from the whole column up.
+    pub fn from_pixels(pixels: u32) -> Self {
+        match pixels {
+            Self::SMALL_PIXELS => Self::Small,
+            Self::MEDIUM_PIXELS => Self::Medium,
+            // No picture has no width: read as "as small as offered".
+            0 => Self::Small,
+            Self::COLUMN_PIXELS.. => Self::Full,
+            _ => Self::Pixels(pixels),
+        }
+    }
+
+    pub fn pixels(self) -> u32 {
+        match self {
+            Self::Small => Self::SMALL_PIXELS,
+            Self::Medium => Self::MEDIUM_PIXELS,
+            Self::Full => Self::COLUMN_PIXELS,
+            Self::Pixels(pixels) => pixels,
+        }
+    }
+
+    fn nearest_step(self) -> ImageStep {
+        match self.pixels() {
+            ..=360 => ImageStep::Small,
+            361..=600 => ImageStep::Medium,
+            _ => ImageStep::Full,
+        }
+    }
+}
+
+/// The three widths every version of Pinkha knows.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+enum ImageStep {
+    Small,
+    Medium,
+    #[default]
+    Full,
+}
+
+/// How [`ImageWidth`] is stored in an image block.
+#[derive(Serialize, Deserialize)]
+struct ImageWidthFields {
+    #[serde(default)]
+    width: ImageStep,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pixels: Option<u32>,
+}
+
+impl From<ImageWidthFields> for ImageWidth {
+    fn from(fields: ImageWidthFields) -> Self {
+        match (fields.pixels, fields.width) {
+            (Some(pixels), _) => Self::from_pixels(pixels),
+            (None, ImageStep::Small) => Self::Small,
+            (None, ImageStep::Medium) => Self::Medium,
+            (None, ImageStep::Full) => Self::Full,
+        }
+    }
+}
+
+impl From<ImageWidth> for ImageWidthFields {
+    fn from(width: ImageWidth) -> Self {
+        Self {
+            width: width.nearest_step(),
+            pixels: match width {
+                ImageWidth::Pixels(pixels) => Some(pixels),
+                _ => None,
+            },
+        }
+    }
 }
 
 /// A node in a leaf's block tree — may contain nested child blocks.
@@ -535,6 +626,47 @@ mod tests {
             back,
             BlockContent::Image {
                 width: ImageWidth::Small,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_free_image_width_keeps_the_nearest_step_for_older_versions() {
+        let image = |width| BlockContent::Image {
+            file: "a.png".into(),
+            caption: vec![],
+            width,
+        };
+        let json = serde_json::to_string(&image(ImageWidth::from_pixels(300))).expect("json");
+        assert_eq!(
+            json,
+            r#"{"Image":{"file":"a.png","caption":[],"width":"Small","pixels":300}}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<BlockContent>(&json).expect("parse"),
+            image(ImageWidth::Pixels(300))
+        );
+        // A step is written exactly as it was before free widths.
+        assert_eq!(
+            serde_json::to_string(&image(ImageWidth::Medium)).expect("json"),
+            r#"{"Image":{"file":"a.png","caption":[],"width":"Medium"}}"#
+        );
+    }
+
+    #[test]
+    fn a_width_that_is_a_step_is_that_step() {
+        assert_eq!(ImageWidth::from_pixels(240), ImageWidth::Small);
+        assert_eq!(ImageWidth::from_pixels(480), ImageWidth::Medium);
+        assert_eq!(ImageWidth::from_pixels(720), ImageWidth::Full);
+        assert_eq!(ImageWidth::from_pixels(4000), ImageWidth::Full);
+        assert_eq!(ImageWidth::from_pixels(0), ImageWidth::Small);
+        assert_eq!(ImageWidth::from_pixels(719), ImageWidth::Pixels(719));
+        let stored = r#"{"Image":{"file":"a.png","width":"Full","pixels":480}}"#;
+        assert!(matches!(
+            serde_json::from_str::<BlockContent>(stored).expect("parse"),
+            BlockContent::Image {
+                width: ImageWidth::Medium,
                 ..
             }
         ));

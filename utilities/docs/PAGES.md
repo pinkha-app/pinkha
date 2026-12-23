@@ -79,7 +79,7 @@ Georgia, Iowan Old Style, Palatino…) ; un nom inconnu est ignoré.
 | Encadré (Quote + icône) | `<div class="callout">` + emoji | icône `sf:` → encadré sans icône |
 | Code | `<pre dir="ltr"><code class="language-x">` | langue réduite à `[a-z0-9+#._-]` |
 | Divider | `<hr>` | |
-| Image | `<figure class="image w-small|w-medium|w-full">` + `<figcaption>` | 1/3, 2/3, pleine colonne ; `alt` = légende en texte |
+| Image | `<figure class="image w-small|w-medium|w-full|w-free">` + `<figcaption>` | 1/3, 2/3, pleine colonne, ou la largeur libre en `style="width:…%"` ; jamais plus haute que 80 % de l'écran ; `alt` = légende en texte |
 | Verset | `<figure class="verse">` | § 5 |
 | Embed | lien | `pinkha://leaf/…` → règle des liens (§ 4) ; autre schéma → texte |
 | Leaf (sous-page) | `<p class="subpage">` | § 4 |

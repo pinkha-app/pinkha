@@ -47,7 +47,13 @@ public enum BlockContentFfi: Codable, Equatable {
     private struct PayloadDb:      Codable { let id: String }
     private struct PayloadLeaf:    Codable { let id: String }
     private struct PayloadEmbed:   Codable { let url: String }
-    private struct PayloadImage:   Codable { let file: String; let caption: [InlineTextFfi]?; let width: ImageWidthFfi? }
+    private struct PayloadImage:   Codable {
+        let file: String
+        let caption: [InlineTextFfi]?
+        let width: ImageWidthFfi.Step?
+        /// Only for a free width; absent, not null, otherwise.
+        let pixels: Int?
+    }
     private struct PayloadVerse:   Codable { let reference: String; let passage: VersePassageFfi? }
     private struct PayloadRaw:     Codable { let markdown: String }
 
@@ -73,7 +79,11 @@ public enum BlockContentFfi: Codable, Equatable {
         if let v = try? c.decode(PayloadDb.self,       forKey: .Book)         { self = .book(id: v.id); return }
         if let v = try? c.decode(PayloadLeaf.self,     forKey: .Leaf)             { self = .leaf(id: v.id); return }
         if let v = try? c.decode(PayloadEmbed.self,    forKey: .Embed)            { self = .embed(url: v.url); return }
-        if let v = try? c.decode(PayloadImage.self,    forKey: .Image)            { self = .image(file: v.file, caption: v.caption ?? [], width: v.width ?? .full); return }
+        if let v = try? c.decode(PayloadImage.self,    forKey: .Image)            {
+            self = .image(file: v.file, caption: v.caption ?? [],
+                          width: v.pixels.map(ImageWidthFfi.init(pixels:)) ?? ImageWidthFfi(step: v.width ?? .full))
+            return
+        }
         if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
         if let v = try? c.decode(PayloadRaw.self,      forKey: .Raw)              { self = .raw(markdown: v.markdown); return }
         // A newer variant, or a known one whose payload changed shape: keep
@@ -116,7 +126,8 @@ public enum BlockContentFfi: Codable, Equatable {
             try c.encode(PayloadEmbed(url: url), forKey: .Embed)
         case .image(let file, let caption, let width):
             var c = encoder.container(keyedBy: K.self)
-            try c.encode(PayloadImage(file: file, caption: caption, width: width), forKey: .Image)
+            try c.encode(PayloadImage(file: file, caption: caption, width: width.nearestStep,
+                                      pixels: width.freePixels), forKey: .Image)
         case .verse(let reference, let passage):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadVerse(reference: reference, passage: passage), forKey: .Verse)
@@ -220,19 +231,68 @@ public enum BlockContentFfi: Codable, Equatable {
     }
 }
 
-/// How wide an image block renders. Mirrors Rust `ImageWidth`; the raw
-/// values are serde's unit-variant names.
-public enum ImageWidthFfi: String, Codable, CaseIterable, Sendable {
-    case small = "Small"
-    case medium = "Medium"
-    case full = "Full"
+/// How wide an image block renders: one of three steps, or any width in
+/// between. Mirrors Rust `ImageWidth`.
+///
+/// A free width is counted in the pixels Obsidian writes (`![[x|300]]`), on a
+/// column of 720: it is a share of the column, whatever the screen.
+public enum ImageWidthFfi: Equatable, Hashable, Sendable {
+    case small, medium, full
+    /// Built by `init(pixels:)`, so that a width which is a step is that step.
+    case free(pixels: Int)
+
+    public static let columnPixels = 720
+    /// The three steps, narrowest first.
+    public static let steps: [ImageWidthFfi] = [.small, .medium, .full]
+
+    public init(pixels: Int) {
+        switch pixels {
+        case ...0:                 self = .small
+        case Self.small.pixels:    self = .small
+        case Self.medium.pixels:   self = .medium
+        case Self.columnPixels...: self = .full
+        default:                   self = .free(pixels: pixels)
+        }
+    }
+
+    public var pixels: Int {
+        switch self {
+        case .small:            return Self.columnPixels / 3
+        case .medium:           return Self.columnPixels * 2 / 3
+        case .full:             return Self.columnPixels
+        case .free(let pixels): return pixels
+        }
+    }
 
     /// Fraction of the text column the image takes.
-    public var fraction: Double {
-        switch self {
-        case .small:  return 1.0 / 3.0
-        case .medium: return 2.0 / 3.0
-        case .full:   return 1.0
+    public var fraction: Double { Double(pixels) / Double(Self.columnPixels) }
+
+    /// The widths stored by name; the raw values are serde's.
+    enum Step: String, Codable {
+        case small = "Small"
+        case medium = "Medium"
+        case full = "Full"
+    }
+
+    init(step: Step) {
+        switch step {
+        case .small:  self = .small
+        case .medium: self = .medium
+        case .full:   self = .full
         }
+    }
+
+    /// What a Pinkha from before free widths shows instead.
+    var nearestStep: Step {
+        switch pixels {
+        case ...360: return .small
+        case ...600: return .medium
+        default:     return .full
+        }
+    }
+
+    var freePixels: Int? {
+        if case .free(let pixels) = self { return pixels }
+        return nil
     }
 }
