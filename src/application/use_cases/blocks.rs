@@ -109,7 +109,9 @@ pub fn duplicate_block(
 /// if the block isn't in this subtree.
 fn duplicate_in_tree(blocks: &mut Vec<Block>, block_id: Uuid) -> Option<Uuid> {
     if let Some(pos) = blocks.iter().position(|b| b.id == block_id) {
-        let clone = clone_with_fresh_ids(&blocks[pos]);
+        let mut clone = clone_with_fresh_ids(&blocks[pos]);
+        // The copy comes after the item: it goes on with its list.
+        clone.list_start = None;
         let new_id = clone.id;
         blocks.insert(pos + 1, clone);
         return Some(new_id);
@@ -131,6 +133,7 @@ fn clone_with_fresh_ids(block: &Block) -> Block {
         color: block.color.clone(),
         background_color: block.background_color.clone(),
         text_direction: block.text_direction.clone(),
+        list_start: block.list_start,
         children: block.children.iter().map(clone_with_fresh_ids).collect(),
     }
 }

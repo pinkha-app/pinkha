@@ -507,8 +507,7 @@ fn markers_for_targets_the_vault_does_not_have() {
 #[test]
 fn unknown_markers_and_odd_forms_stay_raw() {
     let source = "<!-- pinkha:future x=\"1\" -->\n\n<!-- pinkha:leaf id=\"bad\" -->\n\n\
-                  <!-- a comment\nover lines -->\n\nTitle\n===\n\n    indented code\n\n\
-                  ```\nnever closed\n";
+                  <!-- a comment\nover lines -->\n";
     let parsed = parse(source, "N", &LinkTable::default());
     assert!(
         parsed
@@ -517,11 +516,123 @@ fn unknown_markers_and_odd_forms_stay_raw() {
             .iter()
             .all(|b| matches!(b.content, BlockContent::Raw { .. }))
     );
-    assert_eq!(parsed.leaf.blocks.len(), 6);
+    assert_eq!(parsed.leaf.blocks.len(), 3);
     assert_eq!(
         write(&parsed.leaf, "N", &LinkTable::default(), Some(&parsed)),
         source
     );
+}
+
+/// The other spellings of a heading and of code are read as what they are,
+/// and kept as typed until the block changes.
+#[test]
+fn every_spelling_of_a_heading_and_of_code_is_understood() {
+    let code = |text: &str| BlockContent::Code {
+        language: String::new(),
+        text: text.into(),
+    };
+    for (source, written) in [
+        ("Title\nof two lines\n===", "# Title<br>of two lines"),
+        ("Title\n---", "## Title"),
+        ("    indented\n\n      code", "```\nindented\n\n  code\n```"),
+        ("```\nnever closed", "```\nnever closed\n```"),
+        ("  ```\n  a\n    b\n  ```", "```\na\n  b\n```"),
+    ] {
+        let blocks = read_fragment(source);
+        assert_eq!(blocks.len(), 1, "{source:?}");
+        assert_eq!(write_fragment(&blocks), written, "{source:?}");
+    }
+    assert_eq!(read_fragment("    a")[0].content, code("a"));
+}
+
+/// What a sub-list needs is to stand past its parent's marker: two columns
+/// for a bullet, three for `1.`, a tab for both.
+#[test]
+fn sub_lists_are_found_at_every_indentation() {
+    let outline = |source: &str| {
+        fn walk(blocks: &[Block]) -> String {
+            blocks
+                .iter()
+                .map(|b| {
+                    let text: String = b
+                        .content
+                        .rich_texts()
+                        .into_iter()
+                        .flatten()
+                        .map(|run| run.content.as_str())
+                        .collect();
+                    match walk(&b.children) {
+                        inner if inner.is_empty() => text,
+                        inner => format!("{text}[{inner}]"),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        walk(&read_fragment(source))
+    };
+    for indent in ["  ", "   ", "    ", "\t"] {
+        assert_eq!(outline(&format!("- a\n{indent}- b\n- c")), "a[b] c");
+    }
+    assert_eq!(outline("- a\n - b"), "a b", "one column is not enough");
+    assert_eq!(outline("1. a\n   - b\n2. c"), "a[b] c");
+    assert_eq!(outline("- a\n  - b\n    - c\n      - d"), "a[b[c[d]]]");
+    assert_eq!(outline("- a\n\n  more\n- b"), "a[more] b");
+    assert_eq!(outline("- a\nlazy\n- b"), "a\nlazy b");
+    assert_eq!(outline("- > quoted"), "[quoted]");
+    assert_eq!(
+        outline("- a\n\t-\n\t2. b"),
+        "a[ b]",
+        "as Pinkha writes them"
+    );
+}
+
+#[test]
+fn a_list_keeps_its_first_number_and_its_marks() {
+    let numbers = |source: &str| -> Vec<Option<u32>> {
+        read_fragment(source).iter().map(|b| b.list_start).collect()
+    };
+    assert_eq!(numbers("1. a\n2. b"), [None, None]);
+    assert_eq!(numbers("5. a\n9. b"), [Some(5), None]);
+    assert_eq!(numbers("1. a\n2) b\n3) c"), [None, Some(2), None]);
+    assert_eq!(numbers("text\n\n0. a"), [None, Some(0)]);
+    let rewritten = |source: &str| write_fragment(&read_fragment(source));
+    assert_eq!(rewritten("5. a\n9. b"), "5. a\n6. b");
+    assert_eq!(rewritten("1. a\n2) b"), "1. a\n2) b");
+
+    // One item changes: the others keep `*` and `1)`, so it takes them too.
+    for source in ["* a\n* b\n", "1) a\n2) b\n"] {
+        let mut parsed = parse(source, "N", &LinkTable::default());
+        for run in parsed.leaf.blocks[0].content.rich_texts_mut() {
+            run[0].content = "z".into();
+        }
+        let written = write(&parsed.leaf, "N", &LinkTable::default(), Some(&parsed));
+        assert!(
+            written.ends_with(&source.replacen('a', "z", 1)),
+            "{written:?}"
+        );
+    }
+}
+
+#[test]
+fn a_quote_holds_any_block() {
+    for source in [
+        "> - a\n> - b",
+        "> # T\n>\n> x",
+        "> > deep",
+        "> ```\n> code\n> ```",
+        "> 3. c",
+        "> text\n>\n> - a",
+        "> [!note] 💡\n> - [ ] a",
+    ] {
+        let blocks = read_fragment(source);
+        assert!(
+            matches!(blocks[0].content, BlockContent::Quote { .. }),
+            "{source:?}"
+        );
+        assert!(!blocks[0].children.is_empty(), "{source:?}");
+        assert_eq!(write_fragment(&blocks), source);
+    }
 }
 
 /// A skin-toned icon is a longer string, not a new kind of icon: one person

@@ -390,9 +390,14 @@ fn block() -> impl Strategy<Value = Block> {
         prop::option::weighted(0.15, colour()),
         prop::option::weighted(0.1, prop::sample::select(vec!["", "ltr", "rtl"])),
         prop::bool::weighted(0.15),
+        prop::option::weighted(
+            0.2,
+            prop::sample::select(vec![0_u32, 1, 2, 7, 10, 100, 999_999_999]),
+        ),
     )
         .prop_map(
-            |(content, color, background, direction, referenced)| Block {
+            |(content, color, background, direction, referenced, list_start)| Block {
+                list_start,
                 id: Uuid::from_u128(u128::from(referenced)),
                 content,
                 children: vec![],

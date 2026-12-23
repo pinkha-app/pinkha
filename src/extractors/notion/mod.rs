@@ -1064,6 +1064,7 @@ async fn fetch_blocks_recursive(
                     color: None,
                     background_color: None,
                     text_direction: None,
+                    list_start: None,
                 });
                 continue;
             }
@@ -1108,6 +1109,7 @@ async fn fetch_blocks_recursive(
                         color: map_block_color(notion_block),
                         background_color: None,
                         text_direction: None,
+                        list_start: None,
                     });
                 }
                 None => {

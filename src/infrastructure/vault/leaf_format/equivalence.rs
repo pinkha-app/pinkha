@@ -1,5 +1,5 @@
 //! `≅`: the equality of the round trip `parse(write(f)) ≅ f`
-//! (`VAULT-FORMAT.md` § 1.1). Equal after the normalisations N1–N13, and
+//! (`VAULT-FORMAT.md` § 1.1). Equal after the normalisations N1–N14, and
 //! only those — each one joins two values Pinkha shows the same way.
 //!
 //! N7 (empty cells), N8 (order of leaves, shelves and rows) and N9
@@ -110,12 +110,30 @@ pub fn inline_equivalent(a: &[InlineText], b: &[InlineText]) -> bool {
     normalize(a) == normalize(b)
 }
 
-/// N13: a raw block is what its source reads as. A library may hold as raw a
+/// N13 and N14. A raw block is what its source reads as. A library may hold as raw a
 /// construct this version has learned since; its file reads as the construct.
 fn understood(blocks: &[Block]) -> Vec<Cow<'_, Block>> {
+    let mut follows_a_number = false;
+    let restarts: Vec<bool> = blocks
+        .iter()
+        .map(|block| {
+            let is_numbered = matches!(block.content, BlockContent::NumberedListItem(_));
+            // N14: a list starts at 1 anyway, and only a list has a start.
+            let says_nothing = block.list_start.is_some()
+                && (!is_numbered || (!follows_a_number && block.list_start == Some(1)));
+            follows_a_number = is_numbered;
+            says_nothing
+        })
+        .collect();
     blocks
         .iter()
-        .flat_map(|block| match &block.content {
+        .zip(restarts)
+        .flat_map(|(block, says_nothing)| match &block.content {
+            _ if says_nothing => {
+                let mut plain = block.clone();
+                plain.list_start = None;
+                vec![Cow::Owned(plain)]
+            }
             BlockContent::Raw { markdown } if block.children.is_empty() => {
                 match read_fragment(markdown).as_mut_slice() {
                     [read] => {
@@ -183,6 +201,9 @@ fn block_difference(
     }
     if colour(&expected.background_color) != colour(&actual.background_color) {
         return Some(format!("{path}: background_color"));
+    }
+    if expected.list_start != actual.list_start {
+        return Some(format!("{path}: list_start"));
     }
     if !same_optional(&expected.text_direction, &actual.text_direction) {
         return Some(format!("{path}: text_direction"));

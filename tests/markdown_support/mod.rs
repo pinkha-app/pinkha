@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use pinkha::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use pinkha::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, list_numbers};
 use pinkha::domain::table::ColumnAlignment;
 use pinkha::infrastructure::vault::leaf_format::{
     LinkTable, ParseContext, ParsedLeaf, WriteContext, parse_leaf, write_leaf,
@@ -296,18 +296,21 @@ pub fn read_shape(blocks: &[Block]) -> String {
 
 fn siblings(blocks: &[Block], shape: &mut Shape) {
     let mut list: Option<&str> = None;
-    for block in blocks {
+    for (block, number) in blocks.iter().zip(list_numbers(blocks)) {
         let wanted = match &block.content {
             BlockContent::BulletedListItem(_) | BlockContent::Todo { .. } => Some("ul"),
             BlockContent::NumberedListItem(_) => Some("ol"),
             _ => None,
         };
-        if list != wanted {
+        let restarts = wanted == Some("ol") && block.list_start.is_some();
+        if list != wanted || restarts {
             if let Some(open) = list {
                 shape.tag(format!("/{open}"));
             }
-            if let Some(open) = wanted {
-                shape.tag(open);
+            match wanted {
+                Some("ol") if number != 1 => shape.tag(format!("ol {number}")),
+                Some(open) => shape.tag(open),
+                None => {}
             }
             list = wanted;
         }

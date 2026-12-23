@@ -306,6 +306,35 @@ pub struct Block {
     /// vice versa. `#[serde(default)]` for backward compatibility.
     #[serde(default)]
     pub text_direction: Option<String>,
+    /// For a numbered item, the number its list starts at when that is not
+    /// "the next one": `Some(n)` opens a new list at `n`, even right after
+    /// another numbered item. Written only when set, so that a leaf without
+    /// one is stored as it always was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_start: Option<u32>,
+}
+
+/// The largest number Markdown reads as a list marker (nine digits).
+pub const MAX_LIST_START: u32 = 999_999_999;
+
+/// The number each of these siblings shows, for the numbered items; 0 for
+/// any other block (a list may start at 0 too: ask the block). A list is a run of numbered siblings: it starts at 1
+/// unless an item says otherwise.
+pub fn list_numbers(siblings: &[Block]) -> Vec<u32> {
+    let mut previous: Option<u32> = None;
+    siblings
+        .iter()
+        .map(|block| {
+            previous = matches!(block.content, BlockContent::NumberedListItem(_)).then(|| {
+                match (block.list_start, previous) {
+                    (Some(start), _) => start.min(MAX_LIST_START),
+                    (None, Some(before)) => before.saturating_add(1).min(MAX_LIST_START),
+                    (None, None) => 1,
+                }
+            });
+            previous.unwrap_or(0)
+        })
+        .collect()
 }
 
 impl Block {
@@ -319,6 +348,7 @@ impl Block {
             color: None,
             background_color: None,
             text_direction: None,
+            list_start: None,
         }
     }
 }

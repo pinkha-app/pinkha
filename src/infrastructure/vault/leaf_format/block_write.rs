@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineStyle, InlineText};
+use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineStyle, InlineText, list_numbers};
 use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
@@ -30,42 +30,101 @@ pub(crate) const CHILDREN_CLOSE: &str = "<!-- /pinkha:children -->";
 /// The text of the link that closes a verse callout (O4-B).
 pub(crate) const VERSE_LINK_TEXT: &str = "Lire sur ontbible.com";
 
-/// One top-level block, its lines joined, no final newline. `ordinal` is its
-/// number when it is a numbered item (1 for the first of a run).
-pub(crate) fn encode_top_level(block: &Block, ordinal: usize, env: &Env<'_>) -> String {
-    encode_block(block, ordinal, env).join("\n")
+/// How a list item is marked: its bullet, or its number and the delimiter
+/// after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Mark {
+    pub bullet: char,
+    pub number: u32,
+    pub delimiter: char,
+}
+
+impl Default for Mark {
+    fn default() -> Self {
+        Self {
+            bullet: '-',
+            number: 0,
+            delimiter: '.',
+        }
+    }
+}
+
+impl Mark {
+    /// The mark of `block`, which shows `number`. `previous` is the mark of
+    /// the item before it in the same run, `typed` the one the block had in
+    /// the file. A list that starts right after another one takes the other
+    /// delimiter: that is what tells them apart in Markdown.
+    pub(crate) fn after(
+        previous: Option<Mark>,
+        typed: Option<Mark>,
+        block: &Block,
+        number: u32,
+    ) -> Self {
+        let mark = previous.or(typed).unwrap_or_default();
+        let splits = previous.is_some_and(|p| p.number_is_set()) && block.list_start.is_some();
+        Self {
+            bullet: mark.bullet,
+            number,
+            delimiter: match (splits, mark.delimiter) {
+                (true, '.') => ')',
+                (true, _) => '.',
+                (false, delimiter) => delimiter,
+            },
+        }
+    }
+
+    fn number_is_set(self) -> bool {
+        self.number != NOT_NUMBERED
+    }
+}
+
+/// [`Mark::number`] of a block that has none.
+pub(crate) const NOT_NUMBERED: u32 = u32::MAX;
+
+/// One top-level block, its lines joined, no final newline.
+pub(crate) fn encode_top_level(block: &Block, mark: Mark, env: &Env<'_>) -> String {
+    encode_block(block, mark, env).join("\n")
+}
+
+/// The mark number of each sibling: [`list_numbers`], with no number at all
+/// told apart from 0.
+pub(crate) fn mark_numbers(blocks: &[Block]) -> Vec<u32> {
+    list_numbers(blocks)
+        .into_iter()
+        .zip(blocks)
+        .map(|(number, block)| match block.content {
+            BlockContent::NumberedListItem(_) => number,
+            _ => NOT_NUMBERED,
+        })
+        .collect()
 }
 
 /// Siblings, separated as § 6.1 says, numbered items counted per run.
 pub(crate) fn encode_siblings(blocks: &[Block], env: &Env<'_>) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut previous: Option<Separation> = None;
-    let mut ordinal = 0;
-    for block in blocks {
+    let mut previous: Option<(Separation, Mark)> = None;
+    for (block, number) in blocks.iter().zip(mark_numbers(blocks)) {
         let separation = Separation::of(&block.content);
-        ordinal = next_ordinal(previous, ordinal, separation);
-        if let Some(previous) = previous
-            && Separation::between(previous, separation) == "\n\n"
+        let mark = Mark::after(
+            previous
+                .filter(|(before, _)| *before == separation)
+                .map(|(_, mark)| mark),
+            None,
+            block,
+            number,
+        );
+        if let Some((before, _)) = previous
+            && Separation::between(before, separation) == "\n\n"
         {
             lines.push(String::new());
         }
-        lines.extend(encode_block(block, ordinal, env));
-        previous = Some(separation);
+        lines.extend(encode_block(block, mark, env));
+        previous = Some((separation, mark));
     }
     lines
 }
 
-/// The number of a numbered item: one more than the item before it in the
-/// same run, 1 when it starts a run.
-pub(crate) fn next_ordinal(previous: Option<Separation>, ordinal: usize, now: Separation) -> usize {
-    match (previous, now) {
-        (Some(Separation::Numbered), Separation::Numbered) => ordinal + 1,
-        (_, Separation::Numbered) => 1,
-        _ => 0,
-    }
-}
-
-fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
+fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
     let reference = env.refs.get(&block.id);
     let mut lines = Vec::new();
     let attributes = block_attributes(block);
@@ -101,12 +160,17 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
                 inner.push(format!("[!note] {icon}"));
             }
             let mut body = paragraph(text, env);
-            if body.is_empty() {
+            // A quote that is a list, a heading, another quote… has no text
+            // of its own: its first line is theirs.
+            if body.is_empty() && !block.children.first().is_some_and(opens_on_its_own) {
                 body.push("&nbsp;".to_string());
             }
+            let has_text = !body.is_empty();
             inner.extend(body);
             if !block.children.is_empty() {
-                inner.push(String::new());
+                if has_text {
+                    inner.push(String::new());
+                }
                 inner.extend(encode_siblings(&block.children, env));
             }
             lines.extend(quoted(inner));
@@ -115,14 +179,21 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
         }
         BlockContent::Divider => lines.push("---".to_string()),
         BlockContent::Todo { text, done } => {
-            let marker = if *done { "- [x]" } else { "- [ ]" };
-            return list_item(marker, text, block, attributes, reference, env);
+            let marker = format!("{} [{}]", mark.bullet, if *done { 'x' } else { ' ' });
+            return list_item(&marker, text, block, attributes, reference, env);
         }
         BlockContent::BulletedListItem(text) => {
-            return list_item("-", text, block, attributes, reference, env);
+            return list_item(
+                &mark.bullet.to_string(),
+                text,
+                block,
+                attributes,
+                reference,
+                env,
+            );
         }
         BlockContent::NumberedListItem(text) => {
-            let marker = format!("{}.", ordinal.max(1));
+            let marker = format!("{}{}", mark.number, mark.delimiter);
             return list_item(&marker, text, block, attributes, reference, env);
         }
         BlockContent::Code { language, text } => lines.extend(fenced(language, text)),
@@ -335,6 +406,15 @@ fn list_item(
             lines.push(format!("{marker} {first}"));
             lines.extend(rest.iter().map(|line| format!("\t{line}")));
         }
+        // Nothing past a blank line belongs to an item whose own line is
+        // empty: what only a blank line can introduce needs a line above it.
+        None if block
+            .children
+            .first()
+            .is_some_and(|c| needs_blank_line(c) && !opens_on_its_own(c)) =>
+        {
+            lines.push(format!("{marker} &nbsp;"));
+        }
         None => lines.push(marker.to_string()),
     }
     if let Some(last) = lines.last_mut() {
@@ -348,18 +428,62 @@ fn list_item(
         }
     }
     if let Some(first_child) = block.children.first() {
-        if Separation::of(&first_child.content) == Separation::Other {
+        // Its text, or a block marker or an id in the place of one.
+        let has_text = lines.len() > 1 || lines[0] != marker;
+        if needs_blank_line(first_child) && (has_text || !opens_on_its_own(first_child)) {
             lines.push(String::new());
         }
+        // Past the marker: a tab reaches the fourth column, and a number of
+        // three digits goes further.
+        let indent = match marker.split(' ').next().map_or(1, str::len) + 1 {
+            ..=4 => "\t".to_string(),
+            wide => " ".repeat(wide),
+        };
         for line in encode_siblings(&block.children, env) {
             lines.push(if line.is_empty() {
                 line
             } else {
-                format!("\t{line}")
+                format!("{indent}{line}")
             });
         }
     }
     lines
+}
+
+/// Whether a blank line keeps a first child apart from the text above it:
+/// anything but a list item, and the items a text would swallow — an empty
+/// one, or a list that starts at another number than 1.
+fn needs_blank_line(first_child: &Block) -> bool {
+    match &first_child.content {
+        BlockContent::BulletedListItem(text) => is_blank_text(text),
+        BlockContent::NumberedListItem(text) => {
+            is_blank_text(text) || first_child.list_start.is_some_and(|start| start != 1)
+        }
+        BlockContent::Todo { .. } => false,
+        _ => true,
+    }
+}
+
+fn is_blank_text(runs: &[InlineText]) -> bool {
+    runs.iter().all(|run| run.content.is_empty())
+}
+
+/// Whether a block standing first in a quote or an item is seen as that
+/// block, and not as the text of its container.
+fn opens_on_its_own(block: &Block) -> bool {
+    let is_list_item = Separation::of(&block.content) != Separation::Other;
+    (is_list_item || block_attributes(block).is_none())
+        && matches!(
+            block.content,
+            BlockContent::Heading { .. }
+                | BlockContent::Quote { .. }
+                | BlockContent::Divider
+                | BlockContent::Todo { .. }
+                | BlockContent::BulletedListItem(_)
+                | BlockContent::NumberedListItem(_)
+                | BlockContent::Code { .. }
+                | BlockContent::Table(_)
+        )
 }
 
 fn fenced(language: &str, text: &str) -> Vec<String> {

@@ -404,7 +404,11 @@ fn duplicate_selected(siblings: &mut Vec<Block>, selection: &HashSet<Uuid>, tall
     for mut block in siblings.drain(..) {
         if selection.contains(&block.id) {
             let copies = prune(vec![block.clone()], &|id| selection.contains(&id));
-            copies_of_run.extend(copies.into_iter().map(|copy| with_fresh_ids(copy, tally)));
+            copies_of_run.extend(copies.into_iter().map(|mut copy| {
+                // A copy goes on with the list it is copied from.
+                copy.list_start = None;
+                with_fresh_ids(copy, tally)
+            }));
         } else {
             placed.append(&mut copies_of_run);
             duplicate_selected(&mut block.children, selection, tally);

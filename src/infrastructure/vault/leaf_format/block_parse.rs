@@ -6,6 +6,7 @@
 //! Containers (quotes, list items, `pinkha:children`) strip their prefix and
 //! read their inside with the same scanner.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use uuid::Uuid;
@@ -46,6 +47,11 @@ struct Node {
     links: Vec<SeenLink>,
     /// List items carry their children themselves; so do quotes.
     holds_children: bool,
+    /// It ends in a paragraph that the next line could still go on with.
+    is_open: bool,
+    /// For a numbered item, its delimiter (`.` or `)`) and its number.
+    number: Option<(char, u32)>,
+    list_start: Option<u32>,
 }
 
 impl Node {
@@ -66,6 +72,9 @@ impl Node {
             last,
             links: Vec::new(),
             holds_children,
+            is_open: false,
+            number: None,
+            list_start: None,
         }
     }
 
@@ -173,6 +182,7 @@ fn into_block(
         color,
         background_color: background,
         text_direction: direction,
+        list_start: node.list_start,
     }
 }
 
@@ -188,6 +198,45 @@ fn is_blank(line: &str) -> bool {
 fn unindent(line: &str) -> Option<&str> {
     let spaces = line.chars().take_while(|&c| c == ' ').count();
     (spaces <= 3).then(|| &line[spaces..])
+}
+
+/// The columns of blank before the text of a line, tabs reaching the next
+/// multiple of four.
+fn indentation(line: &str) -> usize {
+    line.chars()
+        .take_while(|c| BLANKS.contains(c))
+        .fold(0, |column, c| {
+            if c == '\t' {
+                column / 4 * 4 + 4
+            } else {
+                column + 1
+            }
+        })
+}
+
+/// A line without its first `columns` columns of blank. A tab cut in two
+/// leaves the spaces it still stands for.
+fn strip_columns(line: &str, columns: usize) -> Cow<'_, str> {
+    let mut column = 0;
+    for (at, c) in line.char_indices() {
+        if column >= columns || !BLANKS.contains(&c) {
+            return Cow::Borrowed(&line[at..]);
+        }
+        let next = if c == '\t' {
+            column / 4 * 4 + 4
+        } else {
+            column + 1
+        };
+        if next > columns {
+            return Cow::Owned(" ".repeat(next - columns) + &line[at + 1..]);
+        }
+        column = next;
+    }
+    Cow::Borrowed("")
+}
+
+fn is_indented_code(line: &str) -> bool {
+    !is_blank(line) && indentation(line) >= 4
 }
 
 fn standalone_reference(line: &str) -> Option<String> {
@@ -275,6 +324,42 @@ fn list_marker(line: &str) -> Option<(ListKind, &str)> {
     Some((kind, content))
 }
 
+/// A list item's first line, taken apart.
+struct ItemStart<'a> {
+    kind: ListKind,
+    number: Option<(char, u32)>,
+    /// The column its content starts at: what a line needs to be inside it.
+    offset: usize,
+    content: Cow<'a, str>,
+}
+
+fn item_start(line: &str) -> Option<ItemStart<'_>> {
+    let (kind, _) = list_marker(line)?;
+    let indent = indentation(line);
+    let text = line.trim_start_matches(BLANKS);
+    let digits = text.chars().take_while(char::is_ascii_digit).count();
+    let marker_len = digits + 1;
+    let number = (digits > 0).then(|| {
+        let delimiter = text[digits..].chars().next().unwrap_or('.');
+        (delimiter, text[..digits].parse().unwrap_or(1))
+    });
+    let marker_end = indent + marker_len;
+    let rest = &text[marker_len..];
+    // The blanks after the marker, measured from where they stand.
+    let aligned = " ".repeat(marker_end % 4) + rest;
+    let gap = indentation(&aligned) - marker_end % 4;
+    // Five columns or more: one belongs to the marker, the others to a block
+    // of code. No text at all: the content starts one column on.
+    let taken = if is_blank(rest) || gap > 4 { 1 } else { gap };
+    let content = strip_columns(&aligned, marker_end % 4 + taken).into_owned();
+    Some(ItemStart {
+        kind,
+        number,
+        offset: marker_end + taken,
+        content: Cow::Owned(content),
+    })
+}
+
 fn is_quote(line: &str) -> bool {
     unindent(line).is_some_and(|l| l.starts_with('>'))
 }
@@ -283,6 +368,31 @@ fn strip_quote(line: &str) -> &str {
     let line = unindent(line).unwrap_or(line);
     let rest = line.strip_prefix('>').unwrap_or(line);
     rest.strip_prefix(' ').unwrap_or(rest)
+}
+
+/// A line that starts a block wherever it stands: what a paragraph written
+/// over several lines cannot go on with, once it has left its container.
+fn starts_block(lines: &[&str], at: usize) -> bool {
+    let line = lines[at];
+    interrupts_paragraph(line)
+        || list_marker(line).is_some()
+        || looks_like_marker(line)
+        || starts_table(lines, at)
+}
+
+/// What opens a block on the very line of a list marker or of a quote,
+/// instead of the text of the item or the quote.
+fn opens_inner_block(lines: &[&str]) -> bool {
+    lines.first().is_some_and(|line| {
+        atx_heading(line).is_some()
+            || fence_open(line).is_some()
+            || is_quote(line)
+            || is_thematic_break(line)
+            || list_marker(line).is_some()
+            || is_html_block_start(line)
+            || is_indented_code(line)
+            || starts_table(lines, 0)
+    })
 }
 
 const HTML_BLOCK_TAGS: [&str; 64] = [
@@ -498,6 +608,15 @@ impl Scanner<'_> {
                 node.attributes = attributes;
                 node.first = start;
             }
+            if let Some((delimiter, number)) = node.number {
+                let before = nodes.last().and_then(|previous| previous.number);
+                // Another delimiter is another list, as CommonMark has it.
+                node.list_start = match before {
+                    Some((same, _)) if same == delimiter => None,
+                    None if number == 1 => None,
+                    _ => Some(number),
+                };
+            }
             nodes.push(node);
             i = next;
         }
@@ -570,19 +689,21 @@ impl Scanner<'_> {
             };
             return (Node::raw(lines, i, end), end + 1);
         }
-        if line.starts_with('\t') || line.starts_with("    ") {
-            // Indented code: Pinkha has no form for it.
+        if is_indented_code(line) {
             let end = (i..lines.len())
-                .take_while(|&k| {
-                    is_blank(lines[k]) || lines[k].starts_with('\t') || lines[k].starts_with("    ")
-                })
+                .take_while(|&k| is_blank(lines[k]) || is_indented_code(lines[k]))
                 .filter(|&k| !is_blank(lines[k]))
                 .last()
                 .unwrap_or(i);
-            return (Node::raw(lines, i, end), end + 1);
+            let text: Vec<Cow<str>> = lines[i..=end].iter().map(|l| strip_columns(l, 4)).collect();
+            let content = BlockContent::Code {
+                language: String::new(),
+                text: text.join("\n"),
+            };
+            return (Node::new(content, i, end), end + 1);
         }
-        if let Some((kind, content)) = list_marker(line) {
-            return self.list_item(lines, i, kind, content);
+        if let Some(item) = item_start(line) {
+            return self.list_item(lines, i, item);
         }
         self.paragraph(lines, i)
     }
@@ -622,44 +743,56 @@ impl Scanner<'_> {
         len: usize,
         info: String,
     ) -> (Node, usize) {
-        let Some(close) = (i + 1..lines.len()).find(|&k| fence_closes(lines[k], fence_char, len))
-        else {
-            let end = lines.len() - 1;
-            return (Node::raw(lines, i, end), end + 1);
+        // Never closed: it goes on to the end, as every reader shows it.
+        let close = (i + 1..lines.len()).find(|&k| fence_closes(lines[k], fence_char, len));
+        let end = close.unwrap_or(lines.len());
+        // An indented fence takes as much indentation off its lines.
+        let indent = indentation(lines[i]);
+        let text: Vec<Cow<str>> = lines[i + 1..end]
+            .iter()
+            .map(|line| strip_columns(line, indent.min(indentation(line))))
+            .collect();
+        let content = BlockContent::Code {
+            language: info,
+            text: text.join("\n"),
         };
-        if !lines[i].starts_with(fence_char) {
-            // An indented fence would need its indentation removed from the code.
-            return (Node::raw(lines, i, close), close + 1);
-        }
-        let text = lines[i + 1..close].join("\n");
-        (
-            Node::new(
-                BlockContent::Code {
-                    language: info,
-                    text,
-                },
-                i,
-                close,
-            ),
-            close + 1,
-        )
+        let last = close.unwrap_or(lines.len() - 1);
+        (Node::new(content, i, last), last + 1)
+    }
+
+    /// True when what is read so far ends in a paragraph that a line outside
+    /// the container can still go on with (CommonMark's lazy continuation).
+    fn ends_open(&self, inner: &[&str]) -> bool {
+        inner.last().is_some_and(|line| !is_blank(line))
+            && self
+                .blocks(inner)
+                .last()
+                .is_some_and(|node| node.is_open && node.last + 1 == inner.len())
     }
 
     fn quote(&self, lines: &[&str], i: usize) -> (Node, usize) {
-        let end = (i..lines.len())
-            .take_while(|&k| is_quote(lines[k]))
-            .last()
-            .unwrap_or(i);
-        let inner: Vec<&str> = lines[i..=end].iter().map(|l| strip_quote(l)).collect();
+        let mut inner: Vec<&str> = Vec::new();
+        let mut next = i;
+        while next < lines.len() {
+            let line = lines[next];
+            if is_quote(line) {
+                inner.push(strip_quote(line));
+            } else if !is_blank(line) && !starts_block(lines, next) && self.ends_open(&inner) {
+                inner.push(line.trim_start_matches(BLANKS));
+            } else {
+                break;
+            }
+            next += 1;
+        }
         let node = self.quote_content(&inner).map_or_else(
-            || Node::raw(lines, i, end),
+            || Node::raw(lines, i, next - 1),
             |mut node| {
                 node.first = i;
-                node.last = end;
+                node.last = next - 1;
                 node
             },
         );
-        (node, end + 1)
+        (node, next)
     }
 
     fn quote_content(&self, inner: &[&str]) -> Option<Node> {
@@ -681,24 +814,24 @@ impl Scanner<'_> {
             }
             None => (None, inner),
         };
-        let split = (0..body.len())
-            .find(|&k| is_blank(body[k]) || (k > 0 && starts_table(body, k)))
+        let text_len = (0..body.len())
+            .find(|&k| {
+                is_blank(body[k])
+                    || (k > 0
+                        && (interrupts_paragraph(body[k])
+                            || looks_like_marker(body[k])
+                            || starts_table(body, k)))
+            })
             .unwrap_or(body.len());
-        let (text_lines, rest) = body.split_at(split);
-        if let Some(first) = text_lines.first()
-            && (interrupts_paragraph(first)
-                || starts_table(body, 0)
-                || list_marker(first).is_some()
-                || looks_like_marker(first)
-                || text_lines
-                    .iter()
-                    .skip(1)
-                    .any(|l| interrupts_paragraph(l) || is_setext_underline(l)))
-        {
-            return None;
-        }
+        let has_no_text = opens_inner_block(body)
+            || body.first().is_some_and(|line| looks_like_marker(line))
+            || body[..text_len]
+                .iter()
+                .skip(1)
+                .any(|line| is_setext_underline(line));
+        let text_len = if has_no_text { 0 } else { text_len };
         let mut links = Vec::new();
-        let text = paragraph_text(text_lines);
+        let text = paragraph_text(&body[..text_len]);
         let text = if text == "&nbsp;" {
             Vec::new()
         } else {
@@ -706,9 +839,11 @@ impl Scanner<'_> {
         };
         let mut node = Node::new(BlockContent::Quote { icon, text }, 0, 0);
         node.links = links;
-        if rest.iter().any(|l| !is_blank(l)) {
-            node.children = self.blocks(rest);
-        }
+        node.children = self.blocks(&body[text_len..]);
+        node.is_open = match node.children.last() {
+            Some(child) => child.is_open,
+            None => text_len > 0 && text_len == body.len(),
+        };
         Some(node)
     }
 
@@ -738,55 +873,79 @@ impl Scanner<'_> {
         Some(Node::new(BlockContent::Verse { reference, passage }, 0, 0))
     }
 
-    fn list_item(&self, lines: &[&str], i: usize, kind: ListKind, content: &str) -> (Node, usize) {
-        let indented = |l: &str| l.starts_with('\t') || l.starts_with("    ");
-        let mut body: Vec<&str> = Vec::new();
+    fn list_item(&self, lines: &[&str], i: usize, item: ItemStart<'_>) -> (Node, usize) {
+        // A tab is a level, whatever the marker's width: that is how Obsidian
+        // and Pinkha indent, and taking it whole keeps the tabs of code.
+        let is_inside = |l: &str| l.starts_with('\t') || indentation(l) >= item.offset;
+        let dedent = |l: &'_ str| -> String {
+            l.strip_prefix('\t').map_or_else(
+                || strip_columns(l, item.offset).into_owned(),
+                str::to_string,
+            )
+        };
+        let mut owned: Vec<String> = vec![item.content.into_owned()];
         let mut j = i + 1;
         while j < lines.len() {
             let line = lines[j];
-            if indented(line) {
-                body.push(line.strip_prefix('\t').unwrap_or_else(|| &line[4..]));
-                j += 1;
-            } else if is_blank(line) {
-                let next = (j..lines.len()).find(|&k| !is_blank(lines[k]));
-                match next {
-                    Some(k) if indented(lines[k]) => {
-                        // Blank to Markdown, but a code block may hold a
-                        // line of spaces: keep what follows the indent.
-                        body.extend(lines[j..k].iter().map(|l| {
-                            l.strip_prefix('\t')
-                                .or_else(|| l.strip_prefix("    "))
-                                .unwrap_or("")
-                        }));
-                        j = k;
-                    }
-                    _ => break,
+            if is_blank(line) {
+                let Some(k) = (j..lines.len()).find(|&k| !is_blank(lines[k])) else {
+                    break;
+                };
+                // An item with nothing on its line holds nothing past a blank
+                // one, but for the tab Pinkha writes there.
+                let is_bare = owned.len() == 1 && is_blank(&owned[0]);
+                if !is_inside(lines[k]) || (is_bare && !lines[k].starts_with('\t')) {
+                    break;
                 }
+                // Blank to Markdown, but a code block may hold a line of
+                // spaces: keep what follows the indent.
+                owned.extend(lines[j..k].iter().map(|l| dedent(l)));
+                j = k;
+            } else if is_inside(line) {
+                owned.push(dedent(line));
+                j += 1;
+            } else if !starts_block(lines, j) {
+                let inner: Vec<&str> = owned.iter().map(String::as_str).collect();
+                if !self.ends_open(&inner) {
+                    break;
+                }
+                owned.push(line.trim_start_matches(BLANKS).to_string());
+                j += 1;
             } else {
                 break;
             }
         }
         let last = j - 1;
-        let (todo, text_first) = match kind {
-            ListKind::Bullet => match todo_box(content) {
-                TodoBox::None => (None, content),
+        let all: Vec<&str> = owned.iter().map(String::as_str).collect();
+        // `-` alone, its content on the next line.
+        let body = match all.as_slice() {
+            [first, second, ..] if is_blank(first) && !is_blank(second) => &all[1..],
+            _ => &all[..],
+        };
+        let (todo, text_first) = match item.kind {
+            ListKind::Bullet => match todo_box(body[0]) {
+                TodoBox::None => (None, body[0]),
                 TodoBox::Done(rest) => (Some(true), rest),
                 TodoBox::Open(rest) => (Some(false), rest),
                 TodoBox::Other => return (Node::raw(lines, i, last), j),
             },
-            ListKind::Ordered { .. } => (None, content),
+            ListKind::Ordered { .. } => (None, body[0]),
         };
-        let text_len = (0..body.len())
-            .find(|&k| {
-                is_blank(body[k])
-                    || interrupts_paragraph(body[k])
-                    || list_marker(body[k]).is_some()
-                    || looks_like_marker(body[k])
-                    || starts_table(&body, k)
-            })
+        // Any marker starts a sub-item here, an empty one or a `2.` too:
+        // CommonMark reads those as text, but Pinkha has always written them
+        // so, and `-` under a text would even make a heading of it.
+        let text_end = (1..body.len())
+            .find(|&k| is_blank(body[k]) || starts_block(body, k) || is_setext_underline(body[k]))
             .unwrap_or(body.len());
-        let mut text_lines: Vec<&str> = vec![text_first];
-        text_lines.extend(&body[..text_len]);
+        let is_heading = body
+            .get(text_end)
+            .is_some_and(|line| is_setext_underline(line) && line.trim_matches(BLANKS) != "-");
+        let holds_text = todo.is_some() || !(opens_inner_block(body) || is_heading);
+        let text_len = if holds_text { text_end } else { 0 };
+        let mut text_lines: Vec<&str> = body[..text_len].to_vec();
+        if let Some(first) = text_lines.first_mut() {
+            *first = text_first;
+        }
         let mut reference = None;
         let mut attributes = None;
         if let Some(last_line) = text_lines.last_mut() {
@@ -797,8 +956,14 @@ impl Scanner<'_> {
             *last_line = rest;
         }
         let mut links = Vec::new();
-        let text = self.inline(&paragraph_text(&text_lines), &mut links);
-        let content = match (kind, todo) {
+        let text = paragraph_text(&text_lines);
+        let text = if text == "&nbsp;" {
+            Vec::new()
+        } else {
+            self.inline(&text, &mut links)
+        };
+        let has_text = !text.is_empty();
+        let content = match (item.kind, todo) {
             (_, Some(done)) => BlockContent::Todo { text, done },
             (ListKind::Bullet, None) => BlockContent::BulletedListItem(text),
             (ListKind::Ordered { .. }, None) => BlockContent::NumberedListItem(text),
@@ -807,7 +972,12 @@ impl Scanner<'_> {
         node.reference = reference;
         node.attributes = attributes;
         node.links = links;
+        node.number = item.number;
         node.children = self.blocks(&body[text_len..]);
+        node.is_open = match node.children.last() {
+            Some(child) => child.is_open,
+            None => has_text && text_len == body.len(),
+        };
         (node, j)
     }
 
@@ -816,8 +986,15 @@ impl Scanner<'_> {
         while end + 1 < lines.len() && !is_blank(lines[end + 1]) {
             let next = lines[end + 1];
             if is_setext_underline(next) {
-                // `Title` over `===`: a heading Pinkha does not write.
-                return (Node::raw(lines, i, end + 1), end + 2);
+                // `Title` over `===`: a heading, written back as `# Title`.
+                let mut links = Vec::new();
+                let content = BlockContent::Heading {
+                    text: self.inline(&paragraph_text(&lines[i..=end]), &mut links),
+                    level: if next.contains('=') { 1 } else { 2 },
+                };
+                let mut node = Node::new(content, i, end + 1);
+                node.links = links;
+                return (node, end + 2);
             }
             if interrupts_paragraph(next) || looks_like_marker(next) || starts_table(lines, end + 1)
             {
@@ -862,6 +1039,7 @@ impl Scanner<'_> {
             self.inline(&text, &mut links)
         };
         let mut node = Node::new(BlockContent::Text(runs), i, end);
+        node.is_open = true;
         node.reference = reference;
         node.links = links;
         (node, end + 1)

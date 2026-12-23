@@ -1042,6 +1042,7 @@ fn arbitrary_block() -> impl Strategy<Value = Block> {
             color,
             background_color,
             text_direction,
+            list_start: None,
         });
     leaf_block.prop_recursive(2, 12, 3, |inner| {
         (arbitrary_content(), prop::collection::vec(inner, 0..3)).prop_map(|(content, children)| {

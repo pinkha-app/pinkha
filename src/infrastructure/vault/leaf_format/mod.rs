@@ -8,7 +8,7 @@
 //! The two invariants (§ 1):
 //!
 //! - `parse(write(f)) ≅ f`: writing then reading gives an equivalent leaf,
-//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N13);
+//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N14);
 //! - `write(parse(s)) == s`: a file Pinkha did not change is written back
 //!   byte for byte. Reading keeps each top-level block's exact source text
 //!   (and each frontmatter entry's); writing reuses the source of every part
@@ -40,6 +40,8 @@ use uuid::Uuid;
 use crate::domain::leaf::{Block, BlockContent, Leaf};
 use crate::domain::table::{Table, TableEdit};
 use crate::domain::verse::VersePassage;
+
+use block_write::Mark;
 
 use super::book_format::InlineMarkdown;
 use super::book_format::row::FrontmatterValue;
@@ -320,16 +322,18 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
         links: ctx.links,
         refs: ctx.block_refs,
     };
-    // The number each source block had in its list. A numbered item copied
-    // from the source after another number would show a stale one.
-    let source_ordinals = previous.map(source_ordinals).unwrap_or_default();
+    // The mark each source block has in the file. An item copied from the
+    // source where another number or another delimiter is due would show a
+    // stale one, or cut its list in two.
+    let source_marks = previous.map(source_marks).unwrap_or_default();
     // The previous block written: its separation, and its index in the
     // source when it was read from there with the same separation.
     let mut last: Option<(Separation, Option<usize>)> = None;
-    let mut ordinal = 0;
-    for block in &leaf.blocks {
+    let mut last_mark: Option<Mark> = None;
+    let numbers = block_write::mark_numbers(&leaf.blocks);
+    for (block, number) in leaf.blocks.iter().zip(numbers) {
         let separation = Separation::of(&block.content);
-        ordinal = block_write::next_ordinal(last.map(|(s, _)| s), ordinal, separation);
+        let continued = last_mark.filter(|_| last.is_some_and(|(s, _)| s == separation));
         // Where the block was in the file, when it keeps its kind of separation:
         // the blank lines around it can then stay as they were, even when the
         // block itself is encoded again.
@@ -337,8 +341,11 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
             let index = *source_order.get(&block.id)?;
             (p.blocks[index].separation == separation).then_some((index, &p.blocks[index]))
         });
-        let kept = placed.filter(|(index, source)| {
-            source_ordinals.get(*index) == Some(&ordinal)
+        let placed_mark = placed.and_then(|(index, _)| source_marks.get(index).copied());
+        // A list keeps the marks it was written with (`*`, `1)`).
+        let mark = Mark::after(continued, placed_mark, block, number);
+        let kept = placed.filter(|(_, source)| {
+            placed_mark == Some(mark)
                 && previous.is_some_and(|p| block_unchanged(block, source, p, ctx))
         });
         let gap = match (last, placed) {
@@ -354,9 +361,10 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
         out.push_str(&gap);
         match kept {
             Some((_, source)) => out.push_str(&source.source),
-            None => out.push_str(&block_write::encode_top_level(block, ordinal, &env)),
+            None => out.push_str(&block_write::encode_top_level(block, mark, &env)),
         }
         last = Some((separation, placed.map(|(i, _)| i)));
+        last_mark = Some(mark);
     }
     match (last, previous) {
         (Some((_, Some(index))), Some(p)) if index + 1 == p.blocks.len() => {
@@ -463,19 +471,30 @@ fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -
             .all(|b| links_still_resolve(&b.links, ctx.links))
 }
 
-/// The place of every source block in its numbered list (0 outside one). By
-/// position, not by the digits in the file: `1. 1. 1.` is a valid list, kept
-/// as typed while its items keep their places.
-fn source_ordinals(previous: &LeafSource) -> Vec<usize> {
-    let mut last = None;
-    let mut ordinal = 0;
+/// The mark of every source block: its bullet and delimiter as typed, and the
+/// number its place gives it, not the digits in the file — `1. 1. 1.` is a
+/// valid list, kept as typed while its items keep their places.
+fn source_marks(previous: &LeafSource) -> Vec<Mark> {
     previous
         .blocks
         .iter()
-        .map(|b| {
-            ordinal = block_write::next_ordinal(last, ordinal, b.separation);
-            last = Some(b.separation);
-            ordinal
+        .zip(block_write::mark_numbers(&previous.snapshot.blocks))
+        .map(|(block, number)| {
+            let text = block.source.trim_start_matches(BLANKS);
+            let first = text.chars().next().unwrap_or('-');
+            let delimiter = text.trim_start_matches(|c: char| c.is_ascii_digit());
+            let default = Mark::default();
+            Mark {
+                number,
+                bullet: match block.separation {
+                    Separation::Bullet | Separation::Todo => first,
+                    _ => default.bullet,
+                },
+                delimiter: match block.separation {
+                    Separation::Numbered => delimiter.chars().next().unwrap_or('.'),
+                    _ => default.delimiter,
+                },
+            }
         })
         .collect()
 }
