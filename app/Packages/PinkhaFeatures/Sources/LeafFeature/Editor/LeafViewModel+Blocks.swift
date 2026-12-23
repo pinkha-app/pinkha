@@ -18,11 +18,15 @@ public extension LeafViewModel {
             case .title1:   content = .heading(level: 1, text: [])
             case .title2:   content = .heading(level: 2, text: [])
             case .title3:   content = .heading(level: 3, text: [])
+            case .title4:   content = .heading(level: 4, text: [])
+            case .title5:   content = .heading(level: 5, text: [])
+            case .title6:   content = .heading(level: 6, text: [])
             case .quote:    content = .quote(icon: "", text: [])
             case .callout:  content = .quote(icon: "💡", text: [])
             case .todo:     content = .todo(done: false, text: [])
             case .bulleted: content = .bulletedListItem([])
             case .numbered: content = .numberedListItem([])
+            case .code:     content = .code(language: "", text: "")
             case .divider:  content = .divider
             // Images come with a file: `addImage(_:afterId:)`.
             case .image:    return nil

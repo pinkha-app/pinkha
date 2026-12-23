@@ -58,6 +58,13 @@ public struct RichTextEditor: UIViewRepresentable {
     /// `nil` where the text is not a block of its own (title, caption):
     /// markdown shortcuts then stay literal.
     var onConvert: ((TypedConversion) -> Void)?
+    /// The text is a code block's: monospaced by its base font, with no
+    /// style, no shortcut, and Return as an ordinary character.
+    var isCode = false
+    /// Ends an undo step on the text as typed, before a shortcut changes it.
+    /// `nil` where the text cannot hold inline styles (a title): inline
+    /// shortcuts then stay literal.
+    var onSettleTyping: (([InlineTextFfi]) -> Void)? = nil
     /// Entries of the menu `/` opens. Empty: `/` is an ordinary character.
     var slashCommands: [SlashCommand] = []
     var onSlashCommand: ((SlashPick) -> Void)? = nil
@@ -150,6 +157,8 @@ public struct RichTextEditor: UIViewRepresentable {
         onDeleteBloc: (() -> Void)? = nil,
         onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
         onConvert: ((TypedConversion) -> Void)? = nil,
+        isCode: Bool = false,
+        onSettleTyping: (([InlineTextFfi]) -> Void)? = nil,
         slashCommands: [SlashCommand] = [],
         onSlashCommand: ((SlashPick) -> Void)? = nil,
         takesKeyboardOnEntry: Bool = false,
@@ -185,6 +194,8 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onDeleteBloc = onDeleteBloc
         self.onMergeAvecPrecedent = onMergeAvecPrecedent
         self.onConvert = onConvert
+        self.isCode = isCode
+        self.onSettleTyping = onSettleTyping
         self.slashCommands = slashCommands
         self.onSlashCommand = onSlashCommand
         self.takesKeyboardOnEntry = takesKeyboardOnEntry
@@ -220,6 +231,7 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.isSelectable = isEnabled
         tv.typingAttributes = [.font: baseFont, .foregroundColor: UIColor.label]
         tv.allowsEditingTextAttributes = true
+        if isCode { tv.takeTextLiterally() }
         tv.isScrollEnabled = false
         tv.textContainer.lineFragmentPadding = 0
         tv.textContainerInset = paragraphInsets
@@ -431,7 +443,7 @@ public struct RichTextEditor: UIViewRepresentable {
                     ? NSRange(location: editingText.length, length: 0)
                     : savedSelection
                 tv.typingAttributes = savedTyping
-                coord.storedSpans = attributedToSpans(tv.attributedText, police: baseFont)
+                coord.storedSpans = coord.spans(of: tv.attributedText)
                 if stringChanged {
                     coord.knownText = tv.text ?? ""
                     coord.endSlashSession()

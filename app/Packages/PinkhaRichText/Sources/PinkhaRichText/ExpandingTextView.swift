@@ -52,6 +52,18 @@ public final class ExpandingTextView: UITextView {
         action()
     }
 
+    /// Nothing typed or pasted is rewritten: a curly quote or a corrected
+    /// word breaks code.
+    func takeTextLiterally() {
+        allowsEditingTextAttributes = false
+        autocorrectionType = .no
+        autocapitalizationType = .none
+        spellCheckingType = .no
+        smartQuotesType = .no
+        smartDashesType = .no
+        smartInsertDeleteType = .no
+    }
+
     @objc private func handleShiftEnter() { onShiftEnter?() }
 
     public override func toggleBoldface(_ sender: Any?) { onToggleBold?() }

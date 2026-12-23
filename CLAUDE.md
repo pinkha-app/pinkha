@@ -182,7 +182,7 @@ PinkhaRichText              éditeur chaqaq-backed (dépend PinkhaCore + DesignS
   ├─ SlashMenu.swift                            règles pures du menu / (ouverture, filtre, retrait)
   ├─ RichTextAttributes.swift                   NSAttributedString.Key.pinkhaColor
   ├─ RichTextConversion.swift                   spansToAttributed / attributedToSpans
-  └─ MarkdownShortcuts.swift                    markdownShortcut(for:) — H1/H2/H3/Quote/Callout/Todo/listes/Divider
+  └─ MarkdownShortcuts.swift                    markdownShortcut(for:) — H1 à H6/code/Quote/Callout/Todo/listes/Divider
 
 PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
   ├─ Composer.swift                  @Observable @MainActor (sheets, createMode, CreationContext, Notification.Name, TabKind, PendingChildPage)
@@ -253,13 +253,13 @@ Serveur MCP en **stdio** sur le SDK officiel **`rmcp`** (sert la révision sans 
 
 Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 
-- **`InlineStyle`** : Bold, Italic, Underline, Strikethrough, Color(String), Link(String)
+- **`InlineStyle`** : Bold, Italic, Underline, Strikethrough, Color(String), Link(String), Raw, Code
 - **`InlineText { content, styles }`** — fragment sérialisable de texte riche
 - **`RichText`** : string plate de chars + `Vec<Span>`. Indices char Unicode (pas bytes). `insert_char` / `delete_char` / `toggle_style` / `restore_spans`. Conversion `From<&Vec<InlineText>>` ↔ `From<&RichText> for Vec<InlineText>` sans perte.
 - **`EditorState { text, cursor, selection }`** : `insert`, `delete_before/after`, `move_left/right`, `go_to_start/end`, `select(range)`, `toggle_style(style)`
 - **`Command` trait** + `Insert`, `Delete`, `ApplyStyle` — chacun implémente `execute` / `undo`
 - **`History`** : pile undo/redo, capacité configurable (défaut 1 000), `apply` / `undo` / `redo` / `can_undo` / `can_redo`
-- **`parse_inline(input)`** : `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, combinaisons. **Seul un balisage complet est consommé ; tout le reste est du texte, rendu tel quel** (`[x]`, `{10:30}`, `____`, `snake_case`, un `**` non fermé). L'ancien parser jetait `[texte]` sans url : des titres y ont perdu des mots (#543). Un proptest (`no_visible_character_is_ever_lost`) tient la règle. `parse_inline_with(input, is_color)` laisse l'appelant dire quels noms sont des couleurs ; Pinkha passe par `domain::parser::parse_inline`, qui n'accepte que ses dix couleurs — ne pas appeler `chaqaq::parse_inline` directement.
+- **`parse_inline(input)`** : `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, `` `code` ``, combinaisons. **Seul un balisage complet est consommé ; tout le reste est du texte, rendu tel quel** (`[x]`, `{10:30}`, `____`, `snake_case`, un `**` non fermé). L'ancien parser jetait `[texte]` sans url : des titres y ont perdu des mots (#543). Un proptest (`no_visible_character_is_ever_lost`) tient la règle. `parse_inline_with(input, is_color)` laisse l'appelant dire quels noms sont des couleurs ; Pinkha passe par `domain::parser::parse_inline`, qui n'accepte que ses dix couleurs — ne pas appeler `chaqaq::parse_inline` directement.
 
 > **Note langue** : tous les commentaires et doc-comments sont en **anglais** — dans `crates/chaqaq` comme dans `pinkha`.
 
@@ -392,8 +392,8 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `RichTextEditor : UIViewRepresentable` — bindings `spans` / `isFocused`, init public à 33 paramètres (callbacks + accent + theme + keyboard appearance + mention lookup…).
 - `spansToAttributed` / `attributedToSpans` — conversion aller-retour avec `NSAttributedString.Key.pinkhaColor` pour préserver le nom de couleur (round-trip fiable).
 - `MenuButton : UIButton` — détecte la fermeture des menus déroulants (hide-on-menu façon Notes.app) via `contextMenuInteraction(_:willEndFor:)`.
-- Toolbar pill iOS 26 : `UIVisualEffectView(UIGlassEffect())`, ordre Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, puis Return / Dismiss **épinglés** au bord droit (#531) : les outils défilent à côté d'eux, jamais dessous.
-- `markdownShortcut(for:)` (free function, testable) : `# `→H1, `## `→H2, `### `→H3, `> `→Quote, `!! `→Callout, `[ ] `→Todo, `- `/`* `→puce, `1. `/`1) `→numéro, `---`→Divider.
+- Toolbar pill iOS 26 : `UIVisualEffectView(UIGlassEffect())`, ordre Coller / Aa (B/I/U/S/code) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, puis Return / Dismiss **épinglés** au bord droit (#531) : les outils défilent à côté d'eux, jamais dessous.
+- `markdownShortcut(for:)` (free function, testable) : `# `→H1, `## `→H2, `### `→H3 … `###### `→H6, trois backticks→bloc de code, `> `→Quote, `!! `→Callout, `[ ] `→Todo, `- `/`* `→puce, `1. `/`1) `→numéro, `---`→Divider.
 - Optim : `lastSyncedSpans` par Coordinator (skip recomputation sur blocs non modifiés), `lastCanUndo`/`lastCanRedo` (évite recréation UIImage des boutons toolbar).
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
@@ -651,6 +651,30 @@ Deux options n'étaient pas appliquées, corrigées à la racine :
 - **Bold** ajoutait un trait de graisse au descripteur d'une fonte NOMMÉE
   (Georgia, Charter, Newsreader…) : le nom l'emporte, la graisse restait 0.
   `UIFont.withWeight` choisit la face de la famille la plus proche.
+
+### Tout Markdown, modifiable (VAULT-FORMAT § 24)
+
+La cible : tout ce que CommonMark et GFM expriment se modifie dans Pinkha.
+`tests/integration_markdown_spec.rs` passe les 695 exemples des deux specs au
+codec ; `READ_AS_SPECIFIED` retient combien sont lus comme la spec le dit, par
+section, et ne peut que monter.
+
+- **Un bloc de code est un seul span sans style** (`spansOrEmpty`), édité par
+  la même vue que les autres blocs (`RichTextEditor(isCode: true)`) : frappe,
+  annulation et focus sont ceux de tout le monde. Retour = une ligne de code ;
+  **après deux lignes vides à la fin, il quitte le bloc**.
+- **UIKit perd les attributs maison à la frappe** : une lettre tapée dans du
+  code garde la police, pas `.pinkhaCode`. `markMonospacedRuns` la remarque —
+  sans lui, une lettre tapée dans un `#tag` brut deviendrait du code.
+- **Aucun niveau de titre n'est plus petit que le corps** (`HeadingFace`), et
+  tous suivent la taille de texte du système.
+- **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :
+  un nouveau variant du modèle monte la version, seulement pour les feuilles
+  qui l'emploient.
+- **Un construct appris** : monter `READER_VERSION`
+  (`migrations/raw_markdown.rs`) et `INDEX_VERSION` (index du vault) ; les
+  sources brutes sont relues une fois, et remplacées seulement si elles
+  se réécrivent à l'octet près.
 
 ### Conversion à la frappe : raccourcis markdown et menu `/`
 
@@ -1661,10 +1685,10 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel
   - Éditeur de leaf : blocs Text, Heading (×3), Quote, Callout (Quote + emoji), Todo, Divider
   - Texte riche : gras, italique, souligné, barré, 9 couleurs (rouge, rose, orange, jaune, vert, cyan, bleu, violet, marron)
-  - Toolbar pill (style Notes.app) glass effect : Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, Return et Dismiss épinglés à droite — hide-on-menu façon Notes
+  - Toolbar pill (style Notes.app) glass effect : Coller / Aa (B/I/U/S/code) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, Return et Dismiss épinglés à droite — hide-on-menu façon Notes
   - **Block color** : `Block.color: Option<String>` côté Rust, palette ¶ dans la toolbar (même palette que le highlighter), priorité inline > block au render (un span sans inline color hérite, un span avec inline color override) — toute la chaîne validée Rust + UI + import Notion + best-effort Craft
   - **Indent / outdent** : boutons `increase.quotelevel` / `decrease.quotelevel` dans la pill, FFI Rust dédié (`indent_block` / `outdent_block`) qui gère le positionnement (outdent place le bloc juste après l'ancien parent, pas en fin de liste)
-  - Raccourcis markdown : `# `, `## `, `### `, `> `, `!! ` (callout), `[ ] `, `- `, `* `, `1. `, `---`
+  - Raccourcis markdown : `# `, `## `, `### ` … `###### `, trois backticks (code), `` `x` `` (code dans le texte), `> `, `!! ` (callout), `[ ] `, `- `, `* `, `1. `, `---`
   - Menu `/` : change le type du bloc, filtré à la frappe (français et anglais, sans accents)
   - Enter → nouveau bloc, Shift+Enter / Return toolbar → saut de ligne dans le bloc, drag & drop, swipe-to-delete, dismiss clavier par swipe
   - Focus automatique sur le bloc créé OU réinséré via undo

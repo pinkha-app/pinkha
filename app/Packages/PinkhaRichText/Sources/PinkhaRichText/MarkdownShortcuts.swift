@@ -1,3 +1,4 @@
+import Foundation
 import PinkhaFFI
 
 // ── Markdown shortcuts ────────────────────────────────────────────────────────
@@ -5,6 +6,9 @@ import PinkhaFFI
 /// Every shortcut that opens a block, longest first where one starts another
 /// (`### ` before `# `). README and CLAUDE.md list the same ones.
 private let prefixShortcuts: [(prefix: String, build: @Sendable ([InlineTextFfi]) -> BlockContentFfi)] = [
+    ("###### ", { .heading(level: 6, text: $0) }),
+    ("##### ", { .heading(level: 5, text: $0) }),
+    ("#### ", { .heading(level: 4, text: $0) }),
     ("### ", { .heading(level: 3, text: $0) }),
     ("## ",  { .heading(level: 2, text: $0) }),
     ("# ",   { .heading(level: 1, text: $0) }),
@@ -18,6 +22,7 @@ private let prefixShortcuts: [(prefix: String, build: @Sendable ([InlineTextFfi]
     // could turn into "1." under the user's eyes.
     ("1. ",  { .numberedListItem($0) }),
     ("1) ",  { .numberedListItem($0) }),
+    ("```",  { .code(language: "", text: $0.map(\.content).joined()) }),
 ]
 
 private let dividerShortcut = "---"
@@ -39,9 +44,30 @@ private func isDividerShortcut(_ text: String) -> Bool {
 /// keyboards insert one after punctuation.
 private func shortcutPrefix(of text: String) -> String? {
     if isDividerShortcut(text) { return dividerShortcut }
-    let longest = 4
+    let longest = 7
     let head = String(text.prefix(longest).map { "\u{00A0}\u{202F}".contains($0) ? " " : $0 })
     return prefixShortcuts.first { head.hasPrefix($0.prefix) }?.prefix
+}
+
+/// Where `` `text` `` sits when going from `previous` to `current` typed its
+/// closing backtick, backticks included (UTF-16). `nil` for anything else:
+/// a paste, an empty pair, a run of several backticks, a pair across lines.
+func typedInlineCodeRange(previous: String, current: String, caret: Int) -> NSRange? {
+    let text = current as NSString
+    let backtick: unichar = 0x60, newline: unichar = 0x0A
+    let close = caret - 1
+    guard close >= 2, close < text.length, text.character(at: close) == backtick,
+          text.replacingCharacters(in: NSRange(location: close, length: 1), with: "") == previous
+    else { return nil }
+    var open = close - 1
+    while open >= 0, text.character(at: open) != backtick {
+        if text.character(at: open) == newline { return nil }
+        open -= 1
+    }
+    guard open >= 0, open == 0 || text.character(at: open - 1) != backtick else { return nil }
+    let content = text.substring(with: NSRange(location: open + 1, length: close - open - 1))
+    guard !content.allSatisfy(\.isWhitespace) else { return nil }
+    return NSRange(location: open, length: close - open + 1)
 }
 
 /// Converts a markdown shortcut found at the START of `text` into its

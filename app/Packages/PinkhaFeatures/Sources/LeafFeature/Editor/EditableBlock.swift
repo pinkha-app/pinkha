@@ -35,8 +35,10 @@ public struct EditableBlock: Identifiable, Equatable {
 /// All block types the user can insert via the block picker.
 public enum NewBlockType: String, CaseIterable, Identifiable {
     case text = "Text", title1 = "Title 1", title2 = "Title 2", title3 = "Title 3"
+    case title4 = "Title 4", title5 = "Title 5", title6 = "Title 6"
     case quote = "Quote", callout = "Callout", todo = "To do"
     case bulleted = "Bulleted list", numbered = "Numbered list"
+    case code = "Code block"
     case divider = "Divider"
     case image = "Image"
     case verse = "ONT Bible verse"
@@ -52,11 +54,15 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .title1:   return "Title 1"
         case .title2:   return "Title 2"
         case .title3:   return "Title 3"
+        case .title4:   return "Title 4"
+        case .title5:   return "Title 5"
+        case .title6:   return "Title 6"
         case .quote:    return "Quote"
         case .callout:  return "Callout"
         case .todo:     return "To do"
         case .bulleted: return "Bulleted list"
         case .numbered: return "Numbered list"
+        case .code:     return "Code block"
         case .divider:  return "Divider"
         case .image:    return "Image"
         case .verse:    return "La Bible ONT"
@@ -68,11 +74,15 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .title1:   return "1.circle.fill"
         case .title2:   return "2.circle"
         case .title3:   return "3.circle"
+        case .title4:   return "4.circle"
+        case .title5:   return "5.circle"
+        case .title6:   return "6.circle"
         case .quote:    return "quote.bubble"
         case .callout:  return "lightbulb"
         case .todo:     return "checkmark.square"
         case .bulleted: return "list.bullet"
         case .numbered: return "list.number"
+        case .code:     return "chevron.left.forwardslash.chevron.right"
         case .divider:  return "minus"
         case .image:    return "photo"
         case .verse:    return "book.closed"
@@ -87,11 +97,15 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .title1:   return .heading1
         case .title2:   return .heading2
         case .title3:   return .heading3
+        case .title4:   return .heading4
+        case .title5:   return .heading5
+        case .title6:   return .heading6
         case .quote:    return .quote
         case .callout:  return .callout
         case .todo:     return .todo
         case .bulleted: return .bulleted
         case .numbered: return .numbered
+        case .code:     return .code
         case .divider, .image, .verse: return nil
         }
     }

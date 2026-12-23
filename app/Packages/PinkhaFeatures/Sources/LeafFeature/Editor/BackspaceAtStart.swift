@@ -68,7 +68,7 @@ extension BlockContentFfi {
         case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem:
             return true
         // An image's spans are its caption: text merged in would silently
-        // become one. Code holds a plain string, not spans.
+        // become one. In code it would lose its styles and become code.
         case .image, .code:
             return false
         case .divider, .breadcrumb, .book, .leaf, .embed, .verse, .raw, .unknown:

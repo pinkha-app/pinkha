@@ -105,77 +105,83 @@ extension RichTextEditorCoordinator {
             return v
         }
 
+        /// What styles the text or its block. Code takes no style; the band
+        /// behind it stays in the block's menu.
+        func addTextStyleTools() {
+            // Single B/I/U/S button — dropdown menu like the highlighter.
+            // Opening: `UIDeferredMenuElement.uncached` hides the pill.
+            // Closing: `onMenuWillEnd` restores it (covers dismiss by tapping outside the menu).
+            let bTextStyle = MenuButton(type: .custom)
+            bTextStyle.showsMenuAsPrimaryAction = true
+            bTextStyle.menu = textStyleMenu(bold: false, italic: false, underline: false, strike: false, code: false)
+            bTextStyle.onMenuWillEnd = { [weak self] in
+                self?.menuPresentingUntil = nil
+                self?.setToolbarHidden(false)
+            }
+            let cfgTS = UIImage.SymbolConfiguration(pointSize: iconSize, weight: .medium)
+            bTextStyle.setImage(UIImage(systemName: "bold.italic.underline", withConfiguration: cfgTS)?
+                .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
+            bTextStyle.accessibilityLabel = a11y("Text Style")
+            addButton(bTextStyle); btnTextStyle = bTextStyle
+
+            // Highlighter button placed just to the right of the style button (no separator).
+            let bColor = MenuButton(type: .custom)
+            bColor.showsMenuAsPrimaryAction = true
+            bColor.menu = colorMenu(current: nil)
+            bColor.onMenuWillEnd = { [weak self] in
+                self?.menuPresentingUntil = nil
+                self?.setToolbarHidden(false)
+            }
+            let cfgH = UIImage.SymbolConfiguration(pointSize: iconSize, weight: .medium)
+            bColor.setImage(UIImage(systemName: "highlighter", withConfiguration: cfgH)?
+                .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
+            bColor.accessibilityLabel = a11y("Highlight")
+            addButton(bColor); btnColor = bColor
+
+            // Block color (¶) — applies a colour to the whole block. Inline
+            // `.color(...)` on individual spans still wins at render time.
+            let bBlockColor = MenuButton(type: .custom)
+            bBlockColor.showsMenuAsPrimaryAction = true
+            bBlockColor.menu = blockColorMenu(current: parent.blockColor)
+            bBlockColor.onMenuWillEnd = { [weak self] in
+                self?.menuPresentingUntil = nil
+                self?.setToolbarHidden(false)
+            }
+            bBlockColor.setImage(UIImage(systemName: "paragraphsign", withConfiguration: cfgH)?
+                .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
+            bBlockColor.accessibilityLabel = a11y("Block Colour")
+            addButton(bBlockColor); btnBlockColor = bBlockColor
+
+            // Block background colour — Craft / Notion highlight band
+            // painted behind the whole block. Mirror of the ¶ button just
+            // above; lives next to it because both are "block-level"
+            // colour controls (foreground vs background).
+            let bBlockBg = MenuButton(type: .custom)
+            bBlockBg.showsMenuAsPrimaryAction = true
+            bBlockBg.menu = blockBackgroundColorMenu(current: parent.blockBackgroundColor)
+            bBlockBg.onMenuWillEnd = { [weak self] in
+                self?.menuPresentingUntil = nil
+                self?.setToolbarHidden(false)
+            }
+            bBlockBg.setImage(UIImage(systemName: "rectangle.fill", withConfiguration: cfgH)?
+                .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
+            bBlockBg.accessibilityLabel = a11y("Block Background")
+            addButton(bBlockBg); btnBlockBg = bBlockBg
+
+            // Link button — applies an inline URL to the current selection
+            // (or inserts a hyperlink at the cursor when nothing is selected
+            // by inserting a placeholder span). Long-press on an already-
+            // linked range exposes Edit / Remove via the contextMenu in
+            // BlockRows; this button is the discovery entry.
+            separator()
+            addButton(symbolButton("link", label: "Add Link", action: #selector(toolbarLink)))
+        }
+
         let bPaste = symbolButton("doc.on.clipboard", label: "Paste", action: #selector(paste))
         addButton(bPaste); btnPaste = bPaste
         separator()
 
-        // Single B/I/U/S button — dropdown menu like the highlighter.
-        // Opening: `UIDeferredMenuElement.uncached` hides the pill.
-        // Closing: `onMenuWillEnd` restores it (covers dismiss by tapping outside the menu).
-        let bTextStyle = MenuButton(type: .custom)
-        bTextStyle.showsMenuAsPrimaryAction = true
-        bTextStyle.menu = textStyleMenu(bold: false, italic: false, underline: false, strike: false)
-        bTextStyle.onMenuWillEnd = { [weak self] in
-            self?.menuPresentingUntil = nil
-            self?.setToolbarHidden(false)
-        }
-        let cfgTS = UIImage.SymbolConfiguration(pointSize: iconSize, weight: .medium)
-        bTextStyle.setImage(UIImage(systemName: "bold.italic.underline", withConfiguration: cfgTS)?
-            .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
-        bTextStyle.accessibilityLabel = a11y("Text Style")
-        addButton(bTextStyle); btnTextStyle = bTextStyle
-
-        // Highlighter button placed just to the right of the style button (no separator).
-        let bColor = MenuButton(type: .custom)
-        bColor.showsMenuAsPrimaryAction = true
-        bColor.menu = colorMenu(current: nil)
-        bColor.onMenuWillEnd = { [weak self] in
-            self?.menuPresentingUntil = nil
-            self?.setToolbarHidden(false)
-        }
-        let cfgH = UIImage.SymbolConfiguration(pointSize: iconSize, weight: .medium)
-        bColor.setImage(UIImage(systemName: "highlighter", withConfiguration: cfgH)?
-            .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
-        bColor.accessibilityLabel = a11y("Highlight")
-        addButton(bColor); btnColor = bColor
-
-        // Block color (¶) — applies a colour to the whole block. Inline
-        // `.color(...)` on individual spans still wins at render time.
-        let bBlockColor = MenuButton(type: .custom)
-        bBlockColor.showsMenuAsPrimaryAction = true
-        bBlockColor.menu = blockColorMenu(current: parent.blockColor)
-        bBlockColor.onMenuWillEnd = { [weak self] in
-            self?.menuPresentingUntil = nil
-            self?.setToolbarHidden(false)
-        }
-        bBlockColor.setImage(UIImage(systemName: "paragraphsign", withConfiguration: cfgH)?
-            .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
-        bBlockColor.accessibilityLabel = a11y("Block Colour")
-        addButton(bBlockColor); btnBlockColor = bBlockColor
-
-        // Block background colour — Craft / Notion highlight band
-        // painted behind the whole block. Mirror of the ¶ button just
-        // above; lives next to it because both are "block-level"
-        // colour controls (foreground vs background).
-        let bBlockBg = MenuButton(type: .custom)
-        bBlockBg.showsMenuAsPrimaryAction = true
-        bBlockBg.menu = blockBackgroundColorMenu(current: parent.blockBackgroundColor)
-        bBlockBg.onMenuWillEnd = { [weak self] in
-            self?.menuPresentingUntil = nil
-            self?.setToolbarHidden(false)
-        }
-        bBlockBg.setImage(UIImage(systemName: "rectangle.fill", withConfiguration: cfgH)?
-            .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal), for: .normal)
-        bBlockBg.accessibilityLabel = a11y("Block Background")
-        addButton(bBlockBg); btnBlockBg = bBlockBg
-
-        // Link button — applies an inline URL to the current selection
-        // (or inserts a hyperlink at the cursor when nothing is selected
-        // by inserting a placeholder span). Long-press on an already-
-        // linked range exposes Edit / Remove via the contextMenu in
-        // BlockRows; this button is the discovery entry.
-        separator()
-        addButton(symbolButton("link", label: "Add Link", action: #selector(toolbarLink)))
+        if !parent.isCode { addTextStyleTools() }
 
         separator()
         let bUndo = symbolButton("arrow.uturn.backward", label: "Undo", action: #selector(toolbarUndo))
@@ -319,7 +325,7 @@ extension RichTextEditorCoordinator {
                 tv.textStorage.endEditing()
                 let newCursor = tv.selectedRange.location + (label as NSString).length
                 tv.selectedRange = NSRange(location: newCursor, length: 0)
-                save(attributedToSpans(tv.attributedText, police: parent.baseFont))
+                save(spans(of: tv.attributedText))
                 updateToolbar()
                 _ = tv.becomeFirstResponder()
             }

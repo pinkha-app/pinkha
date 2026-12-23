@@ -65,6 +65,9 @@ public struct BlockCallbacks {
     /// A conversion triggered by typing in the block (markdown shortcut,
     /// auto-embed): unlike `onConvertContent`, the caret must survive it.
     public var onConvertTyped: ((TypedConversion) -> Void)? = nil
+    /// Ends an undo step on the text as typed, before an inline shortcut
+    /// (`` `code` ``) changes it.
+    public var onSettleTyping: (([InlineTextFfi]) -> Void)? = nil
     /// True for the row replacing the one being typed in.
     public var takesKeyboardOnEntry = false
     /// An entry picked in the `/` menu. `nil` disables the menu.
@@ -146,6 +149,7 @@ public struct BlockTextEditor: View {
     /// False when the text only belongs to the block (an image's caption):
     /// typing in it must never change the block's type.
     public var convertible: Bool = true
+    public var isCode: Bool = false
     public let cb: BlockCallbacks
     public var onFocusChange: ((Bool) -> Void)? = nil
     @State private var focused = false
@@ -169,6 +173,8 @@ public struct BlockTextEditor: View {
             onDeleteBloc: cb.onDelete,
             onMergeAvecPrecedent: cb.onMerge,
             onConvert: convertible ? cb.onConvertTyped : nil,
+            isCode: isCode,
+            onSettleTyping: isCode ? nil : cb.onSettleTyping,
             slashCommands: convertible && cb.onSlashCommand != nil ? NewBlockType.slashCommands : [],
             onSlashCommand: cb.onSlashCommand,
             takesKeyboardOnEntry: takesKeyboard,
@@ -186,10 +192,10 @@ public struct BlockTextEditor: View {
             onSetBlockColor: cb.onSetBlockColor,
             blockBackgroundColor: block.backgroundColor,
             onSetBlockBackgroundColor: cb.onSetBlockBackgroundColor,
-            textDirection: cb.effectiveTextDirection,
+            textDirection: isCode ? "ltr" : cb.effectiveTextDirection,
             themeForegroundColor: cb.themeForegroundColor.map(UIColor.init),
             keyboardAppearance: cb.keyboardAppearance,
-            onMentionLookup: cb.onMentionLookup,
+            onMentionLookup: isCode ? nil : cb.onMentionLookup,
             onOpenInternalLeaf: cb.onOpenInternalLeaf)
         .autoFocusIfNeeded(blockId: block.id, autoFocusId: $autoFocusId,
                               autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused,
@@ -214,11 +220,15 @@ func blockContent(for type: NewBlockType,
     case .title1:   return .heading(level: 1, text: spans)
     case .title2:   return .heading(level: 2, text: spans)
     case .title3:   return .heading(level: 3, text: spans)
+    case .title4:   return .heading(level: 4, text: spans)
+    case .title5:   return .heading(level: 5, text: spans)
+    case .title6:   return .heading(level: 6, text: spans)
     case .quote:    return .quote(icon: "", text: spans)
     case .callout:  return .quote(icon: "💡", text: spans)
     case .todo:     return .todo(done: false, text: spans)
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
+    case .code:     return .code(language: "", text: spans.map(\.content).joined())
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
@@ -232,7 +242,9 @@ func blockContent(for type: NewBlockType,
 /// that covers all of its text, or a bare URL. `nil` when the card would
 /// replace anything else — a sentence around the link, a captioned picture.
 func extractEmbedURL(from block: EditableBlock) -> String? {
-    guard block.content.canChangeKind else { return nil }
+    // An address in code is an example, not a page to show.
+    guard block.content.canChangeKind, !block.content.isCode,
+          !block.spans.contains(where: { $0.styles.contains(.code) }) else { return nil }
     let words = block.spans.filter { !$0.content.allSatisfy(\.isWhitespace) }
     let links = Set(words.map(\.linkURL))
     if links.count == 1, let link = links.first, let url = link {
@@ -265,7 +277,7 @@ private extension InlineTextFfi {
 /// Which editable row `BlockRowView` builds. A block going from one to another
 /// gets a new view; within one (heading 1 to 2) it keeps the same.
 enum BlockRowKind: Equatable {
-    case text, heading, quote, callout, todo, bulleted, numbered, other
+    case text, heading, quote, callout, todo, bulleted, numbered, code, other
 
     init(_ content: BlockContentFfi) {
         switch content {
@@ -275,6 +287,7 @@ enum BlockRowKind: Equatable {
         case .todo:               self = .todo
         case .bulletedListItem:   self = .bulleted
         case .numberedListItem:   self = .numbered
+        case .code:               self = .code
         default:                  self = .other
         }
     }
@@ -322,8 +335,9 @@ public struct BlockRowView: View {
             case .numberedListItem:
                 NumberedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                                         ordinal: ordinal ?? 1, cb: cb)
-            case .code(let language, let text):
-                CodeBlockEditorView(block: $block, language: language, text: text, cb: cb)
+            case .code(let language, _):
+                CodeRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                            language: language, cb: cb)
             case .leaf(let id):
                 ChildLeafRowView(childLeafId: id, cb: cb)
             case .embed(let url):
@@ -702,6 +716,31 @@ private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
 
 // ── Heading ───────────────────────────────────────────────────────────────────
 
+/// How a heading of each level looks. No level is smaller than the body text:
+/// the last ones are told apart by weight and slant, not by shrinking.
+enum HeadingFace {
+    /// Sizes for the system's default text size, grown with the reader's own.
+    static func size(level: Int, body: CGFloat = UIFont.preferredFont(forTextStyle: .body).pointSize) -> CGFloat {
+        let defaultBody: CGFloat = 17
+        let atDefault: CGFloat = switch level {
+        case ...1: 26
+        case 2:    22
+        case 3:    18
+        default:   defaultBody
+        }
+        return atDefault * body / defaultBody
+    }
+
+    static func weight(level: Int) -> UIFont.Weight {
+        switch level {
+        case ...1, 4: return .bold
+        default:      return .semibold
+        }
+    }
+
+    static func isItalic(level: Int) -> Bool { level > 5 }
+}
+
 private struct HeadingRowView: View {
     @Binding var block: EditableBlock
     public let level: Int
@@ -713,14 +752,8 @@ private struct HeadingRowView: View {
     @Environment(\.readerTypography) private var typography
 
     private var uiFont: UIFont {
-        let (size, baseWeight): (CGFloat, UIFont.Weight) = {
-            switch level {
-            case 1:  return (26, .bold)
-            case 2:  return (22, .semibold)
-            default: return (18, .semibold)
-            }
-        }()
-        let effectiveSize = size * fontScale
+        let effectiveSize = HeadingFace.size(level: level) * fontScale
+        let baseWeight = HeadingFace.weight(level: level)
         // Headings stay bold/semibold regardless of the body's bold
         // toggle ; the toggle only nudges them when the user wants
         // EVERYTHING heavy, so we OR-in `.bold`. We then route through
@@ -733,7 +766,9 @@ private struct HeadingRowView: View {
         let resolved = typo.resolvedFont(theme: theme, size: effectiveSize)
         // resolvedFont uses .bold or .regular ; a semibold-only heading
         // takes its family's face nearest semibold.
-        return heavier == .bold ? resolved : resolved.withWeight(heavier)
+        let upright = heavier == .bold ? resolved : resolved.withWeight(heavier)
+        return HeadingFace.isItalic(level: level)
+            ? fontWithTraits(upright, bold: false, italic: true) : upright
     }
 
     public var body: some View {
@@ -809,52 +844,6 @@ private struct NumberedListItemRowView: View {
                 cb: cb)
         }
         .padding(.vertical, 2)
-    }
-}
-
-// ── Code block ────────────────────────────────────────────────────────────────
-
-private struct CodeBlockEditorView: View {
-    @Binding var block: EditableBlock
-    public let language: String
-    public let text: String
-    public let cb: BlockCallbacks
-
-    @State private var editedText: String
-
-    public init(block: Binding<EditableBlock>, language: String, text: String, cb: BlockCallbacks) {
-        self._block = block
-        self.language = language
-        self.text = text
-        self.cb = cb
-        self._editedText = State(initialValue: text)
-    }
-
-    private func save() {
-        block.content = .code(language: language, text: editedText)
-        cb.onSave()
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !language.isEmpty {
-                Text(language)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-            }
-            TextEditor(text: $editedText)
-                .font(.system(.footnote, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 60)
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.secondary.opacity(0.08))
-                )
-                .onChange(of: editedText) { _, _ in save() }
-        }
-        .padding(.vertical, 4)
     }
 }
 

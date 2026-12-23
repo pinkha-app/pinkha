@@ -61,7 +61,8 @@ struct SlashMenuTests {
     }
 
     @Test(arguments: [
-        ("titre", ["Title 1", "Title 2", "Title 3"]),
+        ("titre", ["Title 1", "Title 2", "Title 3", "Title 4", "Title 5", "Title 6"]),
+        ("code", ["Code block"]), ("bloc", ["Code block"]),
         ("TITLE 2", ["Title 2"]),
         ("h3", ["Title 3"]),
         ("a faire", ["To do"]), ("À FAIRE", ["To do"]), ("todo", ["To do"]), ("to-do", ["To do"]),

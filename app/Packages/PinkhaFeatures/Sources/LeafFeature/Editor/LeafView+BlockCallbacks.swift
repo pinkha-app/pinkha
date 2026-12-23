@@ -171,9 +171,10 @@ public extension LeafView {
                 // row converts the current block back to text and does
                 // NOT create a new row — same break-out shortcut as
                 // Notes / Notion.
+                // Code leaves the same way.
                 let isListRow: Bool = {
                     switch block.content {
-                    case .todo, .bulletedListItem, .numberedListItem: return true
+                    case .todo, .bulletedListItem, .numberedListItem, .code: return true
                     default: return false
                     }
                 }()
@@ -233,6 +234,7 @@ public extension LeafView {
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
             onChangeKind: { kind in vm.editBlocks([block.id], .changeKind(kind: kind)) },
             onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
+            onSettleTyping: { spans in vm.settleTyping(id: block.id, typed: spans) },
             takesKeyboardOnEntry: vm.keyboardHandoverId == block.id,
             onSlashCommand: { pick in
                 guard let type = NewBlockType(rawValue: pick.command.id) else { return }

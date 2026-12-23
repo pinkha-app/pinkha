@@ -78,12 +78,12 @@ struct NewBlockTypeTests {
     }
 
     @Test func enumHasExpectedCount() {
-        // text, title1, title2, title3, quote, callout, todo,
-        // bulleted, numbered, divider, image, verse = 12
-        #expect(NewBlockType.allCases.count == 12)
+        // text, title1 to title6, quote, callout, todo, bulleted,
+        // numbered, code, divider, image, verse = 16
+        #expect(NewBlockType.allCases.count == 16)
         // An image needs a file and a verse a passage, and a divider would
         // drop the text: never offered as a conversion target.
-        #expect(NewBlockType.convertible.count == 9)
+        #expect(NewBlockType.convertible.count == 13)
         #expect(!NewBlockType.convertible.contains(.divider))
         #expect(!NewBlockType.convertible.contains(.image))
         #expect(!NewBlockType.convertible.contains(.verse))
@@ -104,6 +104,12 @@ struct ExtractEmbedURLTests {
                          InlineTextFfi(content: "article", styles: [.bold, site]),
                          InlineTextFfi(content: " ", styles: [])]) == "https://example.com/a")
         #expect(url(of: [InlineTextFfi(content: " https://example.com/b ", styles: [])]) == "https://example.com/b")
+    }
+
+    @Test func anAddressQuotedAsCodeIsNotALink() {
+        #expect(url(of: [InlineTextFfi(content: "https://example.com/b", styles: [.code])]) == nil)
+        #expect(url(of: [InlineTextFfi(content: "https://example.com/b", styles: [])],
+                    as: .code(language: "", text: "https://example.com/b")) == nil)
     }
 
     /// The card used to replace the whole block, sentence or picture included.

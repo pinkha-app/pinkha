@@ -199,7 +199,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         tv.typingAttributes = [.font: parent.baseFont, .foregroundColor: defaultForeground]
         tv.typingAttributes.merge(parent.extraAttrs ?? [:]) { _, new in new }
         knownText = tv.text ?? ""
-        storedSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        storedSpans = spans(of: tv.attributedText)
         updateToolbar()
     }
 
@@ -246,7 +246,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         if text.isEmpty, range == NSRange(location: 0, length: 0), !tv.text.isEmpty,
            parent.onMergeAvecPrecedent != nil {
             isDeleting = true
-            let currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+            let currentSpans = spans(of: tv.attributedText)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 let removed = self.parent.onMergeAvecPrecedent?(currentSpans) ?? false
@@ -257,6 +257,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             }
             return false
         }
+        if parent.isCode, text == "\n" { return typedReturnInCode(tv, replacing: range) }
         // Enter key
         if text == "\n" {
             if shiftEnterTyped {
@@ -271,12 +272,12 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                 from: NSRange(location: 0, length: range.location))
             let attrAfter = tv.attributedText.attributedSubstring(
                 from: NSRange(location: afterStart, length: tv.attributedText.length - afterStart))
-            let afterSpans = attributedToSpans(attrAfter, police: parent.baseFont)
+            let afterSpans = spans(of: attrAfter)
             tv.attributedText = attrBefore.string.isEmpty
                 ? NSAttributedString(string: "", attributes: [.font: parent.baseFont, .foregroundColor: UIColor.label])
                 : attrBefore
             tv.selectedRange = NSRange(location: attrBefore.length, length: 0)
-            save(attributedToSpans(attrBefore, police: parent.baseFont))
+            save(spans(of: attrBefore))
             parent.onNewBlock?(afterSpans)
             return false
         }
@@ -287,6 +288,28 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             tv.typingAttributes[.pinkhaColor]     = nom
         }
         return true
+    }
+
+    /// Return in a code block is a line of code. After two empty lines at the
+    /// end it leaves the block instead, taking them with it — one empty line
+    /// separates two functions, so it cannot mean "done". In an empty block it
+    /// leaves at once. Returns whether the line is inserted.
+    private func typedReturnInCode(_ tv: UITextView, replacing range: NSRange) -> Bool {
+        let text = (tv.text ?? "") as NSString
+        let emptyLines = "\n\n"
+        let leaves = text.length == 0 || text.hasSuffix(emptyLines)
+        guard !shiftEnterTyped, leaves, range == NSRange(location: text.length, length: 0) else {
+            shiftEnterTyped = false
+            return true
+        }
+        if text.length > 0 {
+            let trailing = NSRange(location: text.length - 2, length: 2)
+            tv.textStorage.deleteCharacters(in: trailing)
+            knownText = tv.text ?? ""
+            save(spans(of: tv.attributedText))
+        }
+        parent.onNewBlock?([])
+        return false
     }
 
     public func textViewDidEndEditing(_ tv: UITextView) {
@@ -302,7 +325,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // placeholder restore in that case; the new view that replaces this
         // one will render the correct content from the fresh array.
         guard tv.window != nil else { return }
-        let current = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        let current = spans(of: tv.attributedText)
         if current != storedSpans { save(current) }
         // Use the UITextView's own state instead of reading `parent.spans` —
         // the latter accesses an indexed Binding that may also be stale even
@@ -392,12 +415,13 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // (marked text): touching the storage would disturb the IME.
         if tv.markedTextRange == nil {
             applyWordSpacing(parent.extraAttrs ?? [:], to: tv.textStorage)
+            if !parent.isCode { markMonospacedRuns(in: tv.textStorage) }
         }
 
         // Extract styled spans up front so the shortcut path can keep
         // bold/italic on the trailing content (e.g. `# **Hello**` →
         // H1 with the bold preserved).
-        var currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        var currentSpans = spans(of: tv.attributedText)
         if let convert = parent.onConvert, tv.markedTextRange == nil,
            let shortcut = typedMarkdownShortcut(from: previousText, to: text, spans: currentSpans) {
             endSlashSession()
@@ -413,8 +437,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // attribute. Inline rewrite keeps the typing flow uninterrupted
         // — no popups, no extra keystrokes — and round-trips back to
         // `InlineStyle::Link(String)` via `attributedToSpans`.
-        if linkifyWordEndingAtCursor(tv) {
-            currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        if convertTypedInlineCode(tv, previousText: previousText) || linkifyWordEndingAtCursor(tv) {
+            currentSpans = spans(of: tv.attributedText)
         }
 
         // Auto-embed : if the block now contains *only* one URL (and
@@ -455,6 +479,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// applied a link (so the caller re-extracts spans).
     @discardableResult
     private func linkifyWordEndingAtCursor(_ tv: UITextView) -> Bool {
+        guard !parent.isCode else { return false }
         let ns = tv.attributedText.string as NSString
         let cursor = tv.selectedRange.location
         // Cursor must be right after a separator character.
@@ -477,6 +502,11 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // styled). Avoids re-stomping on attributes.
         if tv.attributedText.attribute(.link, at: wordRange.location,
                                        effectiveRange: nil) != nil {
+            return false
+        }
+        // An address quoted as code is an example, not a link.
+        if attributesAreCode(tv.attributedText.attributes(at: wordRange.location, effectiveRange: nil),
+                             baseFont: parent.baseFont) {
             return false
         }
         let candidate = ns.substring(with: wordRange)
@@ -673,7 +703,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         let newCursor = replaceRange.location
             + (candidate.title as NSString).length
         tv.selectedRange = NSRange(location: newCursor, length: 0)
-        save(attributedToSpans(tv.attributedText, police: parent.baseFont))
+        save(spans(of: tv.attributedText))
         updateToolbar()
         endMentionSession()
         _ = tv.becomeFirstResponder()
@@ -697,7 +727,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // should stay inline.
         let plain = spans.map(\.content).joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !plain.isEmpty,
+        guard !plain.isEmpty, !spans.contains(where: { $0.styles.contains(.code) }),
               !plain.hasPrefix("pinkha://"),
               let parsed = URL(string: plain),
               parsed.scheme == "http" || parsed.scheme == "https",
@@ -736,7 +766,64 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         return url
     }
 
+    // ── Inline code ──────────────────────────────────────────────────────────
+
+    /// Gives letters typed inside code or source text the mark of the run they
+    /// are in: UIKit types with the run's font but drops custom attributes.
+    /// Monospaced text pasted from another app becomes code the same way.
+    private func markMonospacedRuns(in storage: NSTextStorage) {
+        var unmarked: [NSRange] = []
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attrs, range, _ in
+            if attrs[.pinkhaCode] == nil, attributesAreCode(attrs, baseFont: parent.baseFont) {
+                unmarked.append(range)
+            }
+        }
+        for range in unmarked {
+            let neighbour = range.location > 0 ? range.location - 1 : NSMaxRange(range)
+            let isSource = neighbour < storage.length
+                && storage.attribute(.pinkhaRaw, at: neighbour, effectiveRange: nil) != nil
+            if isSource {
+                storage.addAttribute(.pinkhaRaw, value: true, range: range)
+            } else {
+                storage.setAttributes(withCode(storage.attributes(at: range.location, effectiveRange: nil), on: true),
+                                      range: range)
+            }
+        }
+    }
+
+    /// Turns `` `text` `` into inline code when its closing backtick has just
+    /// been typed. Undo first gives the backticks back. Typing goes on outside
+    /// the code. Returns whether it did.
+    private func convertTypedInlineCode(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, tv.markedTextRange == nil,
+              let fenced = typedInlineCodeRange(previous: previousText, current: tv.text ?? "",
+                                                caret: tv.selectedRange.location) else { return false }
+        let content = NSRange(location: fenced.location + 1, length: fenced.length - 2)
+        let code = NSMutableAttributedString(attributedString: tv.attributedText.attributedSubstring(from: content))
+        let isSource = entireRange(in: code, range: NSRange(location: 0, length: code.length)) { $0[.pinkhaRaw] != nil }
+        guard !isSource else { return false }
+        settle(spans(of: tv.attributedText))
+        code.enumerateAttributes(in: NSRange(location: 0, length: code.length)) { attrs, range, _ in
+            code.setAttributes(withCode(attrs, on: true), range: range)
+        }
+        let outside = withCode(tv.typingAttributes, on: false)
+        tv.textStorage.replaceCharacters(in: fenced, with: code)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: fenced.location + code.length, length: 0)
+        // After the selection: moving it makes UIKit adopt the style before
+        // the caret, and the next letter would be code too.
+        tv.typingAttributes = outside
+        return true
+    }
+
     // ── Save ──────────────────────────────────────────────────────────────────
+
+    /// The text view's content as the model stores it.
+    func spans(of text: NSAttributedString) -> [InlineTextFfi] {
+        guard parent.isCode else { return attributedToSpans(text, police: parent.baseFont) }
+        // A code block has no styles, whatever was pasted in it.
+        return text.string.isEmpty ? [] : [InlineTextFfi(content: text.string, styles: [])]
+    }
 
     func save(_ spans: [InlineTextFfi]) {
         storedSpans = spans

@@ -9525,11 +9525,15 @@ public enum BlockKindFfi: Equatable, Hashable {
     case heading1
     case heading2
     case heading3
+    case heading4
+    case heading5
+    case heading6
     case quote
     case callout
     case todo
     case bulleted
     case numbered
+    case code
 
 
 
@@ -9559,15 +9563,23 @@ public struct FfiConverterTypeBlockKindFfi: FfiConverterRustBuffer {
         
         case 4: return .heading3
         
-        case 5: return .quote
+        case 5: return .heading4
         
-        case 6: return .callout
+        case 6: return .heading5
         
-        case 7: return .todo
+        case 7: return .heading6
         
-        case 8: return .bulleted
+        case 8: return .quote
         
-        case 9: return .numbered
+        case 9: return .callout
+        
+        case 10: return .todo
+        
+        case 11: return .bulleted
+        
+        case 12: return .numbered
+        
+        case 13: return .code
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -9593,24 +9605,40 @@ public struct FfiConverterTypeBlockKindFfi: FfiConverterRustBuffer {
             writeInt(&buf, Int32(4))
         
         
-        case .quote:
+        case .heading4:
             writeInt(&buf, Int32(5))
         
         
-        case .callout:
+        case .heading5:
             writeInt(&buf, Int32(6))
         
         
-        case .todo:
+        case .heading6:
             writeInt(&buf, Int32(7))
         
         
-        case .bulleted:
+        case .quote:
             writeInt(&buf, Int32(8))
         
         
-        case .numbered:
+        case .callout:
             writeInt(&buf, Int32(9))
+        
+        
+        case .todo:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .bulleted:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .numbered:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .code:
+            writeInt(&buf, Int32(13))
         
         }
     }

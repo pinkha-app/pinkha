@@ -307,6 +307,9 @@ public enum InlineStyleFfi: Codable, Equatable {
     /// a footnote mark, inline math…). Mirrors chaqaq `InlineStyle::Raw`:
     /// the run's `content` is kept verbatim and shown in monospace.
     case raw
+    /// `Inline code`: the run's `content` is literal. Mirrors chaqaq
+    /// `InlineStyle::Code`.
+    case code
     /// A style this build does not know, kept as the JSON it arrived in so
     /// that saving the run writes it back unchanged.
     case unknown(JSONValueFfi)
@@ -322,6 +325,7 @@ public enum InlineStyleFfi: Codable, Equatable {
             case "Underline":    self = .underline;    return
             case "Strikethrough":self = .strikethrough; return
             case "Raw":          self = .raw;          return
+            case "Code":         self = .code;         return
             default: break
             }
         }
@@ -343,6 +347,7 @@ public enum InlineStyleFfi: Codable, Equatable {
         case .color(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Color)
         case .link(let v):  var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Link)
         case .raw:          var c = encoder.singleValueContainer(); try c.encode("Raw")
+        case .code:         var c = encoder.singleValueContainer(); try c.encode("Code")
         case .unknown(let json): var c = encoder.singleValueContainer(); try c.encode(json)
         }
     }

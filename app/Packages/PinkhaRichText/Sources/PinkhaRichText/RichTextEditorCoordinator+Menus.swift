@@ -207,20 +207,20 @@ extension RichTextEditorCoordinator {
         btn.menu = blockBackgroundColorMenu(current: current)
     }
 
-    // Same pattern for B/I/U/S — deferred element for the reliable presentation hook.
-    func textStyleMenu(bold: Bool, italic: Bool, underline: Bool, strike: Bool) -> UIMenu {
+    // Same pattern for B/I/U/S/code — deferred element for the reliable presentation hook.
+    func textStyleMenu(bold: Bool, italic: Bool, underline: Bool, strike: Bool, code: Bool) -> UIMenu {
         let deferred = UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self else { completion([]); return }
             self.captureSelectionBeforeToolbar()
             self.menuPresentingUntil = Date().addingTimeInterval(0.7)
             self.setToolbarHidden(true)
             completion(self.textStyleMenuChildren(bold: bold, italic: italic,
-                                                  underline: underline, strike: strike))
+                                                  underline: underline, strike: strike, code: code))
         }
         return UIMenu(title: "", children: [deferred])
     }
 
-    func textStyleMenuChildren(bold: Bool, italic: Bool, underline: Bool, strike: Bool) -> [UIMenuElement] {
+    func textStyleMenuChildren(bold: Bool, italic: Bool, underline: Bool, strike: Bool, code: Bool) -> [UIMenuElement] {
         let cfg = UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         func styleAction(label: String, symbol: String, active: Bool,
                          handler: @escaping () -> Void) -> UIAction {
@@ -242,16 +242,19 @@ extension RichTextEditorCoordinator {
                         symbol: "underline",     active: underline) { [weak self] in self?.toggleUnderline() },
             styleAction(label: String(localized: "Strikethrough"),
                         symbol: "strikethrough", active: strike)    { [weak self] in self?.toggleStrike() },
+            styleAction(label: String(localized: "Inline code"),
+                        symbol: "chevron.left.forwardslash.chevron.right",
+                        active: code)      { [weak self] in self?.toggleCode() },
         ]
     }
 
-    func updateTextStyleButton(bold: Bool, italic: Bool, underline: Bool, strike: Bool) {
+    func updateTextStyleButton(bold: Bool, italic: Bool, underline: Bool, strike: Bool, code: Bool) {
         guard let btn = btnTextStyle else { return }
-        let anyActive = bold || italic || underline || strike
+        let anyActive = bold || italic || underline || strike || code
         let c: UIColor = anyActive ? (UIColor(named: "Accent") ?? .tintColor) : .secondaryLabel
         let cfg = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
         btn.setImage(UIImage(systemName: "bold.italic.underline", withConfiguration: cfg)?
             .withTintColor(c, renderingMode: .alwaysOriginal), for: .normal)
-        btn.menu = textStyleMenu(bold: bold, italic: italic, underline: underline, strike: strike)
+        btn.menu = textStyleMenu(bold: bold, italic: italic, underline: underline, strike: strike, code: code)
     }
 }

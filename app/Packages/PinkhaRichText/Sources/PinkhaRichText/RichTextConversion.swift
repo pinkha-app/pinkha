@@ -26,6 +26,7 @@ public func spansToAttributed(
         var isBold   = false
         var isItalic = false
         var isRaw    = false
+        var isCode   = false
         var unknownStyles: [JSONValueFfi] = []
         var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: defaultForeground]
         for style in span.styles {
@@ -37,12 +38,17 @@ public func spansToAttributed(
             case .color(let nom):    attrs[.foregroundColor] = uiColorFromName(nom); attrs[.pinkhaColor] = nom
             case .link(let url):     if let u = URL(string: url) { attrs[.link] = u }
             case .raw:               isRaw = true
+            case .code:              isCode = true
             case .unknown(let json): unknownStyles.append(json)
             }
         }
-        if isRaw {
-            attrs[.font] = rawRunFont(police, bold: isBold)
-            attrs[.pinkhaRaw] = true
+        if isRaw || isCode {
+            attrs[.font] = monospacedRunFont(police, bold: isBold)
+            if isRaw { attrs[.pinkhaRaw] = true }
+            if isCode {
+                attrs[.pinkhaCode] = true
+                attrs[.backgroundColor] = inlineCodeBackground
+            }
         } else {
             attrs[.font] = fontWithTraits(police, bold: isBold, italic: isItalic)
         }
@@ -86,6 +92,7 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
         if let nom = attrs[.pinkhaColor] as? String    { styles.append(.color(nom)) }
         if let url = attrs[.link]        as? URL       { styles.append(.link(url.absoluteString)) }
         if (attrs[.pinkhaRaw] as? Bool) == true         { styles.append(.raw) }
+        if attributesAreCode(attrs, baseFont: police)   { styles.append(.code) }
         if let json = attrs[.pinkhaUnknownStyles] as? String {
             styles.append(contentsOf: decodeUnknownStyles(json).map(InlineStyleFfi.unknown))
         }
@@ -96,10 +103,10 @@ public func attributedToSpans(_ attrStr: NSAttributedString, police: UIFont) -> 
 
 // ── Raw and unknown runs ──────────────────────────────────────────────────────
 
-/// Monospace face for an `InlineStyleFfi.raw` run, at the size of `base`.
+/// Monospace face for a run of code or source text, at the size of `base`.
 /// Bold when the run is bold or the block's own face already is (a heading),
-/// so a raw run does not look lighter than the words around it.
-func rawRunFont(_ base: UIFont, bold: Bool) -> UIFont {
+/// so the run does not look lighter than the words around it.
+func monospacedRunFont(_ base: UIFont, bold: Bool) -> UIFont {
     let baseIsBold = base.fontDescriptor.symbolicTraits.contains(.traitBold)
     return UIFont.monospacedSystemFont(ofSize: base.pointSize,
                                        weight: bold || baseIsBold ? .bold : .regular)

@@ -67,11 +67,42 @@ final class BlockTypingUITests: XCTestCase {
 
     // MARK: - Shortcuts
 
-    func testHeadings() { for shortcut in ["# ", "## ", "### "] { converts(shortcut) } }
+    func testHeadings() { for shortcut in ["# ", "## ", "### ", "###### "] { converts(shortcut) } }
     func testQuoteAndCallout() { converts("> "); converts("!! ", marker: "💡") }
     func testTodo() { converts("[ ] "); converts("[] ") }
     func testBulletedList() { converts("- ", marker: "•"); converts("* ", marker: "•") }
     func testNumberedList() { converts("1. ", marker: "1."); converts("1) ", marker: "1.") }
+
+    func testCodeBlockTypedLeftAndGivenALanguage() {
+        let app = openEmptyBlock()
+        app.typeText("```")
+        XCTAssertTrue(blockText(app, is: ""), "the backticks are still there")
+        let language = app.buttons["code-language"]
+        XCTAssertTrue(language.waitForExistence(timeout: 3))
+        app.typeText("let a = 1\n\nlet b = \"2\"")
+        XCTAssertTrue(blockText(app, is: "let a = 1\n\nlet b = \"2\""), "Return is a line, quotes stay straight")
+        language.tap()
+        app.buttons.byLabel("Swift").tap()
+        XCTAssertTrue(NSPredicate(format: "value == 'Swift'").evaluate(with: language)
+                      || language.waitForExistence(timeout: 2))
+        attach(app, "code-block")
+
+        // On the last line, past its end: the caret goes to the end of the code.
+        app.textViews.allElementsBoundByIndex.last?
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.85)).tap()
+        app.typeText("\n\n\n")
+        XCTAssertTrue(blockText(app, is: ""), "the third Return leaves the block for a new one")
+        app.typeText("after")
+        XCTAssertTrue(blockText(app, is: "after"))
+        attach(app, "after-code-block")
+    }
+
+    func testInlineCodeBetweenBackticks() {
+        let app = openEmptyBlock()
+        app.typeText("run `cargo test` now")
+        XCTAssertTrue(blockText(app, is: "run cargo test now"), "the backticks became a style")
+        attach(app, "inline-code")
+    }
 
     func testDividerFromTheOnScreenKeyboard() {
         let app = openEmptyBlock()

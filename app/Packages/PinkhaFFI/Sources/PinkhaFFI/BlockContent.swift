@@ -157,6 +157,7 @@ public enum BlockContentFfi: Codable, Equatable {
     }
 
     /// Returns the inline spans of the block, or an empty array for structural blocks (Divider, etc.).
+    /// Code is one unstyled span, edited by the same text view as any block's text.
     public var spansOrEmpty: [InlineTextFfi] {
         switch self {
         case .text(let s):              return s
@@ -166,6 +167,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .bulletedListItem(let s):  return s
         case .numberedListItem(let s):  return s
         case .image(_, let s, _):       return s
+        case .code(_, let text):        return text.isEmpty ? [] : [InlineTextFfi(content: text, styles: [])]
         default:                        return []
         }
     }
@@ -196,6 +198,8 @@ public enum BlockContentFfi: Codable, Equatable {
     public var isVerse: Bool { if case .verse = self { return true }; return false }
     /// `true` for an image block, whose spans are its caption.
     public var isImage: Bool { if case .image = self { return true }; return false }
+    /// `true` for a code block, whose text takes no style and no shortcut.
+    public var isCode: Bool { if case .code = self { return true }; return false }
     /// `true` for an item of a numbered list.
     public var isNumberedListItem: Bool { if case .numberedListItem = self { return true }; return false }
     /// `true` if this variant is a `.todo` block.
@@ -226,6 +230,7 @@ public enum BlockContentFfi: Codable, Equatable {
         case .bulletedListItem:         return .bulletedListItem(spans)
         case .numberedListItem:         return .numberedListItem(spans)
         case .image(let f, _, let w):   return .image(file: f, caption: spans, width: w)
+        case .code(let language, _):    return .code(language: language, text: newText)
         default:                        return self
         }
     }
@@ -240,6 +245,8 @@ public enum BlockContentFfi: Codable, Equatable {
         case .bulletedListItem:         return .bulletedListItem(spans)
         case .numberedListItem:         return .numberedListItem(spans)
         case .image(let f, _, let w):   return .image(file: f, caption: spans, width: w)
+        case .code(let language, _):
+            return .code(language: language, text: spans.map(\.content).joined())
         default:                        return self
         }
     }

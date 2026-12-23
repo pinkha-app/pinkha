@@ -61,7 +61,8 @@ public extension LeafViewModel {
     }
 
     /// Records `typed` as the block's text, as an undo step of its own.
-    private func settleTyping(id: String, typed: [InlineTextFfi]) -> Bool {
+    @discardableResult
+    func settleTyping(id: String, typed: [InlineTextFfi]) -> Bool {
         guard let block = blocks.first(where: { $0.id == id }) else { return false }
         if block.spans != typed { saveBlock(id: id, spans: typed) }
         flushAllBursts()
