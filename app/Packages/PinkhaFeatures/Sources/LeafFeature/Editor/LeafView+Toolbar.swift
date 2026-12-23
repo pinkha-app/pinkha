@@ -461,7 +461,7 @@ public extension LeafView {
     }
 
     private var floatingButtonTransition: AnyTransition {
-        reduceMotion ? .opacity : .scale.combined(with: .opacity)
+        reduceMotion ? .opacity : .offset(y: ReaderChromeMotion.rise).combined(with: .opacity)
     }
 
     @ViewBuilder
