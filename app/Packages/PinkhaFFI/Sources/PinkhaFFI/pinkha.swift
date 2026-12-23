@@ -1375,6 +1375,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func findDuplicates() throws  -> DuplicateReportFfi
     
     /**
+     * The label a new footnote of the leaf takes.
+     */
+    func freeFootnoteLabel(leafId: String) throws  -> String
+    
+    /**
      * Returns the full book serialized as JSON (with entries and views).
      */
     func getBookJson(id: String) throws  -> String
@@ -2702,6 +2707,19 @@ open func findDuplicates()throws  -> DuplicateReportFfi  {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_find_duplicates(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The label a new footnote of the leaf takes.
+     */
+open func freeFootnoteLabel(leafId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_free_footnote_label(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
     )
 })
 }
@@ -12547,6 +12565,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates() != 54987) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_free_footnote_label() != 24056) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_get_book_json() != 33136) {

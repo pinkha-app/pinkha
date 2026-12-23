@@ -601,8 +601,7 @@ fin de bloc (les éditeurs les rognent).
 Tout ce que Pinkha ne sait pas interpréter devient un bloc brut — sa source
 est gardée et réécrite **octet pour octet** :
 
-- blocs HTML, maths `$$`, définitions de notes de bas de page,
-  commentaires `%% %%` en bloc, blocs de code d'extensions (` ```dataview `) ;
+- blocs HTML, maths `$$`, commentaires `%% %%` en bloc ;
 - encadrés avec un **titre** (pas seulement une icône), encadrés pliables
   `[!note]-`, types autres que ceux de O3 ;
 - intégrations `![[…]]` d'une cible ni image, ni note, ni `.base` ;
@@ -1306,7 +1305,7 @@ Complété par le § 21.3 (ce que la phase 3 a trouvé en plus) :
 | `Images — option A.md` · `B` · `C` | O6 |
 | `Titre — option A.md` · `B` · `C` (+ `Titre - option C, cas rare.md`) | O7 |
 | `Enfants — option A.md` · `B` | O12 |
-| `Note écrite par Obsidian.md` | une note sans `id`, avec tableau, note de bas de page, `#tag`, `%%commentaire%%`, encadré titré — tout ce qui doit rester brut |
+| `Note écrite par Obsidian.md` | une note sans `id`, avec tableau et note de bas de page (lus), `#tag`, `%%commentaire%%`, encadré titré (bruts) |
 | `Recettes/` (`.pinkha.yaml`, `Pain.md`, `Pain/Levain.md`) | étagère + sous-page |
 | `Lectures/` (`Lectures.base` + 3 lignes) | livre : O8 (`pinkha_sort` + essai `sort`), O9-A, O10, O11 |
 | `Lectures/Lectures — calendrier option B.base` | O9-B isolé |
@@ -2423,7 +2422,7 @@ la barre du clavier. **Lot** : la livraison qui ferme la ligne.
 | Image seule `![[_assets/…]]` | `Image` | oui | oui | fait |
 | Image `![alt](url)` seule sur sa ligne | `Image` | oui | — | fait |
 | … dans le texte | style `Image`, montré par sa description | oui | oui, en la tapant | fait |
-| Note de bas de page | brut | non | non | 4 |
+| Note de bas de page | style `Footnote` (l'appel) et bloc `Footnote` (la note), § 24.6 | oui | oui | fait |
 | Échappements `\*` | texte | oui | — | fait |
 | Entités (`&copy;`, `&ouml;`) | le caractère | oui | — | fait |
 | Tabulations, lignes vides | conservées | oui | — | fait |
@@ -2487,3 +2486,29 @@ l'interprète pas : brut aussi, sauf ce que Pinkha écrit lui-même (`<u>`,
   charge rien d'ailleurs.
 - **Restes** : deux listes à puces qui se touchent (`-` puis `+`) n'en font
   qu'une ; une tabulation coupée en deux perd ses espaces dans du code.
+
+### 24.6 Notes de bas de page (2026-12-23, #565)
+
+```markdown
+Une affirmation[^1] et une autre[^source].
+
+[^1]: Sa preuve.
+[^source]: Un premier paragraphe.
+
+	Un second, dans la même note.
+```
+
+- **L'appel** est un style, `Footnote(label)`, dont le texte est l'étiquette ;
+  aucun autre style ne se voit dessus. **La note** est un bloc,
+  `Footnote { label, text }`, qui peut en contenir d'autres.
+- L'étiquette est gardée telle quelle : ni espace ni crochet. `[^1]` et
+  `[^É-2]` en sont ; deux étiquettes qui ne diffèrent que par la casse
+  désignent la même note.
+- Une nouvelle note prend le **premier numéro libre** (`free_footnote_label`)
+  et va à la fin de la feuille. Les notes se suivent sans ligne vide.
+- Un appel sans note, ou une note sans appel, est gardé : rien ne se supprime
+  tout seul.
+- **Sur une page publiée**, les notes sont rassemblées à la fin et numérotées
+  dans l'ordre des appels, comme sur GitHub ; dans la feuille, elles restent où
+  elles sont écrites, avec leur étiquette.
+- **Reste brut** : `^[note écrite dans le texte]`, propre à Obsidian.

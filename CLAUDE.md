@@ -680,6 +680,11 @@ section, et ne peut que monter.
 - **Le numéro d'une liste** vient de `list_numbers` (Rust) et de
   `numberedListOrdinal` (Swift), qui lisent tous deux `list_start` : changer
   l'un, c'est changer l'autre.
+- **Une note de bas de page est deux choses** : l'appel, un style dont le texte
+  est l'étiquette, et la note, un bloc à la fin de la feuille.
+  `addFootnote(in:)` pose les deux en une seule annulation. L'appel est un lien
+  `pinkha://footnote/<étiquette>` ; le toucher amène à la note, et l'étiquette
+  de la note ramène à l'appel.
 - **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
   recherche, les liens, le partage et les imports le parcourent par là.
 - **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :

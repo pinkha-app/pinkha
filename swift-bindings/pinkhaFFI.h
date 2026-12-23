@@ -721,6 +721,11 @@ uint32_t uniffi_pinkha_fn_method_pinkhaapi_export_vault_snapshot(uint64_t ptr, R
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_find_duplicates(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FREE_FOOTNOTE_LABEL
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FREE_FOOTNOTE_LABEL
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_free_footnote_label(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_GET_BOOK_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_GET_BOOK_JSON
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_get_book_json(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -2146,6 +2151,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_vault_snapshot(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FIND_DUPLICATES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FIND_DUPLICATES
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FREE_FOOTNOTE_LABEL
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FREE_FOOTNOTE_LABEL
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_free_footnote_label(void
     
 );
 #endif

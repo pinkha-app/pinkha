@@ -70,6 +70,7 @@ struct SlashMenuTests {
         ("numerotee", ["Numbered list"]), ("numbered", ["Numbered list"]),
         ("liste", ["Bulleted list", "Numbered list"]),
         ("separateur", ["Divider"]), ("divider", ["Divider"]),
+        ("note", ["Footnote"]), ("bas de page", ["Footnote"]), ("footnote", ["Footnote"]),
         ("encadre", ["Callout"]), ("citation", ["Quote"]), ("verset", ["ONT Bible verse"]),
     ])
     func findsBothLanguagesWithoutAccents(query: String, ids: [String]) {
@@ -84,7 +85,7 @@ struct SlashMenuTests {
 
     @Test func aNameStartingWithTheQueryComesBeforeALaterWord() {
         // « Photo » starts with it, « Liste à puces » only has a word that does.
-        #expect(found("p") == ["Text", "Image", "Bulleted list"])
+        #expect(found("p") == ["Text", "Image", "Bulleted list", "Footnote"])
     }
 
     // MARK: - Removing
