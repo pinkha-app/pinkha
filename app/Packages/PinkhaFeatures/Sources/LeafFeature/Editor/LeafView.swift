@@ -241,7 +241,7 @@ public struct LeafView: View {
                 }
             }
 
-            SteadyScrollEdges(bottomBarsShare: readerMode.isActive ? 0 : 1).ignoresSafeArea()
+            SteadyScrollEdges(controlsShare: readerMode.isActive ? 0 : 1).ignoresSafeArea()
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))

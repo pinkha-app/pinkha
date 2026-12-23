@@ -20,18 +20,17 @@ import UIKit
 /// It only shapes the effect: no inset and no safe area changes, so it cannot
 /// feed the loop described in `LeafNavBarMinimizationModifier`.
 struct SteadyScrollEdges: View, @MainActor Animatable {
-    /// How much of the bottom bars' blur is there: 1 with the bars, 0 in full
-    /// text. Animatable because the system redraws the effect in one step,
+    /// 0 in full text, 1 with the controls. Animatable because the system redraws the effect in one step,
     /// whatever animation the band's frame is in: the band itself has to move
     /// a little at every frame.
-    var bottomBarsShare: CGFloat
+    var controlsShare: CGFloat
 
     var animatableData: CGFloat {
-        get { bottomBarsShare }
-        set { bottomBarsShare = newValue }
+        get { controlsShare }
+        set { controlsShare = newValue }
     }
 
-    var body: some View { EdgeBands(bottomBarsShare: bottomBarsShare) }
+    var body: some View { EdgeBands(bottomBarsShare: ReaderChromeMotion.blurShare(at: controlsShare)) }
 }
 
 private struct EdgeBands: UIViewRepresentable {
