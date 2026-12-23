@@ -736,7 +736,7 @@ Ce qui est établi et ce qui ne l'est pas :
   une feuille déjà verrouillée et n'entre pas dans la pile d'annulation. Côté
   Rust, `update_leaf_locked` ne fait rien quand l'état est déjà le bon.
 - **Plein texte une fois verrouillée** (`readsLockedLeavesInFullText`) : le mode
-  lecture (`ReaderMode`), 500 ms après. `automaticLeafId` retient la feuille qui
+  lecture (`ReaderMode`), 1 s après. `automaticLeafId` retient la feuille qui
   l'a allumé : il s'éteint avec elle, alors que celui que l'utilisateur a choisi
   reste.
 - **Éteindre un plein texte venu tout seul déverrouille la feuille** (#568), par

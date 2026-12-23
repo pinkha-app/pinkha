@@ -283,7 +283,7 @@ final class LockedLeafUITests: XCTestCase {
         XCTAssertTrue(lock(app).waitForExistence(timeout: 5))
         try touchNow(lockPoint)
         try touchNow(books)
-        // A slow machine lands the second touch after the 500 ms: the bars no
+        // A slow machine lands the second touch after the delay: the bars no
         // longer take it, and the leaf stays in full text.
         if app.navigationBars["Books"].waitForExistence(timeout: 3) {
             XCTAssertFalse(exitFullText(app).waitForExistence(timeout: 1.5))

@@ -31,7 +31,7 @@ extension LeafView {
 struct FullTextWhenLockedModifier: ViewModifier {
     /// Long enough to see the lock close, or the leaf arrive. The author's
     /// choice (2026-12-23), after trying 250.
-    static let delay: Duration = .milliseconds(500)
+    static let delay: Duration = .seconds(1)
 
     let vm: LeafViewModel
     /// Set by `LeafPager`; `nil` for a leaf that turns no page.
