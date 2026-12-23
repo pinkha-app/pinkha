@@ -110,18 +110,20 @@ private struct BarsFader: UIViewControllerRepresentable {
             let speaker = Self.speakers.object(forKey: tabs).flatMap { $0.isOnScreen ? $0 : nil }
             let hides = speaker?.isHidden ?? false
             let share = ReaderChromeMotion.barsShare(at: speaker?.controlsShare ?? 1)
-            // Towards the edge it stands at: the top on iPad.
-            let away: CGFloat = tabs.traitCollection.userInterfaceIdiom == .pad ? -1 : 1
-            let offset = UIAccessibility.isReduceMotionEnabled ? 0 : away * ReaderChromeMotion.rise * (1 - share)
+            let distance = UIAccessibility.isReduceMotionEnabled ? 0 : ReaderChromeMotion.rise * (1 - share)
             firstTouch.removeFromSuperview()
             // The bar and the create bubble share one container, beside the
             // selected screen; on iPad it holds the floating bar at the top,
             // which `tabBar` does not name.
             for container in tabs.view.subviews where !screen.isDescendant(of: container) {
-                // The sublayers, not the container: a bar that moves is a
-                // safe area that moves.
-                container.layer.sublayerTransform = CATransform3DMakeTranslation(0, offset, 0)
-                for part in container.subviews { part.alpha = share }
+                for part in container.subviews {
+                    part.alpha = share
+                    // Towards the edge it stands at: the top for the bar of
+                    // an iPad. The sublayers, not the part: a bar that moves
+                    // is a safe area that moves.
+                    let away: CGFloat = part.frame.midY < container.bounds.midY ? -1 : 1
+                    part.layer.sublayerTransform = CATransform3DMakeTranslation(0, away * distance, 0)
+                }
                 container.isUserInteractionEnabled = !hides
                 container.accessibilityElementsHidden = hides
                 if !hides, share < FirstTouch.touchable { firstTouch.lie(over: container) }
