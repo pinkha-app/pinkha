@@ -455,6 +455,20 @@ tort. Deux sessions s'y sont trompées le 2026-12-15.
 Ne pas régénérer les bindings **après** le xcframework : ils deviendraient
 l'artefact le plus récent et la garde reconstruirait à chaque lancement.
 
+### Pinkha sur le Mac (Mac Catalyst, #622)
+
+`./utilities/scripts/run-on-mac.sh` construit et ouvre l'app sur ce Mac
+(`--behind` : sans prendre l'écran). Signée localement, sans droits.
+
+- **Le Mac n'ouvre jamais le conteneur iCloud** : tout passe par
+  `ICloudContainer.url()`, qui rend `nil` sous Catalyst. Une app Mac non
+  sandboxée y accède **même sans droits** (constaté le 2026-12-23 : deux
+  lignes écrites dans le journal des lancements de l'iPhone). Dans le même
+  dossier, ses instantanés vides pousseraient ceux de l'iPhone hors de la
+  rotation. À ne lever qu'avec un dossier par appareil, ou une vraie synchro.
+- Idiome Mac (`TARGETED_DEVICE_FAMILY` 6) : taille réelle. L'idiome iPad
+  réduit tout à 77 %.
+
 ### Polices du lecteur
 
 Les thèmes Tranquille et Calme utilisent **Newsreader** et **Playfair

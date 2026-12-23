@@ -245,7 +245,7 @@ public struct CraftCombinedImportView: View {
         guard realmPath == nil else { return }
         #if targetEnvironment(macCatalyst)
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+        let home = URL(fileURLWithPath: NSHomeDirectory())
         let container = home
             .appendingPathComponent("Library/Containers/com.lukilabs.lukiapp")
             .appendingPathComponent("Data/Library/Application Support/com.lukilabs.lukiapp")

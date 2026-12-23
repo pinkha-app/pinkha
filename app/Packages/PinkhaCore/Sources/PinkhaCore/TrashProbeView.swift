@@ -75,7 +75,7 @@ final class TrashProbeModel {
                              osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
                              deviceModel: TrashProbe.deviceModel(),
                              appBuild: TrashProbe.appBuild(),
-                             icloudContainerAvailable: FileManager.default.url(forUbiquityContainerIdentifier: nil) != nil)
+                             icloudContainerAvailable: ICloudContainer.url() != nil)
         }.value
     }
 
