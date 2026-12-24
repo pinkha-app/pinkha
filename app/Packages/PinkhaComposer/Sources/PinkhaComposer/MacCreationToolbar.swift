@@ -17,7 +17,7 @@ extension Composer.CreationContext {
 }
 
 extension View {
-    /// The Mac's creation buttons — leaf, book, shelf, and the « … » menu —
+    /// The Mac's creation buttons — leaf, book, shelf, and the library menu —
     /// in the toolbar, where the iPhone and iPad have the bubble at the
     /// bottom (Gloire's choice, 2026-12-24). Does nothing elsewhere.
     ///
@@ -117,8 +117,10 @@ private struct CreationButtons: View {
                 }
             }
         } label: {
-            Text("More")
+            // Everything in it acts on the library as a whole — and beside
+            // a leaf's own « ··· » menu, « More » said nothing of which is which.
+            Text("Library")
         }
-        .help(Text("Import, backup, compost"))
+        .help(Text("All leaves, import, backup, compost"))
     }
 }
