@@ -36,7 +36,10 @@ rm -f "$LOG"
 
 # Spotlight does not look among the build products: the app goes where it does.
 APP="/Applications/Pinkha.app"
-if [ -d "$APP" ] && ! codesign -dv "$APP" 2>&1 | grep -q "Signature=adhoc"; then
+# Read whole before searching: `grep -q` closes the pipe at its first match,
+# and `pipefail` then reports codesign's broken pipe as a failure.
+SIGNATURE="$(codesign -dv "$APP" 2>&1 || true)"
+if [ -d "$APP" ] && [[ "$SIGNATURE" != *"Signature=adhoc"* ]]; then
     echo "✗ $APP was not put there by this script — left as it is." >&2
     exit 1
 fi
