@@ -172,7 +172,7 @@ struct ReaderCustomizationLayoutTests {
 
     private func sheet(width: CGFloat = 402, height: CGFloat = 700,
                        paragraphSpacing: Double = 0.6, customLayout: Bool = true,
-                       prose: String = "") -> Hosted {
+                       prose: String = "") async -> Hosted {
         let sheet = ReaderThemeCustomizationSheet(
             scope: .leaf,
             previewContent: prose.isEmpty ? nil : .leaf(
@@ -187,17 +187,17 @@ struct ReaderCustomizationLayoutTests {
             previewBackground: .black, previewForeground: .white,
             onCommit: {}, onDiscard: {}, onReset: {}
         )
-        return Hosted(sheet, size: CGSize(width: width, height: height))
+        return await Hosted(sheet, size: CGSize(width: width, height: height))
     }
 
     @Test(arguments: [CGFloat(320), 402, 600], [false, true])
-    func longPreviewStaysInsideTheSheet(width: CGFloat, customLayout: Bool) throws {
+    func longPreviewStaysInsideTheSheet(width: CGFloat, customLayout: Bool) async throws {
         // Long paragraphs, one an unbreakable word: they must still wrap,
         // and overflow the bounded preview.
         let paragraph = String(repeating: "A long paragraph must wrap inside the preview. ", count: 40)
         let prose = (Array(repeating: paragraph, count: 5) + [String(repeating: "unbroken", count: 80)])
             .joined(separator: "\n\n")
-        let hosted = sheet(width: width, customLayout: customLayout, prose: prose)
+        let hosted = await sheet(width: width, customLayout: customLayout, prose: prose)
         defer { hosted.close() }
         #expect(hosted.host.sizeThatFits(in: hosted.size).width <= width + 1,
                 "Preview text widened the sheet")
@@ -222,8 +222,8 @@ struct ReaderCustomizationLayoutTests {
     }
 
     @Test(arguments: [CGFloat(420), 700, 874])
-    func thePreviewStaysPinnedWhileTheControlsScroll(height: CGFloat) throws {
-        let hosted = sheet(height: height)
+    func thePreviewStaysPinnedWhileTheControlsScroll(height: CGFloat) async throws {
+        let hosted = await sheet(height: height)
         defer { hosted.close() }
         let preview = try #require(hosted.previewScroll)
         let controls = try #require(hosted.controlsScroll)
@@ -233,7 +233,7 @@ struct ReaderCustomizationLayoutTests {
                          + controls.adjustedContentInset.bottom)
         #expect(bottom > 0, "the controls should need scrolling with the sliders shown")
         controls.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
-        hosted.layout()
+        await hosted.layout()
 
         let after = preview.convert(preview.bounds, to: hosted.host.view)
         #expect(after == before, "the preview moved with the controls")
@@ -242,12 +242,12 @@ struct ReaderCustomizationLayoutTests {
         #expect(controls.bounds.height >= height * 0.45)
     }
 
-    @Test func thePreviewShowsTwoParagraphsSpacedByTheParagraphSlider() throws {
-        func gap(_ spacing: Double) throws -> CGFloat {
+    @Test func thePreviewShowsTwoParagraphsSpacedByTheParagraphSlider() async throws {
+        func gap(_ spacing: Double) async throws -> CGFloat {
             // Wide and tall enough for two paragraphs to fit the preview's
             // 240 pt at these settings (72 pt margins, line spacing 2.4): it
             // is a List, whose off-screen rows are not laid out yet.
-            let hosted = sheet(width: 700, height: 1000, paragraphSpacing: spacing)
+            let hosted = await sheet(width: 700, height: 1000, paragraphSpacing: spacing)
             defer { hosted.close() }
             let texts = hosted.previewTexts
             try #require(texts.count >= 2)
@@ -263,9 +263,9 @@ struct ReaderCustomizationLayoutTests {
             let expected = ReaderTypographyOverrides(paragraphSpacing: spacing,
                                                      customLayoutEnabled: true)
                 .paragraphGap(baseFontSize: body)
-            #expect(abs(try gap(spacing) - expected) < 0.5, "gap at \(spacing)")
+            #expect(abs(try await gap(spacing) - expected) < 0.5, "gap at \(spacing)")
         }
-        #expect(try gap(1.5) > gap(0.0) + 20, "the slider must visibly move the paragraphs")
+        #expect(try await gap(1.5) > gap(0.0) + 20, "the slider must visibly move the paragraphs")
     }
 
     /// A sheet hosted in a real window, so UIKit lays out its text views.
@@ -275,13 +275,13 @@ struct ReaderCustomizationLayoutTests {
         let size: CGSize
         private let window: UIWindow
 
-        init(_ sheet: ReaderThemeCustomizationSheet, size: CGSize) {
+        init(_ sheet: ReaderThemeCustomizationSheet, size: CGSize) async {
             self.size = size
             host = UIHostingController(rootView: sheet)
             window = UIWindow(frame: CGRect(origin: .zero, size: size))
             window.rootViewController = host
             window.isHidden = false
-            layout()
+            await layout()
         }
 
         func close() {
@@ -289,18 +289,20 @@ struct ReaderCustomizationLayoutTests {
             window.rootViewController = nil
         }
 
-        func layout() {
+        func layout() async {
             // The preview is a List: its cells arrive on a run-loop turn.
+            // Suspended, never spun (cf. `RenderedBlocks.layout`).
             for _ in 0..<4 {
                 window.layoutIfNeeded()
                 host.view.layoutIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                try? await Task.sleep(for: .milliseconds(20))
             }
         }
 
         var previewTexts: [ExpandingTextView] {
             guard let preview = previewScroll else { return [] }
             return Self.all(ExpandingTextView.self, in: preview)
+                .filter { !LeafOnScreen.isHidden($0, below: preview) }
                 .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
         }
 

@@ -14,8 +14,8 @@ struct EmptyCalloutTests {
 
     /// Room between the paragraph above and the paragraph below.
     private func room(_ surface: RenderSurface, callout: String, spacing: Double,
-                      editable: Bool, fontScale: Double = 1) throws -> CGFloat {
-        let rendered = RenderedBlocks(
+                      editable: Bool, fontScale: Double = 1) async throws -> CGFloat {
+        let rendered = await RenderedBlocks(
             surface,
             blocks: [textBlock("Before."), calloutBlock(callout), textBlock("After.")],
             settings: customSettings { $0.paragraphSpacing = spacing; $0.fontScale = fontScale },
@@ -26,26 +26,26 @@ struct EmptyCalloutTests {
     }
 
     @Test(arguments: RenderSurface.allCases, [true, false])
-    func anEmptyCalloutIsAsTallAsAOneLineOne(surface: RenderSurface, editable: Bool) throws {
+    func anEmptyCalloutIsAsTallAsAOneLineOne(surface: RenderSurface, editable: Bool) async throws {
         for spacing in [0.0, 0.6, 1.5, 3.0] {
-            let written = try room(surface, callout: "Word", spacing: spacing, editable: editable)
-            let empty = try room(surface, callout: "", spacing: spacing, editable: editable)
+            let written = try await room(surface, callout: "Word", spacing: spacing, editable: editable)
+            let empty = try await room(surface, callout: "", spacing: spacing, editable: editable)
             #expect(abs(empty - written) <= 1, "empty \(empty), written \(written) at \(spacing)")
         }
     }
 
     @Test(arguments: [1.0, 1.4, 2.0])
-    func itHoldsAtEveryTextSize(fontScale: Double) throws {
-        let empty = try room(.leaf, callout: "", spacing: 0.6, editable: false, fontScale: fontScale)
-        let written = try room(.leaf, callout: "Word", spacing: 0.6, editable: false, fontScale: fontScale)
+    func itHoldsAtEveryTextSize(fontScale: Double) async throws {
+        let empty = try await room(.leaf, callout: "", spacing: 0.6, editable: false, fontScale: fontScale)
+        let written = try await room(.leaf, callout: "Word", spacing: 0.6, editable: false, fontScale: fontScale)
         #expect(abs(empty - written) <= 1, "empty \(empty), written \(written)")
     }
 
     /// A locked page's icon keeps its colours: what is drawn is the same
     /// picture, locked or not.
-    @Test func lockingDoesNotDimTheIcon() throws {
-        func picture(editable: Bool) throws -> Data {
-            let rendered = RenderedBlocks(.leaf, blocks: [calloutBlock("Word", icon: "🟥")],
+    @Test func lockingDoesNotDimTheIcon() async throws {
+        func picture(editable: Bool) async throws -> Data {
+            let rendered = await RenderedBlocks(.leaf, blocks: [calloutBlock("Word", icon: "🟥")],
                                           settings: customSettings(), height: 200, editable: editable)
             defer { rendered.close() }
             let view = try #require(rendered.host.view)
@@ -53,6 +53,6 @@ struct EmptyCalloutTests {
                 view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
             }
         }
-        #expect(try picture(editable: true) == picture(editable: false))
+        #expect(try await picture(editable: true) == picture(editable: false))
     }
 }
