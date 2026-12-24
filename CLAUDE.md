@@ -477,6 +477,35 @@ l'artefact le plus récent et la garde reconstruirait à chaque lancement.
 - Idiome Mac (`TARGETED_DEVICE_FAMILY` 6) : taille réelle. L'idiome iPad
   réduit tout à 77 %.
 
+#### Taille du texte : `Font.pinkha`, jamais `.font(.body)` (#632)
+
+Le Mac dessine le texte à 13 pt (corps) et 10 pt (légendes), et n'a pas de
+Dynamic Type : `.dynamicTypeSize` à la racine ne change rien sous Catalyst,
+et agrandir la fenêtre entière rend le texte flou (mesuré dans #629, bords
+nets 48 % → 4 % à ×1,5). D'où `MacTextSize` (PinkhaCore) : corps à 18 pt par
+défaut, de 16 à 32 pt par ⌘+ / ⌘− / ⌘0 (menu Présentation), jamais rien
+sous 14 pt, choix gardé d'un lancement à l'autre. `--mac-text-size <pt>`
+fixe une taille pour un lancement sans l'écrire (captures).
+
+- **Tout texte passe par `.font(.pinkha(.style))`** ou
+  `UIFont.pinkhaPreferred(forTextStyle:)`, et les jetons `Font.pinkhaTitle…`
+  y passent aussi. Sur iPhone et iPad ils rendent la valeur du système
+  elle-même (`.body`, pas un équivalent) — un test le vérifie. Un
+  `.font(.body)` neuf resterait à 13 pt sur le Mac.
+- **Une longueur dessinée pour le texte** (cadre d'icône, marge de rangée)
+  passe par `MacTextSize.metric(_:)` : elle grandit avec le texte sur le
+  Mac, elle reste telle quelle ailleurs. La liste du Mac serre les rangées
+  sur leur texte : sans marge, la date touchait le trait.
+- **Ce que le système impose**, mesuré le 2026-12-24 :
+  - la **barre latérale** (`sidebarAdaptable`) garde sa taille, environ
+    13 pt, même avec une police posée sur le libellé du `Tab` ;
+  - dans la **barre d'outils**, `Button(titre)` reste à 13 pt, mais une vue
+    de libellé à nous garde sa police (et perd les couleurs de la barre, à
+    reposer). Un bouton **désactivé** y redevient petit : la barre le
+    redessine elle-même ;
+  - les boutons à icône de la barre ne gardent que l'icône, quel que soit le
+    style de libellé.
+
 ### Polices du lecteur
 
 Les thèmes Tranquille et Calme utilisent **Newsreader** et **Playfair
