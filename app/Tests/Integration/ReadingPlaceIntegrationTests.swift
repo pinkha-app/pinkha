@@ -151,7 +151,7 @@ final class LeafOnScreen {
     }
 
     /// The list keeps the rows it no longer shows, hidden.
-    private static func isHidden(_ view: UIView, below list: UIView) -> Bool {
+    static func isHidden(_ view: UIView, below list: UIView) -> Bool {
         sequence(first: view, next: { $0 === list ? nil : $0.superview }).contains { $0.isHidden || $0.alpha == 0 }
     }
 
@@ -206,6 +206,8 @@ struct ReadingPlaceIntegrationTests {
         let frames = FrameWatch(screen)
         screen.open(leaf)
         await screen.settle()
+        // Few frames are drawn in that time on a loaded machine.
+        for _ in 0..<50 where frames.tops.count < 8 { await screen.settle(0.1) }
         let settled = try screen.topParagraph()
         // The first tick may precede the first frame.
         let shown = frames.stop().dropFirst()
