@@ -86,9 +86,12 @@ impl ReadingPlace {
     }
 
     fn within(&self, block: &Block, place: &BlockPlace) -> ResolvedPlace {
-        let character = countable_text(block)
-            .map(|text| place.character.map_or(0, |at| place.follow_in(&text, at)));
-        // A block that gained or lost its text is measured another way.
+        // A text shown with a formula or a verse in it is measured by its
+        // height, whatever it is made of.
+        let character = place
+            .character
+            .and_then(|at| countable_text(block).map(|text| place.follow_in(&text, at)));
+        // A block that lost its text is measured another way.
         let same_measure = character.is_some() == place.character.is_some();
         ResolvedPlace {
             block_id: Some(block.id),
@@ -154,10 +157,12 @@ fn countable_text(block: &Block) -> Option<String> {
         BlockContent::Text(text)
         | BlockContent::Heading { text, .. }
         | BlockContent::Quote { text, .. }
+        | BlockContent::Callout { title: text, .. }
+        | BlockContent::Footnote { text, .. }
         | BlockContent::Todo { text, .. }
         | BlockContent::BulletedListItem(text)
         | BlockContent::NumberedListItem(text) => Some(joined(text)),
-        BlockContent::Code { text, .. } => Some(text.clone()),
+        BlockContent::Code { text, .. } | BlockContent::Comment { text } => Some(text.clone()),
         // Measured by height: always right, only less fine.
         _ => None,
     }

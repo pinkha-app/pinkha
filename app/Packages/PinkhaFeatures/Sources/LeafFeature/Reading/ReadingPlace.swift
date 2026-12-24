@@ -10,7 +10,16 @@ import PinkhaFFI
 @MainActor
 struct ReadingPlaceRuler {
     let list: UICollectionView
-    let blocks: [EditableBlock]
+    /// The blocks that have a row.
+    private let blocks: [EditableBlock]
+    /// Those and the ones a closed callout hides.
+    private let all: [EditableBlock]
+
+    init(list: UICollectionView, blocks: [EditableBlock], hidden: Set<String> = []) {
+        self.list = list
+        all = blocks
+        self.blocks = hidden.isEmpty ? blocks : blocks.filter { !hidden.contains($0.id) }
+    }
 
     private static let quoteLength = 48
     private static let neighbours = 4
@@ -67,7 +76,8 @@ struct ReadingPlaceRuler {
             [after, Array(before)].compactMap { $0.indices.contains(rank) ? $0[rank] : nil }
         }
         return BlockPlaceFfi(
-            id: blocks[index].id, index: UInt32(index), character: character, quote: quote, nearby: nearby)
+            id: blocks[index].id, index: UInt32(all.firstIndex { $0.id == blocks[index].id } ?? index),
+            character: character, quote: quote, nearby: nearby)
     }
 
     private func row(at y: CGFloat) -> Int? {
@@ -162,7 +172,13 @@ struct ReadingPlaceRuler {
             guard let head = frame(ofRow: firstBlockRow)?.minY else { return nil }
             return topOffset + CGFloat(place.shift) * head
         }
-        guard let index = blocks.firstIndex(where: { $0.id == id }) else { return topOffset }
+        guard let index = blocks.firstIndex(where: { $0.id == id }) else {
+            // Closed since: the callout that holds it.
+            guard let rank = all.firstIndex(where: { $0.id == id }) else { return topOffset }
+            let rows = Set(blocks.map(\.id))
+            guard let holder = all[..<rank].last(where: { rows.contains($0.id) }) else { return topOffset }
+            return offset(of: ResolvedPlaceFfi(blockId: holder.id, character: nil, shift: 0))
+        }
         let row = firstBlockRow + index
         guard let frame = frame(ofRow: row) else { return nil }
         guard let cell = list.cellForItem(at: IndexPath(item: row, section: 0)) else {

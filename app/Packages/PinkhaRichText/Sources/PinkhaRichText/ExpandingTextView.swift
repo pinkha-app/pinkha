@@ -1,4 +1,5 @@
 import UIKit
+import PinkhaFFI
 
 // ── Menu button with present/close hooks ──────────────────────────────────────
 
@@ -42,6 +43,53 @@ public final class ExpandingTextView: UITextView {
         return [cmd]
     }
 
+    /// Offered a pasted text first; `true` when it was taken.
+    var onPasteText: ((String) -> Bool)?
+    /// The Tab key; `true` when it means something here.
+    var onTab: (() -> Bool)?
+
+    /// The runs of a copied text, and what takes them back.
+    var runsToCopy: ((NSAttributedString) -> [InlineTextFfi])?
+    var onPasteRuns: (([InlineTextFfi]) -> Bool)?
+
+    public override func copy(_ sender: Any?) {
+        if !copyFormulas() { super.copy(sender) }
+    }
+
+    public override func cut(_ sender: Any?) {
+        guard copyFormulas(), let selection = selectedTextRange else { return super.cut(sender) }
+        replace(selection, withText: "")
+    }
+
+    /// A selection with formulas: their source for other apps, the runs for
+    /// this one. UIKit would copy pictures. `false` when it holds none.
+    private func copyFormulas() -> Bool {
+        let selected = attributedText.attributedSubstring(from: selectedRange)
+        let source = selected.sourceText
+        guard source != selected.string, let runs = runsToCopy?(selected) else { return false }
+        return RunsPasteboard.copy(runs, source: source)
+    }
+
+    /// VoiceOver reads the formulas in words, and says what is an aside.
+    public override var accessibilityValue: String? {
+        get {
+            guard let text = attributedText, let runsToCopy else { return super.accessibilityValue }
+            let spoken = spokenText(runsToCopy(text))
+            return spoken == text.string ? super.accessibilityValue : spoken
+        }
+        set { super.accessibilityValue = newValue }
+    }
+
+    public override func paste(_ sender: Any?) {
+        if let data = UIPasteboard.general.data(forPasteboardType: RunsPasteboard.type),
+           let runs = try? JSONDecoder().decode([InlineTextFfi].self, from: data),
+           onPasteRuns?(runs) == true { return }
+        // Over a selection, a paste replaces words: it stays in the line.
+        if selectedRange.length == 0, let onPasteText,
+           let text = UIPasteboard.general.string, onPasteText(text) { return }
+        super.paste(sender)
+    }
+
     /// Run once, when the view first reaches the screen.
     var onEnterWindow: (() -> Void)?
 
@@ -50,6 +98,18 @@ public final class ExpandingTextView: UITextView {
         guard window != nil, let action = onEnterWindow else { return }
         onEnterWindow = nil
         action()
+    }
+
+    /// Nothing typed or pasted is rewritten: a curly quote or a corrected
+    /// word breaks code.
+    func takeTextLiterally() {
+        allowsEditingTextAttributes = false
+        autocorrectionType = .no
+        autocapitalizationType = .none
+        spellCheckingType = .no
+        smartQuotesType = .no
+        smartDashesType = .no
+        smartInsertDeleteType = .no
     }
 
     @objc private func handleShiftEnter() { onShiftEnter?() }
@@ -87,6 +147,8 @@ public final class ExpandingTextView: UITextView {
             guard let key = press.key else { unhandled.insert(press); continue }
             if onMenuKey?(key.keyCode) == true { continue }
             switch key.keyCode {
+            case .keyboardTab where key.modifierFlags.isEmpty && onTab?() == true:
+                break
             case .keyboardLeftArrow where selectedRange.location == 0 && selectedRange.length == 0:
                 onNavigatePrevious?()
             case .keyboardRightArrow where selectedRange.location == (text as NSString).length && selectedRange.length == 0:
@@ -127,5 +189,23 @@ public final class ExpandingTextView: UITextView {
         let caret = caretRect(for: pos)
         let last  = caretRect(for: endOfDocument)
         return abs(caret.minY - last.minY) < 2
+    }
+}
+
+/// Styled text on the pasteboard: the runs for this app, their source for the
+/// others.
+public enum RunsPasteboard {
+    static let type = "com.gloiiire.pinkha.runs"
+
+    @discardableResult
+    public static func copy(_ runs: [InlineTextFfi], source: String, to pasteboard: UIPasteboard = .general) -> Bool {
+        guard let data = try? JSONEncoder().encode(runs) else { return false }
+        let copied = NSItemProvider(object: source as NSString)
+        copied.registerDataRepresentation(forTypeIdentifier: type, visibility: .ownProcess) { take in
+            take(data, nil)
+            return nil
+        }
+        pasteboard.itemProviders = [copied]
+        return true
     }
 }

@@ -1,7 +1,11 @@
+use std::num::NonZeroU32;
+
 pub use chaqaq::{InlineStyle, InlineText};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+use crate::domain::callout::CalloutFold;
+use crate::domain::table::Table;
 use crate::domain::verse::VersePassage;
 
 /// Maps a JSON `null` or missing field to `String::default()` (empty),
@@ -37,7 +41,7 @@ pub enum BlockContent {
     Heading {
         /// Rich-text content of the heading.
         text: Vec<InlineText>,
-        /// Heading level: 1, 2, or 3.
+        /// Heading level, 1 to 6.
         level: u8,
     },
     /// Block quote, optionally prefixed by an icon (used for callouts).
@@ -47,6 +51,14 @@ pub enum BlockContent {
         icon: Option<String>,
         /// Rich-text content.
         text: Vec<InlineText>,
+    },
+    /// A box with a type and a title; the blocks it holds are its children.
+    Callout {
+        /// The name of its type, as written (`domain::callout`).
+        kind: String,
+        title: Vec<InlineText>,
+        #[serde(default)]
+        fold: CalloutFold,
     },
     /// Horizontal divider line — carries no text.
     Divider,
@@ -107,6 +119,15 @@ pub enum BlockContent {
         #[serde(flatten)]
         width: ImageWidth,
     },
+    /// A PDF, kept where pictures are. `page` is the one shown first, `height`
+    /// the most it may take on screen, in points: Obsidian's settings.
+    Pdf {
+        file: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<NonZeroU32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<NonZeroU32>,
+    },
     /// Verses of the ONT Bible. `reference` is the passage in the site's
     /// own form (`bereshit/bereshit-1?v=1-3`, see [`VerseReference`]);
     /// `passage` is the text as last fetched, so the block reads offline.
@@ -118,10 +139,81 @@ pub enum BlockContent {
         #[serde(default)]
         passage: Option<VersePassage>,
     },
-    /// Markdown that Pinkha cannot interpret (a table, a titled callout, a
-    /// math block…), read from a vault file. `markdown` is the exact source
+    /// Rich text in rows and columns.
+    Table(Table),
+    /// The text of a footnote, which its marks in the leaf point to
+    /// ([`InlineStyle::Footnote`]). Its other paragraphs are its children.
+    Footnote {
+        /// What names it (`1`, `source`): no blank, no bracket.
+        label: String,
+        text: Vec<InlineText>,
+    },
+    /// A formula on lines of its own, in TeX, without the `$$` around it.
+    Math { tex: String },
+    /// What only the author reads, without the `%%` around it: on no page, in
+    /// nothing that is shared (`domain::aside`).
+    Comment { text: String },
+    /// Markdown that Pinkha cannot interpret (HTML, a link to a missing
+    /// leaf…), read from a vault file. `markdown` is the exact source
     /// text, shown as plain text and written back byte for byte.
     Raw { markdown: String },
+}
+
+impl BlockContent {
+    /// Every rich text the block holds: one for most kinds, one per cell for
+    /// a table, none for a kind that has no styled text.
+    pub fn rich_texts(&self) -> Vec<&Vec<InlineText>> {
+        match self {
+            Self::Text(runs)
+            | Self::Heading { text: runs, .. }
+            | Self::Quote { text: runs, .. }
+            | Self::Callout { title: runs, .. }
+            | Self::Todo { text: runs, .. }
+            | Self::BulletedListItem(runs)
+            | Self::NumberedListItem(runs)
+            | Self::Footnote { text: runs, .. }
+            | Self::Image { caption: runs, .. } => vec![runs],
+            Self::Table(table) => table.cells().collect(),
+            Self::Divider
+            | Self::Breadcrumb
+            | Self::Book { .. }
+            | Self::Code { .. }
+            | Self::Math { .. }
+            | Self::Comment { .. }
+            | Self::Leaf { .. }
+            | Self::Embed { .. }
+            | Self::Pdf { .. }
+            | Self::Verse { .. }
+            | Self::Raw { .. } => vec![],
+        }
+    }
+
+    /// [`Self::rich_texts`], to change them.
+    pub fn rich_texts_mut(&mut self) -> Vec<&mut Vec<InlineText>> {
+        match self {
+            Self::Text(runs)
+            | Self::Heading { text: runs, .. }
+            | Self::Quote { text: runs, .. }
+            | Self::Callout { title: runs, .. }
+            | Self::Todo { text: runs, .. }
+            | Self::BulletedListItem(runs)
+            | Self::NumberedListItem(runs)
+            | Self::Footnote { text: runs, .. }
+            | Self::Image { caption: runs, .. } => vec![runs],
+            Self::Table(table) => table.cells_mut().collect(),
+            Self::Divider
+            | Self::Breadcrumb
+            | Self::Book { .. }
+            | Self::Code { .. }
+            | Self::Math { .. }
+            | Self::Comment { .. }
+            | Self::Leaf { .. }
+            | Self::Embed { .. }
+            | Self::Pdf { .. }
+            | Self::Verse { .. }
+            | Self::Raw { .. } => vec![],
+        }
+    }
 }
 
 /// How wide an image block renders, relative to the text column: one of
@@ -180,6 +272,13 @@ impl ImageWidth {
             _ => ImageStep::Full,
         }
     }
+}
+
+/// True for a picture that is on the web, not in the library: `Image::file`
+/// and [`InlineStyle::Image`] hold either.
+pub fn is_web_address(address: &str) -> bool {
+    let lower = address.trim_start().to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://")
 }
 
 /// The three widths every version of Pinkha knows.
@@ -256,6 +355,88 @@ pub struct Block {
     /// vice versa. `#[serde(default)]` for backward compatibility.
     #[serde(default)]
     pub text_direction: Option<String>,
+    /// For a numbered item, the number its list starts at when that is not
+    /// "the next one": `Some(n)` opens a new list at `n`, even right after
+    /// another numbered item. Written only when set, so that a leaf without
+    /// one is stored as it always was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_start: Option<u32>,
+    /// For a task, the character in its box when it is neither ` ` nor `x`
+    /// (`domain::task`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_mark: Option<char>,
+}
+
+/// Whether two labels name the same footnote: Markdown ignores their case.
+pub fn same_footnote(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+/// The labels of a leaf's footnotes, once each: those its marks name in the
+/// order they are read, then those only a note has.
+pub fn footnote_labels(blocks: &[Block]) -> Vec<String> {
+    let mut marks = Vec::new();
+    let mut notes = Vec::new();
+    collect_footnote_labels(blocks, &mut marks, &mut notes);
+    let mut labels: Vec<String> = Vec::new();
+    for label in marks.into_iter().chain(notes) {
+        if !labels.iter().any(|known| same_footnote(known, &label)) {
+            labels.push(label);
+        }
+    }
+    labels
+}
+
+/// A label for a new footnote: the first number no note and no mark uses.
+pub fn free_footnote_label(blocks: &[Block]) -> String {
+    let used = footnote_labels(blocks);
+    (1..)
+        .map(|n: u32| n.to_string())
+        .find(|label| !used.contains(label))
+        .unwrap_or_default()
+}
+
+fn collect_footnote_labels(blocks: &[Block], marks: &mut Vec<String>, notes: &mut Vec<String>) {
+    for block in blocks {
+        if let BlockContent::Footnote { label, .. } = &block.content {
+            notes.push(label.clone());
+        }
+        for style in block
+            .content
+            .rich_texts()
+            .into_iter()
+            .flatten()
+            .flat_map(|run| &run.styles)
+        {
+            if let InlineStyle::Footnote(label) = style {
+                marks.push(label.clone());
+            }
+        }
+        collect_footnote_labels(&block.children, marks, notes);
+    }
+}
+
+/// The largest number Markdown reads as a list marker (nine digits).
+pub const MAX_LIST_START: u32 = 999_999_999;
+
+/// The number each of these siblings shows, for the numbered items; 0 for
+/// any other block (a list may start at 0 too: ask the block). A list is a run of numbered siblings: it starts at 1
+/// unless an item says otherwise.
+pub fn list_numbers(siblings: &[Block]) -> Vec<u32> {
+    let mut previous: Option<u32> = None;
+    siblings
+        .iter()
+        .map(|block| {
+            previous = matches!(block.content, BlockContent::NumberedListItem(_)).then(|| {
+                match (block.list_start, previous) {
+                    (Some(start), _) => start.min(MAX_LIST_START),
+                    (None, Some(before)) => before.saturating_add(1).min(MAX_LIST_START),
+                    (None, None) => 1,
+                }
+            });
+            previous.unwrap_or(0)
+        })
+        .collect()
 }
 
 impl Block {
@@ -269,6 +450,8 @@ impl Block {
             color: None,
             background_color: None,
             text_direction: None,
+            list_start: None,
+            task_mark: None,
         }
     }
 }

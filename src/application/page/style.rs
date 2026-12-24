@@ -99,8 +99,9 @@ p,li,.callout-text,blockquote{{text-align:{align};hyphens:{hyphens}}}\
 .cover{{display:block;width:100%;max-height:45vh;object-fit:cover;border-radius:.75rem;margin:0 0 1.5rem}}\
 .icon{{font-size:3.2rem;line-height:1;margin:0 0 .75rem}}\
 .icon-image{{width:4rem;height:4rem;object-fit:cover;border-radius:.6rem}}\
-h1,h2,h3,h4{{line-height:1.25;font-weight:{strong_weight};margin:calc(var(--gap) + .6em) 0 var(--gap)}}\
-h1.title{{font-size:2.1em;margin-top:0}}h2{{font-size:1.6em}}h3{{font-size:1.32em}}h4{{font-size:1.12em}}\
+h1,h2,h3,h4,h5,h6{{line-height:1.25;font-weight:{strong_weight};margin:calc(var(--gap) + .6em) 0 var(--gap)}}\
+h1.title{{font-size:2.3em;margin-top:0}}h2{{font-size:2em}}h3{{font-size:1.75em}}h4{{font-size:1.52em}}\
+h5{{font-size:1.32em}}h6{{font-size:1.15em}}h6.level-6{{font-size:1em}}\
 p,ul,ol,blockquote,pre,figure,hr,.callout,.verse,.placeholder,.subpage,.embed,.raw{{margin:0 0 var(--gap)}}\
 ul,ol{{padding-inline-start:1.6em}}li{{margin:0 0 calc(var(--gap) / 2)}}li::marker{{color:var(--muted)}}\
 li>ul,li>ol{{margin:calc(var(--gap) / 2) 0 0}}\
@@ -108,12 +109,14 @@ li>ul,li>ol{{margin:calc(var(--gap) / 2) 0 0}}\
 a{{color:var(--link);text-decoration:underline;text-decoration-thickness:.08em;text-underline-offset:.16em}}\
 a:focus-visible{{outline:3px solid var(--link);outline-offset:2px;border-radius:2px}}\
 blockquote{{margin-inline:0;padding-inline-start:1em;border-inline-start:.22em solid var(--muted)}}\
+.panel{{margin:0 0 var(--gap);background:var(--surface);padding:.85em 1em .1em;border-radius:.65em;border-inline-start:.35rem solid var(--text)}}\
+.panel-title{{font-weight:{strong_weight};font-size:1.08em;margin:0 0 .75em}}summary.panel-title{{cursor:pointer}}\
 .callout{{display:flex;gap:.65em;align-items:flex-start;background:var(--surface);padding:.85em 1em;border-radius:.65em}}\
 .callout-icon{{flex:none;line-height:inherit}}.callout-text{{flex:1;min-width:0}}\
 pre{{background:var(--surface);padding:.9em 1em;border-radius:.6em;overflow-x:auto;white-space:pre-wrap;\
 font-family:{mono};font-size:.86em;line-height:1.5;text-align:left}}\
 code,kbd,samp{{font-family:{mono};font-size:.92em}}\
-:not(pre)>code{{background:var(--surface);padding:.08em .32em;border-radius:.3em}}\
+:not(pre)>code{{background:var(--surface);padding:.08em .32em;border-radius:.3em;white-space:break-spaces}}\
 hr{{border:0;border-top:2px solid var(--muted);opacity:.5;margin:calc(var(--gap) + .6em) 0}}\
 .todo{{list-style:none;padding-inline-start:0}}.todo li{{display:flex;gap:.55em;align-items:flex-start}}\
 .todo .todo{{padding-inline-start:1.6em}}\
@@ -135,7 +138,19 @@ figcaption{{color:var(--muted);font-size:.9em;margin-top:.45em}}\
 .verse-source{{margin:0;font-size:.92em}}\
 .placeholder{{color:var(--muted);border:2px dashed var(--muted);border-radius:.6em;padding:.6em 1em}}\
 .raw{{white-space:pre-wrap}}\
-mark{{background:var(--bg-yellow);color:inherit}}\
+.footnotes{{margin-top:calc(var(--gap) * 2)}}sup{{font-size:.85em;line-height:0}}sup a{{padding:0 .15em}}\
+.footnotes li:target{{background:var(--bg-yellow)}}\
+.table{{overflow-x:auto;margin:0 0 var(--gap)}}.table:focus-visible{{outline:3px solid var(--link);outline-offset:2px}}\
+table{{border-collapse:collapse;min-width:100%}}\
+th,td{{border:1px solid var(--muted);padding:.5em .75em;text-align:start;vertical-align:top;min-width:6em}}\
+th{{background:var(--surface);font-weight:{strong_weight}}}\
+.left{{text-align:left}}.center{{text-align:center}}.right{{text-align:right}}\
+math{{font-family:\"STIX Two Math\",\"Cambria Math\",\"Latin Modern Math\",math;font-size:1.12em}}\
+.formula{{overflow-x:auto;margin:0 0 var(--gap);padding:.4em 0;text-align:center}}.formula math{{font-size:1.4em}}\
+.diagram .frame{{overflow-x:auto}}.diagram img{{display:block;height:auto;margin-inline:auto}}\
+.diagram summary{{display:block;cursor:pointer;padding:.5em 0;font-weight:600}}.diagram summary::before{{content:\"▸ \"}}.diagram [open]>summary::before{{content:\"▾ \"}}\
+.diagram .frame:focus-visible,.formula:focus-visible{{outline:3px solid var(--link);outline-offset:2px}}mtd{{padding:.5ex .5em}}\
+mark{{background:var(--m-yellow);border-radius:.2em;padding:.05em .15em}}mark,mark *{{color:var(--m-text)}}\
 footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;color:var(--muted);font-size:.85em}}",
         font = font_stack(theme, s.font_family.as_deref()),
         size = number(1.125 * font_scale),
@@ -151,6 +166,12 @@ footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;col
         css.push_str(&format!(
             ".c-{name}{{color:var(--c-{name})}}.bg-{name}{{background:var(--bg-{name});padding:.35em .6em;border-radius:.4em}}"
         ));
+    }
+    for (name, _) in crate::domain::text_colour::TEXT_COLOURS {
+        css.push_str(&format!(".panel-{name}{{border-color:var(--c-{name})}}"));
+    }
+    for (name, _) in crate::domain::highlight::HIGHLIGHT_COLOURS {
+        css.push_str(&format!("mark.m-{name}{{background:var(--m-{name})}}"));
     }
     css
 }
@@ -213,6 +234,16 @@ mod tests {
             Theme::Papier.font_stack()
         );
         assert_eq!(font_stack(Theme::Original, None), SANS_STACK);
+    }
+
+    /// A callout once shared `.box` with the to-do's square, and took its size.
+    #[test]
+    fn no_class_is_styled_twice() {
+        let css = stylesheet(Theme::Original, None);
+        for class in [".box{", ".panel{", ".callout{"] {
+            let rule = |css: &str| css.matches(&format!("}}{class}")).count();
+            assert_eq!(rule(&css), 1, "{class}");
+        }
     }
 
     #[test]

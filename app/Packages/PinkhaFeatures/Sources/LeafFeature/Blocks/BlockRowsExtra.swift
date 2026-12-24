@@ -194,8 +194,7 @@ public struct TodoRowView: View {
             Button {
                 cb.onToggleDone?()
             } label: {
-                Image(systemName: block.done ? "checkmark.square.fill" : "square")
-                    .font(.body)
+                TaskBox(state: block.taskState, textSize: baseSize)
                     // Use the BlockCallbacks-supplied accent so a
                     // per-doc override (LeafView.effectiveAccentColor)
                     // wins over `settings.accentColor`. The callback's
@@ -203,10 +202,12 @@ public struct TodoRowView: View {
                     // previews. `.foregroundStyle(.tint)` was failing
                     // to propagate through here in earlier tests, so
                     // we plumb an explicit value instead.
-                    .foregroundStyle(block.done ? cb.accentColor : Color.secondary)
+                    .foregroundStyle(block.taskState == " " ? Color.secondary : cb.accentColor)
             }
             .buttonStyle(.plain)
             .padding(.top, 8)
+            .accessibilityLabel(Text("Task"))
+            .accessibilityValue(TaskState(rawValue: block.taskState).map { Text($0.label) } ?? Text(verbatim: block.taskState))
             BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                            placeholder: "To do…",
                            baseFont: typography.resolvedFont(theme: theme, size: baseSize),

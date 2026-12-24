@@ -122,22 +122,20 @@ public struct LeafDecorView: View {
             // cover URL — Notion-hosted URLs expire after ~1h so a future
             // PR should download them locally at import time; for now we
             // resolve them on display).
-            AsyncImage(url: url) { phase in
+            WebPicture(address: url) { phase in
                 switch phase {
-                case .empty:
+                case .waiting, .withheld:
                     Color.secondary.opacity(0.1)
-                case .success(let image):
+                case .shown(let image):
                     image
                         .resizable()
                         .scaledToFill()
                         .clipped()
-                case .failure:
+                case .failed:
                     // URL is dead (expired Notion-hosted file, network
                     // error, etc.) — show the same default gradient as
                     // when no cover is set, so the doc stays usable.
                     Color.secondary.opacity(0.15)
-                @unknown default:
-                    Color.secondary.opacity(0.1)
                 }
             }
         } else if isLocalCoverId(id) {

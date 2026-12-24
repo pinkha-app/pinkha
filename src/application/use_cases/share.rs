@@ -26,20 +26,83 @@ use uuid::Uuid;
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon};
+use crate::domain::aside::{for_a_reader, plain_for_a_reader, without_comments};
+use crate::domain::callout;
+use crate::domain::leaf::{
+    Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
+    list_numbers,
+};
+use crate::domain::pdf;
+use crate::domain::place::{LeafLink, block_id_for_reference, leaf_links};
+use crate::domain::table::{ColumnAlignment, Table};
+use crate::domain::task;
 use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 2;
+pub const BUNDLE_VERSION: u32 = 11;
 
-/// Version written for a bundle without image blocks: any Pinkha since
-/// sharing exists can read it. Version 2 adds image blocks, which an older
-/// app cannot decode — it then says "update the app" instead of failing.
-const PLAIN_BUNDLE_VERSION: u32 = 1;
+/// The oldest Pinkha that can read these leaves. A bundle is written at that
+/// version, not at the newest: an app that is too old says "update the app"
+/// instead of failing, and one that can read the leaf is never turned away.
+fn version_needed(leaves: &[Leaf]) -> u32 {
+    let has_style = |wanted: fn(&InlineStyle) -> bool| {
+        leaves.iter().any(|leaf| {
+            any_run(&leaf.title, &leaf.blocks, &|run| {
+                run.styles.iter().any(wanted)
+            })
+        })
+    };
+    let holds = |wanted: fn(&BlockContent) -> bool| {
+        leaves.iter().any(|leaf| any_content(&leaf.blocks, wanted))
+    };
+    let leads_to_a_place = leaves
+        .iter()
+        .flat_map(leaf_links)
+        .any(|link| link.leaf.is_some() && link.place.is_some());
+    if leads_to_a_place || holds(|content| matches!(content, BlockContent::Pdf { .. })) {
+        11
+    } else if has_style(|style| *style == InlineStyle::Note) {
+        10
+    } else if has_style(|style| *style == InlineStyle::Math)
+        || holds(|content| matches!(content, BlockContent::Math { .. }))
+    {
+        9
+    } else if holds(|content| matches!(content, BlockContent::Callout { .. })) {
+        8
+    } else if has_style(|style| matches!(style, InlineStyle::Highlight(_))) {
+        7
+    } else if has_style(|style| matches!(style, InlineStyle::Footnote(_)))
+        || holds(|content| matches!(content, BlockContent::Footnote { .. }))
+    {
+        6
+    } else if has_style(|style| matches!(style, InlineStyle::Image(_) | InlineStyle::Title(_))) {
+        5
+    } else if holds(|content| matches!(content, BlockContent::Table(_))) {
+        4
+    } else if has_style(|style| *style == InlineStyle::Code) {
+        3
+    } else if holds(|content| matches!(content, BlockContent::Image { .. })) {
+        2
+    } else {
+        1
+    }
+}
 
-const LEAF_LINK: &str = "pinkha://leaf/";
+fn any_content(blocks: &[Block], wanted: fn(&BlockContent) -> bool) -> bool {
+    blocks
+        .iter()
+        .any(|b| wanted(&b.content) || any_content(&b.children, wanted))
+}
+
+fn any_run(title: &[InlineText], blocks: &[Block], wanted: &dyn Fn(&InlineText) -> bool) -> bool {
+    title.iter().any(wanted)
+        || blocks.iter().any(|block| {
+            block.content.rich_texts().into_iter().flatten().any(wanted)
+                || any_run(&[], &block.children, wanted)
+        })
+}
 
 /// One leaf and everything it opens, ready to be written to a file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,11 +132,6 @@ pub fn is_local_cover(cover: &str) -> bool {
 
 fn plain(text: &[InlineText]) -> String {
     text.iter().map(|t| t.content.as_str()).collect()
-}
-
-fn leaf_link_target(url: &str) -> Option<Uuid> {
-    url.strip_prefix(LEAF_LINK)
-        .and_then(|id| Uuid::parse_str(id).ok())
 }
 
 // ── Collecting ───────────────────────────────────────────────────────────────
@@ -124,15 +182,12 @@ pub fn collect_bundle(uow: &dyn UnitOfWork, root: Uuid) -> Result<LeafBundle, Pi
         sub_pages(&leaf.blocks, &mut children);
         queue.extend(children);
         flatten_books(&mut leaf.blocks, &title_of_book);
+        let leaf = without_comments(&leaf);
         leaves.push(leaf);
     }
     Ok(LeafBundle {
         format: BUNDLE_FORMAT.to_string(),
-        version: if leaves.iter().any(|l| has_image(&l.blocks)) {
-            BUNDLE_VERSION
-        } else {
-            PLAIN_BUNDLE_VERSION
-        },
+        version: version_needed(&leaves),
         root,
         leaves,
         covers: BTreeMap::new(),
@@ -142,38 +197,66 @@ pub fn collect_bundle(uow: &dyn UnitOfWork, root: Uuid) -> Result<LeafBundle, Pi
 
 // ── Importing ────────────────────────────────────────────────────────────────
 
+/// The same URL for the copies; `None` when the leaf it leads to stayed behind.
+fn remapped_link(url: &str, ids: &HashMap<Uuid, Uuid>) -> Option<String> {
+    let Some(link) = LeafLink::parse(url).filter(|link| link.leaf.is_some()) else {
+        return Some(url.to_string());
+    };
+    let leaf = link.leaf.and_then(|old| ids.get(&old)).copied()?;
+    Some(
+        LeafLink {
+            leaf: Some(leaf),
+            ..link
+        }
+        .url(),
+    )
+}
+
+/// The blocks a link of the bundle names by reference, old id → new id. A
+/// block's id comes from its leaf's: the copies must be found as the
+/// originals were.
+fn referenced_blocks(leaves: &[Leaf], ids: &HashMap<Uuid, Uuid>) -> HashMap<Uuid, Uuid> {
+    let mut found = HashMap::new();
+    for leaf in leaves {
+        for link in leaf_links(leaf) {
+            let owner = link.leaf.unwrap_or(leaf.id);
+            if let Some(reference) = link.reference()
+                && let Some(copy) = ids.get(&owner)
+            {
+                found.insert(
+                    block_id_for_reference(owner, reference),
+                    block_id_for_reference(*copy, reference),
+                );
+            }
+        }
+    }
+    found
+}
+
 /// Rewrites links in a run: to the new id when the target travelled, to
 /// plain text when it did not.
 fn remap_runs(runs: &mut [InlineText], ids: &HashMap<Uuid, Uuid>) {
     for run in runs.iter_mut() {
         run.styles.retain_mut(|style| match style {
-            InlineStyle::Link(url) => match leaf_link_target(url) {
-                Some(old) => match ids.get(&old) {
-                    Some(new) => {
-                        *url = format!("{LEAF_LINK}{new}");
-                        true
-                    }
-                    None => false,
-                },
-                None => true,
+            InlineStyle::Link(url) => match remapped_link(url, ids) {
+                Some(new) => {
+                    *url = new;
+                    true
+                }
+                None => false,
             },
             _ => true,
         });
     }
 }
 
-fn has_image(blocks: &[Block]) -> bool {
-    blocks
-        .iter()
-        .any(|b| matches!(b.content, BlockContent::Image { .. }) || has_image(&b.children))
-}
-
-/// Every image file the bundle's leaves show, once each — what the FFI
+/// Every picture and PDF the bundle's leaves show, once each — what the FFI
 /// layer reads into `images` before writing the file.
 pub fn image_files(bundle: &LeafBundle) -> Vec<String> {
     fn walk(blocks: &[Block], out: &mut Vec<String>) {
         for block in blocks {
-            if let BlockContent::Image { file, .. } = &block.content
+            if let BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } =
+                &block.content
                 && !out.contains(file)
             {
                 out.push(file.clone());
@@ -190,7 +273,7 @@ pub fn image_files(bundle: &LeafBundle) -> Vec<String> {
 
 #[cfg(test)]
 fn remap_blocks(blocks: &mut [Block], ids: &HashMap<Uuid, Uuid>) {
-    remap_blocks_with_images(blocks, ids, &HashMap::new());
+    remap_blocks_with_images(blocks, ids, &HashMap::new(), &HashMap::new());
 }
 
 /// `images` maps each image file of the bundle to the name it was saved
@@ -200,18 +283,19 @@ fn remap_blocks_with_images(
     blocks: &mut [Block],
     ids: &HashMap<Uuid, Uuid>,
     images: &HashMap<String, String>,
+    referenced: &HashMap<Uuid, Uuid>,
 ) {
     for block in blocks.iter_mut() {
         // Block ids are drawn anew too: importing one's own file must not put
         // two blocks with one id in the same library.
-        block.id = Uuid::new_v4();
+        block.id = referenced
+            .get(&block.id)
+            .copied()
+            .unwrap_or_else(Uuid::new_v4);
+        for runs in block.content.rich_texts_mut() {
+            remap_runs(runs, ids);
+        }
         match &mut block.content {
-            BlockContent::Text(runs)
-            | BlockContent::BulletedListItem(runs)
-            | BlockContent::NumberedListItem(runs)
-            | BlockContent::Heading { text: runs, .. }
-            | BlockContent::Quote { text: runs, .. }
-            | BlockContent::Todo { text: runs, .. } => remap_runs(runs, ids),
             BlockContent::Leaf { id } => match ids.get(id) {
                 Some(new) => *id = *new,
                 None => {
@@ -222,17 +306,13 @@ fn remap_blocks_with_images(
                 }
             },
             BlockContent::Embed { url } => {
-                if let Some(old) = leaf_link_target(url) {
-                    match ids.get(&old) {
-                        Some(new) => *url = format!("{LEAF_LINK}{new}"),
-                        None => {
-                            block.content = BlockContent::Text(vec![InlineText {
-                                content: "↳ (page not included)".to_string(),
-                                styles: vec![],
-                            }])
-                        }
-                    }
-                }
+                block.content = match remapped_link(url, ids) {
+                    Some(url) => BlockContent::Embed { url },
+                    None => BlockContent::Text(vec![InlineText {
+                        content: "↳ (page not included)".to_string(),
+                        styles: vec![],
+                    }]),
+                };
             }
             BlockContent::Book { .. } => {
                 // Collected bundles never carry one (see `flatten_books`); a
@@ -242,22 +322,31 @@ fn remap_blocks_with_images(
                     styles: vec![],
                 }]);
             }
-            // The caption may link to other leaves; the file itself is renamed
-            // on import, with the other images of the bundle.
-            BlockContent::Image { file, caption, .. } => {
+            // Renamed on import, with the other images of the bundle.
+            BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } => {
                 if let Some(saved) = images.get(file.as_str()) {
                     *file = saved.clone();
                 }
-                remap_runs(caption, ids)
             }
             // A verse points at the ONT site, never at a leaf: nothing to remap.
             BlockContent::Divider
             | BlockContent::Breadcrumb
+            | BlockContent::Text(_)
+            | BlockContent::Heading { .. }
+            | BlockContent::Quote { .. }
+            | BlockContent::Callout { .. }
+            | BlockContent::Todo { .. }
+            | BlockContent::BulletedListItem(_)
+            | BlockContent::NumberedListItem(_)
+            | BlockContent::Table(_)
+            | BlockContent::Footnote { .. }
             | BlockContent::Code { .. }
+            | BlockContent::Math { .. }
+            | BlockContent::Comment { .. }
             | BlockContent::Verse { .. }
             | BlockContent::Raw { .. } => {}
         }
-        remap_blocks_with_images(&mut block.children, ids, images);
+        remap_blocks_with_images(&mut block.children, ids, images, referenced);
     }
 }
 
@@ -305,6 +394,7 @@ pub fn import_bundle(
         .map(|l| (l.id, Uuid::new_v4()))
         .collect();
     let new_root = ids[&bundle.root];
+    let referenced = referenced_blocks(&bundle.leaves, &ids);
 
     for mut leaf in bundle.leaves {
         let old = leaf.id;
@@ -327,7 +417,7 @@ pub fn import_bundle(
             Some(c) if is_local_cover(&c) => covers.get(&c).cloned(),
             other => other,
         };
-        remap_blocks_with_images(&mut leaf.blocks, &ids, images);
+        remap_blocks_with_images(&mut leaf.blocks, &ids, images, &referenced);
         uow.leaves().save(&leaf)?;
     }
     Ok(new_root)
@@ -338,19 +428,46 @@ pub fn import_bundle(
 fn runs_to_markdown(runs: &[InlineText]) -> String {
     let mut out = String::new();
     for run in runs {
+        if let Some(label) = run.styles.iter().find_map(|style| match style {
+            InlineStyle::Footnote(label) => Some(label),
+            _ => None,
+        }) {
+            out.push_str(&format!("[^{label}]"));
+            continue;
+        }
+        if run.styles.contains(&InlineStyle::Comment) {
+            continue;
+        }
         let mut text = run.content.clone();
-        if text.trim().is_empty() {
+        if run.styles.contains(&InlineStyle::Math) {
+            text = format!("${text}$");
+        } else if run.styles.contains(&InlineStyle::Code) {
+            text = chaqaq::fence_code(&text);
+        } else if text.trim().is_empty() {
             out.push_str(&text);
             continue;
+        }
+        let titled = |url: &str| {
+            let title = run.styles.iter().find_map(|style| match style {
+                InlineStyle::Title(title) => Some(title.replace('"', "\\\"")),
+                _ => None,
+            });
+            title.map_or_else(|| url.to_string(), |title| format!("{url} \"{title}\""))
+        };
+        for style in &run.styles {
+            if let InlineStyle::Image(url) = style {
+                text = format!("![{text}]({})", titled(url));
+            }
         }
         for style in &run.styles {
             text = match style {
                 InlineStyle::Bold => format!("**{text}**"),
                 InlineStyle::Italic => format!("_{text}_"),
                 InlineStyle::Strikethrough => format!("~~{text}~~"),
+                InlineStyle::Highlight(_) => format!("=={text}=="),
                 // An internal link means nothing outside Pinkha: keep the words.
                 InlineStyle::Link(url) if url.starts_with("pinkha://") => text,
-                InlineStyle::Link(url) => format!("[{text}]({url})"),
+                InlineStyle::Link(url) => format!("[{text}]({})", titled(url)),
                 // Underline and colours have no Markdown form.
                 _ => text,
             };
@@ -360,26 +477,40 @@ fn runs_to_markdown(runs: &[InlineText]) -> String {
     out
 }
 
+fn push_quoted(paragraphs: &[String], indent: &str, out: &mut Vec<String>) {
+    let lines: Vec<String> = paragraphs
+        .join("\n\n")
+        .split('\n')
+        .map(|line| format!("{indent}> {line}").trim_end().to_string())
+        .collect();
+    out.push(lines.join("\n"));
+}
+
 fn blocks_to_markdown(
     blocks: &[Block],
     indent: &str,
     title_of_leaf: &dyn Fn(Uuid) -> Option<String>,
     out: &mut Vec<String>,
 ) {
-    // The item's place in its list, back to 0 whenever another block comes
-    // between: a list is a run of numbered siblings.
-    let mut ordinal = 0;
-    for block in blocks {
-        ordinal = match block.content {
-            BlockContent::NumberedListItem(_) => ordinal + 1,
-            _ => 0,
-        };
+    // Two lists that touch are told apart by their delimiter.
+    let mut delimiter = '.';
+    let mut follows_a_number = false;
+    for (block, ordinal) in blocks.iter().zip(list_numbers(blocks)) {
+        let is_numbered = matches!(block.content, BlockContent::NumberedListItem(_));
+        if follows_a_number && is_numbered && block.list_start.is_some() {
+            delimiter = if delimiter == '.' { ')' } else { '.' };
+        }
+        follows_a_number = is_numbered;
         // Markdown nests a block under a list item only past its marker:
         // two columns after `- `, three after `1. `.
         let child_indent = match block.content {
             BlockContent::NumberedListItem(_) => {
-                format!("{indent}{}", " ".repeat(format!("{ordinal}. ").len()))
+                format!(
+                    "{indent}{}",
+                    " ".repeat(format!("{ordinal}{delimiter} ").len())
+                )
             }
+            BlockContent::Footnote { .. } => format!("{indent}    "),
             _ => format!("{indent}  "),
         };
         let line = match &block.content {
@@ -389,40 +520,71 @@ fn blocks_to_markdown(
                 let hashes = "#".repeat((*level as usize + 1).clamp(2, 6));
                 format!("{hashes} {}", runs_to_markdown(text))
             }
-            // An SF Symbol icon is a name only the app can draw: outside it,
-            // the callout keeps its words and drops the icon.
-            BlockContent::Quote {
-                icon: Some(i),
-                text,
-            } if !i.is_empty() && !is_symbol_icon(i) => {
-                format!("{indent}> {i} {}", runs_to_markdown(text))
+            // Every line of a quote, its blocks included, carries its `>`.
+            BlockContent::Callout { kind, title, .. } => {
+                let mut inside = Vec::new();
+                blocks_to_markdown(&block.children, "", title_of_leaf, &mut inside);
+                let words = match runs_to_markdown(title) {
+                    words if words.trim().is_empty() => callout::default_title(kind),
+                    words => words,
+                };
+                inside.insert(0, format!("**{words}**"));
+                push_quoted(&inside, indent, out);
+                continue;
             }
-            BlockContent::Quote { text, .. } => format!("{indent}> {}", runs_to_markdown(text)),
-            BlockContent::Todo { text, done } => {
-                format!(
-                    "{indent}- [{}] {}",
-                    if *done { "x" } else { " " },
-                    runs_to_markdown(text)
-                )
+            BlockContent::Quote { icon, text } => {
+                let words = runs_to_markdown(text);
+                let mut inside = Vec::new();
+                blocks_to_markdown(&block.children, "", title_of_leaf, &mut inside);
+                // An SF Symbol icon is a name only the app can draw: outside
+                // it, the callout keeps its words and drops the icon.
+                let first = match icon.as_deref() {
+                    Some(icon) if !icon.is_empty() && !is_symbol_icon(icon) => {
+                        format!("{icon} {words}")
+                    }
+                    _ => words,
+                };
+                if !first.is_empty() || inside.is_empty() {
+                    inside.insert(0, first);
+                }
+                push_quoted(&inside, indent, out);
+                continue;
+            }
+            BlockContent::Todo { text, .. } => {
+                let state = block.task_state().unwrap_or(task::OPEN);
+                format!("{indent}- [{state}] {}", runs_to_markdown(text))
             }
             BlockContent::BulletedListItem(runs) => format!("{indent}- {}", runs_to_markdown(runs)),
             BlockContent::NumberedListItem(runs) => {
-                format!("{indent}{ordinal}. {}", runs_to_markdown(runs))
+                format!("{indent}{ordinal}{delimiter} {}", runs_to_markdown(runs))
             }
             BlockContent::Code { language, text } => format!("```{language}\n{text}\n```"),
             // Markdown cannot carry a local file: the caption stands in.
+            // One on the web can be shown by whoever reads this.
+            BlockContent::Image { file, caption, .. } if is_web_address(file) => {
+                format!("{indent}![{}]({file})", plain(caption))
+            }
             BlockContent::Image { caption, .. } if plain(caption).trim().is_empty() => {
                 format!("{indent}🖼 Image")
             }
             BlockContent::Image { caption, .. } => {
                 format!("{indent}🖼 {}", runs_to_markdown(caption))
             }
+            BlockContent::Footnote { label, text } => {
+                format!("{indent}[^{label}]: {}", runs_to_markdown(text))
+            }
+            BlockContent::Table(table) => table_to_markdown(table, indent),
+            BlockContent::Math { tex } => {
+                let source = tex.replace('\n', &format!("\n{indent}"));
+                format!("{indent}$$\n{indent}{source}\n{indent}$$")
+            }
             BlockContent::Divider => "---".to_string(),
             BlockContent::Leaf { id } => format!(
                 "{indent}→ {}",
                 title_of_leaf(*id).unwrap_or_else(|| "Untitled".to_string())
             ),
-            BlockContent::Embed { url } if url.starts_with("pinkha://") => continue,
+            BlockContent::Embed { url } if LeafLink::parse(url).is_some() => continue,
+            BlockContent::Pdf { file, .. } => format!("{indent}📄 {}", pdf::title(file)),
             BlockContent::Embed { url } => format!("{indent}{url}"),
             BlockContent::Verse { reference, passage } => {
                 match verse_to_markdown(reference, passage.as_ref(), indent) {
@@ -432,11 +594,42 @@ fn blocks_to_markdown(
             }
             // Already Markdown: shared as it was written.
             BlockContent::Raw { markdown } => format!("{indent}{markdown}"),
-            BlockContent::Book { .. } | BlockContent::Breadcrumb => continue,
+            // A comment is gone by now (`for_a_reader`): never written here.
+            BlockContent::Book { .. } | BlockContent::Breadcrumb | BlockContent::Comment { .. } => {
+                continue;
+            }
         };
         out.push(line);
         blocks_to_markdown(&block.children, &child_indent, title_of_leaf, out);
     }
+}
+
+fn table_to_markdown(table: &Table, indent: &str) -> String {
+    let line = |cells: Vec<String>| format!("{indent}| {} |", cells.join(" | "));
+    let row = |cells: &Vec<Vec<InlineText>>| {
+        line(
+            cells
+                .iter()
+                .map(|cell| {
+                    runs_to_markdown(cell)
+                        .replace('|', "\\|")
+                        .replace('\n', "<br>")
+                })
+                .collect(),
+        )
+    };
+    let rule = table.alignments().iter().map(|alignment| {
+        match alignment {
+            ColumnAlignment::Natural => "---",
+            ColumnAlignment::Left => ":--",
+            ColumnAlignment::Center => ":-:",
+            ColumnAlignment::Right => "--:",
+        }
+        .to_string()
+    });
+    let mut lines = vec![row(&table.rows()[0]), line(rule.collect())];
+    lines.extend(table.rows()[1..].iter().map(row));
+    lines.join("\n")
 }
 
 /// A verse block as a quotation, followed by where it comes from: the
@@ -464,6 +657,7 @@ fn verse_to_markdown(
 /// The leaf as Markdown, for any app that is not Pinkha. Sub-pages appear as
 /// their titles; Pinkha-internal links keep their words and lose their target.
 pub fn leaf_to_markdown(leaf: &Leaf, title_of_leaf: &dyn Fn(Uuid) -> Option<String>) -> String {
+    let leaf = for_a_reader(leaf);
     let mut lines = Vec::new();
     let title = plain(&leaf.title);
     if !title.trim().is_empty() {
@@ -478,7 +672,12 @@ pub fn leaf_to_markdown(leaf: &Leaf, title_of_leaf: &dyn Fn(Uuid) -> Option<Stri
 /// Markdown of a stored leaf, sub-page titles looked up in the library.
 pub fn export_leaf_markdown(uow: &dyn UnitOfWork, leaf_id: Uuid) -> Result<String, PinkhaError> {
     let leaf = uow.leaves().load(leaf_id)?;
-    let title_of = |id: Uuid| uow.leaves().load(id).ok().map(|l| plain(&l.title));
+    let title_of = |id: Uuid| {
+        uow.leaves()
+            .load(id)
+            .ok()
+            .map(|l| plain_for_a_reader(&l.title))
+    };
     Ok(leaf_to_markdown(&leaf, &title_of))
 }
 
@@ -622,7 +821,7 @@ mod tests {
             block(BlockContent::Leaf { id: kept }),
             block(BlockContent::Leaf { id: gone }),
             block(BlockContent::Embed {
-                url: format!("{LEAF_LINK}{gone}"),
+                url: format!("pinkha://leaf/{gone}"),
             }),
         ];
         let old_ids: Vec<Uuid> = blocks.iter().map(|b| b.id).collect();

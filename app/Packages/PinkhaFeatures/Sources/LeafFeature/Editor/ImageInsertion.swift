@@ -65,6 +65,22 @@ extension View {
     }
 }
 
+extension View {
+    /// The file chooser for a PDF. On a view of its own: of two importers on
+    /// one view, only the last opens.
+    func pdfInsertion(isPresented: Binding<Bool>, onPicked: @escaping (URL) -> Void,
+                      onError: @escaping (String) -> Void) -> some View {
+        background {
+            Color.clear.fileImporter(isPresented: isPresented, allowedContentTypes: [.pdf]) { result in
+                switch result {
+                case .success(let url): onPicked(url)
+                case .failure(let error): onError(error.localizedDescription)
+                }
+            }
+        }
+    }
+}
+
 private struct ImageInsertionModifier: ViewModifier {
     @Binding var isPresented: Bool
     let onPicked: (PickedImage) -> Void

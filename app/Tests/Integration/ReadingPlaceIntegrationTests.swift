@@ -399,7 +399,7 @@ struct ReadingPlaceIntegrationTests {
     }
 
     /// The share of the pixels, on a coarse grid, that are not the same.
-    private static func difference(_ a: UIImage, _ b: UIImage) throws -> Double {
+    static func difference(_ a: UIImage, _ b: UIImage) throws -> Double {
         func pixels(_ image: UIImage) throws -> [UInt8] {
             let width = 201, height = 437
             var bytes = [UInt8](repeating: 0, count: width * height)

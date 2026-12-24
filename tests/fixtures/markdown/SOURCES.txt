@@ -1,0 +1,11 @@
+Examples copied from two specifications, unchanged except for their container
+format. Both texts are published under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/), which covers these files
+and not the rest of the repository.
+
+commonmark-0.31.2.json       CommonMark Spec 0.31.2, John MacFarlane.
+                             https://spec.commonmark.org/0.31.2/spec.json
+gfm-0.29-extensions.json     GitHub Flavored Markdown, the sections marked
+                             "(extension)" of test/spec.txt, and the tables and
+                             footnotes of test/extensions.txt (numbered from 1001).
+                             https://github.com/github/cmark-gfm

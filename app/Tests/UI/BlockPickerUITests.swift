@@ -32,9 +32,10 @@ final class BlockPickerUITests: XCTestCase {
     /// every type up front failed for the entries further down.
     private func pickerRow(_ app: XCUIApplication, _ label: String) -> Bool {
         let row = app.staticTexts.byLabel(label)
-        for _ in 0..<4 {
+        for _ in 0..<12 {
             if row.exists { return true }
-            app.swipeUp()
+            // A fast swipe goes past rows without ever showing them.
+            app.swipeUp(velocity: .slow)
         }
         return row.exists
     }
@@ -43,7 +44,7 @@ final class BlockPickerUITests: XCTestCase {
         let app = openSeededDoc()
         app.staticTexts.byLabel("New block").tap()
         XCTAssertTrue(app.staticTexts.byLabel("Add a block").waitForExistence(timeout: 3))
-        for label in ["Text", "Title 1", "To do", "Divider"] {
+        for label in ["Text", "Title 1", "To do", "Divider", "PDF"] {
             XCTAssertTrue(pickerRow(app, label), "block type '\(label)' not offered")
         }
     }

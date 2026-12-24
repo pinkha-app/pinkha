@@ -116,10 +116,9 @@ struct BlockContentFfiCodableTests {
         #expect(block.plainText == "print('hello')")
     }
 
-    @Test func code_spansOrEmpty_returns_empty() {
-        // Code blocks have no inline spans — spansOrEmpty must be empty.
+    @Test func code_spansOrEmpty_returns_its_text_unstyled() {
         let block = BlockContentFfi.code(language: "rust", text: "fn main() {}")
-        #expect(block.spansOrEmpty.isEmpty)
+        #expect(block.spansOrEmpty == [InlineTextFfi(content: "fn main() {}", styles: [])])
     }
 
     // MARK: - Decode from serde-produced JSON shapes

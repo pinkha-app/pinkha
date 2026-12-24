@@ -732,7 +732,7 @@ fn collect_assets(out: &mut Plan, is_asset_name: &dyn Fn(&str) -> bool) {
 
 fn images(blocks: &[Block], assets: &mut BTreeSet<(AssetKind, String)>, paths: &mut u32) {
     for block in blocks {
-        if let BlockContent::Image { file, .. } = &block.content {
+        if let BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } = &block.content {
             if file.contains('/') || file.is_empty() {
                 *paths += 1;
             } else {

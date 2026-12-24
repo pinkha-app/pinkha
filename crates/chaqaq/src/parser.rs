@@ -59,7 +59,8 @@ enum Piece {
         /// is text.
         paired: bool,
     },
-    /// A complete link or colour.
+    /// A complete link, colour or code span. The markers around it add to
+    /// its style.
     Styled(InlineText),
 }
 
@@ -68,6 +69,8 @@ enum Piece {
 /// - `**bold**`, `_italic_`, `__underline__`, `~~strikethrough~~`, combinable
 /// - `{color:text}` → `Color("color")`, for any one-word name
 /// - `[text](url)` → `Link(url)`
+/// - `` `code` `` → `Code`, as CommonMark delimits it: a longer fence may hold
+///   backticks, and nothing inside is read as markup
 ///
 /// **Only complete markup is consumed.** Anything else is text and comes out
 /// verbatim, brackets included: `[text]`, `a [b`, `{10:30}`, `snake_case`,
@@ -98,10 +101,16 @@ fn split(chars: &[char], is_color: &impl Fn(&str) -> bool) -> Vec<Piece> {
         let complete = match ch {
             '[' => link_at(chars, pos),
             '{' => color_at(chars, pos, is_color),
+            '`' => code_at(chars, pos),
             _ => None,
         };
         if let Some((run, end)) = complete {
             pieces.push(Piece::Styled(run));
+            pos = end;
+        } else if ch == '`' {
+            // No closing fence: the whole run of backticks is text.
+            let end = pos + fence_len(chars, pos);
+            push_text(&mut pieces, &chars[pos..end]);
             pos = end;
         } else if let Some(kind) = Marker::at(chars, pos) {
             let end = pos + kind.literal().len();
@@ -110,14 +119,54 @@ fn split(chars: &[char], is_color: &impl Fn(&str) -> bool) -> Vec<Piece> {
             pieces.push(marker_piece(kind, before, after));
             pos = end;
         } else {
-            match pieces.last_mut() {
-                Some(Piece::Text(text)) => text.push(ch),
-                _ => pieces.push(Piece::Text(ch.to_string())),
-            }
+            push_text(&mut pieces, &[ch]);
             pos += 1;
         }
     }
     pieces
+}
+
+fn push_text(pieces: &mut Vec<Piece>, chars: &[char]) {
+    match pieces.last_mut() {
+        Some(Piece::Text(text)) => text.extend(chars),
+        _ => pieces.push(Piece::Text(chars.iter().collect())),
+    }
+}
+
+fn fence_len(chars: &[char], start: usize) -> usize {
+    chars[start..].iter().take_while(|c| **c == '`').count()
+}
+
+/// A code span starting at `open`, and the position after it. It closes on a
+/// run of exactly as many backticks; one blank is taken off each side when
+/// both are there, which is how a span can start with a backtick.
+fn code_at(chars: &[char], open: usize) -> Option<(InlineText, usize)> {
+    let fence = fence_len(chars, open);
+    let start = open + fence;
+    let mut pos = start;
+    while pos < chars.len() {
+        let run = fence_len(chars, pos);
+        if run == fence {
+            let content: String = chars[start..pos].iter().collect();
+            let run = InlineText {
+                content: unpad_code(&content).to_string(),
+                styles: vec![InlineStyle::Code],
+            };
+            return Some((run, pos + fence));
+        }
+        pos += run.max(1);
+    }
+    None
+}
+
+/// The text of a code span, without the padding its fences may need.
+pub fn unpad_code(content: &str) -> &str {
+    let padded = content.starts_with(' ') && content.ends_with(' ') && content.len() > 1;
+    if padded && !content.trim_matches(' ').is_empty() {
+        &content[1..content.len() - 1]
+    } else {
+        content
+    }
 }
 
 fn marker_piece(kind: Marker, before: Option<char>, after: Option<char>) -> Piece {
@@ -130,6 +179,26 @@ fn marker_piece(kind: Marker, before: Option<char>, after: Option<char>) -> Piec
         can_close: touches(before) && !(underscore && word(after)),
         paired: false,
     }
+}
+
+/// `text` as a Markdown code span: a fence no run of backticks in the text equals, and one
+/// space on each side where the reader would take one off or see the fence
+/// grow.
+pub fn fence_code(text: &str) -> String {
+    let longest = text
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    let fence = "`".repeat(longest + 1);
+    let touches_fence = text.starts_with('`') || text.ends_with('`');
+    let looks_padded = unpad_code(text) != text;
+    let pad = if touches_fence || looks_padded {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{text}{pad}{fence}")
 }
 
 /// `[text](url)` starting at `open`, and the position after it. The text may
@@ -273,18 +342,16 @@ fn render(pieces: Vec<Piece>) -> Vec<InlineText> {
                 continue;
             }
             Piece::Styled(run) => {
-                runs.push(run);
+                let mut styles = styles_of(&active);
+                styles.extend(run.styles);
+                runs.push(InlineText { styles, ..run });
                 open_run = false;
                 continue;
             }
             Piece::Marker { kind, .. } => kind.literal().to_string(),
             Piece::Text(text) => text,
         };
-        let styles: Vec<InlineStyle> = Marker::ALL
-            .into_iter()
-            .filter(|m| active.contains(m))
-            .map(Marker::style)
-            .collect();
+        let styles = styles_of(&active);
         match runs.last_mut() {
             Some(last) if open_run && last.styles == styles => last.content.push_str(&text),
             _ => runs.push(InlineText {
@@ -295,6 +362,14 @@ fn render(pieces: Vec<Piece>) -> Vec<InlineText> {
         open_run = true;
     }
     runs
+}
+
+fn styles_of(active: &[Marker]) -> Vec<InlineStyle> {
+    Marker::ALL
+        .into_iter()
+        .filter(|m| active.contains(m))
+        .map(Marker::style)
+        .collect()
 }
 
 #[cfg(test)]
@@ -369,6 +444,50 @@ mod tests {
         assert_eq!(
             parse_inline("avant _italique_ après"),
             vec![text("avant "), italic("italique"), text(" après")]
+        );
+    }
+
+    fn code(content: &str) -> InlineText {
+        InlineText {
+            content: content.to_string(),
+            styles: vec![InlineStyle::Code],
+        }
+    }
+
+    #[test]
+    fn code_spans_hold_their_text_verbatim() {
+        assert_eq!(
+            parse_inline("run `a **b** _c_` now"),
+            vec![text("run "), code("a **b** _c_"), text(" now")]
+        );
+        assert_eq!(parse_inline("`` a`b ``"), vec![code("a`b")]);
+        assert_eq!(parse_inline("`` ` ``"), vec![code("`")]);
+        assert_eq!(parse_inline("`  `"), vec![code("  ")]);
+        assert_eq!(parse_inline("[`x`]"), vec![text("["), code("x"), text("]")]);
+    }
+
+    #[test]
+    fn a_fenced_text_reads_back_as_itself() {
+        for source in ["a", "a`b", "`", "``a", " a ", " ", "  ", "a ", "` a `"] {
+            assert_eq!(parse_inline(&fence_code(source)), vec![code(source)]);
+        }
+    }
+
+    #[test]
+    fn an_unclosed_code_span_is_text() {
+        assert_eq!(parse_inline("a `b"), vec![text("a `b")]);
+        assert_eq!(parse_inline("``a`"), vec![text("``a`")]);
+        assert_eq!(parse_inline("``"), vec![text("``")]);
+    }
+
+    #[test]
+    fn markers_around_a_complete_span_add_to_it() {
+        assert_eq!(
+            parse_inline("**`x`**"),
+            vec![InlineText {
+                content: "x".into(),
+                styles: vec![InlineStyle::Bold, InlineStyle::Code],
+            }]
         );
     }
 
@@ -538,9 +657,9 @@ mod tests {
     /// colour are written back as they were read.
     fn written_back(runs: &[InlineText]) -> String {
         runs.iter()
-            .map(|run| match run.styles.as_slice() {
-                [InlineStyle::Link(url)] => format!("[{}]({url})", run.content),
-                [InlineStyle::Color(name)] => format!("{{{name}:{}}}", run.content),
+            .map(|run| match run.styles.last() {
+                Some(InlineStyle::Link(url)) => format!("[{}]({url})", run.content),
+                Some(InlineStyle::Color(name)) => format!("{{{name}:{}}}", run.content),
                 _ => run.content.clone(),
             })
             .collect()
@@ -561,8 +680,7 @@ mod tests {
 
         /// Every character typed is still there, in order. The only ones
         /// that may go are markers, in pairs, and only when a run carries
-        /// the style they stand for (a link or a colour keeps its own style
-        /// only, so markers around one go too).
+        /// the style they stand for.
         #[test]
         fn no_visible_character_is_ever_lost(
             pieces in proptest::collection::vec(
@@ -579,9 +697,7 @@ mod tests {
             proptest::prop_assert_eq!(without_markers(&written), without_markers(&input));
 
             let carries = |styles: &[InlineStyle]| {
-                runs.iter().flat_map(|r| &r.styles).any(|s| {
-                    styles.contains(s) || matches!(s, InlineStyle::Link(_) | InlineStyle::Color(_))
-                })
+                runs.iter().flat_map(|r| &r.styles).any(|s| styles.contains(s))
             };
             // A pair of `**` is four characters, a pair of `_` two.
             for (marker, pair, styles) in [

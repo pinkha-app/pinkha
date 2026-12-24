@@ -123,11 +123,14 @@ public final class PagePhotographer {
         controller.view.layoutIfNeeded()
 
         guard let list = Self.list(in: controller.view) else { return nil }
-        let ruler = ReadingPlaceRuler(list: list, blocks: page.blocks)
+        let ruler = ReadingPlaceRuler(list: list, blocks: page.blocks, hidden: page.hidden)
         // Rows find their height over a few frames, pictures are read.
         var still = 0, last = CGPoint.zero
-        for _ in 0..<30 {
+        var frames = 0
+        while frames < 30 {
             guard !Task.isCancelled else { return nil }
+            // A diagram takes a second or two, and gives up by itself.
+            if DiagramRenderer.shared.isDrawing { still = 0 } else { frames += 1 }
             if let place = page.place { UIView.performWithoutAnimation { _ = ruler.go(to: place) } }
             let now = CGPoint(x: list.contentOffset.y, y: list.contentSize.height)
             still = now == last ? still + 1 : 0
@@ -150,6 +153,7 @@ public final class PagePhotographer {
 
 /// What a leaf's page is drawn from, read away from the main thread.
 struct StillPageContent: Sendable {
+    let id: String
     let title: String
     let cover: String?
     let icon: String?
@@ -161,13 +165,17 @@ struct StillPageContent: Sendable {
     let blocks: [EditableBlock]
     let place: ResolvedPlaceFfi?
 
+    /// The rows of the callouts that open closed.
+    var hidden: Set<String> { blocks.rowsHidden(by: blocks.foldedCallouts()) }
+
     var appearance: ReaderAppearance { ReaderAppearance.parse(settings.themeAppearance) }
     var followsAmbient: Bool { appearance == .ambient }
     /// Something in it is read from the disk after the page is up.
     var holdsPictures: Bool {
         cover != nil || blocks.contains {
             switch $0.content {
-            case .text, .heading, .quote, .todo, .divider, .bulletedListItem, .numberedListItem, .code: false
+            case .text, .heading, .quote, .todo, .divider, .bulletedListItem, .numberedListItem: false
+            case .code: $0.content.isDiagram
             default: true
             }
         }
@@ -213,6 +221,7 @@ struct StillPage: View {
                   let leaf = try? JSONDecoder().decode(LeafFfi.self, from: Data(page.leafJson.utf8))
             else { return nil }
             return StillPageContent(
+                id: leaf.id,
                 title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
                 isLocked: leaf.locked ?? false, accent: leaf.accentColor, direction: leaf.textDirection,
                 theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
@@ -222,6 +231,8 @@ struct StillPage: View {
 
     var body: some View {
         let typography = ReaderTypographyOverrides(page.settings)
+        let folded = page.blocks.foldedCallouts()
+        let hidden = page.blocks.rowsHidden(by: folded)
         List {
             LeafDecorView(
                 cover: page.cover, icone: page.icon, recentEmojis: [], verrouille: page.isLocked,
@@ -236,10 +247,15 @@ struct StillPage: View {
                 .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
 
             ForEach(Array(page.blocks.enumerated()), id: \.element.id) { index, block in
-                LeafBlockRow(
-                    block: .constant(block), autoFocusId: .constant(nil), autoFocusOffset: .constant(nil),
-                    cb: callbacks(block), ordinal: page.blocks.numberedListOrdinal(at: index),
-                    editable: !page.isLocked, interactive: false) { EmptyView() }
+                if !hidden.contains(block.id) {
+                    LeafBlockRow(
+                        block: .constant(block), autoFocusId: .constant(nil), autoFocusOffset: .constant(nil),
+                        cb: callbacks(block, isFolded: folded.contains(block.id)),
+                        ordinal: page.blocks.numberedListOrdinal(at: index),
+                        bars: page.blocks.enclosingBars(at: index),
+                        editable: !page.isLocked || block.content.isNavigationTarget || block.content.scrollsSideways,
+                        interactive: false) { EmptyView() }
+                }
             }
             .modifier(LeafBlockRowChrome(margin: typography.pageMargin))
 
@@ -253,12 +269,17 @@ struct StillPage: View {
         .modifier(ReaderRenderingEnvironment(
             theme: look.theme, fontScale: page.settings.fontScale, typography: typography))
         .tint(look.accent)
+        .environment(\.leafPaper, look.paper)
+        .environment(\.asksTheWeb, false)
         .environment(\.colorScheme, look.isDark ? .dark : .light)
         .transaction { $0.animation = nil }
     }
 
-    private func callbacks(_ block: EditableBlock) -> BlockCallbacks {
+    private func callbacks(_ block: EditableBlock, isFolded: Bool) -> BlockCallbacks {
         var callbacks = BlockCallbacks.inert
+        callbacks.isReadOnly = page.isLocked
+        callbacks.isFolded = isFolded
+        callbacks.loadSection = { [api, leaf = page.id] in LeafSection.read($0, shownIn: leaf, api: api) }
         callbacks.accentColor = look.accent
         callbacks.themeForegroundColor = look.ink
         callbacks.effectiveTextDirection = block.textDirection ?? page.direction

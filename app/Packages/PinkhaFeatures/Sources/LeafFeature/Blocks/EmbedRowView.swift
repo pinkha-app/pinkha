@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaCore
+import PinkhaFFI
 import PinkhaDesignSystem
 
 // ── Embed row ────────────────────────────────────────────────────────────────
@@ -9,7 +10,8 @@ import PinkhaDesignSystem
 //
 //   • `pinkha://leaf/{uuid}` → resolves the target leaf via the
 //     `BlockCallbacks.resolveChildLeaf` closure (same path used by the
-//     Page-block row) and shows the doc's title + icon instantly.
+//     Page-block row) and shows the doc's title + icon instantly. With a
+//     place (`#Heading`, `#^block`), what is there is shown: `LeafSectionCard`.
 //   • Any `http(s)://` URL → asynchronously fetches OpenGraph tags
 //     via `EmbedMetadataStore`. Falls back to host + URL while
 //     loading or when the fetch fails.
@@ -23,15 +25,19 @@ public struct EmbedRowView: View {
     @State private var external: EmbedMetadata?
     @State private var loadedImage: UIImage?
     @Environment(AppSettings.self) private var settings
+    @Environment(\.asksTheWeb) private var asksTheWeb
 
     /// Only `http(s)` embeds are ever handed to `UIApplication.open`.
     private var openableURL: URL? { safeExternalEmbedURL(url) }
 
     public var body: some View {
         Group {
-            if let parsed = URL(string: url),
-               parsed.scheme == "pinkha", parsed.host == "leaf" {
-                internalCard(leafId: String(parsed.path.dropFirst()))
+            if let link = leafLink(url: url) {
+                if let leafId = link.leafId, link.place == nil {
+                    internalCard(leafId: leafId)
+                } else {
+                    LeafSectionCard(url: url, cb: cb)
+                }
             } else {
                 externalCard
             }
@@ -123,9 +129,9 @@ public struct EmbedRowView: View {
                         // back a 32 px PNG keyed on host; instant fall-
                         // back to a globe glyph when network is down.
                         if let favicon = faviconURL {
-                            AsyncImage(url: favicon) { phase in
+                            WebPicture(address: favicon) { phase in
                                 switch phase {
-                                case .success(let image):
+                                case .shown(let image):
                                     image.resizable().scaledToFit()
                                 default:
                                     Image(systemName: "globe")
@@ -187,15 +193,15 @@ public struct EmbedRowView: View {
         // has asked it not to.
         guard settings.linkPreviewsEnabled else { return }
         guard external == nil, let parsed = openableURL else { return }
-        let metadata = await EmbedMetadataStore.shared.metadata(for: parsed)
+        let metadata = asksTheWeb
+            ? await EmbedMetadataStore.shared.metadata(for: parsed)
+            : await EmbedMetadataStore.shared.known(parsed)
         await MainActor.run { self.external = metadata }
         if let imageURL = metadata?.imageURL {
             // Image loading runs after the meta fetch so the card text
             // shows up first — perceived speed.
-            if let (data, _) = try? await URLSession.shared.data(from: imageURL),
-               let img = UIImage(data: data) {
-                await MainActor.run { self.loadedImage = img }
-            }
+            loadedImage = asksTheWeb
+                ? await WebPictures.shared.load(imageURL) : WebPictures.shared.known(imageURL)
         }
     }
 }

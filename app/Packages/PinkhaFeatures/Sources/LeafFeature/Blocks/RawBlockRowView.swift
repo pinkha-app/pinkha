@@ -11,6 +11,9 @@ import PinkhaFFI
 struct RawBlockRowView: View {
     let markdown: String
     let cb: BlockCallbacks
+    @Environment(\.readerFontScale) private var fontScale
+
+    private var ink: Color { cb.themeForegroundColor ?? .primary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -20,13 +23,12 @@ struct RawBlockRowView: View {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
                     .accessibilityHidden(true)
             }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .textCase(.uppercase)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ink)
 
             Text(verbatim: markdown)
-                .font(.system(.footnote, design: .monospaced))
-                .foregroundStyle(cb.themeForegroundColor ?? Color.primary)
+                .font(.system(size: UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale, design: .monospaced))
+                .foregroundStyle(ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,8 +61,8 @@ struct UnknownBlockRowView: View {
                 Text("This block needs a newer version of Pinkha.")
             }
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.body)
+        .foregroundStyle(.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(

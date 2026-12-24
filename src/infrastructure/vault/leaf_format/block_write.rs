@@ -8,14 +8,31 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use crate::domain::leaf::{Block, BlockContent, ImageWidth, InlineStyle, InlineText};
+use std::num::NonZeroU32;
+
+use crate::domain::aside;
+use crate::domain::callout::CalloutFold;
+use crate::domain::leaf::{
+    Block, BlockContent, ImageWidth, InlineStyle, InlineText, is_web_address, list_numbers,
+};
+use crate::domain::math;
+use crate::domain::place::LeafLink;
+use crate::domain::task;
 use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
 
-use super::inline_write::{alias_is_safe, link_destination, write_inline};
+use super::block_parse::image_extension;
+use super::block_parse::is_icon;
+use super::block_parse::is_pdf;
+use super::inline_parse::lone_image;
+use super::inline_write::{
+    Style, alias_is_safe, link_destination, normalize, starts_entity, wikilink_target, write_cell,
+    write_inline,
+};
 use super::markers::write_marker;
-use super::{ASSETS_DIR, Separation, VaultLinks, colors, leaf_link_id};
+use super::tables::table_lines;
+use super::{ASSETS_DIR, Separation, VaultLinks, colors};
 
 pub(crate) struct Env<'a> {
     pub links: &'a dyn VaultLinks,
@@ -29,46 +46,105 @@ pub(crate) const CHILDREN_CLOSE: &str = "<!-- /pinkha:children -->";
 /// The text of the link that closes a verse callout (O4-B).
 pub(crate) const VERSE_LINK_TEXT: &str = "Lire sur ontbible.com";
 
-/// One top-level block, its lines joined, no final newline. `ordinal` is its
-/// number when it is a numbered item (1 for the first of a run).
-pub(crate) fn encode_top_level(block: &Block, ordinal: usize, env: &Env<'_>) -> String {
-    encode_block(block, ordinal, env).join("\n")
+/// How a list item is marked: its bullet, or its number and the delimiter
+/// after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Mark {
+    pub bullet: char,
+    pub number: u32,
+    pub delimiter: char,
+}
+
+impl Default for Mark {
+    fn default() -> Self {
+        Self {
+            bullet: '-',
+            number: 0,
+            delimiter: '.',
+        }
+    }
+}
+
+impl Mark {
+    /// The mark of `block`, which shows `number`. `previous` is the mark of
+    /// the item before it in the same run, `typed` the one the block had in
+    /// the file. A list that starts right after another one takes the other
+    /// delimiter: that is what tells them apart in Markdown.
+    pub(crate) fn after(
+        previous: Option<Mark>,
+        typed: Option<Mark>,
+        block: &Block,
+        number: u32,
+    ) -> Self {
+        let mark = previous.or(typed).unwrap_or_default();
+        let splits = previous.is_some_and(|p| p.number_is_set()) && block.list_start.is_some();
+        Self {
+            bullet: mark.bullet,
+            number,
+            delimiter: match (splits, mark.delimiter) {
+                (true, '.') => ')',
+                (true, _) => '.',
+                (false, delimiter) => delimiter,
+            },
+        }
+    }
+
+    fn number_is_set(self) -> bool {
+        self.number != NOT_NUMBERED
+    }
+}
+
+/// [`Mark::number`] of a block that has none.
+pub(crate) const NOT_NUMBERED: u32 = u32::MAX;
+
+/// One top-level block, its lines joined, no final newline.
+pub(crate) fn encode_top_level(block: &Block, mark: Mark, env: &Env<'_>) -> String {
+    encode_block(block, mark, env).join("\n")
+}
+
+/// The mark number of each sibling: [`list_numbers`], with no number at all
+/// told apart from 0.
+pub(crate) fn mark_numbers(blocks: &[Block]) -> Vec<u32> {
+    list_numbers(blocks)
+        .into_iter()
+        .zip(blocks)
+        .map(|(number, block)| match block.content {
+            BlockContent::NumberedListItem(_) => number,
+            _ => NOT_NUMBERED,
+        })
+        .collect()
 }
 
 /// Siblings, separated as § 6.1 says, numbered items counted per run.
-fn encode_siblings(blocks: &[Block], env: &Env<'_>) -> Vec<String> {
+pub(crate) fn encode_siblings(blocks: &[Block], env: &Env<'_>) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut previous: Option<Separation> = None;
-    let mut ordinal = 0;
-    for block in blocks {
+    let mut previous: Option<(Separation, Mark)> = None;
+    for (block, number) in blocks.iter().zip(mark_numbers(blocks)) {
         let separation = Separation::of(&block.content);
-        ordinal = next_ordinal(previous, ordinal, separation);
-        if let Some(previous) = previous
-            && Separation::between(previous, separation) == "\n\n"
+        let mark = Mark::after(
+            previous
+                .filter(|(before, _)| *before == separation)
+                .map(|(_, mark)| mark),
+            None,
+            block,
+            number,
+        );
+        if let Some((before, _)) = previous
+            && Separation::between(before, separation) == "\n\n"
         {
             lines.push(String::new());
         }
-        lines.extend(encode_block(block, ordinal, env));
-        previous = Some(separation);
+        lines.extend(encode_block(block, mark, env));
+        previous = Some((separation, mark));
     }
     lines
 }
 
-/// The number of a numbered item: one more than the item before it in the
-/// same run, 1 when it starts a run.
-pub(crate) fn next_ordinal(previous: Option<Separation>, ordinal: usize, now: Separation) -> usize {
-    match (previous, now) {
-        (Some(Separation::Numbered), Separation::Numbered) => ordinal + 1,
-        (_, Separation::Numbered) => 1,
-        _ => 0,
-    }
-}
-
-fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
+fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
     let reference = env.refs.get(&block.id);
     let mut lines = Vec::new();
     let attributes = block_attributes(block);
-    let is_list = Separation::of(&block.content) != Separation::Other;
+    let is_list = is_list_item(&block.content);
     if !is_list && let Some(marker) = &attributes {
         lines.push(marker.clone());
     }
@@ -79,6 +155,7 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
                 text.push("&nbsp;".to_string());
             } else if let [only] = text.as_mut_slice() {
                 keep_paragraph_apart_from_subpage(only, runs, env);
+                keep_paragraph_apart_from_picture(only);
             }
             append_inline_reference(&mut text, reference);
             lines.extend(text);
@@ -94,18 +171,45 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
             append_inline_reference(&mut text, reference);
             lines.extend(text);
         }
+        BlockContent::Callout { kind, title, fold } => {
+            let mark = match fold {
+                CalloutFold::Fixed => "",
+                CalloutFold::Open => "+",
+                CalloutFold::Closed => "-",
+            };
+            let title = protect_edges(&write_inline(title, env.links).replace('\n', "<br>"));
+            // `[!note] 💡` is a callout of Pinkha's own (N18).
+            let kind = match kind.as_str() {
+                "note" if is_icon(&title) => "NOTE",
+                kind => kind,
+            };
+            let mut inner = vec![
+                format!("[!{kind}]{mark} {title}")
+                    .trim_end_matches([' ', '\t'])
+                    .to_string(),
+            ];
+            inner.extend(encode_siblings(&block.children, env));
+            lines.extend(quoted(inner));
+            append_own_line_reference(&mut lines, reference);
+            return lines;
+        }
         BlockContent::Quote { icon, text } => {
             let mut inner = Vec::new();
             if let Some(icon) = icon.as_deref().filter(|i| !i.is_empty()) {
                 inner.push(format!("[!note] {icon}"));
             }
             let mut body = paragraph(text, env);
-            if body.is_empty() {
+            // A quote that is a list, a heading, another quote… has no text
+            // of its own: its first line is theirs.
+            if body.is_empty() && !block.children.first().is_some_and(opens_on_its_own) {
                 body.push("&nbsp;".to_string());
             }
+            let has_text = !body.is_empty();
             inner.extend(body);
             if !block.children.is_empty() {
-                inner.push(String::new());
+                if has_text {
+                    inner.push(String::new());
+                }
                 inner.extend(encode_siblings(&block.children, env));
             }
             lines.extend(quoted(inner));
@@ -113,15 +217,23 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
             return lines;
         }
         BlockContent::Divider => lines.push("---".to_string()),
-        BlockContent::Todo { text, done } => {
-            let marker = if *done { "- [x]" } else { "- [ ]" };
-            return list_item(marker, text, block, attributes, reference, env);
+        BlockContent::Todo { text, .. } => {
+            let state = block.task_state().unwrap_or(task::OPEN);
+            let marker = format!("{} [{state}]", mark.bullet);
+            return list_item(&marker, text, block, attributes, reference, env);
         }
         BlockContent::BulletedListItem(text) => {
-            return list_item("-", text, block, attributes, reference, env);
+            return list_item(
+                &mark.bullet.to_string(),
+                text,
+                block,
+                attributes,
+                reference,
+                env,
+            );
         }
         BlockContent::NumberedListItem(text) => {
-            let marker = format!("{}.", ordinal.max(1));
+            let marker = format!("{}{}", mark.number, mark.delimiter);
             return list_item(&marker, text, block, attributes, reference, env);
         }
         BlockContent::Code { language, text } => lines.extend(fenced(language, text)),
@@ -135,11 +247,33 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
             _ => write_marker("leaf", &[("id", &id.to_string())]),
         }),
         BlockContent::Embed { url } => lines.push(embed(url, env)),
+        BlockContent::Pdf { file, page, height } => lines.push(pdf(file, *page, *height)),
         BlockContent::Image {
             file,
             caption,
             width,
         } => {
+            if is_web_address(file) || !can_be_embedded(file) {
+                // On the web, or named as `![[…]]` cannot: Markdown's own form.
+                let size = match width {
+                    ImageWidth::Full => String::new(),
+                    sized => format!("|{}", sized.pixels()),
+                };
+                // Words alone describe the picture; anything richer goes
+                // under it, as for a picture of the vault.
+                let is_plain = normalize(caption)
+                    .iter()
+                    .all(|(text, style)| *style == Style::default() && !text.contains('\n'));
+                let (description, below) = if is_plain {
+                    (write_inline(caption, env.links), Vec::new())
+                } else {
+                    (String::new(), paragraph(caption, env))
+                };
+                lines.push(format!("![{description}{size}]({})", bare_address(file)));
+                lines.extend(below);
+                append_own_line_reference(&mut lines, reference);
+                return with_children(lines, block, env);
+            }
             let path = if file.contains('/') {
                 file.clone()
             } else {
@@ -155,6 +289,28 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
         BlockContent::Verse { reference, passage } => {
             lines.extend(quoted(verse(reference, passage.as_ref(), env)));
         }
+        BlockContent::Footnote { label, text } => {
+            let marker = format!("[^{label}]:");
+            lines.extend(contained(&marker, "\t", text, block, None, reference, env));
+            return lines;
+        }
+        BlockContent::Table(table) => lines.extend(table_lines(table, |cell| {
+            protect_edges(&write_cell(cell, env.links).replace('\n', "<br>"))
+        })),
+        BlockContent::Math { tex } => {
+            lines.push("$$".to_string());
+            if !tex.is_empty() {
+                lines.extend(math::block_source(tex).split('\n').map(str::to_string));
+            }
+            lines.push("$$".to_string());
+        }
+        BlockContent::Comment { text } => {
+            lines.push("%%".to_string());
+            if !text.is_empty() {
+                lines.extend(aside::block_source(text).split('\n').map(str::to_string));
+            }
+            lines.push("%%".to_string());
+        }
         BlockContent::Raw { markdown } => lines.extend(markdown.split('\n').map(str::to_string)),
     }
     let inline_reference = matches!(
@@ -164,6 +320,10 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
     if !inline_reference {
         append_own_line_reference(&mut lines, reference);
     }
+    with_children(lines, block, env)
+}
+
+fn with_children(mut lines: Vec<String>, block: &Block, env: &Env<'_>) -> Vec<String> {
     if !block.children.is_empty() {
         lines.push(String::new());
         lines.push(write_marker("children", &[]));
@@ -173,6 +333,30 @@ fn encode_block(block: &Block, ordinal: usize, env: &Env<'_>) -> Vec<String> {
         lines.push(CHILDREN_CLOSE.to_string());
     }
     lines
+}
+
+/// Whether `![[file]]` reads back as this file.
+fn can_be_embedded(file: &str) -> bool {
+    image_extension(file) && !file.contains(['|', '[', ']', '#', '^', '\n'])
+}
+
+/// An address no `<…>` has to hold: those are for a paragraph that is only a
+/// picture ([`lone_image`]).
+fn bare_address(address: &str) -> String {
+    let address = if is_web_address(address) {
+        address.to_string()
+    } else {
+        address.replace('%', "%25")
+    };
+    address
+        .chars()
+        .map(|c| match c {
+            ' ' | '(' | ')' | '<' | '>' | '\\' => format!("%{:02X}", u32::from(c)),
+            c if c.is_control() => format!("%{:02X}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect::<String>()
+        .replace('&', "&amp;")
 }
 
 /// `color`, `background`, `dir` — only those set (§ 6.5).
@@ -226,7 +410,9 @@ pub(crate) fn protect_line(line: &str) -> String {
         return "<br>".to_string();
     }
     let mut out = protect_edges(line);
-    if out.starts_with(['-', '+', '=']) {
+    // `===` under a text would make a heading of it.
+    let is_underline = out.starts_with('=') && out.chars().all(|c| c == '=');
+    if out.starts_with(['-', '+']) || is_underline {
         out.insert(0, '\\');
     } else {
         let digits = out.chars().take_while(char::is_ascii_digit).count();
@@ -274,6 +460,22 @@ fn keep_paragraph_apart_from_subpage(line: &mut String, runs: &[InlineText], env
     *line = protect_line(&write_inline(runs, &links));
 }
 
+/// A paragraph that is only a picture would read back as an image block: its
+/// address goes in `<…>`, which an image block never writes.
+fn keep_paragraph_apart_from_picture(line: &mut String) {
+    let Some((_, address)) = lone_image(line) else {
+        return;
+    };
+    let written = link_destination(&address).chars().count();
+    let escaped = address.matches(['[', ']', '`']).count();
+    // `(address)` ends the line.
+    let from_end = written + escaped + 1;
+    if let Some((start, _)) = line.char_indices().rev().nth(from_end - 1) {
+        line.insert(start, '<');
+        line.insert(line.len() - 1, '>');
+    }
+}
+
 /// The vault's links, with titles no text equals: a link to a leaf is then
 /// never a bare `[[Name]]`.
 struct NoBareWikilinks<'a>(&'a dyn VaultLinks);
@@ -316,8 +518,35 @@ fn quoted(lines: Vec<String>) -> Vec<String> {
         .collect()
 }
 
+fn is_list_item(content: &BlockContent) -> bool {
+    !matches!(
+        Separation::of(content),
+        Separation::Other | Separation::Footnote
+    )
+}
+
 fn list_item(
     marker: &str,
+    text: &[InlineText],
+    block: &Block,
+    attributes: Option<String>,
+    reference: Option<&String>,
+    env: &Env<'_>,
+) -> Vec<String> {
+    // Past the marker: a tab reaches the fourth column, and a number of three
+    // digits goes further.
+    let indent = match marker.split(' ').next().map_or(1, str::len) + 1 {
+        ..=4 => "\t".to_string(),
+        wide => " ".repeat(wide),
+    };
+    contained(marker, &indent, text, block, attributes, reference, env)
+}
+
+/// A block that holds others: its marker and its text, then its children,
+/// indented by `indent`.
+fn contained(
+    marker: &str,
+    indent: &str,
     text: &[InlineText],
     block: &Block,
     attributes: Option<String>,
@@ -330,6 +559,15 @@ fn list_item(
         Some((first, rest)) => {
             lines.push(format!("{marker} {first}"));
             lines.extend(rest.iter().map(|line| format!("\t{line}")));
+        }
+        // Nothing past a blank line belongs to an item whose own line is
+        // empty: what only a blank line can introduce needs a line above it.
+        None if block
+            .children
+            .first()
+            .is_some_and(|c| needs_blank_line(c) && !opens_on_its_own(c)) =>
+        {
+            lines.push(format!("{marker} &nbsp;"));
         }
         None => lines.push(marker.to_string()),
     }
@@ -344,18 +582,73 @@ fn list_item(
         }
     }
     if let Some(first_child) = block.children.first() {
-        if Separation::of(&first_child.content) == Separation::Other {
+        // Its text, or a block marker or an id in the place of one.
+        let has_text = lines.len() > 1 || lines[0] != marker;
+        if needs_blank_line(first_child) && (has_text || !opens_on_its_own(first_child)) {
             lines.push(String::new());
         }
         for line in encode_siblings(&block.children, env) {
             lines.push(if line.is_empty() {
                 line
             } else {
-                format!("\t{line}")
+                format!("{indent}{line}")
             });
         }
     }
     lines
+}
+
+/// Whether a blank line keeps a first child apart from the text above it:
+/// anything but a list item, and the items a text would swallow — an empty
+/// one, or a list that starts at another number than 1.
+fn needs_blank_line(first_child: &Block) -> bool {
+    match &first_child.content {
+        BlockContent::BulletedListItem(text) => is_blank_text(text),
+        BlockContent::NumberedListItem(text) => {
+            is_blank_text(text) || first_child.list_start.is_some_and(|start| start != 1)
+        }
+        BlockContent::Todo { .. } => false,
+        _ => true,
+    }
+}
+
+fn is_blank_text(runs: &[InlineText]) -> bool {
+    runs.iter().all(|run| run.content.is_empty())
+}
+
+/// Whether a block standing first in a quote or an item is seen as that
+/// block, and not as the text of its container.
+fn opens_on_its_own(block: &Block) -> bool {
+    (is_list_item(&block.content) || block_attributes(block).is_none())
+        && matches!(
+            block.content,
+            BlockContent::Heading { .. }
+                | BlockContent::Quote { .. }
+                | BlockContent::Callout { .. }
+                | BlockContent::Divider
+                | BlockContent::Todo { .. }
+                | BlockContent::BulletedListItem(_)
+                | BlockContent::NumberedListItem(_)
+                | BlockContent::Code { .. }
+                | BlockContent::Table(_)
+                | BlockContent::Math { .. }
+                | BlockContent::Comment { .. }
+                | BlockContent::Footnote { .. }
+        )
+}
+
+/// A language as an info string, where escapes and entities are read.
+fn info_string(language: &str) -> String {
+    let mut out = String::new();
+    for (at, c) in language.char_indices() {
+        let next = language[at + c.len_utf8()..].chars().next();
+        match c {
+            '\\' if next.is_some_and(|n| n.is_ascii_punctuation()) => out.push_str("\\\\"),
+            '&' if starts_entity(&language[at..]) => out.push_str("&amp;"),
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 fn fenced(language: &str, text: &str) -> Vec<String> {
@@ -366,7 +659,7 @@ fn fenced(language: &str, text: &str) -> Vec<String> {
         .max()
         .unwrap_or(0);
     let fence: String = std::iter::repeat_n(fence_char, (longest + 1).max(3)).collect();
-    let mut lines = vec![format!("{fence}{language}")];
+    let mut lines = vec![format!("{fence}{}", info_string(language))];
     if !text.is_empty() {
         lines.extend(text.split('\n').map(str::to_string));
     }
@@ -391,13 +684,51 @@ pub(crate) fn is_autolink(url: &str) -> bool {
 }
 
 fn embed(url: &str, env: &Env<'_>) -> String {
-    if let Some(target) = leaf_link_id(url).and_then(|id| env.links.leaf_target(id)) {
-        return format!("![[{}]]", target.path);
+    if let Some(link) = LeafLink::parse(url)
+        && let Some(target) = embedded_leaf(&link, env)
+    {
+        return format!("![[{target}]]");
     }
     if is_autolink(url) {
         return format!("<{url}>");
     }
     write_marker("embed", &[("url", url)])
+}
+
+fn embedded_leaf(link: &LeafLink, env: &Env<'_>) -> Option<String> {
+    let path = match link.leaf {
+        Some(id) => env.links.leaf_target(id)?.path,
+        None => String::new(),
+    };
+    wikilink_target(&path, link.place.as_deref())
+}
+
+/// A name no wikilink can hold is kept by a marker.
+fn pdf(file: &str, page: Option<NonZeroU32>, height: Option<NonZeroU32>) -> String {
+    let settings: Vec<(&str, String)> = [("page", page), ("height", height)]
+        .into_iter()
+        .filter_map(|(name, value)| Some((name, value?.to_string())))
+        .collect();
+    if !is_pdf(file) || file.contains(['|', '[', ']', '#', '^', '\n']) {
+        let mut attributes = vec![("file", file)];
+        attributes.extend(settings.iter().map(|(name, value)| (*name, value.as_str())));
+        return write_marker("pdf", &attributes);
+    }
+    let path = if file.contains('/') {
+        file.to_string()
+    } else {
+        format!("{ASSETS_DIR}/{file}")
+    };
+    let settings: Vec<String> = settings
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    let settings = if settings.is_empty() {
+        String::new()
+    } else {
+        format!("#{}", settings.join("&"))
+    };
+    format!("![[{path}{settings}]]")
 }
 
 fn verse(reference: &str, passage: Option<&VersePassage>, env: &Env<'_>) -> Vec<String> {

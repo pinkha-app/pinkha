@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::application::repository::LeafRepository;
-use crate::domain::leaf::{Block, BlockContent, InlineText};
+use crate::domain::leaf::{Block, BlockContent};
 use crate::extractors::ExtractorError;
 use crate::extractors::notion::diagnostics;
 
@@ -223,32 +223,13 @@ fn rewrite_block_links(
     }
 }
 
-/// Walks the inline-bearing variants of `BlockContent` and rewrites their
-/// link styles. Variants without inline text (`Divider`, `Breadcrumb`,
-/// `Book`, `Code`) are no-ops.
+/// Rewrites the link styles of every rich text of a block.
 fn rewrite_inlines_in_content(
     content: &mut crate::domain::leaf::BlockContent,
     notion_to_pinkha: &HashMap<String, Uuid>,
     rewrote: &mut bool,
 ) {
-    let inlines: Option<&mut Vec<InlineText>> = match content {
-        BlockContent::Text(t) => Some(t),
-        BlockContent::Heading { text, .. } => Some(text),
-        BlockContent::Quote { text, .. } => Some(text),
-        BlockContent::Todo { text, .. } => Some(text),
-        BlockContent::BulletedListItem(t) => Some(t),
-        BlockContent::NumberedListItem(t) => Some(t),
-        BlockContent::Image { caption, .. } => Some(caption),
-        BlockContent::Divider
-        | BlockContent::Breadcrumb
-        | BlockContent::Book { .. }
-        | BlockContent::Code { .. }
-        | BlockContent::Leaf { .. }
-        | BlockContent::Embed { .. }
-        | BlockContent::Verse { .. }
-        | BlockContent::Raw { .. } => None,
-    };
-    if let Some(spans) = inlines {
+    for spans in content.rich_texts_mut() {
         for span in spans.iter_mut() {
             for style in span.styles.iter_mut() {
                 if let chaqaq::InlineStyle::Link(url) = style

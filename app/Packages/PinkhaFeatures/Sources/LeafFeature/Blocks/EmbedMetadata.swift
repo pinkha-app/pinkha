@@ -59,6 +59,9 @@ public actor EmbedMetadataStore {
         return result
     }
 
+    /// Never asks the web.
+    func known(_ url: URL) -> EmbedMetadata? { cache[url] }
+
     func purge() { cache.removeAll() }
 
     /// One-shot HTTP GET → HTML → OG tag scrape. Bounded request so a
