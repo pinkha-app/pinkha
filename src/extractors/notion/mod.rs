@@ -25,6 +25,7 @@ use std::sync::Mutex;
 
 use futures_util::{StreamExt, stream};
 
+use crate::domain::table::Cell;
 use uuid::Uuid;
 
 use crate::application::book_repository::BookRepository;
@@ -47,7 +48,8 @@ const IMPORT_CONCURRENCY: usize = 3;
 
 use self::client::NotionClient;
 use self::mapper::{
-    extract_book_id, map_block, map_block_color, map_property_type, map_property_value,
+    extract_book_id, map_block, map_block_color, map_property_type, map_property_value, table_rows,
+    with_table_rows,
 };
 use self::schema::NotionPagePropValue;
 
@@ -981,6 +983,22 @@ async fn fetch_and_add_blocks(
     Ok((count, skipped, child_leaves))
 }
 
+async fn fetch_table_rows(
+    client: &NotionClient,
+    table_id: &str,
+) -> Result<Vec<Vec<Cell>>, ExtractorError> {
+    let mut rows = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let page = client.get_page_blocks(table_id, cursor.as_deref()).await?;
+        rows.extend(table_rows(&page.results));
+        if !page.has_more {
+            return Ok(rows);
+        }
+        cursor = page.next_cursor;
+    }
+}
+
 /// Recursively fetches all blocks for a given parent ID (page or block).
 ///
 /// `owning_leaf_id` is the pinkha leaf these blocks belong to — used as
@@ -1046,7 +1064,18 @@ async fn fetch_blocks_recursive(
                     color: None,
                     background_color: None,
                     text_direction: None,
+                    list_start: None,
+                    task_mark: None,
                 });
+                continue;
+            }
+
+            // A table's children are its rows, not blocks inside it.
+            if notion_block.type_ == "table" {
+                let rows = fetch_table_rows(client, &notion_block.id).await?;
+                if let Some(table) = with_table_rows(notion_block, rows) {
+                    root_blocks.push(Block::new(BlockContent::Table(table)));
+                }
                 continue;
             }
 
@@ -1081,6 +1110,8 @@ async fn fetch_blocks_recursive(
                         color: map_block_color(notion_block),
                         background_color: None,
                         text_direction: None,
+                        list_start: None,
+                        task_mark: None,
                     });
                 }
                 None => {

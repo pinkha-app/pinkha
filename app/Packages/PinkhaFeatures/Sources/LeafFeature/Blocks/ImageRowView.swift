@@ -74,7 +74,9 @@ struct ImageRowView: View {
 
     @ViewBuilder
     private var picture: some View {
-        if let sizing, !missing {
+        if let address = Self.webAddress(file) {
+            webPicture(address)
+        } else if let sizing, !missing {
             ImageFrame(sizing: sizing, width: draggedWidth ?? width) {
                 if let image {
                     Image(uiImage: image)
@@ -101,6 +103,40 @@ struct ImageRowView: View {
                 .frame(maxWidth: .infinity, minHeight: 80)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
         }
+    }
+
+    /// A picture on the web, as a Markdown note from elsewhere may hold. It is
+    /// kept in memory only, never copied into the library.
+    static func webAddress(_ file: String) -> URL? {
+        guard let url = URL(string: file), let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return url
+    }
+
+    private func webPicture(_ address: URL) -> some View {
+        WebPicture(address: address) { phase in
+            switch phase {
+            case .shown(let picture):
+                picture.resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityLabel(block.content.plainText.isEmpty ? Text("Image") : Text(block.content.plainText))
+            case .failed:
+                Label("Picture not loaded: \(address.host() ?? file)", systemImage: "wifi.exclamationmark")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
+            case .withheld:
+                Label(address.host() ?? file, systemImage: "photo")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
+            case .waiting:
+                ProgressView().frame(maxWidth: .infinity, minHeight: 80)
+            }
+        }
+        .frame(width: columnWidth > 0 ? columnWidth * width.fraction : nil)
     }
 
     // ── Resizing ─────────────────────────────────────────────────────────
@@ -225,8 +261,7 @@ extension ImageWidthFfi {
 
 // ── Full-screen viewer ────────────────────────────────────────────────────────
 
-/// The original image, pinch- and double-tap-zoomable. UIScrollView does the
-/// zoom: SwiftUI's MagnifyGesture has no bounded, bouncing zoom of its own.
+/// The original image, on black.
 struct ImageViewer: View {
     let file: String
     let onClose: () -> Void
@@ -236,7 +271,13 @@ struct ImageViewer: View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
             if let image {
-                ZoomableImage(image: image).ignoresSafeArea()
+                Zoomable(maximumZoom: 5) {
+                    let view = UIImageView(image: image)
+                    view.contentMode = .scaleAspectFit
+                    view.accessibilityIgnoresInvertColors = true
+                    return view
+                }
+                .ignoresSafeArea()
             } else {
                 ProgressView().tint(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -256,56 +297,6 @@ struct ImageViewer: View {
                 // Bounded so a panorama does not decode to hundreds of MB.
                 ImageStorage.thumbnail(for: file, maxPixelSize: 4096)
             }.value
-        }
-    }
-}
-
-private struct ZoomableImage: UIViewRepresentable {
-    let image: UIImage
-
-    func makeUIView(context: Context) -> UIScrollView {
-        let scroll = UIScrollView()
-        scroll.backgroundColor = .clear
-        scroll.minimumZoomScale = 1
-        scroll.maximumZoomScale = 5
-        scroll.showsHorizontalScrollIndicator = false
-        scroll.showsVerticalScrollIndicator = false
-        scroll.delegate = context.coordinator
-        let view = UIImageView(image: image)
-        view.contentMode = .scaleAspectFit
-        view.isUserInteractionEnabled = true
-        view.accessibilityIgnoresInvertColors = true
-        scroll.addSubview(view)
-        context.coordinator.imageView = view
-        let doubleTap = UITapGestureRecognizer(target: context.coordinator,
-                                               action: #selector(Coordinator.doubleTapped(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        scroll.addGestureRecognizer(doubleTap)
-        return scroll
-    }
-
-    func updateUIView(_ scroll: UIScrollView, context: Context) {
-        context.coordinator.imageView?.frame = scroll.bounds
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    final class Coordinator: NSObject, UIScrollViewDelegate {
-        weak var imageView: UIImageView?
-
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
-
-        @objc func doubleTapped(_ recognizer: UITapGestureRecognizer) {
-            guard let scroll = recognizer.view as? UIScrollView else { return }
-            if scroll.zoomScale > 1 {
-                scroll.setZoomScale(1, animated: true)
-            } else {
-                let point = recognizer.location(in: imageView)
-                let size = CGSize(width: scroll.bounds.width / 2.5, height: scroll.bounds.height / 2.5)
-                scroll.zoom(to: CGRect(origin: CGPoint(x: point.x - size.width / 2,
-                                                       y: point.y - size.height / 2),
-                                       size: size), animated: true)
-            }
         }
     }
 }

@@ -70,6 +70,30 @@ struct AttributedRoundTripTests {
         }
     }
 
+    @Test func codeRoundTripsWithItsOtherStyles() {
+        let spans = [
+            InlineTextFfi(content: "run ", styles: []),
+            InlineTextFfi(content: "cargo test", styles: [.bold, .color("rouge"), .code]),
+            InlineTextFfi(content: "#tag", styles: [.raw]),
+        ]
+        #expect(attributedToSpans(spansToAttributed(spans, police: font), police: font) == spans)
+    }
+
+    @Test func codeIsMonospacedAtTheSizeOfTheTextAroundIt() throws {
+        let attr = spansToAttributed([InlineTextFfi(content: "x", styles: [.code])], police: font)
+        let shown = try #require(attr.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        #expect(shown.fontDescriptor.symbolicTraits.contains(.traitMonoSpace))
+        #expect(shown.pointSize == font.pointSize)
+        #expect(attr.attribute(.backgroundColor, at: 0, effectiveRange: nil) != nil)
+    }
+
+    @Test func aMonospacedRunFromAnotherAppIsCodeExceptInACodeBlock() {
+        let mono = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let pasted = NSAttributedString(string: "x", attributes: [.font: mono])
+        #expect(attributedToSpans(pasted, police: font).first?.styles == [.code])
+        #expect(attributedToSpans(pasted, police: mono).first?.styles == [])
+    }
+
     @Test func combinedBoldItalicRoundTrips() {
         let spans = [InlineTextFfi(content: "x", styles: [.bold, .italic])]
         let back = attributedToSpans(spansToAttributed(spans, police: font), police: font)
@@ -82,7 +106,7 @@ struct AttributedRoundTripTests {
 /// Reduces `InlineStyleFfi` to a simple Hashable identifier for tests
 /// (the real type is not Hashable because of its associated-value cases).
 private enum StyleKey: Hashable {
-    case bold, italic, underline, strikethrough, color(String), link(String), raw, unknown(JSONValueFfi)
+    case bold, italic, underline, strikethrough, color(String), link(String), raw, code, math, comment, note, image(String), title(String), footnote(String), highlight(String), unknown(JSONValueFfi)
     static func from(_ s: InlineStyleFfi) -> StyleKey {
         switch s {
         case .bold:           return .bold
@@ -92,6 +116,14 @@ private enum StyleKey: Hashable {
         case .color(let n):   return .color(n)
         case .link(let u):    return .link(u)
         case .raw:            return .raw
+        case .code:           return .code
+        case .math:           return .math
+        case .comment:        return .comment
+        case .note:           return .note
+        case .image(let u):   return .image(u)
+        case .title(let t):   return .title(t)
+        case .footnote(let l): return .footnote(l)
+        case .highlight(let n): return .highlight(n)
         case .unknown(let j): return .unknown(j)
         }
     }

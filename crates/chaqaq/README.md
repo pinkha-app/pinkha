@@ -13,7 +13,7 @@ Inline styles · Unicode-safe cursor & selection · Undo/redo · Markdown parser
 - **`RichText`** — in-memory flat string + style spans; all indices are char positions (not byte offsets) — safe with multi-byte Unicode
 - **`EditorState`** — cursor, selection, `insert`, `delete_before/after`, `move_left/right`, `toggle_style`
 - **`History`** — undo/redo via the Command pattern, configurable capacity (default 1 000 levels)
-- **`parse_inline`** — markdown shorthand parser: `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, and combinations. Only complete markup is consumed: any other bracket, brace or marker stays in the text
+- **`parse_inline`** — markdown shorthand parser: `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, `` `code` ``, and combinations. Only complete markup is consumed: any other bracket, brace or marker stays in the text
 
 ## Quick start
 
@@ -53,6 +53,7 @@ let inlines: Vec<_> = Vec::from(&editor.text);
 | `~~strike~~` | Strikethrough |
 | `{red:text}` | Color("red") |
 | `[label](url)` | Link(url) |
+| `` `code` `` | Code — its content is read verbatim |
 | `**_bold italic_**` | Bold + Italic |
 
 ## License

@@ -1,5 +1,6 @@
 use crate::application::error::PinkhaError;
 use crate::domain::leaf::{Leaf, LeafMeta};
+use crate::domain::tag;
 use uuid::Uuid;
 
 /// Persistence contract for leaves.
@@ -34,6 +35,15 @@ pub trait LeafRepository: Send + Sync {
 
     /// Lists metadata for leaves in a specific shelf (None = root-level only).
     fn list_by_shelf(&self, shelf_id: Option<Uuid>) -> Result<Vec<LeafMeta>, PinkhaError>;
+
+    /// The tags of each live leaf: those of its text, and those of its `tags`
+    /// property where a store has one.
+    fn tags_by_leaf(&self) -> Result<Vec<(Uuid, Vec<String>)>, PinkhaError> {
+        self.list()?
+            .into_iter()
+            .map(|meta| Ok((meta.id, tag::tags_of(&self.load(meta.id)?.blocks))))
+            .collect()
+    }
 
     /// Returns metadata for leaves that have been soft-deleted (in the trash).
     /// Sorted newest-deleted first. Empty default impl so existing in-memory

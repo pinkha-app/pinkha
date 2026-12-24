@@ -33,10 +33,80 @@ public extension NSAttributedString.Key {
     /// Marks a run as `InlineStyleFfi.raw`: source text shown in monospace
     /// and written back verbatim.
     static let pinkhaRaw = NSAttributedString.Key("com.pinkha.raw")
+    /// Marks a run as `InlineStyleFfi.code`.
+    static let pinkhaCode = NSAttributedString.Key("com.pinkha.code")
+    /// The address of the picture a run stands for (`InlineStyleFfi.image`).
+    static let pinkhaImage = NSAttributedString.Key("com.pinkha.image")
+    /// The title of the link or picture a run is.
+    static let pinkhaTitle = NSAttributedString.Key("com.pinkha.title")
+    /// The label of the footnote a run is the mark of.
+    static let pinkhaFootnote = NSAttributedString.Key("com.pinkha.footnote")
+    /// Marks a run as `InlineStyleFfi.note`.
+    static let pinkhaNote = NSAttributedString.Key("com.pinkha.note")
     /// Styles this build does not know, as a JSON array string. A string
     /// (not a Swift array) so that UIKit compares runs by value and keeps
     /// equal neighbours together.
     static let pinkhaUnknownStyles = NSAttributedString.Key("com.pinkha.unknown-styles")
+}
+
+// ── Inline code ───────────────────────────────────────────────────────────────
+
+/// The band behind inline code. A system fill: it follows light and dark, and
+/// is translucent enough to sit on a theme's paper or a block's highlight.
+let inlineCodeBackground = UIColor.secondarySystemFill
+
+/// Whether a run is inline code: marked as such, or set in a monospaced face
+/// the block does not use — how code comes from another app's pasteboard, and
+/// what is left of the mark when UIKit resets `typingAttributes`.
+func attributesAreCode(_ attrs: [NSAttributedString.Key: Any], baseFont: UIFont) -> Bool {
+    if (attrs[.pinkhaCode] as? Bool) == true { return true }
+    guard attrs[.pinkhaRaw] == nil, let font = attrs[.font] as? UIFont else { return false }
+    return font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace)
+        && !baseFont.fontDescriptor.symbolicTraits.contains(.traitMonoSpace)
+}
+
+/// Whether a run is underlined by the user: the dashes under a comment are not.
+func isUnderlined(_ attrs: [NSAttributedString.Key: Any]) -> Bool {
+    attrs[.underlineStyle] is Int && Aside.of(attrs) != .comment
+}
+
+/// The face of a run with these attributes: monospaced for code and source
+/// text, the block's own otherwise.
+func runFont(_ attrs: [NSAttributedString.Key: Any], base: UIFont, bold: Bool, italic: Bool) -> UIFont {
+    let isMonospaced = attrs[.pinkhaRaw] != nil || attributesAreCode(attrs, baseFont: base)
+    return isMonospaced ? monospacedRunFont(base, bold: bold)
+                        : fontWithTraits(base, bold: bold, italic: italic)
+}
+
+// ── Footnote marks ────────────────────────────────────────────────────────────
+
+/// Where a mark leads: `pinkha://footnote/<label>`.
+public enum FootnoteLink {
+    static let host = "footnote"
+
+    public static func url(for label: String) -> URL? {
+        label.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+            .flatMap { URL(string: "pinkha://\(host)/\($0)") }
+    }
+
+    public static func label(of url: URL) -> String? {
+        guard url.scheme == "pinkha", url.host() == host else { return nil }
+        let label = url.path(percentEncoded: false).dropFirst()
+        return label.isEmpty ? nil : String(label)
+    }
+}
+
+/// Raised, and only a little smaller than the text: a mark has to be read,
+/// and to be hit with a finger.
+func footnoteMarkAttributes(_ label: String, base: UIFont, foreground: UIColor) -> [NSAttributedString.Key: Any] {
+    var attrs: [NSAttributedString.Key: Any] = [
+        .font: fontWithTraits(base, bold: true, italic: false).withSize(base.pointSize * 0.85),
+        .baselineOffset: base.pointSize * 0.25,
+        .foregroundColor: foreground,
+        .pinkhaFootnote: label,
+    ]
+    attrs[.link] = FootnoteLink.url(for: label)
+    return attrs
 }
 
 // ── Font utilities ────────────────────────────────────────────────────────────

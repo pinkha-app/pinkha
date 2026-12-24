@@ -29,10 +29,12 @@ mod leaf_binding;
 mod leaves;
 mod library;
 mod migration;
+mod places;
 mod publish;
 mod recents;
 mod share;
 mod shelves;
+mod tables;
 mod types;
 mod validation;
 mod vault;
@@ -45,26 +47,33 @@ pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
 pub use leaf_binding::{LeafBindingPreviewFfi, LeftBehindCellFfi};
+pub use library::tags_in_text;
 pub use migration::{
     MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
 };
+pub use places::{fresh_pdf_name, leaf_link, link_to_heading, pdf_title};
 pub use publish::{
-    AppAttestProvider, AttestError, CleanImage, ImageCleanError, KeychainError, PagePreviewFfi,
-    PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode, PublishImageCleaner,
-    PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi, StoredPublication,
+    AppAttestProvider, AttestError, CleanImage, DiagramDrawer, DiagramPictureFfi, ImageCleanError,
+    KeychainError, PagePreviewFfi, PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode,
+    PublishImageCleaner, PublishKeychain, PublishOutcomeFfi, Publisher, RepublishReportFfi,
+    StoredPublication,
 };
 pub use recents::{
     BlockPlaceFfi, ReadingPlaceFfi, RecentCardFfi, RecentChangeFfi, RecentGroupFfi, RecentOrderFfi,
     RecentPageFfi, RecentReadingFfi, RecentsFfi, ResolvedPlaceFfi,
 };
+pub use tables::{
+    ColumnAlignmentFfi, TableEditFfi, callout_shown_as, content_markdown, edit_table,
+    formula_from_typed, formula_is_readable, spoken_formula, table_from_header,
+};
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,
     DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi,
-    LeafBookContextFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi, LibrarySnapshotFfi,
-    NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi, ShelfMetaFfi,
-    SuperSearchResultsFfi,
+    LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi,
+    LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
+    ShelfMetaFfi, SuperSearchResultsFfi, TagFfi, TagRangeFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

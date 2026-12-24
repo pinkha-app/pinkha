@@ -65,13 +65,13 @@ extension BlockContentFfi {
     /// variant has to decide.
     var acceptsMergedText: Bool {
         switch self {
-        case .text, .heading, .quote, .todo, .bulletedListItem, .numberedListItem:
+        case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem:
             return true
         // An image's spans are its caption: text merged in would silently
-        // become one. Code holds a plain string, not spans.
-        case .image, .code:
+        // become one. In code it would lose its styles and become code.
+        case .image, .code, .comment, .footnote:
             return false
-        case .divider, .breadcrumb, .book, .leaf, .embed, .verse, .raw, .unknown:
+        case .divider, .breadcrumb, .book, .leaf, .embed, .pdf, .verse, .table, .math, .raw, .unknown:
             return false
         }
     }

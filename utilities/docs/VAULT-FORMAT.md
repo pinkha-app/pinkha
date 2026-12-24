@@ -35,6 +35,8 @@
 21. Phase 3 — la migration
 22. L'ordre de l'onglet Livres
 23. Livre suivant, livre précédent
+24. Tout Markdown, modifiable — l'audit et la cible
+25. Les extras d'Obsidian
 
 ---
 
@@ -77,6 +79,16 @@ tolérée : elle réunit deux valeurs que Pinkha affiche de la même façon.
 | N9 | **Horodatages techniques** : `updated_at` n'est pas comparé (c'est la date de modification du fichier) | l'écrire dans le fichier ferait une écriture de plus à chaque frappe |
 | N10 | **Fins de ligne** : `\r\n` et `\r` dans un texte deviennent `\n` | le domaine ne contient pas `\r` (voir ci-dessous) |
 | N11 | **Dates-heures** comparées comme **instants à la seconde** : `+00:00` ≡ `Z`, les fractions de seconde ignorées | `Utc::now().to_rfc3339()` écrit des microsecondes qu'aucun écran ne montre ; le fichier garde la forme courte |
+| N12 | **Saut de ligne dans du code en ligne** : il sort du style ; `a⏎b` en code ≡ deux segments de code séparés d'un saut | un *code span* ne tient pas de saut : Markdown le lit comme une espace |
+| N13 | **Une source brute vaut sa lecture** : un bloc `Raw` ≡ le bloc que son Markdown donne aujourd'hui | une bibliothèque peut garder brut ce qu'une version récente sait lire ; le fichier, relu, donne le vrai bloc |
+| N14 | **Début de liste** : `list_start: 1` sur le premier élément d'une liste ≡ absent ; un début sur un bloc non numéroté ne compte pas | une liste commence à 1 toute seule |
+| N15 | **Titre sans lien ni image** : ne compte pas | rien ne le montrerait |
+| N16 | **Adresse nue** : `https://…`, `www.…` ou `a@b.org` dans un texte ≡ un lien vers elle-même | GFM en fait un lien, sans rien autour |
+| N17 | **`\#mot`** ≡ `#mot` quand le mot fait un tag | un tag est du texte (§ 25.2), et Pinkha a longtemps échappé ceux qu'on y tapait |
+| N18 | **`[!note] 💡`** est l'encadré à icône de Pinkha ; un encadré `note` *titré* 💡 s'écrit `[!NOTE] 💡` ; la casse d'un type ne compte pas | les deux ont la même écriture |
+| N19 | deux **formules** qui se touchent n'en font qu'une, un blanc entre les deux ; dans une cellule, `\|` s'écrit `\Vert` ; dans le nom d'un lien, un crochet seul, `<` et l'accent grave s'écrivent `\lbrack`, `\rbrack`, `\lt`, `\lq` ; `$$x$$` au milieu d'un texte est `$x$` | `$a$$b$` ne se relit pas, et la barre, le crochet et le `<` appartiennent d'abord à Markdown (§ 25.4) |
+| N20 | un **commentaire** ne contient pas `%%` : il s'y écrit `% %` ; dans un texte il tient sur une ligne et perd tout autre style ; dans une cellule, `\|` y devient `\ |` | rien ne s'échappe dans `%%…%%` (§ 25.6) |
+| N21 | deux **notes** ou deux **commentaires** qui se touchent n'en font qu'un, séparés par « ; » ou une espace | dans le modèle, deux segments de même style qui se touchent n'en font qu'un (§ 25.7) |
 
 **Le domaine** (ce que le générateur du *property testing* produit) exclut :
 `\r`, les caractères de contrôle autres que `\n` et `\t`, `NaN` et l'infini
@@ -462,6 +474,7 @@ Pinkha, renommé ailleurs — rien ne le référençait.
 | même lien, autre texte | `[[Cible\|texte]]` |
 | texte qui contient `]]` ou `\|` | lien Markdown : `[texte](Chemin%20encod%C3%A9.md)` |
 | cible introuvable (lien cassé) | `[texte](pinkha://leaf/<uuid>)` — lisible, et le lien survit |
+| lien vers un **endroit** d'une feuille, `pinkha://leaf/<uuid>#<endroit>` | `[[Cible#Titre]]`, `[[Cible#^id\|texte]]` ; dans la feuille même, § 25.9 |
 | lien externe `https://…` | `[texte](https://…)` |
 | texte = l'URL, lien externe | `[https://…](https://…)` (pas `<https://…>`, réservé à O5) |
 
@@ -514,7 +527,7 @@ son `id`.
 | `Quote { icon: None }` | `> texte` | |
 | `Quote { icon: Some(i) }` (encadré) | **O3** | |
 | `Divider` | `---` | toujours précédé d'une ligne vide (sinon `texte` + `---` serait un titre) |
-| `Todo { done }` | `- [ ] texte` · `- [x] texte` | lecture : `[X]` = fait ; `- [/]`, `- [-]`… (statuts d'extensions) → bloc brut |
+| `Todo { done }` | `- [ ] texte` · `- [x] texte` | lecture : `[X]` = fait ; `- [/]`, `- [-]`… → `Block.task_mark` (§ 25.8) |
 | `BulletedListItem` | `- texte` | lecture : `*` et `+` aussi |
 | `NumberedListItem` | `1. texte`, `2. texte`… | l'écrivain numérote la série, et réécrit un élément recopié dont la place a changé ; le lecteur ignore les numéros |
 | `Code { language, text }` | ` ```langage ` … ` ``` ` | clôture plus longue que la plus longue suite de `` ` `` du code ; langage vide = ` ``` ` seul ; les langages `pinkha-*` sont réservés |
@@ -523,7 +536,9 @@ son `id`.
 | `Leaf { id }` (sous-page) | `[[Sous-page]]` **seul sur sa ligne** | voir 6.3 |
 | `Embed { url }` | **O5** | |
 | `Image { file, caption, width }` | **O6** | |
+| `Pdf { file, page, height }` | `![[_assets/nom.pdf#page=3&height=400]]` | § 25.9 |
 | `Verse { reference, passage }` | **O4** | |
+| `Comment { text }` | `%%` … `%%`, chacun sur sa ligne | § 25.6 |
 | *(inconnu)* | bloc brut | § 6.8 |
 
 ### 6.3 Sous-page contre paragraphe-lien
@@ -596,10 +611,7 @@ fin de bloc (les éditeurs les rognent).
 Tout ce que Pinkha ne sait pas interpréter devient un bloc brut — sa source
 est gardée et réécrite **octet pour octet** :
 
-- tableaux, blocs HTML, maths `$$`, définitions de notes de bas de page,
-  commentaires `%% %%` en bloc, blocs de code d'extensions (` ```dataview `) ;
-- encadrés avec un **titre** (pas seulement une icône), encadrés pliables
-  `[!note]-`, types autres que ceux de O3 ;
+- blocs HTML, maths `$$`, commentaires `%% %%` en bloc ;
 - intégrations `![[…]]` d'une cible ni image, ni note, ni `.base` ;
 - cases à statut d'extension (`- [/]`).
 
@@ -626,6 +638,7 @@ perdrait le tag).
 | `Underline` | **O2** | |
 | `Color(nom)` | **O1** | |
 | `Link(url)` | § 5.3 | |
+| `Code` | `` `texte` `` ; clôture plus longue que la plus longue suite de `` ` `` du texte, une espace de chaque côté si le texte touche la clôture | `` ``texte`` `` |
 
 ⚠️ Le parseur actuel de `chaqaq` (`parse_inline`) lit `__x__` comme
 **souligné** et `{couleur:texte}` comme couleur : c'est une syntaxe maison,
@@ -633,7 +646,7 @@ incompatible avec CommonMark. Le vault a besoin d'un **autre** lecteur en
 ligne (phase 1) ; `parse_inline` reste pour ce qu'il sert aujourd'hui.
 
 **Imbrication à l'écriture**, de l'extérieur vers l'intérieur : lien, couleur,
-souligné, barré, gras, italique. Ordre arbitraire mais **fixe**, pour que la
+souligné, barré, gras, italique, code. Ordre arbitraire mais **fixe**, pour que la
 même entrée donne toujours les mêmes octets.
 
 ### 7.2 Les couleurs — noms canoniques
@@ -690,11 +703,10 @@ Un bloc porte un `^id` dans le fichier **si et seulement si** :
 2. il portait déjà un `^id` à la lecture — Pinkha **ne retire jamais** un
    `^id` existant (un lien extérieur au vault, une extension, une autre app
    peuvent le viser) ; **ou**
-3. Pinkha crée un lien profond vers lui (« Copier le lien du bloc », à venir).
+3. Pinkha crée un lien profond vers lui (à venir).
 
-Aujourd'hui l'app ne crée **aucun** lien vers un bloc (la recherche et le
-focus utilisent des identifiants de session, tirés de l'index) : un vault
-écrit par Pinkha seul n'a donc **aucun** `^id`.
+Aujourd'hui l'app ne crée de lien que vers un **titre** (§ 25.9), jamais vers
+un bloc : un vault écrit par Pinkha seul n'a donc **aucun** `^id`.
 
 ### 8.2 Génération
 
@@ -1300,7 +1312,7 @@ Complété par le § 21.3 (ce que la phase 3 a trouvé en plus) :
 | `Images — option A.md` · `B` · `C` | O6 |
 | `Titre — option A.md` · `B` · `C` (+ `Titre - option C, cas rare.md`) | O7 |
 | `Enfants — option A.md` · `B` | O12 |
-| `Note écrite par Obsidian.md` | une note sans `id`, avec tableau, note de bas de page, `#tag`, `%%commentaire%%`, encadré titré — tout ce qui doit rester brut |
+| `Note écrite par Obsidian.md` | une note sans `id`, avec tableau et note de bas de page (lus), `#tag`, `%%commentaire%%`, encadré titré (bruts) |
 | `Recettes/` (`.pinkha.yaml`, `Pain.md`, `Pain/Levain.md`) | étagère + sous-page |
 | `Lectures/` (`Lectures.base` + 3 lignes) | livre : O8 (`pinkha_sort` + essai `sort`), O9-A, O10, O11 |
 | `Lectures/Lectures — calendrier option B.base` | O9-B isolé |
@@ -2349,3 +2361,389 @@ fichiers se synchronise.
 
 Côté SQLite : champ `next_book_id` du blob, sans colonne ni migration
 (`json_set` pour l'écrire seul, sans toucher `updated_at`).
+---
+
+## 24. Tout Markdown, modifiable — l'audit et la cible (2026-12-23)
+
+> Demande de Gloire : « tout ce que Markdown couvre doit être couvert par
+> Pinkha ». Le périmètre est **CommonMark 0.31.2** et **GitHub Flavored
+> Markdown**, notes de bas de page comprises. Ce tableau dit où l'on en est et
+> quand c'est fini : une ligne est faite quand elle porte « oui » partout.
+
+### 24.1 La mesure
+
+Les 652 exemples de CommonMark et 43 exemples de GFM (extensions, tableaux,
+notes) passent par le codec : `tests/integration_markdown_spec.rs`, exemples
+dans `tests/fixtures/markdown/`. Trois propriétés :
+
+| Propriété | Exigence | Au 2026-12-23 |
+|---|---|---|
+| `write(parse(s)) = s` : un fichier non modifié ressort octet pour octet | 695 / 695 | 695 / 695 |
+| `parse(write(f)) ≅ f` : réécrit de zéro, il se relit pareil | 695 / 695 | 695 / 695 |
+| **lu comme la spec le dit** | tout, sauf ce qui reste brut (§ 24.3) | **594** (293 au départ, puis 323, 343, 471) |
+
+Les deux premières tiennent depuis la phase 1. La troisième est l'objet de ce
+chantier. « Compris autrement » est le cas à craindre : le fichier est intact
+tant qu'on n'y touche pas, mais **modifier** le bloc écrit la mauvaise lecture
+(`[texte][ref]` deviendrait `\[texte\]\[ref\]`, et le lien serait mort).
+
+La commande qui réimprime le détail, exemple par exemple :
+
+```bash
+cargo test --test integration_markdown_spec -- --ignored --nocapture
+```
+
+`READ_AS_SPECIFIED`, dans ce test, retient le compte de chaque section : il ne
+peut que monter.
+
+### 24.2 Par construction
+
+« Créable » : depuis le sélecteur de blocs, le menu `/`, un raccourci tapé ou
+la barre du clavier. **Lot** : la livraison qui ferme la ligne.
+
+| Construction | Lue comme | Modifiable | Créable | Lot |
+|---|---|---|---|---|
+| Paragraphe, saut de ligne | `Text` | oui | oui | fait |
+| Gras, italique, barré | styles | oui | oui | fait |
+| … collés à un mot, imbriqués, ambigus (`foo**bar**baz`, `***a** b*`) | styles, par l'algorithme de CommonMark (§ 24.7) | oui | oui | fait |
+| Titres 1 à 3 | `Heading` | oui | oui | fait |
+| Titres 4 à 6 | `Heading` | oui | oui | fait |
+| Titres soulignés (`===`, `---`) | `Heading`, réécrit en `#` | oui | — | fait |
+| Code en ligne | style `Code` | oui | oui | fait |
+| Bloc de code | `Code` | oui, langage compris | oui | fait |
+| … clôture indentée, jamais fermée, ou par 4 espaces | `Code`, réécrit entre clôtures | oui | — | fait |
+| Séparateur | `Divider` | oui | oui | fait |
+| Citation d'un paragraphe | `Quote` | oui | oui | fait |
+| Citation qui **commence** par une liste, un titre, du code, une citation | `Quote` sans texte, ses blocs dedans | oui | oui (mettre en retrait) | fait |
+| Citation dont la suite n'a plus de `>` (*lazy continuation*) | entière | oui | — | fait |
+| Liste à puces, numérotée, à cocher | élément de liste | oui | oui | fait |
+| … sous-liste indentée de **2 ou 3 espaces** | imbriquée | oui | oui | fait |
+| … second paragraphe, code ou citation dans un élément, indentés de 2 ou 3 | enfants de l'élément | oui | oui | fait |
+| … qui commence à un autre numéro que 1 | `list_start` | oui | oui (menu du bloc) | fait |
+| Tableau | `Table` (§ 24.4) | oui | oui | fait |
+| Lien `[texte](url)` | style `Link` | oui | oui | fait |
+| … avec un titre (`[a](u "titre")`) | `Link` + `Title` | oui, titre gardé | non | fait |
+| … par référence (`[a][b]`, `[a]`) | `Link` ; sa définition reste un bloc brut | oui, réécrit `[a](url)` | — | fait |
+| Lien nu : `<https://…>` | `Link`, ou `Embed` seul sur sa ligne | oui | oui | fait |
+| … `https://…`, `www.…`, `a@b.fr` sans chevrons (GFM) | `Link`, réécrit nu | oui | oui | fait |
+| Image seule `![[_assets/…]]` | `Image` | oui | oui | fait |
+| Image `![alt](url)` seule sur sa ligne | `Image` | oui | — | fait |
+| … dans le texte | style `Image`, montré par sa description | oui | oui, en la tapant | fait |
+| Note de bas de page | style `Footnote` (l'appel) et bloc `Footnote` (la note), § 24.6 | oui | oui | fait |
+| Échappements `\*` | texte | oui | — | fait |
+| Entités (`&copy;`, `&ouml;`) | le caractère | oui | — | fait |
+| Tabulations, lignes vides | conservées | oui | — | fait |
+
+### 24.3 Ce qui reste brut, et c'est voulu
+
+Gardé et réécrit octet pour octet, affiché comme source :
+
+- un lien ou une intégration vers une **feuille absente** du vault ;
+- une intégration avec un **alias** (`![[Note|texte]]`) ou au milieu d'une
+  phrase, sauf une image ;
+- un **lien** (sans `!`) vers un fichier : `[[Rapport.pdf]]` ;
+- l'intégration d'un **son**, d'une **vidéo**, d'un **canvas**, d'une recherche
+  (bloc `query`, lui, est un bloc de code), et un réglage de PDF autre que
+  `page` et `height`.
+
+Dataview, et ce qu'ajoute toute autre extension, est un bloc de code :
+modifiable, sans rendu.
+
+Le **HTML** (bloc et en ligne) fait partie de CommonMark, mais Pinkha ne
+l'interprète pas : brut aussi, sauf ce que Pinkha écrit lui-même (`<u>`,
+`<span style="color: …">`, `<br>`, `<code>`, `<strong>`, `<em>`, `<del>`).
+
+### 24.4 Les tableaux (2026-12-23, #560)
+
+```markdown
+| Plante | Hauteur | Notes |
+| --- | --: | :-: |
+| *Basilic* | 40 cm | au soleil<br>`a\|b` |
+| Menthe | | envahit **tout** |
+```
+
+- `Table { alignments, rows }` : toujours rectangulaire, `rows[0]` est
+  l'en-tête, qui peut être vide. Alignements : `---` naturel, `:--`, `:-:`,
+  `--:`.
+- **La barre `|` sépare partout**, dans un segment de code aussi, sauf
+  précédée d'une barre oblique : elle est ajoutée à l'écriture, retirée avant
+  de lire la cellule. Saut de ligne dans une cellule : `<br>`.
+- **`\|` en code** n'a pas de forme dans un tableau (GFM retire toujours la
+  barre oblique) : il s'écrit `<code>…</code>`, que Pinkha relit en code.
+- **Un tableau est complété, jamais coupé.** GFM ignore les cellules en trop
+  d'une ligne ; Pinkha élargit le tableau pour les montrer. C'est un écart
+  voulu à la spec (exemples 204 et 1008) : sans lui, modifier le tableau
+  effacerait ces cellules.
+- L'en-tête doit avoir une **vraie** barre : `\|` au-dessus de `-` reste du
+  texte.
+
+### 24.5 Conteneurs, listes et images (2026-12-23, #564)
+
+- **Un élément contient ce qui est indenté jusqu'à son contenu** (2 colonnes
+  pour `- `, 3 pour `1. `), comme CommonMark. Une **tabulation** compte pour un
+  niveau quelle que soit la largeur du marqueur : c'est ce qu'écrivent
+  Obsidian et Pinkha.
+- **Écart voulu** : dans un élément, un marqueur ouvre toujours une sous-liste,
+  même vide (`-`) ou à un autre numéro (`2.`). CommonMark y lit du texte, et
+  `-` sous un texte en fait même un titre ; Pinkha les a toujours écrits ainsi.
+- **`Block.list_start`** : le numéro où commence la liste. Deux listes
+  numérotées qui se touchent se distinguent par leur délimiteur (`1.` puis
+  `1)`), la seule façon qu'a Markdown de le dire.
+- **Une liste garde ses marques** (`*`, `1)`) quand un de ses éléments change.
+- **Une citation qui n'a pas de texte à elle** s'écrit par son premier bloc
+  (`> - a`), sans `&nbsp;`.
+- **Images.** `![[…]]` pour un fichier du vault ; `![description|300](adresse)`
+  pour une image du web, avec la largeur d'Obsidian. Seule sur sa ligne, c'est
+  un bloc. Un *paragraphe* qui ne contient qu'une image écrit son adresse entre
+  chevrons, `![x](<adresse>)`, pour rester un paragraphe.
+- **Sur une page publiée, une image du web est un lien** vers elle : la page ne
+  charge rien d'ailleurs.
+- **Restes** : deux listes à puces qui se touchent (`-` puis `+`) n'en font
+  qu'une ; une tabulation coupée en deux perd ses espaces dans du code.
+
+### 24.6 Notes de bas de page (2026-12-23, #565)
+
+```markdown
+Une affirmation[^1] et une autre[^source].
+
+[^1]: Sa preuve.
+[^source]: Un premier paragraphe.
+
+	Un second, dans la même note.
+```
+
+- **L'appel** est un style, `Footnote(label)`, dont le texte est l'étiquette ;
+  aucun autre style ne se voit dessus. **La note** est un bloc,
+  `Footnote { label, text }`, qui peut en contenir d'autres.
+- L'étiquette est gardée telle quelle : ni espace ni crochet. `[^1]` et
+  `[^É-2]` en sont ; deux étiquettes qui ne diffèrent que par la casse
+  désignent la même note.
+- Une nouvelle note prend le **premier numéro libre** (`free_footnote_label`)
+  et va à la fin de la feuille. Les notes se suivent sans ligne vide.
+- Un appel sans note, ou une note sans appel, est gardé : rien ne se supprime
+  tout seul.
+- **Sur une page publiée**, les notes sont rassemblées à la fin et numérotées
+  dans l'ordre des appels, comme sur GitHub ; dans la feuille, elles restent où
+  elles sont écrites, avec leur étiquette.
+- La note écrite dans le texte, `^[…]`, est propre à Obsidian : § 25.7.
+
+### 24.7 Emphase, références, adresses (2026-12-23, #566)
+
+- **Emphase** : `emphasis.rs` applique les règles de délimiteurs de
+  CommonMark. Un signe écrit sur une lettre (point-voyelle hébreu, accent
+  séparé) appartient à son mot, il n'est pas de la ponctuation.
+- **Ce qui est écrit est relu.** Contre une lettre, `a**(b)**` n'ouvre rien :
+  ni Obsidian ni GitHub n'y voient du gras. Le codec relit donc ce qu'il vient
+  d'écrire et n'épelle en balise que le groupe mal relu :
+  `a<strong>(b)</strong>`. Partout ailleurs, des étoiles.
+- **Conséquence pour les vaults d'avant** : Pinkha écrivait `a**(b)**` et le
+  relisait en gras. Il y lit maintenant ce qu'Obsidian y montre, des étoiles.
+  Le texte est intact ; le gras de ces quelques endroits est à remettre.
+- **Liens par référence** : les définitions sont cherchées dans toute la note,
+  la première d'une étiquette gagne. Un bloc non modifié garde `[a][b]` tant que
+  sa définition n'a pas changé ; sinon, il est réécrit `[a](url)`, et le lien ne
+  meurt pas avec elle.
+- **Adresses nues** : reconnues comme sur GitHub, ponctuation finale exclue.
+  Elles restent nues dans le fichier.
+- **Imports Bear et TextBundle** : lus par ce même codec. Leurs habitudes
+  restent : une ligne est un bloc, `---` sous un texte est un séparateur, un
+  `#tag` ou un `[[nom]]` est du texte. Une image livrée en fichier à côté de la
+  note n'est pas importée : son Markdown reste, en texte.
+
+### 24.8 Ce qui n'est toujours pas lu comme la spec le dit
+
+101 exemples sur 695 :
+
+- le **HTML**, gardé brut (§ 24.3), qui en fait les trois quarts ;
+- ce que Pinkha et Obsidian lisent autrement : `[[…]]`, `![[…]]` ;
+- les écarts voulus des §§ 24.4 et 24.5 (tableaux, listes) ;
+- trois adresses nues que CommonMark laisse en texte et que GFM lie ;
+- un appel de note sans sa note, que GFM laisse en texte ;
+- des cas limites : une tabulation coupée en deux dans du code, une adresse
+  coupée par un saut de ligne, une image dont la description contient un lien,
+  un `===` sous la suite sans `>` d'une citation.
+
+---
+
+## 25. Les extras d'Obsidian (2026-12-23)
+
+> Demande de Gloire : « récupère tous les extras de Obsidian ». Ce qu'Obsidian
+> comprend lui-même, d'après son aide ; pas les extensions (Dataview…).
+
+### 25.1 Surlignage (#578)
+
+```markdown
+==texte==  ==🔴rouge==  ==🟠orange==  ==🟡jaune==  ==🟢vert==  ==🔵bleu==  ==🟣violet==
+```
+
+- Style `Highlight(couleur)` ; la couleur est vide pour l'usuelle. **Les six
+  d'Obsidian et l'usuelle, pas d'autre** : une septième n'aurait pas d'écriture
+  dans un vault. Un fond Notion prend la plus proche.
+- **Le texte sur la bande est toujours blanc ou noir**, quelle que soit sa
+  couleur propre, gardée mais non montrée : contraste d'au moins 7 dans les deux
+  thèmes, tenu par un test sur la page et dans l'app.
+- La bande court sous les espaces intérieurs, s'arrête aux bords non blancs et
+  ne passe pas la ligne. Relue de travers, elle s'écrit `<mark>` (§ 24.7).
+- Un texte qui commence par l'une de ces pastilles l'écrit `&#128308;`.
+
+### 25.2 Tags (#579)
+
+- **Un tag est du texte**, rien d'autre : `#idée`, `#travail/notes`, après un
+  blanc ou en début de ligne, pas seulement des chiffres. Ce qui en fait un se
+  décide à un seul endroit, `domain::tag`, que consultent la recherche, l'index
+  du vault et l'éditeur. Dans du code, un lien ou une source, il n'y en a pas.
+- **`\#mot` se lit `#mot`**, donc un tag. Pinkha échappait jusqu'ici tous ceux
+  qu'on tapait dans un vault : ils redeviennent des tags. Revers : un `\#mot`
+  voulu dans Obsidian en devient un aussi, dans Pinkha tout de suite, dans le
+  fichier quand le bloc est modifié.
+- La propriété `tags` (liste ou texte) compte comme ceux du texte ; Pinkha la
+  lit et ne l'écrit pas.
+- `#travail` trouve aussi `#travail/notes` ; un tag s'affiche comme il a été
+  écrit la première fois ; la casse ne compte pas.
+- Dans la recherche : la liste des tags tant que rien n'est tapé, puis ceux dont
+  le nom contient la requête ; `#nom` donne les feuilles qui l'ont.
+
+### 25.3 Encadrés (#580)
+
+```markdown
+> [!warning]- Un titre
+> Un premier bloc.
+>
+> > [!faq]
+> > Un encadré dans l'encadré.
+```
+
+- Bloc `Callout { kind, title, fold }` ; ce qu'il contient, ce sont ses enfants.
+  Les treize types d'Obsidian et leurs autres noms (`domain::callout`) ; un nom
+  inconnu est gardé et montré comme une note. Ce qui suit un `|` est pour les
+  thèmes d'Obsidian : gardé, ignoré.
+- Sans titre, il montre le nom de son type, comme Obsidian.
+- **Le repli se lit, il ne s'écrit pas** : toucher la flèche ouvre ou ferme pour
+  cette lecture, même sur une feuille verrouillée ; le fichier dit seulement
+  comment l'encadré s'ouvre (`+`, `-`), et se change dans son menu.
+- L'encadré à icône de Pinkha (`> [!note] 💡`) ne bouge pas (N18).
+- Sur une page, il se replie sans script : `<details>`.
+
+### 25.4 Formules (#581)
+
+```markdown
+Un texte avec $x^2$ dedans.
+
+$$
+\frac{a}{b}
+$$
+```
+
+- Style `Math` pour une formule dans un texte, dont le contenu est le TeX sans
+  les dollars ; bloc `Math { tex }` pour une formule sur ses lignes. `$$x$$` seul
+  sur une ligne est un bloc aussi.
+- **`$5 et $10` n'est pas une formule.** La règle est celle de Pandoc et
+  d'Obsidian : rien de blanc contre un dollar, à l'intérieur, et pas de chiffre
+  après le second. Revers, le même que chez eux : `$5 et 10$` en est une.
+- Un `$$` jamais fermé est un texte ; il rendait brut tout le reste de la feuille.
+- **Un titre nomme son fichier** : une formule qui devrait s'y écrire autrement
+  qu'elle n'est n'y est que son texte.
+- Dans l'app, SwiftMath dessine (police Fira Math, sans réseau). Sur une page,
+  `math-core` donne du MathML. Les deux ne connaissent pas les mêmes commandes :
+  ce que l'un ne sait pas dessiner montre sa source, sans rien perdre. Au-delà de
+  soixante-quatre groupes l'un dans l'autre, aucun n'essaie (`is_readable`).
+- VoiceOver la lit en mots (`domain::math::spoken`), en français ou en anglais.
+
+### 25.5 Diagrammes (#582)
+
+- **Rien de neuf dans le fichier** : un bloc de code dont la langue est
+  `mermaid` (`domain::diagram`), comme dans Obsidian. N'importe quel éditeur le
+  relit ; Pinkha le dessine.
+- **Mermaid 12.4.1** (MIT) voyage dans l'app, compressé (1,3 Mo au lieu de 5,8),
+  et une épreuve compare son empreinte à celle du fichier publié. La 13.0.0
+  avait une semaine le jour du choix.
+- Le dessin se fait dans une vue web **jamais montrée, sans réseau et sans
+  script à elle** (`default-src 'none'`), qui rend un PDF : net à tout
+  agrandissement. Elle s'arrête après trente secondes sans rien à dessiner, et
+  un diagramme qui n'aboutit pas en quinze secondes est abandonné.
+- Les couleurs sont celles du thème de la feuille. Un texte posé sur une couleur
+  choisie dans le diagramme devient noir ou blanc dès que leur contraste passe
+  sous 4,5 : ces couleurs sont presque toujours pensées pour une page claire.
+- Ce que Mermaid ne comprend pas montre sa source et son message.
+
+### 25.6 Commentaires (#583)
+
+```markdown
+Un texte %%et ce que je suis seul à voir%% qui continue.
+
+%%
+Tout un passage,
+sur plusieurs lignes.
+%%
+```
+
+- Dans un texte : style `Comment`, sans aucun autre. Sur ses lignes : bloc
+  `Comment { text }`, dont le contenu est gardé tel quel.
+- **Un `%%` jamais refermé cache toute la suite**, comme dans Obsidian : la
+  laisser voir publierait ce que l'auteur croit caché.
+- **Un commentaire ne sort pas de la bibliothèque.** Page, texte partagé et
+  fichier `.pinkha` passent tous par `domain::aside::without_comments`, qui
+  retire aussi ceux d'un bloc brut (`%%…%%` et `<!-- … -->`). Une épreuve par
+  sortie cherche le mot caché dans tout ce qui est produit. Un diagramme garde
+  ses lignes `%%` : ce sont celles de Mermaid, dans sa source.
+- La recherche de l'app les trouve ; un `#tag` écrit dedans n'en est pas un.
+- Bear n'a pas de commentaires : un `%%…%%` venu de lui reste du texte visible.
+
+### 25.7 Notes dans le texte (#583)
+
+- `^[texte]` est un style, `Note`, qui se combine aux autres : le crochet
+  entoure tout le groupe. Un crochet seul s'y échappe.
+- Sur une page et dans un texte partagé, c'est une **note de bas de page**, au
+  premier numéro libre (`for_a_reader`). Un `.pinkha` qui en porte une demande
+  la version 10 ; les autres restent lisibles par les versions d'avant.
+
+### 25.8 États d'une tâche (#583)
+
+- `Block.task_mark` : le caractère de la case quand ce n'est ni une espace ni
+  `x`. **Tout caractère est gardé** ; Pinkha en propose quatre : à faire, `/` en
+  cours, `x` fait, `-` annulé.
+- `x` et `-` comptent comme finis (`done`), les autres comme à faire : une
+  version d'avant, qui ignore `task_mark`, montre donc la bonne case.
+- Cocher une case marquée la fait passer à `x`, et la décocher à vide.
+
+### 25.9 Endroits d'une feuille, et PDF (#597)
+
+**Un endroit** est ce que suit le `#` : un titre (`Titre`, ou `Titre#Sous-titre`)
+ou un bloc (`^id`).
+
+- **Dans le modèle**, il finit l'URL du lien ou de l'`Embed` :
+  `pinkha://leaf/<uuid>#<endroit encodé>` ; dans la feuille même, `#<endroit>`.
+  Un seul lecteur : `domain::place`.
+- **Un titre se reconnaît à ses lettres et chiffres**, sans casse : la forme
+  d'Obsidian (ponctuation retirée) et celle de GitHub (`#mon-titre`) mènent au
+  même. Le premier qui convient l'emporte, comme dans Obsidian.
+- **Ce qu'il tient** : un titre va jusqu'au prochain titre de même niveau ou
+  au-dessus ; un bloc vient avec ce qu'il contient.
+- **`^id` se résout dans un vault seulement** : c'est là que l'identifiant d'un
+  bloc en est tiré (§ 8.2). Ailleurs, le lien ouvre la feuille en haut.
+- **Le texte d'un lien sans alias** est `Cible > Titre > Sous-titre`, ce
+  qu'Obsidian montre ; il n'est donc pas réécrit en alias.
+- **Dans la feuille même**, un lien qui a ses propres mots s'écrit
+  `[mots](#titre)`, que tout Markdown comprend ; sans mots à lui, `[[#Titre]]`.
+  `[mots](Note.md#Titre)` se lit aussi.
+- **Renommer un titre ne change pas les liens** qui y mènent : ils ouvrent la
+  feuille en haut, et l'intégration dit que le passage n'y est plus.
+- **Intégrer** (`![[Note#Titre]]`) : Pinkha montre le passage, en lecture ; un
+  toucher ouvre la feuille là. Un passage intégré dans un passage ne montre que
+  son nom : deux qui se citent ne finiraient jamais.
+
+**Un PDF** est `Pdf { file, page, height }`, `page` et `height` absents par
+défaut.
+
+- Le fichier est rangé dans `_assets/` sous **le nom qu'il avait**, suivi de
+  huit chiffres hexadécimaux : `Rapport-1f3a9c02.pdf`. Le nom montré retire ces
+  huit chiffres.
+- `![](Rapport.pdf)` se lit de même ; un PDF du web (`![](https://…)`) reste une
+  image, comme Obsidian la lit.
+- Un nom qu'aucun wikilien ne peut tenir (`|`, `[`, `#`…) passe par le marqueur
+  `<!-- pinkha:pdf file="…" -->`.
+
+**Hors du vault.** Une page publiée ouvre ses propres liens à leur endroit ;
+l'intégration d'un passage y est un lien vers la page de sa feuille, si elle est
+publiée, et rien sinon ; un PDF y est son nom. Un fichier `.pinkha` emporte les
+PDF ; le texte partagé les nomme.

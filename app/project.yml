@@ -107,6 +107,18 @@ targets:
         buildPhase: resources
       - path: Resources/Fonts/OFL/PlayfairDisplay-BoldItalic.ttf
         buildPhase: resources
+      # Dessin des diagrammes (lu par LeafFeature/Diagrams). Ici et pas dans
+      # le paquet : Xcode peut garder dans l'app une ancienne copie du bundle
+      # d'un paquet, sans les fichiers ajoutés (constaté en CI, 2026-12-23).
+      - path: Resources/Diagrams/mermaid.min.js.xz
+        buildPhase: resources
+      - path: Resources/Diagrams/diagram.js
+        buildPhase: resources
+      # Ce que demandent les licences des bibliothèques de l'app.
+      - path: Resources/Licenses/Mermaid.txt
+        buildPhase: resources
+      - path: Resources/Licenses/SwiftMath.txt
+        buildPhase: resources
     resources:
       # The app icon is an Icon Composer bundle (Xcode 26) living at
       # app/Pinkha.icon — NOT inside Assets.xcassets. AppIcon.appiconset

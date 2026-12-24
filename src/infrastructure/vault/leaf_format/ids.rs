@@ -18,10 +18,7 @@ pub fn provisional_leaf_id(relative_path: &str) -> Uuid {
     Uuid::new_v5(&pinkha_namespace(), relative_path.as_bytes())
 }
 
-/// The id of a block that carries `^reference` (§ 8.2).
-pub fn block_id_for_reference(leaf_id: Uuid, reference: &str) -> Uuid {
-    Uuid::new_v5(&leaf_id, format!("^{reference}").as_bytes())
-}
+pub use crate::domain::place::block_id_for_reference;
 
 /// The id of a block without `^id`, from its position (`2.0.1`): stable as
 /// long as the structure does not move — what N1 lets change.

@@ -47,7 +47,7 @@ struct PublishingIntegrationTests {
         url: String, attest: FakeAttest, keychain: MemoryPublishKeychain
     ) throws -> PublishCenter {
         PublishCenter(
-            publisher: try Publisher(baseUrl: url, attest: attest, keychain: keychain, cleaner: LocationStrippingCleaner()),
+            publisher: try Publisher(baseUrl: url, attest: attest, keychain: keychain, cleaner: LocationStrippingCleaner(), diagrams: nil),
             attestSupported: attest.isSupported(),
             imagesDirectory: { FileManager.default.temporaryDirectory }
         )
@@ -149,7 +149,7 @@ struct PublishingIntegrationTests {
         let keychain = MemoryPublishKeychain()
         let leafId = UUID().uuidString.lowercased()
         let seeded = PublishCenter(
-            publisher: try Publisher(baseUrl: "", attest: FakeAttest(supported: false), keychain: keychain, cleaner: LocationStrippingCleaner()),
+            publisher: try Publisher(baseUrl: "", attest: FakeAttest(supported: false), keychain: keychain, cleaner: LocationStrippingCleaner(), diagrams: nil),
             attestSupported: false,
             uiTestKeychain: keychain
         )
@@ -213,7 +213,7 @@ struct PublishingIntegrationTests {
         )
         let publisher = try Publisher(
             baseUrl: unreachable, attest: FakeAttest(supported: true),
-            keychain: MemoryPublishKeychain(), cleaner: LocationStrippingCleaner()
+            keychain: MemoryPublishKeychain(), cleaner: LocationStrippingCleaner(), diagrams: nil
         )
 
         let preview = try publisher.previewPage(

@@ -8,7 +8,8 @@
 
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineText};
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use crate::domain::math;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -20,11 +21,16 @@ pub enum BlockKind {
     Heading1,
     Heading2,
     Heading3,
+    Heading4,
+    Heading5,
+    Heading6,
     Quote,
     Callout,
     Todo,
     Bulleted,
     Numbered,
+    /// Keeps the text and drops its inline styles: code has none.
+    Code,
 }
 
 /// What to do with the selected blocks.
@@ -139,6 +145,54 @@ pub fn restore_blocks(
     rewrite_blocks(uow, leaf_id, |current, _| *current = blocks)
 }
 
+/// Puts pasted blocks below `at`, at its level — or in its place when it is
+/// an empty line of text, the usual place to paste.
+pub fn paste_blocks(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    at: Uuid,
+    pasted: Vec<Block>,
+) -> Result<BlockSelectionOutcome, PinkhaError> {
+    let mut found = false;
+    let outcome = rewrite_blocks(uow, leaf_id, |blocks, tally| {
+        tally.changed = count_blocks(&pasted);
+        tally.created = ids_of(&pasted);
+        found = place_at(blocks, at, pasted).is_none();
+    })?;
+    if found {
+        Ok(outcome)
+    } else {
+        Err(PinkhaError::NotFound(at))
+    }
+}
+
+/// Gives `pasted` back when `at` is nowhere in the tree.
+fn place_at(siblings: &mut Vec<Block>, at: Uuid, mut pasted: Vec<Block>) -> Option<Vec<Block>> {
+    if let Some(index) = siblings.iter().position(|block| block.id == at) {
+        let target = &siblings[index];
+        let is_empty_line = target.children.is_empty()
+            && matches!(&target.content, BlockContent::Text(runs) if runs.iter().all(|r| r.content.is_empty()));
+        let range = if is_empty_line {
+            index..index + 1
+        } else {
+            index + 1..index + 1
+        };
+        siblings.splice(range, pasted);
+        return None;
+    }
+    for block in siblings {
+        pasted = place_at(&mut block.children, at, pasted)?;
+    }
+    Some(pasted)
+}
+
+fn ids_of(blocks: &[Block]) -> Vec<Uuid> {
+    blocks
+        .iter()
+        .flat_map(|block| std::iter::once(block.id).chain(ids_of(&block.children)))
+        .collect()
+}
+
 /// One load, one edit in memory, at most one save.
 fn rewrite_blocks(
     uow: &dyn UnitOfWork,
@@ -217,6 +271,9 @@ fn content_of(kind: BlockKind, text: Vec<InlineText>) -> BlockContent {
         BlockKind::Heading1 => BlockContent::Heading { text, level: 1 },
         BlockKind::Heading2 => BlockContent::Heading { text, level: 2 },
         BlockKind::Heading3 => BlockContent::Heading { text, level: 3 },
+        BlockKind::Heading4 => BlockContent::Heading { text, level: 4 },
+        BlockKind::Heading5 => BlockContent::Heading { text, level: 5 },
+        BlockKind::Heading6 => BlockContent::Heading { text, level: 6 },
         BlockKind::Quote => BlockContent::Quote { icon: None, text },
         BlockKind::Callout => BlockContent::Quote {
             icon: Some(DEFAULT_CALLOUT_ICON.to_string()),
@@ -225,6 +282,10 @@ fn content_of(kind: BlockKind, text: Vec<InlineText>) -> BlockContent {
         BlockKind::Todo => BlockContent::Todo { text, done: false },
         BlockKind::Bulleted => BlockContent::BulletedListItem(text),
         BlockKind::Numbered => BlockContent::NumberedListItem(text),
+        BlockKind::Code => BlockContent::Code {
+            language: String::new(),
+            text: text.iter().map(|run| run.content.as_str()).collect(),
+        },
     }
 }
 
@@ -236,6 +297,9 @@ fn kind_of(content: &BlockContent) -> Option<BlockKind> {
         BlockContent::Heading { level: 1, .. } => Some(BlockKind::Heading1),
         BlockContent::Heading { level: 2, .. } => Some(BlockKind::Heading2),
         BlockContent::Heading { level: 3, .. } => Some(BlockKind::Heading3),
+        BlockContent::Heading { level: 4, .. } => Some(BlockKind::Heading4),
+        BlockContent::Heading { level: 5, .. } => Some(BlockKind::Heading5),
+        BlockContent::Heading { level: 6, .. } => Some(BlockKind::Heading6),
         BlockContent::Quote { icon, .. } => match icon.as_deref() {
             None | Some("") => Some(BlockKind::Quote),
             Some(_) => Some(BlockKind::Callout),
@@ -243,6 +307,7 @@ fn kind_of(content: &BlockContent) -> Option<BlockKind> {
         BlockContent::Todo { .. } => Some(BlockKind::Todo),
         BlockContent::BulletedListItem(_) => Some(BlockKind::Bulleted),
         BlockContent::NumberedListItem(_) => Some(BlockKind::Numbered),
+        BlockContent::Code { .. } => Some(BlockKind::Code),
         _ => None,
     }
 }
@@ -254,6 +319,7 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
         BlockContent::Text(text)
         | BlockContent::Heading { text, .. }
         | BlockContent::Quote { text, .. }
+        | BlockContent::Callout { title: text, .. }
         | BlockContent::Todo { text, .. }
         | BlockContent::BulletedListItem(text)
         | BlockContent::NumberedListItem(text) => Some(text.clone()),
@@ -262,23 +328,45 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
             content: text.clone(),
             styles: vec![],
         }]),
+        // A formula stays one, in the text.
+        BlockContent::Math { tex } => Some(match math::inline_formula(tex) {
+            Some(formula) => vec![InlineText {
+                content: formula,
+                styles: vec![InlineStyle::Math],
+            }],
+            None if tex.is_empty() => vec![],
+            None => vec![InlineText {
+                content: tex.clone(),
+                styles: vec![],
+            }],
+        }),
+        BlockContent::Comment { text } if text.is_empty() => Some(vec![]),
+        // Whatever it becomes, it says nothing to others.
+        BlockContent::Comment { text } => Some(vec![InlineText {
+            content: text.clone(),
+            styles: vec![InlineStyle::Comment],
+        }]),
         BlockContent::Divider
         | BlockContent::Breadcrumb
         | BlockContent::Book { .. }
         | BlockContent::Leaf { .. }
         | BlockContent::Embed { .. }
+        | BlockContent::Pdf { .. }
         | BlockContent::Image { .. }
+        | BlockContent::Table(_)
+        // Its label would be lost, and its marks would point nowhere.
+        | BlockContent::Footnote { .. }
         | BlockContent::Verse { .. }
         | BlockContent::Raw { .. } => None,
     }
 }
 
 /// Whether the editor draws the block's text in `Block::color`. The caption
-/// of an image is such a text.
+/// of an image and the cells of a table are such a text.
 fn shows_text_color(content: &BlockContent) -> bool {
     match content {
-        BlockContent::Code { .. } => false,
-        BlockContent::Image { .. } => true,
+        BlockContent::Code { .. } | BlockContent::Comment { .. } => false,
+        BlockContent::Image { .. } | BlockContent::Table(_) | BlockContent::Footnote { .. } => true,
         other => own_text(other).is_some(),
     }
 }
@@ -339,7 +427,11 @@ fn duplicate_selected(siblings: &mut Vec<Block>, selection: &HashSet<Uuid>, tall
     for mut block in siblings.drain(..) {
         if selection.contains(&block.id) {
             let copies = prune(vec![block.clone()], &|id| selection.contains(&id));
-            copies_of_run.extend(copies.into_iter().map(|copy| with_fresh_ids(copy, tally)));
+            copies_of_run.extend(copies.into_iter().map(|mut copy| {
+                // A copy goes on with the list it is copied from.
+                copy.list_start = None;
+                with_fresh_ids(copy, tally)
+            }));
         } else {
             placed.append(&mut copies_of_run);
             duplicate_selected(&mut block.children, selection, tally);

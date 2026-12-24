@@ -101,7 +101,8 @@ final class ReadingPlaceController: UIViewController {
     }
 
     private var ruler: ReadingPlaceRuler? {
-        list.map { ReadingPlaceRuler(list: $0, blocks: host.vm.blocks) }
+        list.map { ReadingPlaceRuler(
+            list: $0, blocks: host.vm.blocks, hidden: host.vm.blocks.rowsHidden(by: host.vm.foldedCallouts)) }
     }
 
     // MARK: - Arriving

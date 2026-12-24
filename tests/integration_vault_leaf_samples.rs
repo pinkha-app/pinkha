@@ -85,30 +85,31 @@ fn the_note_written_by_obsidian_gets_no_id_on_read() {
     assert_eq!(vault.write(path, &parsed, true), vault.file(path).text);
     assert!(!vault.write(path, &parsed, true).contains("\nid:"));
 
-    let raws: Vec<&str> = parsed
-        .leaf
-        .blocks
-        .iter()
-        .filter_map(|b| match &b.content {
-            BlockContent::Raw { markdown } => Some(markdown.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        raws.len(),
-        5,
-        "table, comment, titled callout, plugin task, footnote"
+    let blocks = &parsed.leaf.blocks;
+    assert!(
+        blocks
+            .iter()
+            .any(|b| matches!(&b.content, BlockContent::Text(runs)
+                if runs.iter().any(|run| run.styles == [InlineStyle::Comment])))
+    );
+    assert!(blocks.iter().any(|b| b.task_state() == Some('/')));
+    assert!(
+        !blocks
+            .iter()
+            .any(|b| matches!(&b.content, BlockContent::Raw { .. }))
     );
     let first = &parsed.leaf.blocks[0];
     let BlockContent::Text(runs) = &first.content else {
         panic!("a paragraph first");
     };
-    let raw_runs: Vec<&str> = runs
-        .iter()
-        .filter(|r| r.styles.contains(&InlineStyle::Raw))
-        .map(|r| r.content.as_str())
-        .collect();
-    assert_eq!(raw_runs, vec!["`id`", "`id`", "#exemple"]);
+    let styled = |style: InlineStyle| -> Vec<&str> {
+        runs.iter()
+            .filter(|r| r.styles.contains(&style))
+            .map(|r| r.content.as_str())
+            .collect()
+    };
+    assert_eq!(styled(InlineStyle::Code), ["id", "id"]);
+    assert!(styled(InlineStyle::Raw).is_empty(), "a tag is text");
 
     // The first write Pinkha makes there brings the id, at the top; a new
     // Pinkha key goes after the Pinkha keys that precede it; the user's
@@ -165,6 +166,12 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
             BlockContent::Embed { .. } => "embed",
             BlockContent::Image { .. } => "image",
             BlockContent::Verse { .. } => "verse",
+            BlockContent::Callout { .. } => "callout",
+            BlockContent::Table(_) => "table",
+            BlockContent::Footnote { .. } => "footnote",
+            BlockContent::Math { .. } => "math",
+            BlockContent::Comment { .. } => "comment",
+            BlockContent::Pdf { .. } => "pdf",
             BlockContent::Raw { .. } => "raw",
         })
         .collect();
@@ -178,6 +185,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
         "callout",
         "code",
         "divider",
+        "table",
         "leaf",
         "embed",
         "image",
@@ -242,11 +250,12 @@ fn the_rejected_options_still_read_without_loss() {
             .filter(|b| matches!(b.content, BlockContent::Raw { .. }))
             .count()
     };
-    assert_eq!(raw_count("Encadrés — option B.md"), 2);
-    assert_eq!(raw_count("Encadrés — option C.md"), 2);
+    // Written with a title, which Pinkha reads since.
+    assert_eq!(raw_count("Encadrés — option B.md"), 0);
+    assert_eq!(raw_count("Encadrés — option C.md"), 0);
     assert_eq!(raw_count("Images — option B.md"), 2);
     assert_eq!(raw_count("Images — option C.md"), 2);
-    assert_eq!(raw_count("Enfants — option B.md"), 1);
+    assert_eq!(raw_count("Enfants — option B.md"), 0, "indented, so code");
     // Option C of colours is read as colour, and written in option B's form.
     let parsed = vault.parse("Couleurs — option C.md", &PARIS);
     let fresh = vault.write("Couleurs — option C.md", &parsed, false);

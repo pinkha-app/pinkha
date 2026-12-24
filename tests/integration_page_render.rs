@@ -7,10 +7,14 @@ mod vault_support;
 
 use std::collections::HashMap;
 
-use pinkha::application::page::{Language, PageResources, RenderError, render_page};
+use pinkha::application::page::{
+    DiagramPicture, Language, PageResources, RenderError, render_page,
+};
+use pinkha::domain::callout::CalloutFold;
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
+use pinkha::domain::table::{ColumnAlignment, Table};
 use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
 use proptest::prelude::*;
 use publish_api::Limits;
@@ -87,6 +91,14 @@ fn text_headings_and_dividers() {
             level: 3,
         }),
         block(BlockContent::Heading {
+            text: run("Quatre", vec![]),
+            level: 4,
+        }),
+        block(BlockContent::Heading {
+            text: run("Cinq", vec![]),
+            level: 5,
+        }),
+        block(BlockContent::Heading {
             text: run("Hors bornes", vec![]),
             level: 9,
         }),
@@ -98,7 +110,19 @@ fn text_headings_and_dividers() {
         "<p dir=\"auto\">Un<br>paragraphe &lt;b&gt;</p>\n\
 <p dir=\"auto\"><br></p>\n\
 <h2 dir=\"auto\">Grand</h2>\n<h3 dir=\"auto\">Moyen</h3>\n<h4 dir=\"auto\">Petit</h4>\n\
-<h4 dir=\"auto\">Hors bornes</h4>\n<hr>\n"
+<h5 dir=\"auto\">Quatre</h5>\n<h6 dir=\"auto\">Cinq</h6>\n<h6 class=\"level-6\" dir=\"auto\">Hors bornes</h6>\n<hr>\n"
+    );
+}
+
+#[test]
+fn inline_code_is_literal_and_keeps_its_other_styles() {
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![InlineText {
+        content: "a <b> **c**".into(),
+        styles: vec![InlineStyle::Code, InlineStyle::Bold],
+    }]))]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\"><strong><code>a &lt;b&gt; **c**</code></strong></p>\n"
     );
 }
 
@@ -495,6 +519,61 @@ fn links_to_leaves_follow_publication() {
 }
 
 #[test]
+fn a_link_leads_to_its_place_only_when_the_page_has_it() {
+    let mut heading = block(BlockContent::Heading {
+        level: 2,
+        text: vec![piece("La pâte", vec![])],
+    });
+    heading.id = Uuid::from_u128(1);
+    let (published, private) = (Uuid::from_u128(10), Uuid::from_u128(11));
+    let mut r = resources();
+    r.pages.insert(published, OTHER_PAGE_URL.into());
+    r.titles.insert(published, "Publiée".into());
+    r.titles.insert(private, "Titre privé".into());
+    let link = |text: &str, url: String| piece(text, vec![InlineStyle::Link(url)]);
+    let embed = |url: String| block(BlockContent::Embed { url });
+    let leaf = leaf_with(vec![
+        block(BlockContent::Text(vec![
+            link("ici", "#La%20p%C3%A2te".into()),
+            link(" nulle part", "#Absent".into()),
+            link(" secret", format!("pinkha://leaf/{private}#Plan")),
+        ])),
+        embed("#La%20p%C3%A2te".into()),
+        embed("#Absent".into()),
+        embed(format!("pinkha://leaf/{published}#Four")),
+        embed(format!("pinkha://leaf/{published}#^p1")),
+        embed(format!("pinkha://leaf/{private}#Plan")),
+        heading,
+    ]);
+    let html = render(&leaf, &r);
+    let href = OTHER_PAGE_URL;
+    assert_eq!(
+        body(&html),
+        format!(
+            "<p dir=\"auto\"><a href=\"#place-1\" rel=\"noopener noreferrer\">ici</a> nulle part</p>\n\
+<p class=\"subpage\" dir=\"auto\"><a href=\"#place-1\" rel=\"noopener noreferrer\">La pâte</a></p>\n\
+<p class=\"subpage\" dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">Publiée &gt; Four</a></p>\n\
+<p class=\"subpage\" dir=\"auto\"><a href=\"{href}\" rel=\"noopener noreferrer\">Publiée</a></p>\n\
+<h3 id=\"place-1\" dir=\"auto\">La pâte</h3>\n"
+        )
+    );
+    assert!(!html.contains("Plan") && !html.contains("Titre privé"));
+}
+
+#[test]
+fn a_pdf_is_published_as_its_name() {
+    let leaf = leaf_with(vec![block(BlockContent::Pdf {
+        file: "Rapport <1>-1f3a9c02.pdf".into(),
+        page: None,
+        height: None,
+    })]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p class=\"placeholder\" dir=\"auto\">PDF — Rapport &lt;1&gt;</p>\n"
+    );
+}
+
+#[test]
 fn books_and_breadcrumbs_and_raw_blocks() {
     let leaf = leaf_with(vec![
         block(BlockContent::Breadcrumb),
@@ -502,14 +581,364 @@ fn books_and_breadcrumbs_and_raw_blocks() {
             id: Uuid::from_u128(5),
         }),
         block(BlockContent::Raw {
-            markdown: "| a | b |\n|---|---|\n<details><summary>Plus</summary>caché</details><script>x</script>"
-                .into(),
+            markdown:
+                "> [!tip] a\n<details><summary>Plus</summary>caché</details><script>x</script>"
+                    .into(),
         }),
     ]);
     assert_eq!(
         body(&render(&leaf, &resources())),
         "<p class=\"placeholder\">Un livre (base de données) n’est pas publié sur le web.</p>\n\
-<div class=\"raw\" dir=\"auto\">| a | b |\n|---|---|\n<details><summary>Plus</summary>caché</details>&lt;script&gt;x&lt;/script&gt;</div>\n"
+<div class=\"raw\" dir=\"auto\">&gt; [!tip] a\n<details><summary>Plus</summary>caché</details>&lt;script&gt;x&lt;/script&gt;</div>\n"
+    );
+}
+
+#[test]
+fn a_quote_holds_its_blocks_and_a_list_its_first_number() {
+    let mut item = block(BlockContent::NumberedListItem(run("cinq", vec![])));
+    item.list_start = Some(5);
+    let mut quote = block(BlockContent::Quote {
+        icon: None,
+        text: vec![],
+    });
+    quote.children = vec![
+        item,
+        block(BlockContent::NumberedListItem(run("six", vec![]))),
+    ];
+    let mut callout = block(BlockContent::Quote {
+        icon: Some("💡".into()),
+        text: run("Texte", vec![]),
+    });
+    callout.children = vec![block(BlockContent::Divider)];
+    let html = render(&leaf_with(vec![quote, callout]), &resources());
+    assert_eq!(
+        body(&html),
+        "<blockquote dir=\"auto\">\n<ol start=\"5\">\n<li dir=\"auto\">cinq</li>\n<li dir=\"auto\">six</li>\n</ol>\n</blockquote>\n\
+<div class=\"callout\" dir=\"auto\"><span class=\"callout-icon\" aria-hidden=\"true\">💡</span><div class=\"callout-text\"><p>Texte</p>\n<hr>\n</div></div>\n"
+    );
+}
+
+/// A page loads nothing from elsewhere: whoever reads it would be seen by the
+/// site the picture is on.
+#[test]
+fn a_picture_on_the_web_is_a_link_to_it() {
+    let leaf = leaf_with(vec![
+        block(BlockContent::Image {
+            file: "https://e.org/a.png".into(),
+            caption: run("Un chat", vec![]),
+            width: ImageWidth::Full,
+        }),
+        block(BlockContent::Text(run(
+            "badge",
+            vec![InlineStyle::Image("https://e.org/b.svg".into())],
+        ))),
+    ]);
+    let html = render(&leaf, &resources());
+    assert!(!html.contains("<img"), "nothing is fetched");
+    assert_eq!(
+        body(&html),
+        "<p class=\"embed\"><a href=\"https://e.org/a.png\" rel=\"noopener noreferrer\">Un chat</a></p>\n\
+<p dir=\"auto\"><a href=\"https://e.org/b.svg\" rel=\"noopener noreferrer\">badge</a></p>\n"
+    );
+}
+
+/// Numbered by the order of their marks, wherever the notes are written, and
+/// each mark leads to its note.
+/// It folds with `<details>`: a page has no script.
+#[test]
+fn a_callout_has_its_title_and_folds_without_a_script() {
+    let callout = |kind: &str, title: Vec<InlineText>, fold| Block {
+        children: vec![block(BlockContent::Text(run("dedans", vec![])))],
+        ..block(BlockContent::Callout {
+            kind: kind.into(),
+            title,
+            fold,
+        })
+    };
+    let leaf = leaf_with(vec![
+        callout("warning", run("Attention", vec![]), CalloutFold::Closed),
+        callout("faq", vec![], CalloutFold::Fixed),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<details class=\"panel panel-orange\" dir=\"auto\">\n<summary class=\"panel-title\">\
+<span aria-hidden=\"true\">⚠️</span> Attention</summary>\n<p dir=\"auto\">dedans</p>\n</details>\n\
+<div class=\"panel panel-orange\" dir=\"auto\">\n<p class=\"panel-title\">\
+<span aria-hidden=\"true\">❓</span> Faq</p>\n<p dir=\"auto\">dedans</p>\n</div>\n"
+    );
+}
+
+/// The band is the only colour: the text on it is the strongest there is.
+#[test]
+fn a_highlight_is_a_mark_with_its_colour() {
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![
+        InlineText {
+            content: "lu".into(),
+            styles: vec![InlineStyle::Highlight(String::new()), InlineStyle::Bold],
+        },
+        InlineText {
+            content: "fait".into(),
+            styles: vec![InlineStyle::Highlight("green".into())],
+        },
+    ]))]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\"><mark class=\"m-yellow\"><strong>lu</strong></mark>\
+<mark class=\"m-green\">fait</mark></p>\n"
+    );
+}
+
+fn piece(content: &str, styles: Vec<InlineStyle>) -> InlineText {
+    InlineText {
+        content: content.into(),
+        styles,
+    }
+}
+
+/// Whatever holds a comment, a page says nothing of it.
+#[test]
+fn a_page_never_shows_a_comment() {
+    let comment = || piece("SECRET", vec![InlineStyle::Comment]);
+    let table = Table::new(
+        vec![ColumnAlignment::Natural],
+        vec![
+            vec![vec![piece("a", vec![]), comment()]],
+            vec![vec![comment()]],
+        ],
+    );
+    let mut hidden = block(BlockContent::Comment {
+        text: "SECRET".into(),
+    });
+    hidden.children = vec![block(BlockContent::Text(vec![piece("Under it", vec![])]))];
+    let mut leaf = leaf_with(vec![
+        block(BlockContent::Text(vec![
+            piece("Before ", vec![]),
+            comment(),
+        ])),
+        hidden,
+        block(BlockContent::Heading {
+            text: vec![piece("Title", vec![]), comment()],
+            level: 1,
+        }),
+        block(BlockContent::Todo {
+            text: vec![comment(), piece("task", vec![])],
+            done: false,
+        }),
+        block(BlockContent::Callout {
+            kind: "note".into(),
+            title: vec![comment()],
+            fold: CalloutFold::Fixed,
+        }),
+        block(BlockContent::Image {
+            file: "photo.png".into(),
+            caption: vec![piece("Sunset", vec![]), comment()],
+            width: ImageWidth::Full,
+        }),
+        block(BlockContent::Footnote {
+            label: "1".into(),
+            text: vec![piece("note", vec![]), comment()],
+        }),
+        block(BlockContent::Table(table)),
+        block(BlockContent::Raw {
+            markdown: "<div>%%SECRET%% <!-- SECRET --></div>".into(),
+        }),
+        block(BlockContent::Raw {
+            markdown: "%%SECRET\n\nSECRET".into(),
+        }),
+        block(BlockContent::Text(vec![
+            piece("%%SECRET%%", vec![InlineStyle::Raw]),
+            piece("after", vec![]),
+        ])),
+    ]);
+    leaf.title = vec![piece("Page", vec![]), comment()];
+    let html = render(&leaf, &resources());
+    assert!(!html.contains("SECRET"), "{html}");
+    assert!(html.contains("Under it"), "only the comment goes");
+}
+
+/// A note in the text is a footnote like any other, numbered with them.
+#[test]
+fn a_note_in_the_text_is_a_footnote() {
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![
+        piece("Word", vec![]),
+        piece("see ", vec![InlineStyle::Note]),
+        piece("this", vec![InlineStyle::Note, InlineStyle::Bold]),
+        piece(".", vec![]),
+    ]))]);
+    let html = render(&leaf, &resources());
+    assert!(
+        body(&html)
+            .contains("Word<sup><a href=\"#note-1\" rel=\"noopener noreferrer\">1</a></sup>."),
+        "{html}"
+    );
+    assert!(
+        body(&html).contains("see <strong>this</strong></li>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_task_shows_its_state() {
+    let task = |state: char| {
+        let mut task = block(BlockContent::Todo {
+            text: vec![piece("t", vec![])],
+            done: false,
+        });
+        assert!(task.set_task_state(state));
+        task
+    };
+    let html = render(
+        &leaf_with("/-<x ".chars().map(task).collect()),
+        &resources(),
+    );
+    for (label, shown) in [
+        ("En cours", "/"),
+        ("Annulé", "–"),
+        ("&lt;", "&lt;"),
+        ("Fait", "✓"),
+        ("À faire", ""),
+    ] {
+        let part = format!("aria-label=\"{label}\">{shown}</span>");
+        assert!(html.contains(&part), "{part}\n{html}");
+    }
+}
+
+/// A picture for each scheme, the words in its place, the source under it.
+/// What could not be drawn, or was drawn as anything but a PNG, is its source.
+#[test]
+fn a_diagram_is_a_picture_with_its_source() {
+    let source = "graph TD; A[\"<b>\"] --> B";
+    let leaf = leaf_with(vec![block(BlockContent::Code {
+        language: "mermaid".into(),
+        text: source.into(),
+    })]);
+    let as_code = "<pre dir=\"ltr\"><code class=\"language-mermaid\">graph TD; A[\"&lt;b&gt;\"] --&gt; B</code></pre>";
+    assert_eq!(body(&render(&leaf, &resources())), format!("{as_code}\n"));
+
+    let mut drawn = resources();
+    let picture = |bytes: Vec<u8>| DiagramPicture {
+        bytes,
+        width: 400,
+        height: 300,
+        words: "\"<b>\", B".into(),
+    };
+    let png = gradient_png(8, 6, [0, 0, 0], [255, 255, 255]);
+    drawn.diagrams.insert(source.into(), picture(png));
+    let page =
+        render_page(&leaf, &drawn.context(PAGE_ID, Language::French, None)).expect("renders");
+    audit(&page.html, PAGE_ID).unwrap_or_else(|e| panic!("{e}\n{}", page.html));
+    assert_eq!(page.assets.len(), 1, "the same picture is sent once");
+    let html = body(&page.html);
+    let name = &page.assets[0].name;
+    for part in [
+        format!("<source media=\"(prefers-color-scheme: dark)\" srcset=\"/{PAGE_ID}/{name}\">"),
+        format!("<img style=\"max-width:max(100%,300px)\" src=\"/{PAGE_ID}/{name}\""),
+        "alt=\"Diagramme: &quot;&lt;b&gt;&quot;, B\" width=\"400\" height=\"300\"".into(),
+        "<summary>Source du diagramme</summary>".into(),
+    ] {
+        assert!(html.contains(&part), "{part}\n{html}");
+    }
+
+    let mut svg = resources();
+    svg.diagrams
+        .insert(source.into(), picture(b"<svg onload='x'/>".to_vec()));
+    assert!(!render(&leaf, &svg).contains("onload"));
+}
+
+/// Typeset by the browser itself; what it could not be given shows its source.
+#[test]
+fn formulas_are_mathml_or_their_source() {
+    let math = |tex: &str| InlineText {
+        content: tex.into(),
+        styles: vec![InlineStyle::Math],
+    };
+    let mut text = run("Soit \u{FDD0}", vec![]);
+    text.extend([math("x^2"), math("\\oups{")]);
+    let leaf = leaf_with(vec![
+        block(BlockContent::Text(text)),
+        block(BlockContent::Math {
+            tex: "\\frac{1}{2}".into(),
+        }),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\">Soit <math><msup><mi>x</mi><mn>2</mn></msup></math><code>$\\oups{$</code></p>\n\
+<div class=\"formula\" role=\"region\" aria-label=\"Formule\" tabindex=\"0\">\
+<math display=\"block\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math></div>\n"
+    );
+}
+
+/// Source HTML that opens a tag before a formula cannot take it in.
+#[test]
+fn a_formula_never_lands_in_a_tag() {
+    let raw = |source: &str| InlineText {
+        content: source.into(),
+        styles: vec![InlineStyle::Raw],
+    };
+    let leaf = leaf_with(vec![block(BlockContent::Text(vec![
+        raw("<span title=\""),
+        InlineText {
+            content: "x".into(),
+            styles: vec![InlineStyle::Math],
+        },
+        raw("\">y</span>"),
+    ]))]);
+    let html = render(&leaf, &resources());
+    assert_eq!(audit(&html, PAGE_ID), Ok(()));
+    assert!(!body(&html).contains("<math"), "{}", body(&html));
+}
+
+#[test]
+fn footnotes_gather_at_the_end_in_the_order_of_their_marks() {
+    let mark = |label: &str| InlineText {
+        content: label.into(),
+        styles: vec![InlineStyle::Footnote(label.into())],
+    };
+    let note = |label: &str, words: &str| {
+        block(BlockContent::Footnote {
+            label: label.into(),
+            text: run(words, vec![]),
+        })
+    };
+    let mut text = run("un", vec![]);
+    text.extend([mark("Source"), mark("2")]);
+    let leaf = leaf_with(vec![
+        note("2", "deux"),
+        note("oubliée", "sans marque"),
+        note("source", "la source"),
+        block(BlockContent::Text(text)),
+    ]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p dir=\"auto\">un<sup><a href=\"#note-1\" rel=\"noopener noreferrer\">1</a></sup><sup><a href=\"#note-2\" rel=\"noopener noreferrer\">2</a></sup></p>\n\
+<section class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"note-1\" dir=\"auto\">la source</li>\n\
+<li id=\"note-2\" dir=\"auto\">deux</li>\n<li id=\"note-3\" dir=\"auto\">sans marque</li>\n</ol>\n</section>\n"
+    );
+}
+
+#[test]
+fn a_table_scrolls_in_its_own_frame() {
+    let cell = |s: &str| run(s, vec![]);
+    let table = |header: &[&str], rows: &[&[&str]]| {
+        let all = std::iter::once(header).chain(rows.iter().copied());
+        block(BlockContent::Table(Table::new(
+            vec![ColumnAlignment::Natural, ColumnAlignment::Right],
+            all.map(|row| row.iter().map(|c| cell(c)).collect())
+                .collect(),
+        )))
+    };
+    let leaf = leaf_with(vec![
+        table(&["Nom", "Prix"], &[&["<b>", "3"]]),
+        table(&["", ""], &[&["a", "b"]]),
+    ]);
+    let frame = "<div class=\"table\" dir=\"auto\" role=\"region\" aria-label=\"Tableau\" tabindex=\"0\"><table>\n";
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        format!(
+            "{frame}<thead><tr><th>Nom</th><th class=\"right\">Prix</th></tr>\n</thead>\n\
+<tbody>\n<tr><td>&lt;b&gt;</td><td class=\"right\">3</td></tr>\n</tbody>\n</table></div>\n\
+{frame}<tbody>\n<tr><td>a</td><td class=\"right\">b</td></tr>\n</tbody>\n</table></div>\n"
+        )
     );
 }
 
@@ -896,6 +1325,8 @@ fn arbitrary_url() -> impl Strategy<Value = String> {
         Just("mailto:a@b.c".to_string()),
         Just(format!("pinkha://leaf/{}", Uuid::from_u128(10))),
         Just(format!("pinkha://leaf/{}", Uuid::from_u128(11))),
+        Just(format!("pinkha://leaf/{}#A", Uuid::from_u128(11))),
+        Just("#\"><script>".to_string()),
         Just("javascript:alert(1)".to_string()),
         arbitrary_text(),
     ]
@@ -988,12 +1419,14 @@ fn arbitrary_block() -> impl Strategy<Value = Block> {
         prop::option::of(prop_oneof![Just("rtl".to_string()), arbitrary_text()]),
     )
         .prop_map(|(content, color, background_color, text_direction)| Block {
+            task_mark: None,
             id: Uuid::nil(),
             content,
             children: vec![],
             color,
             background_color,
             text_direction,
+            list_start: None,
         });
     leaf_block.prop_recursive(2, 12, 3, |inner| {
         (arbitrary_content(), prop::collection::vec(inner, 0..3)).prop_map(|(content, children)| {
@@ -1062,14 +1495,79 @@ fn arbitrary_resources() -> PageResources {
     r
 }
 
+/// TeX, well formed or not, and what someone could hope to slip in it.
+fn arbitrary_tex() -> impl Strategy<Value = String> {
+    let piece = prop::sample::select(vec![
+        "x",
+        "^",
+        "_",
+        "{",
+        "}",
+        "\\frac",
+        "\\sqrt",
+        "[3]",
+        "\\text{<b>\"x\"}",
+        "\\begin{matrix}",
+        "\\end{matrix}",
+        "&",
+        "\\\\",
+        "\\left(",
+        "\\right)",
+        "\\href{javascript:x}{y}",
+        "\\color{red}",
+        "\\label{a}",
+        "\\ref{a}",
+        "\\tag{1}",
+        "\\begin{align}",
+        "\\end{align}",
+        "<",
+        ">",
+        "'",
+        "\"",
+        "\\cancel{x}",
+        "\\boxed{x}",
+        "\\vec x",
+        "é",
+        "\\newcommand{\\a}{\\a\\a}",
+        "\\a",
+        "\\def",
+        "%",
+        "#",
+        "\\hline",
+        "\\overbrace{a}^{b}",
+        "\\mathbb R",
+        "\\char",
+        "\\operatorname{f}",
+        "\\hspace{1em}",
+        "\\style{a}{b}",
+        "\0",
+    ]);
+    prop::collection::vec(piece, 0..12).prop_map(|parts| parts.concat())
+}
+
 proptest! {
     #![proptest_config(vault_support::proptest_ci::config(256))]
+
+    #[test]
+    fn no_formula_breaks_the_page(tex in arbitrary_tex()) {
+        let inline = InlineText { content: tex.clone(), styles: vec![InlineStyle::Math] };
+        let leaf = leaf_with(vec![
+            block(BlockContent::Text(vec![inline])),
+            block(BlockContent::Math { tex }),
+        ]);
+        let html = render(&leaf, &resources());
+        prop_assert_eq!(audit(&html, PAGE_ID), Ok(()));
+    }
 
     #[test]
     fn arbitrary_leaves_render_valid_deterministic_pages(leaf in arbitrary_leaf()) {
         let r = arbitrary_resources();
         let ctx = r.context(PAGE_ID, Language::French, None);
-        let first = render_page(&leaf, &ctx).expect("renders");
+        let first = match render_page(&leaf, &ctx) {
+            // An icon such as `a.b` names a picture, which this page lacks.
+            Err(RenderError::MissingImage { .. }) => return Ok(()),
+            other => other.expect("renders"),
+        };
         let again = render_page(&leaf.clone(), &ctx).expect("renders again");
         prop_assert_eq!(&first, &again);
         if let Err(e) = audit(&first.html, PAGE_ID) {
@@ -1119,8 +1617,12 @@ fn contrast_holds_for_every_pair_and_prints_its_table() {
     names.dedup();
     for name in names {
         let cell = |dark: bool, page: bool| {
-            let (ratio, at) = &worst[&(name.clone(), dark, page)];
-            format!("{ratio:.2} ({at})")
+            // Highlighted text is never on the page itself.
+            worst
+                .get(&(name.clone(), dark, page))
+                .map_or("—".to_string(), |(ratio, at)| {
+                    format!("{ratio:.2} ({at})")
+                })
         };
         println!(
             "| {name} | {} | {} | {} | {} |",

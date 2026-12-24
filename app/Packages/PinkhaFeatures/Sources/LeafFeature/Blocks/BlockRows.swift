@@ -65,6 +65,34 @@ public struct BlockCallbacks {
     /// A conversion triggered by typing in the block (markdown shortcut,
     /// auto-embed): unlike `onConvertContent`, the caret must survive it.
     public var onConvertTyped: ((TypedConversion) -> Void)? = nil
+    /// The number a numbered item starts its list at; `nil` goes on with the
+    /// list before it.
+    public var onSetTaskState: ((String) -> Void)? = nil
+    public var onSetListStart: ((UInt32?) -> Void)? = nil
+    /// A cell of a table being typed in, with the whole table.
+    public var onSaveTable: ((TableFfi) -> Void)? = nil
+    public var onEndUndoStep: (() -> Void)? = nil
+    /// From a mark to its note, and from a note to its first mark.
+    public var onOpenFootnote: ((String) -> Void)? = nil
+    public var onOpenFootnoteMark: ((String) -> Void)? = nil
+    public var onTypeFootnoteMark: ((String) -> Void)? = nil
+    /// The source of a formula, in its sheet.
+    public var onEditFormula: ((FormulaEdit) -> Void)? = nil
+    /// A tag: the leaves behind it, and those to offer after `#`.
+    public var onOpenTag: ((String) -> Void)? = nil
+    public var onTagLookup: (() -> [String])? = nil
+    /// A callout that folds: whether it is, and what a tap on its arrow does.
+    public var isFolded = false
+    public var onToggleFold: (() -> Void)? = nil
+    /// A paste in the block. `true` when it became blocks of its own.
+    public var onPasteText: ((String) -> Bool)? = nil
+    /// The block last written in: a table shows its tools there only.
+    public var isActive = false
+    /// For a row that keeps receiving touches on a locked leaf.
+    public var isReadOnly = false
+    /// Ends an undo step on the text as typed, before an inline shortcut
+    /// (`` `code` ``) changes it.
+    public var onSettleTyping: (([InlineTextFfi]) -> Void)? = nil
     /// True for the row replacing the one being typed in.
     public var takesKeyboardOnEntry = false
     /// An entry picked in the `/` menu. `nil` disables the menu.
@@ -124,6 +152,12 @@ public struct BlockCallbacks {
     /// parent navigates to that leaf. Set by `LeafView` and read by
     /// `RichTextEditor`.
     public var onOpenInternalLeaf: ((String) -> Void)? = nil
+    /// A link to a leaf, or to a place in one, was tapped (`leafLink(url:)`).
+    public var onOpenLeafLink: ((String) -> Void)? = nil
+    /// Copies a link to this heading.
+    public var onLinkToHeading: (() -> Void)? = nil
+    /// What the place a link names holds, to show it.
+    var loadSection: ((String) -> LeafSection)? = nil
     /// Resolves a child-page block to a display title + optional icon. Used
     /// by `ChildLeafRowView` to surface the embedded page's name without
     /// loading the entire child leaf. Returns `nil` for a deleted or
@@ -147,6 +181,7 @@ public struct BlockTextEditor: View {
     /// False when the text only belongs to the block (an image's caption):
     /// typing in it must never change the block's type.
     public var convertible: Bool = true
+    public var isCode: Bool = false
     public let cb: BlockCallbacks
     public var onFocusChange: ((Bool) -> Void)? = nil
     @State private var focused = false
@@ -171,6 +206,15 @@ public struct BlockTextEditor: View {
             onDeleteBloc: cb.onDelete,
             onMergeAvecPrecedent: cb.onMerge,
             onConvert: convertible ? cb.onConvertTyped : nil,
+            isCode: isCode,
+            isProse: isCode && !block.content.isCode,
+            onPasteText: convertible ? cb.onPasteText : nil,
+            onOpenFootnote: cb.onOpenFootnote,
+            onTypeFootnoteMark: isCode ? nil : cb.onTypeFootnoteMark,
+            onEditFormula: isCode ? nil : cb.onEditFormula,
+            onOpenTag: cb.onOpenTag,
+            onTagLookup: isCode ? nil : cb.onTagLookup,
+            onSettleTyping: isCode ? nil : cb.onSettleTyping,
             slashCommands: convertible && cb.onSlashCommand != nil ? NewBlockType.slashCommands : [],
             onSlashCommand: cb.onSlashCommand,
             takesKeyboardOnEntry: takesKeyboard,
@@ -188,11 +232,11 @@ public struct BlockTextEditor: View {
             onSetBlockColor: cb.onSetBlockColor,
             blockBackgroundColor: block.backgroundColor,
             onSetBlockBackgroundColor: cb.onSetBlockBackgroundColor,
-            textDirection: cb.effectiveTextDirection,
+            textDirection: block.content.isCode ? "ltr" : cb.effectiveTextDirection,
             themeForegroundColor: cb.themeForegroundColor.map(UIColor.init),
             keyboardAppearance: cb.keyboardAppearance,
-            onMentionLookup: cb.onMentionLookup,
-            onOpenInternalLeaf: cb.onOpenInternalLeaf)
+            onMentionLookup: isCode ? nil : cb.onMentionLookup,
+            onOpenLeafLink: cb.onOpenLeafLink)
         .autoFocusIfNeeded(blockId: block.id, autoFocusId: $autoFocusId,
                               autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused,
                               isBeingReplaced: { rowKind.map { $0 != BlockRowKind(block.content) } ?? false })
@@ -216,28 +260,56 @@ func blockContent(for type: NewBlockType,
     case .title1:   return .heading(level: 1, text: spans)
     case .title2:   return .heading(level: 2, text: spans)
     case .title3:   return .heading(level: 3, text: spans)
+    case .title4:   return .heading(level: 4, text: spans)
+    case .title5:   return .heading(level: 5, text: spans)
+    case .title6:   return .heading(level: 6, text: spans)
     case .quote:    return .quote(icon: "", text: spans)
     case .callout:  return .quote(icon: "💡", text: spans)
+    case .titledCallout: return .callout(kind: "note", title: spans, fold: .fixed)
     case .todo:     return .todo(done: false, text: spans)
     case .bulleted: return .bulletedListItem(spans)
     case .numbered: return .numberedListItem(spans)
+    case .code:     return .code(language: "", text: spans.sourceText)
+    case .formula:  return .math(tex: formulaFromTyped(source: spans.sourceText))
+    case .diagram:
+        let source = spans.sourceText
+        return .code(language: "mermaid", text: source.isEmpty ? firstDiagram : source)
+    case .comment:  return .comment(text: spans.sourceText)
+    case .table:
+        var table = TableFfi.blank()
+        table[0, 0] = spans
+        return .table(table)
+    // Same as an image: `addFootnote` puts it at the end of the leaf.
+    case .footnote: return .text(spans)
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
-    case .image:    return .text(spans)
+    case .image, .pdf: return .text(spans)
     // Same: a verse needs a passage, chosen in its own sheet.
     case .verse:    return .text(spans)
     }
 }
 
+/// What a new diagram starts from: something to see, and to change.
+let firstDiagram = """
+    flowchart TD
+        A[Idea] --> B{Good?}
+        B -->|Yes| C[Do it]
+        B -->|No| A
+    """
+
 /// The URL a block is made of, which an `.embed` card can stand for: a link
 /// that covers all of its text, or a bare URL. `nil` when the card would
 /// replace anything else — a sentence around the link, a captioned picture.
 func extractEmbedURL(from block: EditableBlock) -> String? {
-    guard block.content.canChangeKind else { return nil }
+    // An address in code is an example, not a page to show.
+    guard block.content.canChangeKind, !block.content.isCode, !block.content.isComment,
+          !block.spans.contains(where: \.isQuotedAddress) else { return nil }
     let words = block.spans.filter { !$0.content.allSatisfy(\.isWhitespace) }
     let links = Set(words.map(\.linkURL))
     if links.count == 1, let link = links.first, let url = link {
+        // A place can be shown where it is named; a leaf has its own card.
+        if let leaf = leafLink(url: url) { return leaf.place == nil ? nil : url }
         return url.hasPrefix("pinkha://") ? nil : url
     }
     let plain = block.spans.map(\.content).joined()
@@ -267,16 +339,22 @@ private extension InlineTextFfi {
 /// Which editable row `BlockRowView` builds. A block going from one to another
 /// gets a new view; within one (heading 1 to 2) it keeps the same.
 enum BlockRowKind: Equatable {
-    case text, heading, quote, callout, todo, bulleted, numbered, other
+    case text, heading, quote, callout, calloutBox, todo, bulleted, numbered, code, formula, comment, table, footnote, other
 
     init(_ content: BlockContentFfi) {
         switch content {
         case .text:               self = .text
         case .heading:            self = .heading
         case .quote(let icon, _): self = icon.isEmpty ? .quote : .callout
+        case .callout:            self = .calloutBox
         case .todo:               self = .todo
         case .bulletedListItem:   self = .bulleted
         case .numberedListItem:   self = .numbered
+        case .code:               self = .code
+        case .math:               self = .formula
+        case .comment:            self = .comment
+        case .table:              self = .table
+        case .footnote:           self = .footnote
         default:                  self = .other
         }
     }
@@ -293,6 +371,8 @@ public struct BlockRowView: View {
     /// block's menu closes them all.
     @State private var openGlosses: Set<GlossKey> = []
     var offersMenu = true
+    @State private var isAskingListStart = false
+    @State private var typedListStart = ""
 
     public var body: some View {
         Group {
@@ -307,6 +387,9 @@ public struct BlockRowView: View {
                 } else {
                     CalloutRowView(block: $block, icon: icon, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
                 }
+            case .callout(let kind, _, let fold):
+                CalloutBoxRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                                  kind: kind, fold: fold, cb: cb)
             case .todo:
                 TodoRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
             case .divider:
@@ -324,8 +407,19 @@ public struct BlockRowView: View {
             case .numberedListItem:
                 NumberedListItemRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                                         ordinal: ordinal ?? 1, cb: cb)
-            case .code(let language, let text):
-                CodeBlockEditorView(block: $block, language: language, text: text, cb: cb)
+            case .code(let language, _):
+                CodeRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                            language: language, cb: cb)
+            case .math(let tex):
+                FormulaRowView(blockId: block.id, tex: tex, blockColor: block.color, autoFocusId: $autoFocusId, cb: cb)
+            case .comment:
+                CommentRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset, cb: cb)
+            case .table(let table):
+                TableRowView(blockId: block.id, table: table, blockColor: block.color,
+                             autoFocusId: $autoFocusId, cb: cb)
+            case .footnote(let label, _):
+                FootnoteRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
+                                label: label, cb: cb)
             case .leaf(let id):
                 ChildLeafRowView(childLeafId: id, cb: cb)
             case .embed(let url):
@@ -333,6 +427,8 @@ public struct BlockRowView: View {
             case .image(let file, _, let width):
                 ImageRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                              file: file, width: width, cb: cb)
+            case .pdf(let pdf):
+                PDFRowView(pdf: pdf)
             case .verse(let reference, let passage):
                 VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses)
             case .raw(let markdown):
@@ -357,6 +453,13 @@ public struct BlockRowView: View {
                 .padding(.horizontal, -8)
         )
         .contextMenu { if offersMenu { menu } }
+        .alert("Start the list at", isPresented: $isAskingListStart) {
+            TextField("Number", text: $typedListStart).keyboardType(.numberPad)
+            Button("Cancel", role: .cancel) {}
+            Button("Apply") {
+                if let start = UInt32(typedListStart), start <= 999_999_999 { cb.onSetListStart?(start) }
+            }
+        }
     }
 
     @ViewBuilder
@@ -576,6 +679,68 @@ public struct BlockRowView: View {
             }
             Divider()
         }
+        if case .heading = block.content, let onLink = cb.onLinkToHeading {
+            Button {
+                Haptic.tap()
+                onLink()
+            } label: {
+                Label {
+                    Text("Copy link to heading")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("link"))
+                }
+            }
+        }
+        if block.content.isTodo, let onSet = cb.onSetTaskState {
+            Section("Task") {
+                ForEach(TaskState.allCases, id: \.self) { state in
+                    Button { onSet(state.rawValue) } label: {
+                        Label {
+                            Text(state.label)
+                        } icon: {
+                            Image(uiImage: Self.neutralIcon(state.rawValue == block.taskState ? "checkmark" : state.symbol))
+                        }
+                    }
+                }
+            }
+        }
+        if case .numberedListItem = block.content, cb.onSetListStart != nil {
+            Button {
+                typedListStart = "\(ordinal ?? 1)"
+                isAskingListStart = true
+            } label: {
+                Label {
+                    Text("Start the list at…")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("textformat.123"))
+                }
+            }
+            if block.listStart != nil {
+                Button {
+                    cb.onSetListStart?(nil)
+                } label: {
+                    Label {
+                        Text("Number automatically")
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon("list.number"))
+                    }
+                }
+            }
+            Divider()
+        }
+        if case .table = block.content {
+            Button {
+                UIPasteboard.general.string = try? block.content.markdown()
+                Haptic.success()
+            } label: {
+                Label {
+                    Text("Copy table")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("doc.on.doc"))
+                }
+            }
+            Divider()
+        }
         if !openGlosses.isEmpty {
             Button {
                 withAnimation(VerseRowView.glossAnimation) { openGlosses.removeAll() }
@@ -704,6 +869,32 @@ private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
 
 // ── Heading ───────────────────────────────────────────────────────────────────
 
+/// How a heading of each level looks. The levels are told apart by their size
+/// first, then by weight and by the space above; never by a paler colour.
+enum HeadingFace {
+    /// The leaf's own title, above every heading.
+    static let title = 0
+
+    /// `body` is the size of the text around, the reader's own scale included.
+    /// The last level has it; each one above is a clear step larger. The step
+    /// shrinks as the text grows, or a title would no longer fit a phone.
+    static func size(level: Int, body: CGFloat) -> CGFloat {
+        let step = min(max(1.15 - (body - 17) * 0.0015, 1.1), 1.15)
+        return body * pow(step, CGFloat(6 - min(max(level, title), 6)))
+    }
+
+    static func weight(level: Int) -> UIFont.Weight { level < 4 ? .bold : .semibold }
+
+    static func spaceAbove(level: Int) -> CGFloat {
+        switch level {
+        case ...1: return 24
+        case 2:    return 20
+        case 3:    return 16
+        default:   return 12
+        }
+    }
+}
+
 private struct HeadingRowView: View {
     @Binding var block: EditableBlock
     public let level: Int
@@ -715,14 +906,9 @@ private struct HeadingRowView: View {
     @Environment(\.readerTypography) private var typography
 
     private var uiFont: UIFont {
-        let (size, baseWeight): (CGFloat, UIFont.Weight) = {
-            switch level {
-            case 1:  return (26, .bold)
-            case 2:  return (22, .semibold)
-            default: return (18, .semibold)
-            }
-        }()
-        let effectiveSize = size * fontScale
+        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let effectiveSize = HeadingFace.size(level: level, body: body)
+        let baseWeight = HeadingFace.weight(level: level)
         // Headings stay bold/semibold regardless of the body's bold
         // toggle ; the toggle only nudges them when the user wants
         // EVERYTHING heavy, so we OR-in `.bold`. We then route through
@@ -743,7 +929,7 @@ private struct HeadingRowView: View {
                        placeholder: "Heading…", baseFont: uiFont,
                        extraAttrs: typography.attributedAttributes(baseFontSize: uiFont.pointSize).nilIfEmpty,
                        cb: cb)
-            .padding(.top, level == 1 ? 16 : 10)
+            .padding(.top, HeadingFace.spaceAbove(level: level))
             .padding(.bottom, 4)
     }
 }
@@ -811,52 +997,6 @@ private struct NumberedListItemRowView: View {
                 cb: cb)
         }
         .padding(.vertical, 2)
-    }
-}
-
-// ── Code block ────────────────────────────────────────────────────────────────
-
-private struct CodeBlockEditorView: View {
-    @Binding var block: EditableBlock
-    public let language: String
-    public let text: String
-    public let cb: BlockCallbacks
-
-    @State private var editedText: String
-
-    public init(block: Binding<EditableBlock>, language: String, text: String, cb: BlockCallbacks) {
-        self._block = block
-        self.language = language
-        self.text = text
-        self.cb = cb
-        self._editedText = State(initialValue: text)
-    }
-
-    private func save() {
-        block.content = .code(language: language, text: editedText)
-        cb.onSave()
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !language.isEmpty {
-                Text(language)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-            }
-            TextEditor(text: $editedText)
-                .font(.system(.footnote, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 60)
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.secondary.opacity(0.08))
-                )
-                .onChange(of: editedText) { _, _ in save() }
-        }
-        .padding(.vertical, 4)
     }
 }
 

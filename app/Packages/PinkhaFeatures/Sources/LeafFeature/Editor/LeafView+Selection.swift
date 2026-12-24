@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaCore
 import PinkhaFFI
+import PinkhaRichText
 
 // ── Selection mode ────────────────────────────────────────────────────────────
 //
@@ -95,6 +96,11 @@ extension LeafView {
         return leafPaper.mix(with: ink, by: selectedBlocks.contains(id) ? 0.22 : 0.07)
     }
 
+    private func spokenValue(of block: EditableBlock) -> String {
+        if case .math(let tex) = block.content { return Formula.spoken(tex) }
+        return block.spans.isEmpty ? block.content.plainText : spokenText(block.spans)
+    }
+
     /// The circle in front of each block.
     ///
     /// An overlay on a view without height, so that entering the mode does not
@@ -110,7 +116,7 @@ extension LeafView {
             }
             .accessibilityElement()
             .accessibilityLabel("Select")
-            .accessibilityValue(block.content.withSpans(block.spans, done: block.done).plainText)
+            .accessibilityValue(spokenValue(of: block))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { toggleSelection(block.id) }
             .accessibilityIdentifier("select-block")

@@ -40,7 +40,12 @@ public extension LeafView {
 
     /// Builds the full row for a block in the List: selection HStack + content + gestures.
     @ViewBuilder
-    func blockListRow(_ block: Binding<EditableBlock>) -> some View {
+    func blockListRow(_ block: Binding<EditableBlock>, hidden: Set<String>) -> some View {
+        if !hidden.contains(block.wrappedValue.id) { shownBlockRow(block).stillWhileSettling(readingPause) }
+    }
+
+    @ViewBuilder
+    private func shownBlockRow(_ block: Binding<EditableBlock>) -> some View {
         let b = block.wrappedValue
         // Bible-Strong-style spotlight: when this doc was opened from a
         // search hit, the matched block stays crisp while every other
@@ -62,10 +67,14 @@ public extension LeafView {
             autoFocusOffset: $vm.autoFocusOffset,
             cb: blockCallbacks(for: b),
             ordinal: vm.numberedListOrdinal(of: b),
-            editable: !((vm.locked || isSelecting) && !b.content.isNavigationTarget),
+            bars: vm.enclosingBars(of: b),
+            // A table is told it is read-only instead (`isReadOnly`): under
+            // `.disabled` it would get no touch, and a wide one could not be
+            // scrolled on the locked leaf where it is read.
+            editable: !((vm.locked || isSelecting) && !b.content.isNavigationTarget && !b.content.scrollsSideways),
             // In selection mode every tap selects, whatever the block opens.
-            interactive: !isSelecting && (!vm.locked || b.content.isNavigationTarget),
-            offersMenu: !isSelecting,
+            interactive: !isSelecting && (!vm.locked || b.content.isNavigationTarget || b.content.scrollsSideways),
+            offersMenu: !isSelecting && !(vm.locked && b.content.scrollsSideways),
             card: blockCard(b.id)
         ) {
             if isSelecting { selectionMark(b) }
@@ -171,9 +180,10 @@ public extension LeafView {
                 // row converts the current block back to text and does
                 // NOT create a new row — same break-out shortcut as
                 // Notes / Notion.
+                // Code leaves the same way.
                 let isListRow: Bool = {
                     switch block.content {
-                    case .todo, .bulletedListItem, .numberedListItem: return true
+                    case .todo, .bulletedListItem, .numberedListItem, .code, .comment: return true
                     default: return false
                     }
                 }()
@@ -183,6 +193,8 @@ public extension LeafView {
                         typed: [], content: .text([]), caret: 0))
                     return
                 }
+                if afterSpans.isEmpty, vm.startTableFromTypedHeader(id: block.id) { return }
+                if afterSpans.isEmpty, vm.startCommentFromTypedMark(id: block.id) { return }
                 let nextType: NewBlockType
                 switch block.content {
                 case .todo:              nextType = .todo
@@ -190,7 +202,10 @@ public extension LeafView {
                 case .numberedListItem:  nextType = .numbered
                 default:                 nextType = .text
                 }
-                vm.addBlock(type: nextType, initialSpans: afterSpans, afterId: block.id)
+                let newId = vm.addBlock(type: nextType, initialSpans: afterSpans, afterId: block.id)
+                // Inside the callout, the row comes with a new bar and maybe
+                // a fold that opens: it takes the keyboard as it appears.
+                if case .callout = block.content { vm.keyboardHandoverId = newId }
             },
             // Backspace at the start of the block. What happens is decided
             // by `BackspaceAtStart.decide`, whose rule is that no text may
@@ -233,11 +248,27 @@ public extension LeafView {
             onConvertContent: { content in vm.convertBlockContent(id: block.id, to: content) },
             onChangeKind: { kind in vm.editBlocks([block.id], .changeKind(kind: kind)) },
             onConvertTyped: { conversion in vm.convertWhileTyping(id: block.id, conversion) },
+            onSetTaskState: { state in vm.setTaskState(id: block.id, state) },
+            onSetListStart: { start in vm.setListStart(id: block.id, start) },
+            onSaveTable: { table in vm.saveTable(id: block.id, table) },
+            onEndUndoStep: { vm.endUndoStep() },
+            onOpenFootnote: { label in showBlock(vm.note(for: label)) },
+            onOpenFootnoteMark: { label in showBlock(vm.firstMark(of: label)) },
+            onTypeFootnoteMark: { label in vm.addNoteIfMissing(for: label) },
+            onEditFormula: { edit in editedFormula = edit },
+            onOpenTag: { name in openedTag = OpenedTag(name: name) },
+            onTagLookup: { [weak vm] in (try? vm?.api.listTags())?.map(\.name) ?? [] },
+            isFolded: vm.foldedCallouts.contains(block.id),
+            onToggleFold: { withAnimation(.easeInOut(duration: 0.2)) { vm.toggleFold(id: block.id) } },
+            onPasteText: { text in vm.pasteBlocks(text, at: block.id) },
+            isActive: vm.activeBlockId == block.id,
+            isReadOnly: vm.locked || isSelecting,
+            onSettleTyping: { spans in vm.settleTyping(id: block.id, typed: spans) },
             takesKeyboardOnEntry: vm.keyboardHandoverId == block.id,
             onSlashCommand: { pick in
                 guard let type = NewBlockType(rawValue: pick.command.id) else { return }
                 vm.applySlashCommand(type, to: block.id, pick: pick)
-                if type == .image || type == .verse {
+                if type.comesFromAPicker {
                     vm.activeBlockId = block.id
                     insertBlock(type)
                 }
@@ -273,7 +304,12 @@ public extension LeafView {
             accentColor: effectiveAccentColor,
             themeForegroundColor: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant),
             keyboardAppearance: effectiveKeyboardAppearance,
-            onOpenInternalLeaf: { leafId in pushedLeafId = leafId },
+            onOpenInternalLeaf: { leafId in pushedLeaf = PushedLeaf(id: leafId) },
+            onOpenLeafLink: { url in openLeafLink(url) },
+            onLinkToHeading: {
+                vm.copyLink(toHeading: block)
+            },
+            loadSection: { url in vm.section(at: url) },
             resolveChildLeaf: { childId in
                 // The child-page row needs a title + optional icon. We load
                 // the leaf JSON synchronously off the SQLite store —

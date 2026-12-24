@@ -53,9 +53,12 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use uuid::Uuid;
+use yaml_rust2::Yaml;
 
 use crate::application::error::PinkhaError;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use crate::domain::pdf;
+use crate::domain::tag;
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
@@ -427,6 +430,35 @@ pub(crate) fn format_error(path: &str, error: VaultFormatError) -> PinkhaError {
     PinkhaError::InvalidOperation(format!("{path}: {error}"))
 }
 
+/// The tags of a leaf: those of its `tags` property, a list or a text where
+/// commas and blanks separate them, then those written in it.
+pub(crate) fn all_tags(blocks: &[Block], frontmatter: &yaml_rust2::yaml::Hash) -> Vec<String> {
+    let mut found: Vec<String> = ["tags", "tag"]
+        .iter()
+        .filter_map(|key| frontmatter.get(&Yaml::String((*key).to_string())))
+        .flat_map(|value| match value {
+            Yaml::Array(items) => items.iter().filter_map(tag_text).collect(),
+            other => tag_text(other).into_iter().collect::<Vec<_>>(),
+        })
+        .flat_map(|text| {
+            text.split([',', ' '])
+                .map(|name| tag::canonical(name).to_string())
+                .collect::<Vec<_>>()
+        })
+        .filter(|name| !name.is_empty())
+        .collect();
+    found.extend(tag::tags_of(blocks));
+    found
+}
+
+fn tag_text(value: &Yaml) -> Option<String> {
+    match value {
+        Yaml::String(text) | Yaml::Real(text) => Some(text.clone()),
+        Yaml::Integer(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 /// The plain text of a block tree, for search.
 pub(crate) fn body_text(blocks: &[Block]) -> String {
     let mut out = String::new();
@@ -437,11 +469,17 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             | BlockContent::NumberedListItem(runs)
             | BlockContent::Heading { text: runs, .. }
             | BlockContent::Quote { text: runs, .. }
+            | BlockContent::Callout { title: runs, .. }
             | BlockContent::Todo { text: runs, .. }
+            | BlockContent::Footnote { text: runs, .. }
             | BlockContent::Image { caption: runs, .. } => plain(runs),
-            BlockContent::Code { text, .. } => text.clone(),
+            BlockContent::Table(table) => table.plain_text(),
+            BlockContent::Code { text, .. }
+            | BlockContent::Comment { text }
+            | BlockContent::Math { tex: text } => text.clone(),
             BlockContent::Raw { markdown } => markdown.clone(),
             BlockContent::Embed { url } => url.clone(),
+            BlockContent::Pdf { file, .. } => pdf::title(file).to_string(),
             BlockContent::Verse { reference, .. } => reference.clone(),
             BlockContent::Divider
             | BlockContent::Breadcrumb
@@ -459,27 +497,17 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
 
 /// Every leaf and book a block tree points to: the backlinks of § 5.4.
 pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
-    use crate::infrastructure::vault::leaf_format::leaf_link_id;
+    use crate::domain::place::linked_leaf;
     let push = |id: Uuid, out: &mut Vec<Uuid>| {
         if !out.contains(&id) {
             out.push(id);
         }
     };
     for block in blocks {
-        let runs: &[InlineText] = match &block.content {
-            BlockContent::Text(runs)
-            | BlockContent::BulletedListItem(runs)
-            | BlockContent::NumberedListItem(runs)
-            | BlockContent::Heading { text: runs, .. }
-            | BlockContent::Quote { text: runs, .. }
-            | BlockContent::Todo { text: runs, .. }
-            | BlockContent::Image { caption: runs, .. } => runs,
-            _ => &[],
-        };
-        for run in runs {
+        for run in block.content.rich_texts().into_iter().flatten() {
             for style in &run.styles {
                 if let InlineStyle::Link(url) = style
-                    && let Some(id) = leaf_link_id(url)
+                    && let Some(id) = linked_leaf(url)
                 {
                     push(id, out);
                 }
@@ -488,7 +516,7 @@ pub(crate) fn link_targets(blocks: &[Block], out: &mut Vec<Uuid>) {
         match &block.content {
             BlockContent::Leaf { id } | BlockContent::Book { id } => push(*id, out),
             BlockContent::Embed { url } => {
-                if let Some(id) = leaf_link_id(url) {
+                if let Some(id) = linked_leaf(url) {
                     push(id, out);
                 }
             }
