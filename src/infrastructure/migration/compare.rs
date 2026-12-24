@@ -103,26 +103,18 @@ pub fn compare_leaf(expected: &Leaf, actual: &Leaf) -> Comparison {
     }
 }
 
-fn block_runs(content: &BlockContent) -> Option<&[InlineText]> {
-    match content {
-        BlockContent::Text(runs)
-        | BlockContent::BulletedListItem(runs)
-        | BlockContent::NumberedListItem(runs)
-        | BlockContent::Heading { text: runs, .. }
-        | BlockContent::Quote { text: runs, .. }
-        | BlockContent::Todo { text: runs, .. }
-        | BlockContent::Image { caption: runs, .. } => Some(runs),
-        _ => None,
-    }
-}
-
 /// Called only on two trees `≅` already found equivalent: same shape.
 fn blocks_used(expected: &[Block], actual: &[Block], used: &mut Used) {
     for (e, a) in expected.iter().zip(actual) {
         if e.id != a.id {
             used.add(Normalisation::BlockIds);
         }
-        if let (Some(x), Some(y)) = (block_runs(&e.content), block_runs(&a.content)) {
+        for (x, y) in e
+            .content
+            .rich_texts()
+            .into_iter()
+            .zip(a.content.rich_texts())
+        {
             used.runs(x, y);
         }
         if let (BlockContent::Quote { icon: i, .. }, BlockContent::Quote { icon: j, .. }) =

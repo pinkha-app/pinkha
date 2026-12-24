@@ -8,11 +8,15 @@
 mod vault_support;
 
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU32;
 
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeZone, Utc};
+use pinkha::domain::callout::CalloutFold;
 use pinkha::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, ReaderSettings,
 };
+use pinkha::domain::place::LeafLink;
+use pinkha::domain::table::{ColumnAlignment, Table};
 use pinkha::domain::verse::{PassageRun, PassageVerse, RunTone, VersePassage};
 use pinkha::infrastructure::vault::dates::WallClockZone;
 use pinkha::infrastructure::vault::file_name::file_stem_for_title;
@@ -65,7 +69,7 @@ fn fragment() -> impl Strategy<Value = String> {
             "\\", "=", "==", "%", "%%", "$", "$$", "^", "^abc", "&", "&amp;", "&nbsp;", "&#32;",
             "!", "![", "(", ")", ":", ": ", "-", "- ", "+", "1.", "2)", "---", "<br>", "<u>",
             "</span>", "<!--", "-->", "[x]", "[ ]", "\"", "'", "{", "}", "@", "/", ".", ",",
-            "https://e.org", "pinkha:", " #", "a#b",
+            "=", "==", "🔴", "#tag", "#a/b.", "https://e.org", "www.e.org/a_b(c).", "me@e.org", "(", "»", "pinkha:", " #", "a#b",
         ]),
         3 => prop::sample::select(vec![" ", "  ", "\t", "\n", "\n\n", " \n", "\u{a0}", "\u{2003}"]),
     ]
@@ -84,12 +88,45 @@ fn colour() -> impl Strategy<Value = String> {
     .prop_map(str::to_string)
 }
 
+fn place() -> impl Strategy<Value = String> {
+    prop::sample::select(vec![
+        "Heading",
+        "Été & #1%",
+        "A#B",
+        "^p4k9x2",
+        "#odd",
+        "a|b",
+        "a]]b",
+        " blanks ",
+        "**bold** `x`",
+    ])
+    .prop_map(str::to_string)
+}
+
+fn url_of(leaf: Option<Uuid>, place: String) -> String {
+    LeafLink {
+        leaf,
+        place: Some(place),
+    }
+    .url()
+}
+
+fn place_in(leaf: Uuid) -> impl Strategy<Value = String> {
+    place().prop_map(move |place| url_of(Some(leaf), place))
+}
+
 fn link() -> impl Strategy<Value = String> {
     prop_oneof![
         Just(format!("pinkha://leaf/{KNOWN}")),
         Just(format!("pinkha://leaf/{SUBPAGE}")),
         Just(format!("pinkha://leaf/{DEEP}")),
         Just(format!("pinkha://leaf/{UNKNOWN}")),
+        place_in(KNOWN),
+        place_in(DEEP),
+        place_in(UNKNOWN),
+        place().prop_map(|place| url_of(None, place)),
+        Just("#a b".to_string()),
+        Just("#é".to_string()),
         Just("https://example.org/a?b=1".to_string()),
         Just("https://example.org/a b (c) <d> \\e".to_string()),
         Just(String::new()),
@@ -102,39 +139,57 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
     let styled = (
         text(),
         any::<[bool; 4]>(),
+        prop::bool::weighted(0.2),
         prop::option::weighted(0.2, colour()),
         prop::option::weighted(0.25, link()),
+        (
+            prop::option::weighted(
+                0.1,
+                prop::sample::select(vec![
+                    "https://e.org/a.png",
+                    "_assets/x y.png",
+                    "a(b)&amp;.gif",
+                    "",
+                ])
+                .prop_map(str::to_string),
+            ),
+            prop::option::weighted(0.1, text()),
+            prop::option::weighted(
+                0.2,
+                prop::sample::select(vec!["", "red", "yellow", "jaune", "gray"]),
+            ),
+        ),
     )
-        .prop_map(|(content, [b, i, u, s], colour, link)| {
-            let mut styles = Vec::new();
-            if b {
-                styles.push(InlineStyle::Bold);
-            }
-            if i {
-                styles.push(InlineStyle::Italic);
-            }
-            if u {
-                styles.push(InlineStyle::Underline);
-            }
-            if s {
-                styles.push(InlineStyle::Strikethrough);
-            }
-            styles.extend(colour.map(InlineStyle::Color));
-            styles.extend(link.map(InlineStyle::Link));
-            vec![InlineText { content, styles }]
-        });
+        .prop_map(
+            |(content, [b, i, u, s], code, colour, link, (image, title, band))| {
+                let mut styles = Vec::new();
+                if b {
+                    styles.push(InlineStyle::Bold);
+                }
+                if i {
+                    styles.push(InlineStyle::Italic);
+                }
+                if u {
+                    styles.push(InlineStyle::Underline);
+                }
+                if s {
+                    styles.push(InlineStyle::Strikethrough);
+                }
+                if code {
+                    styles.push(InlineStyle::Code);
+                }
+                styles.extend(colour.map(InlineStyle::Color));
+                styles.extend(link.map(InlineStyle::Link));
+                styles.extend(image.map(InlineStyle::Image));
+                styles.extend(title.map(InlineStyle::Title));
+                styles.extend(band.map(|name| InlineStyle::Highlight(name.into())));
+                vec![InlineText { content, styles }]
+            },
+        );
     let raw = prop::sample::select(vec![
-        "#tag",
-        "[^1]",
-        "$x^2$",
-        "%%note%%",
-        "==hl==",
-        "`code`",
         "<kbd>",
-        "&copy;",
         "[[Missing note]]",
         "![[img.png]]",
-        "^[inline]",
         "<!-- c -->",
     ])
     .prop_map(|raw| {
@@ -151,7 +206,93 @@ fn runs_of_one() -> impl Strategy<Value = Vec<InlineText>> {
             blank(),
         ]
     });
-    prop_oneof![8 => styled, 1 => raw]
+    let formula = (
+        tex(),
+        prop::option::weighted(0.3, link()),
+        prop::option::weighted(0.2, Just(InlineStyle::Bold)),
+        prop::option::weighted(0.2, Just(InlineStyle::Highlight("red".into()))),
+    )
+        .prop_map(|(content, link, bold, band)| {
+            let mut styles = vec![InlineStyle::Math];
+            styles.extend(link.map(InlineStyle::Link));
+            styles.extend(bold);
+            styles.extend(band);
+            vec![InlineText { content, styles }]
+        });
+    let mark = prop::sample::select(vec!["1", "42", "source"]).prop_map(|label| {
+        // Apart from the next one: a mark repeated on the spot is one mark.
+        vec![
+            InlineText {
+                content: label.into(),
+                styles: vec![InlineStyle::Footnote(label.into())],
+            },
+            InlineText {
+                content: ".".into(),
+                styles: vec![],
+            },
+        ]
+    });
+    let comment = tex().prop_map(|content| {
+        vec![InlineText {
+            content,
+            styles: vec![InlineStyle::Comment, InlineStyle::Bold],
+        }]
+    });
+    let anything = prop_oneof![8 => styled, 1 => raw, 1 => mark, 2 => formula, 1 => comment];
+    // One text in eight is a note.
+    (anything, prop::bool::weighted(0.12)).prop_map(|(mut runs, is_note)| {
+        if is_note {
+            for run in &mut runs {
+                run.styles.push(InlineStyle::Note);
+            }
+        }
+        runs
+    })
+}
+
+/// TeX with everything Markdown could take for its own.
+fn tex() -> impl Strategy<Value = String> {
+    prop::collection::vec(
+        prop::sample::select(vec![
+            "x",
+            "^2",
+            "_{i}",
+            "\\frac{a}{b}",
+            "\\|",
+            "|",
+            "\\",
+            "\\\\",
+            "$",
+            "$$",
+            "\\$",
+            "[",
+            "]",
+            "<b",
+            ">",
+            " ",
+            "\n",
+            "\n\n",
+            "*",
+            "`",
+            "5",
+            "\\pi",
+            "&",
+            "&amp;",
+            "%",
+            "%%",
+            "- ",
+            "> ",
+            "# ",
+            "~~",
+            "==",
+            "^[",
+            "```",
+            "[a]: b",
+            "<!--",
+        ]),
+        0..6,
+    )
+    .prop_map(|parts| parts.concat())
 }
 
 fn rich() -> impl Strategy<Value = Vec<InlineText>> {
@@ -287,6 +428,20 @@ fn passage() -> impl Strategy<Value = VersePassage> {
     })
 }
 
+fn grid() -> impl Strategy<Value = Table> {
+    let alignment = prop::sample::select(vec![
+        ColumnAlignment::Natural,
+        ColumnAlignment::Left,
+        ColumnAlignment::Center,
+        ColumnAlignment::Right,
+    ]);
+    (
+        prop::collection::vec(alignment, 1..4),
+        prop::collection::vec(prop::collection::vec(rich(), 0..4), 1..4),
+    )
+        .prop_map(|(alignments, rows)| Table::new(alignments, rows))
+}
+
 fn content() -> impl Strategy<Value = BlockContent> {
     prop_oneof![
         6 => rich().prop_map(BlockContent::Text),
@@ -304,17 +459,53 @@ fn content() -> impl Strategy<Value = BlockContent> {
         3 => rich().prop_map(BlockContent::BulletedListItem),
         3 => rich().prop_map(BlockContent::NumberedListItem),
         2 => (
-            prop::sample::select(vec!["", "rust", "c++", "we`ird", "pinkha-verse"]),
+            prop::sample::select(vec!["", "rust", "c++", "we`ird", "pinkha-verse", "a\\+b", "&copy;"]),
             text(),
         )
             .prop_map(|(language, text)| BlockContent::Code {
                 language: language.into(),
                 text,
             }),
+        2 => (
+            prop::sample::select(vec!["note", "warning", "FAQ", "my-own", "tip|left"]),
+            prop_oneof![4 => rich(), 1 => Just(vec![InlineText { content: "💡".into(), styles: vec![] }])],
+            prop::sample::select(vec![CalloutFold::Fixed, CalloutFold::Open, CalloutFold::Closed]),
+        )
+            .prop_map(|(kind, title, fold)| BlockContent::Callout {
+                kind: kind.into(),
+                title,
+                fold,
+            }),
+        2 => (prop::sample::select(vec!["1", "42", "source", "É-2"]), rich()).prop_map(
+            |(label, text)| BlockContent::Footnote {
+                label: label.into(),
+                text,
+            }
+        ),
+        2 => grid().prop_map(BlockContent::Table),
+        2 => tex().prop_map(|tex| BlockContent::Math { tex }),
+        2 => tex().prop_map(|text| BlockContent::Comment { text }),
         1 => Just(BlockContent::Breadcrumb),
         1 => prop::sample::select(vec![BOOK, UNKNOWN]).prop_map(|id| BlockContent::Book { id }),
         1 => prop::sample::select(vec![SUBPAGE, KNOWN, UNKNOWN])
             .prop_map(|id| BlockContent::Leaf { id }),
+        1 => prop_oneof![place_in(KNOWN), place_in(UNKNOWN), place().prop_map(|p| url_of(None, p))]
+            .prop_map(|url| BlockContent::Embed { url }),
+        1 => (
+            prop::sample::select(vec![
+                "Rapport 2024-1f3a9c02.pdf",
+                "Papers/a.PDF",
+                "a [1]#2.pdf",
+                "not a pdf",
+            ]),
+            prop::option::of(1_u32..500),
+            prop::option::of(1_u32..2000),
+        )
+            .prop_map(|(file, page, height)| BlockContent::Pdf {
+                file: file.into(),
+                page: page.and_then(NonZeroU32::new),
+                height: height.and_then(NonZeroU32::new),
+            }),
         1 => prop::sample::select(vec![
             "https://www.youtube.com/watch?v=1".to_string(),
             format!("pinkha://leaf/{KNOWN}"),
@@ -328,6 +519,8 @@ fn content() -> impl Strategy<Value = BlockContent> {
                 "3202ea4c-9e30-4214-853c-7f78d363559a.png",
                 "4f2a.heic",
                 "Photos/x.jpg",
+                "https://e.org/a.png?x=1&copy;=2",
+                "Photos/a [1].png",
             ]),
             rich(),
             prop::sample::select(vec![
@@ -349,12 +542,7 @@ fn content() -> impl Strategy<Value = BlockContent> {
             passage,
         }),
         1 => prop::sample::select(vec![
-            "| a | b |\n| --- | --- |\n| 1 | 2 |",
-            "$$\nx^2\n$$",
-            "> [!tip] A real title\n> body",
-            "[^1]: The footnote.",
-            "- [/] a plugin status",
-            "%% a comment %%",
+            "%% a comment\n%% and text",
             "<div>\nhi\n</div>",
         ])
         .prop_map(|markdown| BlockContent::Raw {
@@ -372,9 +560,19 @@ fn block() -> impl Strategy<Value = Block> {
         prop::option::weighted(0.15, colour()),
         prop::option::weighted(0.1, prop::sample::select(vec!["", "ltr", "rtl"])),
         prop::bool::weighted(0.15),
+        prop::option::weighted(
+            0.2,
+            prop::sample::select(vec![0_u32, 1, 2, 7, 10, 100, 999_999_999]),
+        ),
+        prop::option::weighted(
+            0.3,
+            prop::sample::select(vec!['/', '-', '>', '?', '🔥', '<', '`', '|', 'x', ']', ' ']),
+        ),
     )
         .prop_map(
-            |(content, color, background, direction, referenced)| Block {
+            |(content, color, background, direction, referenced, list_start, task_mark)| Block {
+                list_start,
+                task_mark,
                 id: Uuid::from_u128(u128::from(referenced)),
                 content,
                 children: vec![],
@@ -660,7 +858,7 @@ proptest! {
                     prop::sample::select(vec![
                         "> ", "> [!note] 💡", "> [!verse] x", "- [ ] ", "\t", "    ", "# ", "```",
                         "~~~", "---\n", "<!-- pinkha:block color=\"red\" -->",
-                        "<!-- pinkha:children -->", "<!-- /pinkha:children -->", "![[a.png|240]]",
+                        "<!-- pinkha:children -->", "<!-- /pinkha:children -->", "![[a.png|240]]", "[[Pain blanc#A#B]]", "[[#A]]", "![[#^x]]", "![[_assets/a.pdf#page=2]]",
                         "[[Sous page]]", "<https://e.org>", "^abc", "| a |", "$$", "1. ", "\r",
                     ]).prop_map(str::to_string),
                 ],

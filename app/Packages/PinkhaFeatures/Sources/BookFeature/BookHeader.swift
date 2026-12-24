@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 import PhotosUI
 import LeafFeature
 import PinkhaDesignSystem
@@ -73,7 +74,7 @@ public struct BookHeaderView: View {
                     .padding(.top, 12)
                 if !vm.descriptionPlain.isEmpty {
                     Text(vm.descriptionPlain)
-                        .font(.body)
+                        .font(.pinkha(.body))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
@@ -99,9 +100,9 @@ public struct BookHeaderView: View {
                 // Description — multiline plain text, lighter weight. Empty
                 // is a valid state ; SwiftUI's `TextField` placeholder shows
                 // "Add a description" until the user types.
-                TextField("Add a description", text: $descriptionDraft, axis: .vertical)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                TextField("Add a description", text: $descriptionDraft, prompt: QuietPrompt.text("Add a description"), axis: .vertical)
+                    .font(.pinkha(.body))
+                    .pinkhaQuiet()
                     .focused($descriptionFocused)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)

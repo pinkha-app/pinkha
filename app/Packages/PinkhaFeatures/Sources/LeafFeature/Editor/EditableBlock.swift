@@ -20,6 +20,14 @@ public struct EditableBlock: Identifiable, Equatable, Sendable {
     /// Per-block writing direction (`"ltr"` / `"rtl"`). `nil` inherits
     /// the leaf-level direction. Matches `Block.text_direction`.
     public var textDirection: String? = nil
+    /// For a numbered item, the number its list starts at. Matches
+    /// `Block.list_start`.
+    public var listStart: UInt32? = nil
+    /// What is in a task's box beside empty and checked. Matches
+    /// `Block.task_mark`.
+    public var taskMark: String? = nil
+    /// The character in a task's box, as in Markdown.
+    var taskState: String { taskMark ?? (done ? "x" : " ") }
     /// Nesting depth (0 = top-level). The Rust domain models nesting as a
     /// recursive `Block.children` tree, but the editor UI renders a flat
     /// list — we flatten the tree at load time and use this depth to apply a
@@ -35,10 +43,18 @@ public struct EditableBlock: Identifiable, Equatable, Sendable {
 /// All block types the user can insert via the block picker.
 public enum NewBlockType: String, CaseIterable, Identifiable {
     case text = "Text", title1 = "Title 1", title2 = "Title 2", title3 = "Title 3"
-    case quote = "Quote", callout = "Callout", todo = "To do"
+    case title4 = "Title 4", title5 = "Title 5", title6 = "Title 6"
+    case quote = "Quote", callout = "Callout", titledCallout = "Titled callout", todo = "To do"
     case bulleted = "Bulleted list", numbered = "Numbered list"
+    case code = "Code block"
+    case formula = "Formula"
+    case diagram = "Diagram"
+    case comment = "Comment"
+    case table = "Table"
+    case footnote = "Footnote"
     case divider = "Divider"
     case image = "Image"
+    case pdf = "PDF"
     case verse = "ONT Bible verse"
     public var id: String { rawValue }
     /// User-facing label resolved through `Localizable.xcstrings`.
@@ -52,13 +68,24 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .title1:   return "Title 1"
         case .title2:   return "Title 2"
         case .title3:   return "Title 3"
+        case .title4:   return "Title 4"
+        case .title5:   return "Title 5"
+        case .title6:   return "Title 6"
         case .quote:    return "Quote"
         case .callout:  return "Callout"
+        case .titledCallout: return "Titled callout"
         case .todo:     return "To do"
         case .bulleted: return "Bulleted list"
         case .numbered: return "Numbered list"
+        case .code:     return "Code block"
+        case .formula:  return "Formula"
+        case .diagram:  return "Diagram"
+        case .comment:  return "Comment"
+        case .table:    return "Table"
+        case .footnote: return "Footnote"
         case .divider:  return "Divider"
         case .image:    return "Image"
+        case .pdf:      return "PDF"
         case .verse:    return "La Bible ONT"
         }
     }
@@ -68,33 +95,51 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .title1:   return "1.circle.fill"
         case .title2:   return "2.circle"
         case .title3:   return "3.circle"
+        case .title4:   return "4.circle"
+        case .title5:   return "5.circle"
+        case .title6:   return "6.circle"
         case .quote:    return "quote.bubble"
         case .callout:  return "lightbulb"
+        case .titledCallout: return "exclamationmark.bubble"
         case .todo:     return "checkmark.square"
         case .bulleted: return "list.bullet"
         case .numbered: return "list.number"
+        case .code:     return "chevron.left.forwardslash.chevron.right"
+        case .formula:  return "function"
+        case .diagram:  return "flowchart"
+        case .comment:  return "eye.slash"
+        case .table:    return "tablecells"
+        case .footnote: return "textformat.superscript"
         case .divider:  return "minus"
         case .image:    return "photo"
+        case .pdf:      return "doc.richtext"
         case .verse:    return "book.closed"
         }
     }
 
     /// The type for Rust's `edit_blocks`; `nil` for a type that holds no
-    /// text, which would drop the text of the block it replaces.
+    /// text of its own, which would drop the text of the block it replaces.
     var blockKind: BlockKindFfi? {
         switch self {
         case .text:     return .text
         case .title1:   return .heading1
         case .title2:   return .heading2
         case .title3:   return .heading3
+        case .title4:   return .heading4
+        case .title5:   return .heading5
+        case .title6:   return .heading6
         case .quote:    return .quote
         case .callout:  return .callout
         case .todo:     return .todo
         case .bulleted: return .bulleted
         case .numbered: return .numbered
-        case .divider, .image, .verse: return nil
+        case .code:     return .code
+        case .divider, .image, .pdf, .verse, .table, .footnote, .titledCallout, .formula, .diagram, .comment: return nil
         }
     }
+
+    /// A block with nothing to show until something is picked for it.
+    var comesFromAPicker: Bool { self == .image || self == .pdf || self == .verse }
 
     /// What "Change to" offers, for one block or for a selection.
     public static var convertible: [NewBlockType] {

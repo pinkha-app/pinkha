@@ -35,6 +35,10 @@ enum PageEdge {
         var view = touch.view
         while let current = view, current !== host {
             if current is UITextView || current is UITextField || current is OwnsHorizontalDrag { return false }
+            // A wide table in the page: the drag reveals its other columns.
+            if let scroll = current as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 {
+                return false
+            }
             if let collection = current as? UICollectionView, collection.isEditing { return false }
             if let table = current as? UITableView, table.isEditing { return false }
             view = current.superview

@@ -99,7 +99,7 @@ public struct BookTableView: View {
             }
             Button { showAddColumn = true } label: {
                 Image(systemName: "plus")
-                    .font(.caption.weight(.semibold))
+                    .font(.pinkha(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 48, height: 40)
                     .contentShape(Rectangle())
@@ -113,9 +113,9 @@ public struct BookTableView: View {
         Button { vm.addEntry() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "plus")
-                    .font(.subheadline.weight(.medium))
+                    .font(.pinkha(.subheadline).weight(.medium))
                 Text("New row")
-                    .font(.subheadline)
+                    .font(.pinkha(.subheadline))
             }
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,10 +151,10 @@ private struct PropertyHeaderCell: View {
         Button(action: onTapSort) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.caption2)
+                    .font(.pinkha(.caption2))
                     .foregroundStyle(.secondary)
                 Text(name)
-                    .font(.caption.weight(.semibold))
+                    .font(.pinkha(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -162,7 +162,7 @@ private struct PropertyHeaderCell: View {
                     Image(systemName: dir == .ascending
                           ? "arrow.up"
                           : "arrow.down")
-                        .font(.caption2.weight(.semibold))
+                        .font(.pinkha(.caption2).weight(.semibold))
                         .foregroundStyle(settings.accentColor)
                 }
             }
@@ -287,7 +287,7 @@ private struct TitleCell: View {
     public var body: some View {
         HStack(spacing: 0) {
             TextField("Untitled", text: $draft)
-                .font(.body.weight(.medium))
+                .font(.pinkha(.body).weight(.medium))
                 .focused($focused)
                 .padding(.leading, 10)
                 .padding(.trailing, 4)
@@ -309,7 +309,7 @@ private struct TitleCell: View {
                     onDisappear: onDisappear
                 )) {
                     Image(systemName: "arrow.up.right.square")
-                        .font(.callout)
+                        .font(.pinkha(.callout))
                         .foregroundStyle(.secondary)
                         .frame(width: 36, height: 44)
                 }
@@ -693,7 +693,7 @@ private struct UrlCell: View {
             if !urlString.isEmpty, let url = URL(string: urlString) {
                 Button { openURL(url) } label: {
                     Image(systemName: "arrow.up.right.square")
-                        .font(.callout)
+                        .font(.pinkha(.callout))
                         .foregroundStyle(.secondary)
                         .frame(width: 36, height: 44)
                 }
@@ -841,7 +841,7 @@ public struct SelectionChip: View {
 
     public var body: some View {
         Text(label)
-            .font(.caption.weight(.medium))
+            .font(.pinkha(.caption).weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(color.opacity(0.15), in: Capsule())

@@ -45,6 +45,10 @@ impl OneLeafRepo {
             .collect()
     }
 
+    fn paste(&self, at: Uuid, pasted: Vec<Block>) -> BlockSelectionOutcome {
+        paste_blocks(&MockUnitOfWork::with_leaves(self), self.id(), at, pasted).unwrap()
+    }
+
     fn edit(&self, names: &[&str], action: BlockSelectionAction) -> BlockSelectionOutcome {
         edit_blocks(
             &MockUnitOfWork::with_leaves(self),
@@ -252,11 +256,15 @@ fn every_type_reached_from_every_other_keeps_the_text() {
         BlockKind::Heading1,
         BlockKind::Heading2,
         BlockKind::Heading3,
+        BlockKind::Heading4,
+        BlockKind::Heading5,
+        BlockKind::Heading6,
         BlockKind::Quote,
         BlockKind::Callout,
         BlockKind::Todo,
         BlockKind::Bulleted,
         BlockKind::Numbered,
+        BlockKind::Code,
     ];
     let mut sources: Vec<BlockContent> = kinds.iter().map(|k| content_of(*k, text("x"))).collect();
     sources.push(BlockContent::Code {
@@ -512,4 +520,20 @@ fn restoring_the_previous_tree_undoes_and_redoes_any_edit() {
         let redone = restore_blocks(&uow, repo.id(), undone.previous).unwrap();
         assert_eq!(redone.blocks, edited.blocks, "{action:?}");
     }
+}
+
+// ── Paste ─────────────────────────────────────────────────────────────────────
+
+#[test]
+fn pasted_blocks_go_below_the_block_or_replace_an_empty_line() {
+    let repo = OneLeafRepo::with(blocks("a[b] c"));
+    let b = repo.ids(&["b"])[0];
+    let outcome = repo.paste(b, blocks("x y[z]"));
+    assert_eq!(repo.outline(), "a[b x y[z]] c");
+    assert_eq!((outcome.changed, outcome.created.len()), (3, 3));
+
+    let repo = OneLeafRepo::with(vec![Block::new(BlockContent::Text(vec![]))]);
+    let empty = repo.leaf.lock().unwrap().blocks[0].id;
+    repo.paste(empty, blocks("x"));
+    assert_eq!(repo.outline(), "x");
 }

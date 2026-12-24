@@ -5,6 +5,7 @@
 //! Markdown by `use_cases/share.rs`.
 
 use pinkha::domain::leaf::{Block, BlockContent, InlineText, Leaf};
+use pinkha::ffi::PinkhaApi;
 use pinkha::infrastructure::vault::leaf_format::{
     LinkTable, ParseContext, ParsedLeaf, WriteContext, parse_leaf, write_leaf,
 };
@@ -115,4 +116,65 @@ fn numbers_typed_by_hand_stay_while_the_items_keep_their_place() {
     parsed.leaf.blocks[3].content = paragraph("changed").content;
     let written = write(&parsed.leaf, Some(&parsed));
     assert_eq!(numbered_lines(&written), ["1. a", "1. b", "1. c"]);
+}
+
+/// A list that starts at 5 keeps it in the library, in the file of a vault,
+/// and in what is shared.
+#[test]
+fn a_list_starts_where_it_is_told_to() {
+    let api = PinkhaApi::new(":memory:".to_string()).expect("library");
+    let leaf = api.create_leaf("Steps".into()).expect("leaf");
+    let item = |text: &str| {
+        serde_json::json!({ "NumberedListItem": [{ "content": text, "styles": [] }] }).to_string()
+    };
+    let first = api.add_block(leaf.clone(), item("a")).expect("block");
+    let second = api.add_block(leaf.clone(), item("b")).expect("block");
+    let third = api.add_block(leaf.clone(), item("c")).expect("block");
+    api.set_list_start(leaf.clone(), first, Some(5))
+        .expect("start");
+    api.set_list_start(leaf.clone(), third.clone(), Some(1))
+        .expect("another list");
+    let markdown = api.export_leaf_markdown(leaf.clone()).expect("markdown");
+    assert!(markdown.contains("5. a"), "{markdown}");
+    assert!(markdown.contains("6. b"), "{markdown}");
+    assert!(markdown.contains("1) c"), "{markdown}");
+
+    api.set_list_start(leaf.clone(), third, None)
+        .expect("joined");
+    let markdown = api.export_leaf_markdown(leaf.clone()).expect("markdown");
+    assert!(markdown.contains("7. c"), "{markdown}");
+
+    api.update_block(leaf.clone(), second.clone(), r#"{"Text": []}"#.to_string())
+        .expect("text");
+    assert!(
+        api.set_list_start(leaf, second, Some(2)).is_err(),
+        "a paragraph has no number"
+    );
+}
+
+/// What is in a task's box goes to the library, and to what is shared.
+#[test]
+fn a_task_takes_every_state() {
+    let api = PinkhaApi::new(":memory:".to_string()).expect("library");
+    let leaf = api.create_leaf("Tasks".into()).expect("leaf");
+    let task = r#"{"Todo": {"done": false, "text": [{"content": "a", "styles": []}]}}"#;
+    let id = api.add_block(leaf.clone(), task.into()).expect("block");
+    for (state, written) in [
+        ("/", "- [/] a"),
+        ("-", "- [-] a"),
+        ("x", "- [x] a"),
+        (" ", "- [ ] a"),
+    ] {
+        api.set_task_state(leaf.clone(), id.clone(), state.into())
+            .expect("state");
+        let markdown = api.export_leaf_markdown(leaf.clone()).expect("markdown");
+        assert!(markdown.contains(written), "{markdown}");
+    }
+    for state in ["", "ab", "]"] {
+        assert!(
+            api.set_task_state(leaf.clone(), id.clone(), state.into())
+                .is_err(),
+            "{state:?}"
+        );
+    }
 }

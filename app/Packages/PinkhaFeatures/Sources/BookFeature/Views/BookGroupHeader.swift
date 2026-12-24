@@ -20,7 +20,7 @@ public struct BookGroupHeader: View {
                 onToggle()
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
+                    .font(.pinkha(.caption).weight(.bold))
                     .rotationEffect(.degrees(collapsed ? -90 : 0))
                     .animation(.easeOut(duration: 0.18), value: collapsed)
                     .foregroundStyle(.secondary)
@@ -30,12 +30,12 @@ public struct BookGroupHeader: View {
             .buttonStyle(.plain)
 
             Text(title.isEmpty ? "Untitled" : title)
-                .font(.subheadline.weight(.semibold))
+                .font(.pinkha(.subheadline).weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             Text("\(count)")
-                .font(.subheadline)
+                .font(.pinkha(.subheadline))
                 .foregroundStyle(.tertiary)
                 .monospacedDigit()
 
@@ -46,7 +46,7 @@ public struct BookGroupHeader: View {
                 onAdd()
             } label: {
                 Image(systemName: "plus")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.pinkha(.subheadline).weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())

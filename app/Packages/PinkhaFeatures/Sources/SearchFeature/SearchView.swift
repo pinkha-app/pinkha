@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaComposer
 import PinkhaFFI
 import PinkhaCore
 import PinkhaDesignSystem
@@ -29,6 +30,7 @@ public struct SearchView: View {
     @State private var results: PinkhaStore.SuperSearchResults = .empty
     /// Long-press menu state — same menu as the Library (`leafContextMenu`).
     @State private var renamingLeaf: LeafMetaFfi?
+    @State private var allTags: [TagFfi] = []
     @State private var renameDraft = ""
     @State private var bindingLeafId: String?
 
@@ -42,6 +44,7 @@ public struct SearchView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .padding(.top, 32)
+                    tagSection(allTags)
                 } else if results.isEmpty {
                     // System no-results layout — matches Photos / Mail's
                     // "No Results for X" page, including the localized
@@ -51,6 +54,7 @@ public struct SearchView: View {
                         .listRowSeparator(.hidden)
                         .padding(.top, 16)
                 } else if let api = store.api {
+                    tagSection(results.tags.filter { "#\($0.name)" != query })
                     if !results.leavesByTitle.isEmpty {
                         Section {
                             ForEach(results.leavesByTitle, id: \.id) { doc in
@@ -113,6 +117,7 @@ public struct SearchView: View {
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
+            .macCreationToolbar()
             .navigationTitle("Search")
             .searchable(text: $query, prompt: "Search leaves, content, books, shelves…")
             // iOS 26 : collapse the search field into the trailing nav icon
@@ -142,6 +147,7 @@ public struct SearchView: View {
                 let pending = query
                 guard !pending.isEmpty else {
                     results = .empty
+                    allTags = store.listTags()
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -182,6 +188,28 @@ public struct SearchView: View {
             .onChange(of: settings.accentChoice) { _, _ in
                 applySearchBarTint()
             }
+        }
+    }
+
+    /// Tags to look into: a tap searches for one.
+    @ViewBuilder
+    private func tagSection(_ tags: [TagFfi]) -> some View {
+        if !tags.isEmpty {
+            Section {
+                ForEach(tags, id: \.name) { tag in
+                    Button { query = "#\(tag.name)" } label: {
+                        HStack {
+                            Label { Text(verbatim: tag.name) } icon: { Image(systemName: "number") }
+                            Spacer()
+                            Text(verbatim: "\(tag.leaves)")
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: "#\(tag.name)"))
+                    .accessibilityValue(Text("\(Int(tag.leaves)) leaves"))
+                }
+            } header: { SectionHeader(title: "Tags") }
         }
     }
 
@@ -252,13 +280,13 @@ private struct LeafHitSectionHeader: View {
                 IconView(icon: icon, textStyle: .body)
             } else {
                 Image(systemName: "doc.text")
-                    .font(.footnote.weight(.medium))
+                    .font(.pinkha(.footnote).weight(.medium))
                     .foregroundStyle(.secondary)
             }
             Group {
                 if doc.titlePlain.isEmpty { Text("Untitled") } else { Text(doc.titlePlain) }
             }
-                .font(.caption.weight(.semibold))
+                .font(.pinkha(.caption).weight(.semibold))
                 .textCase(.uppercase)
                 .kerning(0.5)
                 .foregroundStyle(.secondary)
@@ -279,7 +307,7 @@ private struct SnippetRow: View {
 
     public var body: some View {
         Text(highlightedSnippet)
-            .font(.subheadline)
+            .font(.pinkha(.subheadline))
             .foregroundStyle(.secondary)
             .lineLimit(3)
             .frame(maxWidth: .infinity, alignment: .leading)

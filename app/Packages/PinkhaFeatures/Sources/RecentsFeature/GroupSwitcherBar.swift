@@ -111,7 +111,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 .pinkhaAppears(rank: 2)
                 .offset(x: isScrubbing ? hiddenButtonShift : 0)
             }
-            .font(.title3.weight(.semibold))
+            .font(.pinkha(.title3).weight(.semibold))
             capsule
                 .frame(width: barWidth > 0 ? capsuleWidth : nil)
                 .animation(rowAnimation, value: recents.current.id)

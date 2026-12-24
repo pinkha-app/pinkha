@@ -9,7 +9,8 @@ use super::index::{LeafRecord, Place};
 use super::links::{CachedPassage, IndexLinks, passage_path};
 use super::paths::{self, LEAF_EXTENSION};
 use super::{
-    Fingerprint, Vault, VaultCondition, body_text, fingerprint, format_error, link_targets, now,
+    Fingerprint, Vault, VaultCondition, all_tags, body_text, fingerprint, format_error,
+    link_targets, now,
 };
 use crate::application::error::PinkhaError;
 use crate::domain::book::{Book, PropertyType, PropertyValue};
@@ -534,6 +535,7 @@ impl Vault<'_> {
                 Place::Compost => Some(deleted_at.unwrap_or_else(|| updated_at.to_string())),
             },
             body_text: body_text(&leaf.blocks),
+            tags: all_tags(&leaf.blocks, &parsed.frontmatter),
             row_values,
             fingerprint: fingerprint(text),
             origin_dir: None,

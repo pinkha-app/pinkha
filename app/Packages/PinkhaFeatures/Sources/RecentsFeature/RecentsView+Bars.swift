@@ -1,6 +1,7 @@
 import PinkhaDesignSystem
 import PinkhaFFI
 import SwiftUI
+import PinkhaCore
 
 /// The buttons above the grid and the menus. Drawn on the page, in every
 /// mode: the system's bar would come and go between them.
@@ -35,7 +36,7 @@ extension RecentsView {
             }
         }
         .offset(y: -barButton.growthBeyondBase / 2)
-        .font(.body.weight(.medium))
+        .font(.pinkha(.body).weight(.medium))
         .imageScale(.large)
         .foregroundStyle(.primary)
         .tint(.primary)

@@ -18,18 +18,32 @@ public extension LeafViewModel {
             case .title1:   content = .heading(level: 1, text: [])
             case .title2:   content = .heading(level: 2, text: [])
             case .title3:   content = .heading(level: 3, text: [])
+            case .title4:   content = .heading(level: 4, text: [])
+            case .title5:   content = .heading(level: 5, text: [])
+            case .title6:   content = .heading(level: 6, text: [])
             case .quote:    content = .quote(icon: "", text: [])
             case .callout:  content = .quote(icon: "💡", text: [])
+            case .titledCallout: content = .callout(kind: "note", title: [], fold: .fixed)
             case .todo:     content = .todo(done: false, text: [])
             case .bulleted: content = .bulletedListItem([])
             case .numbered: content = .numberedListItem([])
+            case .code:     content = .code(language: "", text: "")
+            case .formula:  content = .math(tex: "")
+            case .diagram:  content = .code(language: "mermaid", text: firstDiagram)
+            case .comment:  content = .comment(text: "")
+            case .table:    content = .table(.blank())
+            // A note comes with its mark: `addFootnote(in:)`.
+            case .footnote: return nil
             case .divider:  content = .divider
             // Images come with a file: `addImage(_:afterId:)`.
             case .image:    return nil
+            // Same: `addPDF(_:afterId:)`.
+            case .pdf:      return nil
             // Verses come with a passage: `addVerse(_:afterId:)`.
             case .verse:    return nil
             }
-            let newId = try insertNewBlock(content, spans: initialSpans, afterId: afterId, atStart: atStart)
+            let newId = try insertNewBlock(
+                content, spans: initialSpans.isEmpty ? content.spansOrEmpty : initialSpans, afterId: afterId, atStart: atStart)
             autoFocusOffset = 0
             autoFocusId = newId
             return newId
@@ -61,6 +75,11 @@ public extension LeafViewModel {
     private func insertionSlot(afterId: String?, atStart: Bool)
         -> (row: Int, depth: Int, parentId: String?, siblingIndex: Int) {
         if let afterId, let index = blocks.firstIndex(where: { $0.id == afterId }) {
+            // Under the title of a callout, writing goes on inside it.
+            if case .callout = blocks[index].content {
+                if foldedCallouts.contains(afterId) { tappedFolds[afterId] = false }
+                return (index + 1, blocks[index].depth + 1, afterId, 0)
+            }
             if descendantRunLength(at: index) > 0 {
                 return (index + 1, blocks[index].depth + 1, afterId, 0)
             }
@@ -77,6 +96,21 @@ public extension LeafViewModel {
         return blocks.numberedListOrdinal(at: index)
     }
 
+    internal func enclosingBars(of block: EditableBlock) -> [ContainerBar] {
+        guard block.depth > 0, let index = blocks.firstIndex(where: { $0.id == block.id }) else { return [] }
+        return blocks.enclosingBars(at: index)
+    }
+
+    /// See `foldedCallouts(tapped:)`. Reading is not writing: a tap changes nothing in
+    /// the leaf, and works on a locked one.
+    internal var foldedCallouts: Set<String> {
+        blocks.foldedCallouts(tapped: tappedFolds)
+    }
+
+    internal func toggleFold(id: String) {
+        tappedFolds[id] = !foldedCallouts.contains(id)
+    }
+
     /// Saves a picked image and inserts an image block for it after
     /// `afterId` (or at the end). Off the main thread, `VaultImageEncoder`
     /// re-encodes what Obsidian cannot show (HEIC → JPEG) and removes any
@@ -89,6 +123,17 @@ public extension LeafViewModel {
                 return try ImageStorage.save(prepared.data, fileExtension: prepared.fileExtension)
             }.value
             try insertNewBlock(.image(file: file, caption: [], width: .full), afterId: afterId)
+        } catch { report(error) }
+    }
+
+    func addPDF(_ source: URL, afterId: String?) async {
+        do {
+            let file = try await Task.detached(priority: .userInitiated) {
+                let scoped = source.startAccessingSecurityScopedResource()
+                defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+                return try ImageStorage.savePDF(from: source)
+            }.value
+            try insertNewBlock(.pdf(PDFFfi(file: file)), afterId: afterId)
         } catch { report(error) }
     }
 
@@ -149,7 +194,9 @@ public extension LeafViewModel {
             children: children,
             color: root.color,
             backgroundColor: root.backgroundColor,
-            textDirection: root.textDirection
+            textDirection: root.textDirection,
+            listStart: root.listStart,
+            taskMark: root.taskMark
         )
     }
 
@@ -223,7 +270,7 @@ public extension LeafViewModel {
 
         case .mergeIntoTitle:
             undoMgr.beginUndoGrouping()
-            title += spans.map(\.content).joined()
+            title += spans.sourceText
             saveTitle()
             deleteBlock(id: id)
             undoMgr.endUndoGrouping()
@@ -231,7 +278,7 @@ public extension LeafViewModel {
         case .mergeIntoPrevious(let previousId):
             guard let previousIndex = blocks.firstIndex(where: { $0.id == previousId }) else { return .keep }
             let before = snapshotOf(blocks[previousIndex])
-            let mergeOffset = blocks[previousIndex].spans.map(\.content).joined().count
+            let mergeOffset = blocks[previousIndex].spans.editorLength
             undoMgr.beginUndoGrouping()
             blocks[previousIndex].spans += spans
             persistBlockRaw(blocks[previousIndex])
@@ -291,9 +338,24 @@ public extension LeafViewModel {
     /// Toggles the "done" state of a todo block. Undo toggles it back (auto-re-registration).
     func toggleBlockDone(id: String) {
         guard let idx = blocks.firstIndex(where: { $0.id == id }) else { return }
-        blocks[idx].done.toggle()
-        persistBlock(blocks[idx])
-        undoMgr.registerUndo(withTarget: self) { vm in vm.toggleBlockDone(id: id) }
+        setTaskState(id: id, blocks[idx].done ? " " : "x")
+    }
+
+    /// Puts a character in a task's box: `/` in progress, `-` cancelled…
+    func setTaskState(id: String, _ state: String) {
+        guard let idx = blocks.firstIndex(where: { $0.id == id }), blocks[idx].taskState != state else { return }
+        flushBurst(blockId: id)
+        let previous = blocks[idx].taskState
+        do {
+            try api.setTaskState(leafId: leafId, blockId: id, state: state)
+        } catch {
+            report(error)
+            return
+        }
+        blocks[idx].done = TaskState.isOver(state)
+        blocks[idx].taskMark = [" ", "x"].contains(state) ? nil : state
+        blockSnapshots[id] = snapshotOf(blocks[idx])
+        undoMgr.registerUndo(withTarget: self) { vm in vm.setTaskState(id: id, previous) }
     }
 
     /// Updates the emoji icon of a callout block. Undo restores the previous icon.
@@ -314,6 +376,7 @@ public extension LeafViewModel {
         let oldContent = blocks[idx].content
         let oldSpans = blocks[idx].spans
         let oldDone = blocks[idx].done
+        let oldMark = blocks[idx].taskMark
         blocks[idx].content = newContent
         // Carry over the spans embedded in `newContent` so a "Change
         // to" conversion from the context menu keeps the user's text.
@@ -322,6 +385,7 @@ public extension LeafViewModel {
         // matches both call sites.
         blocks[idx].spans = newContent.spansOrEmpty
         blocks[idx].done = false
+        blocks[idx].taskMark = nil
         persistBlock(blocks[idx])
         undoMgr.registerUndo(withTarget: self) { vm in
             guard let i = vm.blocks.firstIndex(where: { $0.id == id }) else { return }
@@ -329,6 +393,12 @@ public extension LeafViewModel {
             vm.blocks[i].spans = oldSpans
             vm.blocks[i].done = oldDone
             vm.persistBlock(vm.blocks[i])
+            if let oldMark {
+                do {
+                    try vm.api.setTaskState(leafId: vm.leafId, blockId: id, state: oldMark)
+                    vm.blocks[i].taskMark = oldMark
+                } catch { vm.report(error) }
+            }
             vm.undoMgr.registerUndo(withTarget: vm) { vm in
                 vm.convertBlockContent(id: id, to: newContent)
             }
@@ -385,6 +455,22 @@ public extension LeafViewModel {
         undoMgr.registerUndo(withTarget: self) { vm in
             vm.setBlockTextDirection(id: id, direction: previous)
         }
+    }
+
+    /// Starts a list at `start` with this numbered item, or goes on with the
+    /// list before it (`nil`).
+    func setListStart(id: String, _ start: UInt32?) {
+        guard let idx = blocks.firstIndex(where: { $0.id == id }), blocks[idx].listStart != start else { return }
+        flushBurst(blockId: id)
+        let previous = blocks[idx].listStart
+        do {
+            try api.setListStart(leafId: leafId, blockId: id, start: start)
+        } catch {
+            report(error)
+            return
+        }
+        blocks[idx].listStart = start
+        undoMgr.registerUndo(withTarget: self) { vm in vm.setListStart(id: id, previous) }
     }
 
     /// Applies (or clears with `nil`) the block-level *background* color

@@ -17,7 +17,6 @@ use crate::application::repository::LeafRepository;
 use crate::application::shelf_repository::ShelfRepository;
 use crate::application::use_cases;
 use crate::domain::leaf::{Block, BlockContent};
-use crate::extractors::bear::mapper::ParsedBlock;
 use crate::extractors::traits::Extractor;
 use crate::extractors::{ExtractorError, ImportResult};
 use crate::infrastructure::no_op_unit_of_work::NoOpUnitOfWork;
@@ -111,8 +110,7 @@ impl Extractor for CraftExtractor {
         .find_map(|name| block_table.column_index(name));
 
         // leaf_id → (title, content_blocks, skipped_count)
-        let mut leaf_map: HashMap<String, (Option<String>, Vec<ParsedBlock>, usize)> =
-            HashMap::new();
+        let mut leaf_map: HashMap<String, (Option<String>, Vec<Block>, usize)> = HashMap::new();
 
         for row in &block_table.rows {
             let leaf_id = row.get(lsb_idx).as_str().to_lowercase();
@@ -139,10 +137,9 @@ impl Extractor for CraftExtractor {
                 .and_then(craft_color_name_to_pinkha);
 
             match map_block(&content, block_type) {
-                Some(bc) => entry.1.push(ParsedBlock {
-                    content: bc,
-                    children: vec![],
+                Some(bc) => entry.1.push(Block {
                     color,
+                    ..Block::new(bc)
                 }),
                 None => entry.2 += 1,
             }
@@ -215,7 +212,7 @@ pub fn plain(s: &str) -> Vec<InlineText> {
 pub fn flush_leaf(
     docs: &(dyn LeafRepository + Send + Sync),
     title: &str,
-    blocks: Vec<ParsedBlock>,
+    blocks: Vec<Block>,
     shelf_id: Option<Uuid>,
 ) -> Result<(), ExtractorError> {
     let uow = NoOpUnitOfWork::with_leaves(docs);
@@ -225,14 +222,7 @@ pub fn flush_leaf(
     // in-memory so it's persisted with the rest of the doc in a single
     // write below.
     doc.locked = true;
-    for parsed in blocks {
-        let mut block = Block::new(parsed.content);
-        block.color = parsed.color;
-        for child_content in parsed.children {
-            block.children.push(Block::new(child_content));
-        }
-        doc.blocks.push(block);
-    }
+    doc.blocks = blocks;
     if let Some(fid) = shelf_id {
         doc.shelf_id = Some(fid);
     }

@@ -11,6 +11,7 @@
 //! background towards the text. Computing them keeps a theme added later
 //! inside the same guarantee.
 
+use crate::domain::highlight::HIGHLIGHT_COLOURS;
 use crate::domain::text_colour::TEXT_COLOURS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -299,7 +300,37 @@ impl Scheme {
                 self.tint(i).css()
             ));
         }
+        css.push_str(&format!("--m-text:{};", self.mark_text().css()));
+        for (name, _) in HIGHLIGHT_COLOURS {
+            css.push_str(&format!("--m-{name}:{};", self.mark(name).css()));
+        }
         css
+    }
+
+    fn is_dark(&self) -> bool {
+        contrast(self.page, Rgb(255, 255, 255)) > contrast(self.page, Rgb(0, 0, 0))
+    }
+
+    /// The text on a highlight, whatever its own colour: the band says enough.
+    pub fn mark_text(&self) -> Rgb {
+        if self.is_dark() {
+            Rgb(255, 255, 255)
+        } else {
+            Rgb(0, 0, 0)
+        }
+    }
+
+    /// The band of a highlight. The app has the same (`HighlightColor.swift`).
+    pub fn mark(&self, name: &str) -> Rgb {
+        let (dark, light) = match name {
+            "red" => (0x8A2020, 0xFFB8B2),
+            "orange" => (0x7F4300, 0xFFC78A),
+            "green" => (0x1F6130, 0xA9E5B4),
+            "blue" => (0x1F4E8C, 0xAFD4FF),
+            "purple" => (0x5E3A8C, 0xDCC2FF),
+            _ => (0x6B5600, 0xFFE066),
+        };
+        Rgb::hex(if self.is_dark() { dark } else { light })
     }
 }
 
@@ -325,7 +356,8 @@ pub fn obsidian_variables() -> String {
 pub fn is_palette_class(class: &str) -> bool {
     let name = class
         .strip_prefix("c-")
-        .or_else(|| class.strip_prefix("bg-"));
+        .or_else(|| class.strip_prefix("bg-"))
+        .or_else(|| class.strip_prefix("m-"));
     name.is_some_and(|name| TEXT_COLOURS.iter().any(|(n, _)| *n == name))
 }
 
@@ -389,6 +421,16 @@ pub fn contrast_pairs() -> Vec<ContrastPair> {
                         bar: *bar,
                     });
                 }
+            }
+            for (name, _) in HIGHLIGHT_COLOURS {
+                pairs.push(ContrastPair {
+                    theme,
+                    dark_scheme: scheme_index == 1,
+                    foreground: "highlighted text".to_string(),
+                    surface: format!("{name} highlight"),
+                    ratio: contrast(scheme.mark_text(), scheme.mark(name)),
+                    bar: Bar::Aaa,
+                });
             }
         }
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaComposer
 import PinkhaFFI
 import PinkhaCore
 import PinkhaDesignSystem
@@ -87,6 +88,7 @@ public struct BooksHomeView: View {
                     }
                 }
             .listStyle(.insetGrouped)
+            .macCreationToolbar()
             .navigationTitle("Books")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -161,9 +163,9 @@ private struct BookRow: View {
                 Group {
                     if db.titlePlain.isEmpty { Text("Untitled") } else { Text(db.titlePlain) }
                 }
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                 if let date = formattedDate(dateIso) {
-                    Text(date).font(.caption).foregroundStyle(.secondary)
+                    Text(date).font(.pinkha(.caption)).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,12 +179,12 @@ private struct BookRow: View {
     private var iconView: some View {
         if let icon = db.icon, !icon.isEmpty {
             IconView(icon: icon, textStyle: .title2)
-                .frame(width: 34, height: 34)
+                .frame(width: MacTextSize.metric(34), height: MacTextSize.metric(34))
         } else {
             Image(systemName: "book")
-                .font(.body.weight(.medium))
+                .font(.pinkha(.body).weight(.medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 34, height: 34)
+                .frame(width: MacTextSize.metric(34), height: MacTextSize.metric(34))
                 .background(.secondary.opacity(0.12),
                              in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }

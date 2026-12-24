@@ -265,9 +265,17 @@ public struct BlockFfi: Codable, Identifiable {
     /// Per-block writing direction (`"ltr"` / `"rtl"`). `nil`
     /// inherits the leaf-level direction.
     public let textDirection: String?
+    /// For a numbered item, the number its list starts at. `nil`: 1, or the
+    /// one after the item before it.
+    public let listStart: UInt32?
+    /// What is in a task's box when it is neither empty nor checked: `/`, `-`…
+    /// Mirrors Rust `Block.task_mark`.
+    public let taskMark: String?
 
     enum CodingKeys: String, CodingKey {
         case id, content, children, color
+        case taskMark = "task_mark"
+        case listStart = "list_start"
         case backgroundColor = "background_color"
         case textDirection = "text_direction"
     }
@@ -278,7 +286,9 @@ public struct BlockFfi: Codable, Identifiable {
         children: [BlockFfi] = [],
         color: String? = nil,
         backgroundColor: String? = nil,
-        textDirection: String? = nil
+        textDirection: String? = nil,
+        listStart: UInt32? = nil,
+        taskMark: String? = nil
     ) {
         self.id = id
         self.content = content
@@ -286,6 +296,8 @@ public struct BlockFfi: Codable, Identifiable {
         self.color = color
         self.backgroundColor = backgroundColor
         self.textDirection = textDirection
+        self.listStart = listStart
+        self.taskMark = taskMark
     }
 }
 
@@ -307,11 +319,31 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
     /// a footnote mark, inline math…). Mirrors chaqaq `InlineStyle::Raw`:
     /// the run's `content` is kept verbatim and shown in monospace.
     case raw
+    /// `Inline code`: the run's `content` is literal. Mirrors chaqaq
+    /// `InlineStyle::Code`.
+    case code
+    /// A picture in the text, shown by the run's `content`, its description.
+    /// Mirrors chaqaq `InlineStyle::Image`.
+    case image(String)
+    /// The title of the link or of the picture the run is.
+    case title(String)
+    /// The mark of the footnote with this label, which is the run's text too.
+    case footnote(String)
+    /// A band behind the text, by the name of its colour; empty for the usual
+    /// one. Mirrors chaqaq `InlineStyle::Highlight`.
+    case highlight(String)
+    /// A formula: the run's `content` is its TeX, without the dollars.
+    case math
+    /// `%%A comment%%`: shown by the editor alone, and never with another
+    /// style.
+    case comment
+    /// `^[A note]` in the text, for the bottom of the page.
+    case note
     /// A style this build does not know, kept as the JSON it arrived in so
     /// that saving the run writes it back unchanged.
     case unknown(JSONValueFfi)
 
-    private enum K: String, CodingKey { case Bold, Italic, Underline, Strikethrough, Color, Link }
+    private enum K: String, CodingKey { case Bold, Italic, Underline, Strikethrough, Color, Link, Image, Title, Footnote, Highlight }
 
     public init(from decoder: Decoder) throws {
         // Unit variants are serialized as plain strings by serde.
@@ -322,6 +354,10 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
             case "Underline":    self = .underline;    return
             case "Strikethrough":self = .strikethrough; return
             case "Raw":          self = .raw;          return
+            case "Code":         self = .code;         return
+            case "Math":         self = .math;         return
+            case "Comment":      self = .comment;      return
+            case "Note":         self = .note;         return
             default: break
             }
         }
@@ -329,6 +365,10 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
         if let c = try? decoder.container(keyedBy: K.self) {
             if let v = try? c.decode(String.self, forKey: .Color) { self = .color(v); return }
             if let v = try? c.decode(String.self, forKey: .Link)  { self = .link(v);  return }
+            if let v = try? c.decode(String.self, forKey: .Image) { self = .image(v); return }
+            if let v = try? c.decode(String.self, forKey: .Title) { self = .title(v); return }
+            if let v = try? c.decode(String.self, forKey: .Highlight) { self = .highlight(v); return }
+            if let v = try? c.decode(String.self, forKey: .Footnote) { self = .footnote(v); return }
         }
         // A style from a newer core must not make the whole leaf unreadable.
         self = .unknown(try JSONValueFfi.unknownVariant(from: decoder, of: "InlineStyle"))
@@ -342,8 +382,30 @@ public enum InlineStyleFfi: Codable, Equatable, Sendable {
         case .strikethrough:var c = encoder.singleValueContainer(); try c.encode("Strikethrough")
         case .color(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Color)
         case .link(let v):  var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Link)
+        case .image(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Image)
+        case .highlight(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Highlight)
+        case .footnote(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Footnote)
+        case .title(let v): var c = encoder.container(keyedBy: K.self); try c.encode(v, forKey: .Title)
         case .raw:          var c = encoder.singleValueContainer(); try c.encode("Raw")
+        case .code:         var c = encoder.singleValueContainer(); try c.encode("Code")
+        case .math:         var c = encoder.singleValueContainer(); try c.encode("Math")
+        case .comment:      var c = encoder.singleValueContainer(); try c.encode("Comment")
+        case .note:         var c = encoder.singleValueContainer(); try c.encode("Note")
         case .unknown(let json): var c = encoder.singleValueContainer(); try c.encode(json)
         }
     }
+}
+
+public extension InlineTextFfi {
+    /// Whether `content` is the TeX of a formula. The editor shows it as one
+    /// character.
+    var isFormula: Bool { styles.contains(.math) }
+}
+
+public extension [InlineTextFfi] {
+    /// The text with its formulas as they are written, between dollars.
+    var sourceText: String { map { $0.isFormula ? "$\($0.content)$" : $0.content }.joined() }
+
+    /// Its length in the editor, in UTF-16.
+    var editorLength: Int { reduce(0) { $0 + ($1.isFormula ? 1 : $1.content.utf16.count) } }
 }

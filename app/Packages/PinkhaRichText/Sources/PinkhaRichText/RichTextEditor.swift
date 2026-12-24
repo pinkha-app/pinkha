@@ -61,6 +61,33 @@ public struct RichTextEditor: UIViewRepresentable {
     /// `nil` where the text is not a block of its own (title, caption):
     /// markdown shortcuts then stay literal.
     var onConvert: ((TypedConversion) -> Void)?
+    /// The text is a code block's: monospaced by its base font, with no
+    /// style, no shortcut, and Return as an ordinary character.
+    var isCode = false
+    /// With `isCode`: the text has no styles, and is words the keyboard helps
+    /// to write all the same.
+    var isProse = false
+    /// The text is one cell of a table: Return hands over to this instead of
+    /// splitting the block.
+    var onReturn: (() -> Void)? = nil
+    /// Set in a cell, by its column. `nil` follows `textDirection`.
+    var alignment: NSTextAlignment? = nil
+    /// Offered what is pasted, before the text view takes it. `true` when it
+    /// became blocks of its own.
+    var onPasteText: ((String) -> Bool)? = nil
+    /// A tap on the mark of a footnote, by its label.
+    var onOpenFootnote: ((String) -> Void)? = nil
+    /// A mark was just typed. `nil` where a note cannot be marked (a title).
+    var onTypeFootnoteMark: ((String) -> Void)? = nil
+    /// A formula to edit in a sheet: tapped, or asked for in the style menu.
+    var onEditFormula: ((FormulaEdit) -> Void)? = nil
+    /// A tap on a tag, by its name; and the tags to offer once `#` is typed.
+    var onOpenTag: ((String) -> Void)? = nil
+    var onTagLookup: (() -> [String])? = nil
+    /// Ends an undo step on the text as typed, before a shortcut changes it.
+    /// `nil` where the text cannot hold inline styles (a title): inline
+    /// shortcuts then stay literal.
+    var onSettleTyping: (([InlineTextFfi]) -> Void)? = nil
     /// Entries of the menu `/` opens. Empty: `/` is an ordinary character.
     var slashCommands: [SlashCommand] = []
     var onSlashCommand: ((SlashPick) -> Void)? = nil
@@ -138,7 +165,7 @@ public struct RichTextEditor: UIViewRepresentable {
     /// the URL in Safari. Notion mentions rewritten at import time
     /// (`feat: 2-pass Notion mention rewrite`) are the main producer of
     /// these URLs.
-    var onOpenInternalLeaf: ((String) -> Void)? = nil
+    var onOpenLeafLink: ((String) -> Void)? = nil
 
     public init(
         spans: Binding<[InlineTextFfi]>,
@@ -154,6 +181,17 @@ public struct RichTextEditor: UIViewRepresentable {
         onDeleteBloc: (() -> Void)? = nil,
         onMergeAvecPrecedent: (([InlineTextFfi]) -> Bool)? = nil,
         onConvert: ((TypedConversion) -> Void)? = nil,
+        isCode: Bool = false,
+        isProse: Bool = false,
+        onReturn: (() -> Void)? = nil,
+        alignment: NSTextAlignment? = nil,
+        onPasteText: ((String) -> Bool)? = nil,
+        onOpenFootnote: ((String) -> Void)? = nil,
+        onTypeFootnoteMark: ((String) -> Void)? = nil,
+        onEditFormula: ((FormulaEdit) -> Void)? = nil,
+        onOpenTag: ((String) -> Void)? = nil,
+        onTagLookup: (() -> [String])? = nil,
+        onSettleTyping: (([InlineTextFfi]) -> Void)? = nil,
         slashCommands: [SlashCommand] = [],
         onSlashCommand: ((SlashPick) -> Void)? = nil,
         takesKeyboardOnEntry: Bool = false,
@@ -175,7 +213,7 @@ public struct RichTextEditor: UIViewRepresentable {
         themeForegroundColor: UIColor? = nil,
         keyboardAppearance: UIKeyboardAppearance = .default,
         onMentionLookup: (() -> [MentionCandidate])? = nil,
-        onOpenInternalLeaf: ((String) -> Void)? = nil
+        onOpenLeafLink: ((String) -> Void)? = nil
     ) {
         self._spans = spans
         self._isFocused = isFocused
@@ -190,6 +228,17 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onDeleteBloc = onDeleteBloc
         self.onMergeAvecPrecedent = onMergeAvecPrecedent
         self.onConvert = onConvert
+        self.isCode = isCode
+        self.isProse = isProse
+        self.onReturn = onReturn
+        self.alignment = alignment
+        self.onPasteText = onPasteText
+        self.onOpenFootnote = onOpenFootnote
+        self.onTypeFootnoteMark = onTypeFootnoteMark
+        self.onEditFormula = onEditFormula
+        self.onOpenTag = onOpenTag
+        self.onTagLookup = onTagLookup
+        self.onSettleTyping = onSettleTyping
         self.slashCommands = slashCommands
         self.onSlashCommand = onSlashCommand
         self.takesKeyboardOnEntry = takesKeyboardOnEntry
@@ -211,7 +260,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self.themeForegroundColor = themeForegroundColor
         self.keyboardAppearance = keyboardAppearance
         self.onMentionLookup = onMentionLookup
-        self.onOpenInternalLeaf = onOpenInternalLeaf
+        self.onOpenLeafLink = onOpenLeafLink
     }
 
     public func makeUIView(context: Context) -> ExpandingTextView {
@@ -225,6 +274,7 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.isSelectable = isEnabled
         tv.typingAttributes = [.font: baseFont, .foregroundColor: UIColor.label]
         tv.allowsEditingTextAttributes = true
+        if isCode, !isProse { tv.takeTextLiterally() }
         tv.isScrollEnabled = false
         tv.textContainer.lineFragmentPadding = 0
         tv.textContainerInset = paragraphInsets
@@ -241,6 +291,10 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.onToggleUnderline = { [weak coord] in coord?.toggleUnderline() }
         tv.onNavigatePrevious  = { [weak coord] in coord?.parent.onNavigatePrevious?() }
         tv.onNavigateNext      = { [weak coord] in coord?.parent.onNavigateNext?() }
+        tv.onPasteText = { [weak coord] in coord?.parent.onPasteText?($0) ?? false }
+        tv.runsToCopy = { [weak coord] in coord?.spans(of: $0) ?? [] }
+        tv.onPasteRuns = { [weak coord] in coord?.pasteRuns($0) ?? false }
+        tv.onTab = { [weak coord] in coord?.parent.onReturn?() != nil }
         tv.onMenuKey = { [weak coord] key in coord?.slashMenuHandles(key) ?? false }
         tv.onStopNavigationRepeat = { [weak coord] in coord?.parent.onStopNavigationRepeat?() }
         if takesKeyboardOnEntry {
@@ -260,7 +314,7 @@ public struct RichTextEditor: UIViewRepresentable {
 
     public static func paragraphInsets(typography: ReaderTypographyOverrides,
                                        fontScale: Double) -> UIEdgeInsets {
-        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * CGFloat(fontScale)
+        let body = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * CGFloat(fontScale)
         let half = typography.paragraphGap(baseFontSize: body) / 2
         return UIEdgeInsets(top: half, left: 0, bottom: half, right: 0)
     }
@@ -302,6 +356,7 @@ public struct RichTextEditor: UIViewRepresentable {
             }
             coord.lastSyncedTextDirection = textDirection
         }
+        if let alignment, tv.textAlignment != alignment { tv.textAlignment = alignment }
         if coord.currentAccentColor != accentColor {
             coord.currentAccentColor = accentColor
             coord.updatePasteButton()
@@ -354,6 +409,8 @@ public struct RichTextEditor: UIViewRepresentable {
         if isFocused && !tv.isFirstResponder && !coord.refocusSuppressed {
             let pos = focusCursorAt
             DispatchQueue.main.async {
+                // Another block may have taken the keyboard since.
+                guard isFocused else { return }
                 _ = tv.becomeFirstResponder()
                 // UTF-16: an emoji is one character and two units, so a
                 // character count would stop short of the end.
@@ -399,7 +456,7 @@ public struct RichTextEditor: UIViewRepresentable {
             if !coord.isEditing {
                 tv.font = baseFont
                 tv.attributedText = spans.isEmpty ? coord.placeholder() : editingText
-            } else if tv.attributedText.string != editingText.string
+            } else if tv.attributedText.sourceText != editingText.sourceText
                         || coord.lastSyncedBlockColor != blockColor
                         || coord.lastSyncedThemeForeground != themeForegroundColor
                         || typographyChanged {
@@ -430,13 +487,13 @@ public struct RichTextEditor: UIViewRepresentable {
                     savedTyping.merge(extras) { _, new in new }
                 }
                 let savedSelection = tv.selectedRange
-                let stringChanged = tv.attributedText.string != editingText.string
+                let stringChanged = tv.attributedText.sourceText != editingText.sourceText
                 tv.attributedText = editingText
                 tv.selectedRange = stringChanged
                     ? NSRange(location: editingText.length, length: 0)
                     : savedSelection
                 tv.typingAttributes = savedTyping
-                coord.storedSpans = attributedToSpans(tv.attributedText, police: baseFont)
+                coord.storedSpans = coord.spans(of: tv.attributedText)
                 if stringChanged {
                     coord.knownText = tv.text ?? ""
                     coord.endSlashSession()

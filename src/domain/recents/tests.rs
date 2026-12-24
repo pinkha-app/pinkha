@@ -637,6 +637,48 @@ fn a_deleted_block_hands_the_place_to_the_nearest_survivor() {
     assert_eq!(place.resolve(&[]), None);
 }
 
+/// A paragraph with a formula in it, a diagram: the screen shows something
+/// else than the text, and the place counts no character.
+#[test]
+fn a_place_without_a_character_keeps_its_share_of_the_height() {
+    let blocks = vec![paragraph("One"), paragraph(LONG), paragraph("Three")];
+    let mut place = at_second_sentence(&blocks, 1);
+    if let Some(block) = place.block.as_mut() {
+        block.character = None;
+        block.quote.clear();
+    }
+    let found = place.resolve(&blocks).expect("place");
+    assert_eq!(found.block_id, Some(blocks[1].id));
+    assert_eq!((found.character, found.shift), (None, 0.5));
+}
+
+#[test]
+fn a_place_counts_in_the_text_of_titles_notes_and_comments() {
+    let text = || {
+        vec![InlineText {
+            content: LONG.into(),
+            styles: vec![],
+        }]
+    };
+    for content in [
+        BlockContent::Callout {
+            kind: "note".into(),
+            title: text(),
+            fold: Default::default(),
+        },
+        BlockContent::Footnote {
+            label: "1".into(),
+            text: text(),
+        },
+        BlockContent::Comment { text: LONG.into() },
+    ] {
+        let blocks = vec![paragraph("One"), Block::new(content), paragraph("Three")];
+        let place = at_second_sentence(&blocks, 1);
+        let found = place.resolve(&blocks).expect("place");
+        assert_eq!((found.character, found.shift), (Some(25), 0.5));
+    }
+}
+
 #[test]
 fn a_place_reaches_a_nested_block() {
     let mut parent = paragraph("Parent");

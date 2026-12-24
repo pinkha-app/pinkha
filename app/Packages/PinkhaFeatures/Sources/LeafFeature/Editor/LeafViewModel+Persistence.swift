@@ -102,6 +102,13 @@ public extension LeafViewModel {
         saveBlock(blocks[idx])
     }
 
+    /// A cell being typed in. Same burst, same undo as a block's text.
+    func saveTable(id: String, _ table: TableFfi) {
+        guard let idx = blocks.firstIndex(where: { $0.id == id }) else { return }
+        blocks[idx].content = .table(table)
+        saveBlock(blocks[idx])
+    }
+
     /// A refresh of the vault says this leaf's file changed elsewhere
     /// (PHASE-2-VAULT-APP § 3.5). With no typing pending, reload it — the
     /// undo history went with the old text. With a burst in flight, leave
@@ -189,6 +196,8 @@ public extension LeafViewModel {
                 color: node.color,
                 backgroundColor: node.backgroundColor,
                 textDirection: node.textDirection,
+                listStart: node.listStart,
+                taskMark: node.taskMark,
                 depth: depth
             ))
             if !node.children.isEmpty {

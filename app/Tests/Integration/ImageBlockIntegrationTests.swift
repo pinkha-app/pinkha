@@ -112,17 +112,17 @@ struct ImageBlockIntegrationTests {
 
     /// « une margin bottom inexpliquée »: what stands between the paragraphs
     /// around a picture is the picture, and nothing else.
-    @Test func aPictureWithoutACaptionTakesOnlyItsOwnHeight() throws {
+    @Test func aPictureWithoutACaptionTakesOnlyItsOwnHeight() async throws {
         let (file, sizing) = try storeScreenshot()
         defer { if let url = ImageStorage.url(for: file) { try? FileManager.default.removeItem(at: url) } }
         let column: CGFloat = 402 - 2 * ReaderTypographyOverrides(LeafReaderSettings()).pageMargin
 
-        let bare = try heightBetweenParagraphs(around: imageBlock(file, caption: ""))
+        let bare = try await heightBetweenParagraphs(around: imageBlock(file, caption: ""))
         let picture = sizing.size(of: .full, inColumn: column).height
         #expect(abs(bare - picture) <= 1, "\(bare) pt for a picture of \(picture) pt")
         #expect(picture <= ImageSizing.currentScreenHeight * ImageSizing.screenShare + 1)
 
-        let captioned = try heightBetweenParagraphs(around: imageBlock(file, caption: "Lisbon"))
+        let captioned = try await heightBetweenParagraphs(around: imageBlock(file, caption: "Lisbon"))
         #expect(captioned > bare + 10, "a caption does take a line: \(captioned - bare) pt")
     }
 
@@ -161,8 +161,8 @@ struct ImageBlockIntegrationTests {
                              spans: spans, done: false)
     }
 
-    private func heightBetweenParagraphs(around block: EditableBlock) throws -> CGFloat {
-        let page = RenderedBlocks(.leaf, blocks: [textBlock("Above"), block, textBlock("Below")],
+    private func heightBetweenParagraphs(around block: EditableBlock) async throws -> CGFloat {
+        let page = await RenderedBlocks(.leaf, blocks: [textBlock("Above"), block, textBlock("Below")],
                                   settings: LeafReaderSettings())
         defer { page.close() }
         return try page.text(containing: "Below").frame.minY - page.text(containing: "Above").frame.maxY

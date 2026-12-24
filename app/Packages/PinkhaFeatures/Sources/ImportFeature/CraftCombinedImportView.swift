@@ -103,7 +103,7 @@ public struct CraftCombinedImportView: View {
                                     .foregroundStyle(.primary)
                                 if realmAutoDetected {
                                     Text("Auto-detected · tap to change")
-                                        .font(.caption2)
+                                        .font(.pinkha(.caption2))
                                         .foregroundStyle(.secondary)
                                 }
                             } else {
@@ -115,7 +115,7 @@ public struct CraftCombinedImportView: View {
                         if realmPath != nil {
                             Image(systemName: realmAutoDetected ? "sparkles" : "checkmark")
                                 .foregroundStyle(realmAutoDetected ? settings.accentColor : Color.green)
-                                .font(.footnote.weight(.semibold))
+                                .font(.pinkha(.footnote).weight(.semibold))
                         }
                     }
                     .contentShape(Rectangle())
@@ -125,7 +125,7 @@ public struct CraftCombinedImportView: View {
                 Text("Craft Book (.realm)")
             } footer: {
                 Text("Craft's book is in ~/Library/Containers/com.lukilabs.lukiapp/…/LukiMain_*.realm")
-                    .font(.caption2)
+                    .font(.pinkha(.caption2))
             }
 
             // TextBundle shelf picker
@@ -147,7 +147,7 @@ public struct CraftCombinedImportView: View {
                         if tbPath != nil {
                             Image(systemName: "checkmark")
                                 .foregroundStyle(.green)
-                                .font(.footnote.weight(.semibold))
+                                .font(.pinkha(.footnote).weight(.semibold))
                         }
                     }
                     .contentShape(Rectangle())
@@ -157,7 +157,7 @@ public struct CraftCombinedImportView: View {
                 Text("TextBundle Export Shelf")
             } footer: {
                 Text("In Craft: ··· → Export → Export All → TextBundle. Select the exported shelf here.")
-                    .font(.caption2)
+                    .font(.pinkha(.caption2))
             }
 
             if case .running = importState {
@@ -171,7 +171,7 @@ public struct CraftCombinedImportView: View {
 
             if case .failed(let msg) = importState {
                 Section {
-                    Text(msg).foregroundStyle(.red).font(.footnote)
+                    Text(msg).foregroundStyle(.red).font(.pinkha(.footnote))
                 }
             }
         }
@@ -203,7 +203,7 @@ public struct CraftCombinedImportView: View {
                 VStack(spacing: 12) {
                     let noun = r.leaves == 1 ? "leaf" : "leaves"
                     Text("\(r.leaves) \(noun) imported")
-                        .font(.title3.weight(.semibold))
+                        .font(.pinkha(.title3).weight(.semibold))
 
                     VStack(spacing: 6) {
                         if r.matchedTextbundle > 0 {
@@ -245,7 +245,7 @@ public struct CraftCombinedImportView: View {
         guard realmPath == nil else { return }
         #if targetEnvironment(macCatalyst)
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+        let home = URL(fileURLWithPath: NSHomeDirectory())
         let container = home
             .appendingPathComponent("Library/Containers/com.lukilabs.lukiapp")
             .appendingPathComponent("Data/Library/Application Support/com.lukilabs.lukiapp")
@@ -311,7 +311,7 @@ private struct BreakdownRow: View {
                 .monospacedDigit()
                 .fontWeight(.medium)
         }
-        .font(.subheadline)
+        .font(.pinkha(.subheadline))
         .padding(.horizontal, 32)
     }
 }

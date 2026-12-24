@@ -339,7 +339,7 @@ public extension LeafView {
 
     /// Whether `vm.leafId` is somewhere below `targetId` in the
     /// `parentLeafId` tree (used by the popToDoc handler to defensively
-    /// clear pushedLeafId on every doc between the target and current).
+    /// clear pushedLeaf on every doc between the target and current).
     /// No depth cap — `seen` is the cycle guard, so legitimate trees
     /// can nest arbitrarily deep. Walk stops only on a cycle or root.
     func isDescendant(of targetId: String) -> Bool {
@@ -402,13 +402,13 @@ public extension LeafView {
                 ForEach(Array(path.enumerated()), id: \.element.id) { idx, meta in
                     if idx > 0 {
                         Image(systemName: "chevron.right")
-                            .font(.caption2)
+                            .font(.pinkha(.caption2))
                             .foregroundStyle(.tertiary)
                     }
                     let isLast = idx == path.count - 1
                     let titleText = Text(meta.titlePlain.isEmpty
                                           ? "Untitled" : meta.titlePlain)
-                        .font(.subheadline.weight(isLast ? .semibold : .regular))
+                        .font(.pinkha(.subheadline).weight(isLast ? .semibold : .regular))
                         .foregroundStyle(isLast ? .primary : .secondary)
                     if isLast {
                         // Current doc — non-tappable, just shows
@@ -448,7 +448,7 @@ public extension LeafView {
                         Text(vm.title)
                     }
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.pinkha(.subheadline).weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 16)
@@ -518,10 +518,14 @@ public extension LeafView {
 }
 
 extension LeafView {
-    /// Every "add a block" entry point lands here. An image needs a source
-    /// first, so it opens the source dialog instead of an empty block.
+    /// Every "add a block" entry point lands here. An image, a PDF or a verse
+    /// is chosen first: no empty block of them is added.
     func insertBlock(_ type: NewBlockType) {
-        guard type == .image || type == .verse else {
+        if type == .footnote {
+            vm.addFootnote(in: vm.activeBlockId)
+            return
+        }
+        guard type.comesFromAPicker else {
             vm.addBlock(type: type, afterId: vm.activeBlockId)
             return
         }
@@ -529,7 +533,11 @@ extension LeafView {
         // next sheet presents, or UIKit drops the second presentation.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
-            if type == .image { showingImageInsertion = true } else { showingVerseInsertion = true }
+            switch type {
+            case .image: showingImageInsertion = true
+            case .pdf:   showingPDFInsertion = true
+            default:     showingVerseInsertion = true
+            }
         }
     }
 }

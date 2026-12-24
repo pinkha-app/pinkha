@@ -42,6 +42,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     // after each character (and opening a menu may resign first responder),
     // so we re-inject the color just before each insertion.
     var pendingColor: String? = nil
+    var pendingHighlight: HighlightColor? = nil
+    var pendingAside: Aside? = nil
     var toolbarActionInProgress = false
     var selectionGeneration = 0
     weak var btnTextStyle: UIButton?
@@ -113,6 +115,8 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         let start: Int
         var queryLength: Int
         var candidates: [MentionCandidate]
+        /// `@` for a leaf, `#` for a tag.
+        var trigger = "@"
     }
     var mentionSession: MentionSession?
     var toolbarHidden = false
@@ -200,7 +204,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         tv.typingAttributes = [.font: parent.baseFont, .foregroundColor: defaultForeground]
         tv.typingAttributes.merge(parent.extraAttrs ?? [:]) { _, new in new }
         knownText = tv.text ?? ""
-        storedSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        storedSpans = spans(of: tv.attributedText)
         updateToolbar()
     }
 
@@ -238,7 +242,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     public func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         if slashMenuConsumes(text, replacing: range) { return false }
         // Backspace on an empty block → delete the block
-        if text.isEmpty, range == NSRange(location: 0, length: 0), tv.text.isEmpty {
+        if text.isEmpty, range == NSRange(location: 0, length: 0), tv.text.isEmpty, parent.onDeleteBloc != nil {
             isDeleting = true
             DispatchQueue.main.async { [weak self] in self?.parent.onDeleteBloc?() }
             return false
@@ -247,7 +251,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         if text.isEmpty, range == NSRange(location: 0, length: 0), !tv.text.isEmpty,
            parent.onMergeAvecPrecedent != nil {
             isDeleting = true
-            let currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+            let currentSpans = spans(of: tv.attributedText)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 let removed = self.parent.onMergeAvecPrecedent?(currentSpans) ?? false
@@ -256,6 +260,11 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                 // the next end of editing.
                 if !removed { self.isDeleting = false }
             }
+            return false
+        }
+        if parent.isCode, text == "\n" { return typedReturnInCode(tv, replacing: range) }
+        if let onReturn = parent.onReturn, text == "\n", !shiftEnterTyped {
+            onReturn()
             return false
         }
         // Enter key
@@ -272,12 +281,12 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                 from: NSRange(location: 0, length: range.location))
             let attrAfter = tv.attributedText.attributedSubstring(
                 from: NSRange(location: afterStart, length: tv.attributedText.length - afterStart))
-            let afterSpans = attributedToSpans(attrAfter, police: parent.baseFont)
+            let afterSpans = spans(of: attrAfter)
             tv.attributedText = attrBefore.string.isEmpty
                 ? NSAttributedString(string: "", attributes: [.font: parent.baseFont, .foregroundColor: UIColor.label])
                 : attrBefore
             tv.selectedRange = NSRange(location: attrBefore.length, length: 0)
-            save(attributedToSpans(attrBefore, police: parent.baseFont))
+            save(spans(of: attrBefore))
             parent.onNewBlock?(afterSpans)
             return false
         }
@@ -287,7 +296,35 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             tv.typingAttributes[.foregroundColor] = uiColorFromName(nom)
             tv.typingAttributes[.pinkhaColor]     = nom
         }
+        if !text.isEmpty, text != "\n", let pendingHighlight {
+            tv.typingAttributes = withHighlight(tv.typingAttributes, pendingHighlight)
+        }
+        if !text.isEmpty, text != "\n", let pendingAside {
+            tv.typingAttributes = withAside(tv.typingAttributes, pendingAside)
+        }
         return true
+    }
+
+    /// Return in a code block is a line of code. After two empty lines at the
+    /// end it leaves the block instead, taking them with it — one empty line
+    /// separates two functions, so it cannot mean "done". In an empty block it
+    /// leaves at once. Returns whether the line is inserted.
+    private func typedReturnInCode(_ tv: UITextView, replacing range: NSRange) -> Bool {
+        let text = (tv.text ?? "") as NSString
+        let emptyLines = "\n\n"
+        let leaves = text.length == 0 || text.hasSuffix(emptyLines)
+        guard !shiftEnterTyped, leaves, range == NSRange(location: text.length, length: 0) else {
+            shiftEnterTyped = false
+            return true
+        }
+        if text.length > 0 {
+            let trailing = NSRange(location: text.length - 2, length: 2)
+            tv.textStorage.deleteCharacters(in: trailing)
+            knownText = tv.text ?? ""
+            save(spans(of: tv.attributedText))
+        }
+        parent.onNewBlock?([])
+        return false
     }
 
     public func textViewDidEndEditing(_ tv: UITextView) {
@@ -303,7 +340,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // placeholder restore in that case; the new view that replaces this
         // one will render the correct content from the fresh array.
         guard tv.window != nil else { return }
-        let current = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        let current = spans(of: tv.attributedText)
         if current != storedSpans { save(current) }
         // Use the UITextView's own state instead of reading `parent.spans` —
         // the latter accesses an indexed Binding that may also be stale even
@@ -335,11 +372,16 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                   in characterRange: NSRange,
                   interaction: UITextItemInteraction) -> Bool {
         guard interaction == .invokeDefaultAction else { return true }
-        if url.scheme == "pinkha", url.host == "leaf" {
-            // Path format: `/{uuid}` — strip the leading slash.
-            let uuid = url.path.dropFirst()
-            guard !uuid.isEmpty else { return true }
-            parent.onOpenInternalLeaf?(String(uuid))
+        if leafLink(url: url.absoluteString) != nil {
+            parent.onOpenLeafLink?(url.absoluteString)
+            return false
+        }
+        if let label = FootnoteLink.label(of: url) {
+            parent.onOpenFootnote?(label)
+            return false
+        }
+        if let name = TagLink.name(of: url) {
+            parent.onOpenTag?(name)
             return false
         }
         return true
@@ -361,20 +403,28 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// Handles taps on inline text items. On iOS 17+ this is the
     /// only path that fires inside an *editable* UITextView — the
     /// older `shouldInteractWith` delegate is silent. We route:
-    ///   - `pinkha://leaf/{uuid}` → parent's `onOpenInternalLeaf`
+    ///   - a link to a leaf, or to a place in one → parent's `onOpenLeafLink`
     ///   - any other URL → `UIApplication.shared.open` (Safari)
     /// Non-link text items (data detectors, etc.) keep their
     /// default action.
     public func textView(_ textView: UITextView,
                   primaryActionFor textItem: UITextItem,
                   defaultAction: UIAction) -> UIAction? {
+        if case .textAttachment(let attachment) = textItem.content, attachment is FormulaAttachment {
+            let range = textItem.range
+            return UIAction { [weak self] _ in self?.editFormula(in: range) }
+        }
         if case .link(let url) = textItem.content {
-            if url.scheme == "pinkha", url.host == "leaf" {
-                let uuid = String(url.path.dropFirst())
-                guard !uuid.isEmpty else { return defaultAction }
+            if leafLink(url: url.absoluteString) != nil {
                 return UIAction { [weak self] _ in
-                    self?.parent.onOpenInternalLeaf?(uuid)
+                    self?.parent.onOpenLeafLink?(url.absoluteString)
                 }
+            }
+            if let label = FootnoteLink.label(of: url) {
+                return UIAction { [weak self] _ in self?.parent.onOpenFootnote?(label) }
+            }
+            if let name = TagLink.name(of: url) {
+                return UIAction { [weak self] _ in self?.parent.onOpenTag?(name) }
             }
             return UIAction { _ in
                 UIApplication.shared.open(url)
@@ -393,12 +443,17 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // (marked text): touching the storage would disturb the IME.
         if tv.markedTextRange == nil {
             applyWordSpacing(parent.extraAttrs ?? [:], to: tv.textStorage)
+            if !parent.isCode {
+                markMonospacedRuns(in: tv.textStorage)
+                rejoinPictures(in: tv.textStorage)
+                tv.textStorage.decorateTags()
+            }
         }
 
         // Extract styled spans up front so the shortcut path can keep
         // bold/italic on the trailing content (e.g. `# **Hello**` →
         // H1 with the bold preserved).
-        var currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        var currentSpans = spans(of: tv.attributedText)
         if let convert = parent.onConvert, tv.markedTextRange == nil,
            let shortcut = typedMarkdownShortcut(from: previousText, to: text, spans: currentSpans) {
             endSlashSession()
@@ -414,8 +469,13 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // attribute. Inline rewrite keeps the typing flow uninterrupted
         // — no popups, no extra keystrokes — and round-trips back to
         // `InlineStyle::Link(String)` via `attributedToSpans`.
-        if linkifyWordEndingAtCursor(tv) {
-            currentSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        if convertTypedInlineCode(tv, previousText: previousText) || convertTypedLink(tv, previousText: previousText)
+            || convertTypedFootnoteMark(tv, previousText: previousText)
+            || convertTypedHighlight(tv, previousText: previousText)
+            || convertTypedAside(tv, previousText: previousText)
+            || convertTypedFormula(tv, previousText: previousText)
+            || linkifyWordEndingAtCursor(tv) {
+            currentSpans = spans(of: tv.attributedText)
         }
 
         // Auto-embed : if the block now contains *only* one URL (and
@@ -456,6 +516,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// applied a link (so the caller re-extracts spans).
     @discardableResult
     private func linkifyWordEndingAtCursor(_ tv: UITextView) -> Bool {
+        guard !parent.isCode else { return false }
         let ns = tv.attributedText.string as NSString
         let cursor = tv.selectedRange.location
         // Cursor must be right after a separator character.
@@ -480,6 +541,11 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                                        effectiveRange: nil) != nil {
             return false
         }
+        // An address quoted as code is an example, not a link.
+        if attributesAreCode(tv.attributedText.attributes(at: wordRange.location, effectiveRange: nil),
+                             baseFont: parent.baseFont) {
+            return false
+        }
         let candidate = ns.substring(with: wordRange)
         guard let url = resolveURL(candidate) else { return false }
         let m = NSMutableAttributedString(attributedString: tv.attributedText)
@@ -497,7 +563,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// otherwise updates / closes an in-progress one based on the
     /// text the user added or removed after the `@`.
     private func offerMentionIfTriggered(_ tv: UITextView) {
-        guard parent.onMentionLookup != nil else { return }
+        guard parent.onMentionLookup != nil || parent.onTagLookup != nil else { return }
         if let session = mentionSession {
             updateMentionSession(session, in: tv)
         } else {
@@ -513,7 +579,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         let cursor = tv.selectedRange.location
         guard cursor > 0, cursor <= ns.length else { return }
         let prev = ns.substring(with: NSRange(location: cursor - 1, length: 1))
-        guard prev == "@" else { return }
+        guard prev == "@" || prev == "#" else { return }
         if cursor >= 2 {
             let before = ns.substring(with: NSRange(location: cursor - 2, length: 1))
             if let scalar = before.unicodeScalars.first,
@@ -521,11 +587,11 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                 return
             }
         }
-        guard let lookup = parent.onMentionLookup else { return }
-        let candidates = lookup()
+        let candidates = prev == "@" ? parent.onMentionLookup?() ?? []
+            : (parent.onTagLookup?() ?? []).map { MentionCandidate(id: $0, title: $0) }
         guard !candidates.isEmpty else { return }
         mentionSession = MentionSession(
-            start: cursor - 1, queryLength: 0, candidates: candidates,
+            start: cursor - 1, queryLength: 0, candidates: candidates, trigger: prev,
         )
         showMentions(candidates)
     }
@@ -546,7 +612,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         }
         // The character at the anchor must still be `@`.
         let atChar = ns.substring(with: NSRange(location: session.start, length: 1))
-        guard atChar == "@" else { endMentionSession(); return }
+        guard atChar == session.trigger else { endMentionSession(); return }
         let queryLength = cursor - session.start - 1
         // Whitespace inside the query closes the session (and leaves
         // the typed text in place — no replacement).
@@ -567,6 +633,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             start: session.start,
             queryLength: queryLength,
             candidates: session.candidates,
+            trigger: session.trigger,
         )
         showMentions(filtered)
     }
@@ -576,7 +643,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     private func showMentions(_ candidates: [MentionCandidate]) {
         let shown = Array(candidates.prefix(20))
         showSuggestionBar(
-            shown.map { .init(title: $0.title, symbol: "doc.text") },
+            shown.map { .init(title: $0.title, symbol: mentionSession?.trigger == "#" ? "number" : "doc.text") },
             highlighted: nil,
             onPick: { [weak self] index in
                 guard shown.indices.contains(index) else { return }
@@ -650,6 +717,10 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
             location: start,
             length: min(1 + session.queryLength, storageLength - start)
         )
+        if session.trigger == "#" {
+            commitTag(candidate.title, in: replaceRange, of: tv)
+            return
+        }
         // `URL(string:)` only fails on a malformed string; the candidate
         // id is a UUID we just minted, so the primary path always works.
         // The fallback is paranoia — if it ever did fail we abort the
@@ -674,8 +745,22 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         let newCursor = replaceRange.location
             + (candidate.title as NSString).length
         tv.selectedRange = NSRange(location: newCursor, length: 0)
-        save(attributedToSpans(tv.attributedText, police: parent.baseFont))
+        save(spans(of: tv.attributedText))
         updateToolbar()
+        endMentionSession()
+        _ = tv.becomeFirstResponder()
+    }
+
+    /// The tag, and the blank that ends it: writing goes on after it.
+    private func commitTag(_ name: String, in range: NSRange, of tv: UITextView) {
+        var attrs = tv.typingAttributes
+        attrs[.link] = nil
+        tv.textStorage.replaceCharacters(in: range, with: NSAttributedString(string: "#\(name) ", attributes: attrs))
+        tv.textStorage.decorateTags()
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: range.location + (name as NSString).length + 2, length: 0)
+        tv.typingAttributes = attrs
+        save(spans(of: tv.attributedText))
         endMentionSession()
         _ = tv.becomeFirstResponder()
     }
@@ -698,7 +783,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         // should stay inline.
         let plain = spans.map(\.content).joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !plain.isEmpty,
+        guard !plain.isEmpty, !spans.contains(where: \.isQuotedAddress),
               !plain.hasPrefix("pinkha://"),
               let parsed = URL(string: plain),
               parsed.scheme == "http" || parsed.scheme == "https",
@@ -737,7 +822,140 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         return url
     }
 
+    // ── Inline code ──────────────────────────────────────────────────────────
+
+    /// Gives letters typed inside code or source text the mark of the run they
+    /// are in: UIKit types with the run's font but drops custom attributes.
+    /// Monospaced text pasted from another app becomes code the same way.
+    private func markMonospacedRuns(in storage: NSTextStorage) {
+        var unmarked: [NSRange] = []
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attrs, range, _ in
+            if attrs[.pinkhaCode] == nil, attributesAreCode(attrs, baseFont: parent.baseFont) {
+                unmarked.append(range)
+            }
+        }
+        for range in unmarked {
+            let neighbour = range.location > 0 ? range.location - 1 : NSMaxRange(range)
+            let isSource = neighbour < storage.length
+                && storage.attribute(.pinkhaRaw, at: neighbour, effectiveRange: nil) != nil
+            if isSource {
+                storage.addAttribute(.pinkhaRaw, value: true, range: range)
+            } else {
+                storage.setAttributes(withCode(storage.attributes(at: range.location, effectiveRange: nil), on: true),
+                                      range: range)
+            }
+        }
+    }
+
+    /// The same loss, inside the description of a picture: letters typed in
+    /// the middle of it still belong to it.
+    private func rejoinPictures(in storage: NSTextStorage) {
+        var strays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
+        storage.enumerateAttribute(.pinkhaImage, in: NSRange(location: 0, length: storage.length)) { image, range, _ in
+            guard image == nil, range.location > 0, NSMaxRange(range) < storage.length else { return }
+            let before = storage.attributes(at: range.location - 1, effectiveRange: nil)
+            let after = storage.attribute(.pinkhaImage, at: NSMaxRange(range), effectiveRange: nil) as? String
+            // Typed text took the picture's link; other text between two
+            // copies of one picture did not.
+            let link = storage.attribute(.link, at: range.location, effectiveRange: nil) as? URL
+            if let picture = before[.pinkhaImage] as? String, picture == after, link != nil {
+                strays.append((range, before))
+            }
+        }
+        for stray in strays { storage.setAttributes(stray.attributes, range: stray.range) }
+    }
+
+    /// Turns what `)` has just closed, `[text](url)` or `![text](url)`, into a
+    /// link or a picture. Same undo as inline code.
+    private func convertTypedLink(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, tv.markedTextRange == nil,
+              let typed = typedMarkdownLink(previous: previousText, current: tv.text ?? "",
+                                            caret: tv.selectedRange.location) else { return false }
+        settle(spans(of: tv.attributedText))
+        let label = tv.attributedText.attributedSubstring(from: typed.label)
+        let styled = attributedToSpans(label, police: parent.baseFont).map {
+            InlineTextFfi(content: $0.content, styles: $0.styles + [typed.isImage ? .image(typed.url) : .link(typed.url)])
+        }
+        let outside = tv.typingAttributes
+        let replacement = spansToAttributed(styled, police: parent.baseFont, blockColor: parent.blockColor,
+                                            themeForeground: parent.themeForegroundColor)
+        tv.textStorage.replaceCharacters(in: typed.whole, with: replacement)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: typed.whole.location + replacement.length, length: 0)
+        tv.typingAttributes = outside
+        return true
+    }
+
+    /// Turns `[^1]`, its bracket just typed, into the mark of a footnote.
+    private func convertTypedFootnoteMark(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, let onMark = parent.onTypeFootnoteMark, tv.markedTextRange == nil,
+              let typed = typedFootnoteMark(previous: previousText, current: tv.text ?? "",
+                                            caret: tv.selectedRange.location) else { return false }
+        settle(spans(of: tv.attributedText))
+        let foreground = parent.blockColor.map(uiColorFromName) ?? parent.themeForegroundColor ?? .label
+        let mark = NSAttributedString(string: typed.label, attributes: footnoteMarkAttributes(
+            typed.label, base: parent.baseFont, foreground: foreground))
+        let outside = tv.typingAttributes
+        tv.textStorage.replaceCharacters(in: typed.whole, with: mark)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: typed.whole.location + mark.length, length: 0)
+        tv.typingAttributes = outside
+        onMark(typed.label)
+        return true
+    }
+
+    /// Turns `` `text` `` into inline code when its closing backtick has just
+    /// been typed. Undo first gives the backticks back. Typing goes on outside
+    /// the code. Returns whether it did.
+    private func convertTypedInlineCode(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, tv.markedTextRange == nil,
+              let fenced = typedInlineCodeRange(previous: previousText, current: tv.text ?? "",
+                                                caret: tv.selectedRange.location) else { return false }
+        let content = NSRange(location: fenced.location + 1, length: fenced.length - 2)
+        let code = NSMutableAttributedString(attributedString: tv.attributedText.attributedSubstring(from: content))
+        let isSource = entireRange(in: code, range: NSRange(location: 0, length: code.length)) { $0[.pinkhaRaw] != nil }
+        guard !isSource else { return false }
+        settle(spans(of: tv.attributedText))
+        code.enumerateAttributes(in: NSRange(location: 0, length: code.length)) { attrs, range, _ in
+            code.setAttributes(withCode(attrs, on: true), range: range)
+        }
+        let outside = withCode(tv.typingAttributes, on: false)
+        tv.textStorage.replaceCharacters(in: fenced, with: code)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: fenced.location + code.length, length: 0)
+        // After the selection: moving it makes UIKit adopt the style before
+        // the caret, and the next letter would be code too.
+        tv.typingAttributes = outside
+        return true
+    }
+
+    /// Turns `==text==`, or `==🟢text==`, into a highlight when its last sign
+    /// has been typed. Same undo as inline code.
+    private func convertTypedHighlight(_ tv: UITextView, previousText: String) -> Bool {
+        guard let settle = parent.onSettleTyping, tv.markedTextRange == nil,
+              let typed = typedHighlight(previous: previousText, current: tv.text ?? "",
+                                         caret: tv.selectedRange.location) else { return false }
+        settle(spans(of: tv.attributedText))
+        let text = NSMutableAttributedString(attributedString: tv.attributedText.attributedSubstring(from: typed.content))
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attrs, range, _ in
+            text.setAttributes(withHighlight(attrs, typed.color), range: range)
+        }
+        let outside = withHighlight(tv.typingAttributes, nil)
+        tv.textStorage.replaceCharacters(in: typed.whole, with: text)
+        knownText = tv.text ?? ""
+        tv.selectedRange = NSRange(location: typed.whole.location + text.length, length: 0)
+        tv.typingAttributes = outside
+        return true
+    }
+
     // ── Save ──────────────────────────────────────────────────────────────────
+
+    /// The text view's content as the model stores it.
+    func spans(of text: NSAttributedString) -> [InlineTextFfi] {
+        guard parent.isCode else { return attributedToSpans(text, police: parent.baseFont) }
+        // A code block has no styles, whatever was pasted in it.
+        return text.string.isEmpty ? [] : [InlineTextFfi(content: text.string, styles: [])]
+    }
 
     func save(_ spans: [InlineTextFfi]) {
         storedSpans = spans

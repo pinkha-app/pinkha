@@ -99,7 +99,7 @@ public struct BearImportView: View {
                         if selectedPath != nil {
                             Image(systemName: "checkmark")
                                 .foregroundStyle(.green)
-                                .font(.footnote.weight(.semibold))
+                                .font(.pinkha(.footnote).weight(.semibold))
                         }
                     }
                     .contentShape(Rectangle())
@@ -109,7 +109,7 @@ public struct BearImportView: View {
                 Text("Bear Book")
             } footer: {
                 Text("Bear's book is at:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/book.sqlite")
-                    .font(.caption2)
+                    .font(.pinkha(.caption2))
             }
 
             if case .running = importState {
@@ -123,7 +123,7 @@ public struct BearImportView: View {
 
             if case .failed(let msg) = importState {
                 Section {
-                    Text(msg).foregroundStyle(.red).font(.footnote)
+                    Text(msg).foregroundStyle(.red).font(.pinkha(.footnote))
                 }
             }
         }
@@ -154,10 +154,10 @@ public struct BearImportView: View {
             if case .done(let result) = importState {
                 VStack(spacing: 8) {
                     Text("Import complete!")
-                        .font(.title3.weight(.semibold))
+                        .font(.pinkha(.title3).weight(.semibold))
                     let noun = result.leaves == 1 ? "leaf" : "leaves"
                     Text("\(result.leaves) \(noun) imported from Bear.")
-                        .font(.subheadline)
+                        .font(.pinkha(.subheadline))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)

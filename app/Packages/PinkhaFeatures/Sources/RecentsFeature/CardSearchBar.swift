@@ -1,5 +1,6 @@
 import PinkhaDesignSystem
 import SwiftUI
+import PinkhaCore
 
 /// The field that takes the group bar's place, on the keyboard.
 struct CardSearchBar: View {
@@ -36,14 +37,14 @@ struct CardSearchBar: View {
                     .accessibilityLabel(Text("Clear"))
                 }
             }
-            .font(.body)
+            .font(.pinkha(.body))
             .padding(.horizontal, spacing.l)
             .frame(height: GroupSwitcherMetrics.buttonDiameter)
             .pinkhaGlassCapsule(in: Capsule())
 
             RoundGlassButton(
                 "Cancel", systemImage: "xmark", diameter: GroupSwitcherMetrics.buttonDiameter, action: close)
-            .font(.title3.weight(.semibold))
+            .font(.pinkha(.title3).weight(.semibold))
             .accessibilityIdentifier("tab-search-close")
         }
         .padding(.horizontal, spacing.l)
