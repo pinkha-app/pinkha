@@ -33,10 +33,10 @@ public struct IconView: View {
     }
 
     /// Text-style size, for icons that scale with Dynamic Type exactly as
-    /// the `Text(icon).font(.pinkha(.title2))` they replace.
+    /// the `Text(icon).font(.title2)` they replace.
     public init(icon: String, textStyle: Font.TextStyle, platesSymbol: Bool = false) {
         self.kind = IconKind.parse(icon)
-        self.font = .system(textStyle)
+        self.font = .pinkha(textStyle)
         self.platesSymbol = platesSymbol
     }
 

@@ -50,6 +50,14 @@ public final class MacTextSize {
     public var canShrink: Bool { body > Self.bodySizes[0] }
     public var isDefault: Bool { body == Self.defaultBody }
 
+    /// A length drawn for iOS's body (17 pt) — an icon's frame, a row's
+    /// padding — grown with the Mac's text so rows keep their proportions.
+    /// The length itself on iPhone and iPad.
+    public static func metric(_ length: CGFloat) -> CGFloat {
+        guard UIDevice.current.userInterfaceIdiom == .mac else { return length }
+        return (length * shared.body / 17).rounded()
+    }
+
     public func grow() { set(Self.bodySizes.first { $0 > body } ?? body) }
     public func shrink() { set(Self.bodySizes.last { $0 < body } ?? body) }
     public func reset() { set(Self.defaultBody) }

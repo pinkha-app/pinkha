@@ -58,6 +58,9 @@ private struct CreationButtons: View {
         moreMenu
     }
 
+    /// Words, not icons — and at the text size the user chose: a label of our
+    /// own keeps its font where the bar's own `Button(title)` is drawn at the
+    /// system's 13 pt.
     /// Words, not icons: Gloire reads a word more easily than a small glyph.
     /// The bar keeps only the icon of a button that has one, whatever its
     /// label style (`.titleAndIcon`, a custom view, a plain style — tried on
@@ -65,7 +68,7 @@ private struct CreationButtons: View {
     /// iOS). A word alone stays a word. The tooltip names the shortcut.
     private func button(_ title: LocalizedStringKey, help: LocalizedStringKey,
                         action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
+        Button(action: action) { ToolbarWord(title) }
             .help(Text(help))
     }
 
@@ -119,8 +122,24 @@ private struct CreationButtons: View {
         } label: {
             // Everything in it acts on the library as a whole — and beside
             // a leaf's own « ··· » menu, « More » said nothing of which is which.
-            Text("Library")
+            ToolbarWord("Library")
         }
         .help(Text("All leaves, import, backup, compost"))
+    }
+}
+
+/// A toolbar word at the app's text size. A custom label keeps its font in
+/// the bar, but loses the bar's colours: they are set here, dimmed when the
+/// button is disabled.
+private struct ToolbarWord: View {
+    let title: LocalizedStringKey
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(.pinkha(.body).weight(.semibold))
+            .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
     }
 }
