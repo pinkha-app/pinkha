@@ -88,6 +88,8 @@ public final class CardPictures {
     @ObservationIgnored private var thumbnails = NSCache<NSString, UIImage>()
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private var saving: Task<Void, Never>?
+    /// A card's last write: read after it, and written after the one before.
+    @ObservationIgnored private var writing: [String: Task<Void, Never>] = [:]
 
     /// Wider than a card on any screen at its scale, an eighth of the page's
     /// own pixels.
@@ -124,6 +126,7 @@ public final class CardPictures {
     public func load(_ card: String) async -> PagePicture? {
         if let ready = ready(card) { return ready }
         guard let tag = tags[card] else { return nil }
+        await writing[card]?.value
         guard let image = await Self.decode(file(card), width: Self.thumbnailWidth) else { return nil }
         if tags[card] == tag { remember(image, for: card) }
         return PagePicture(image: image, headroom: tag.headroom, pageWidth: tag.pageWidth, followsAmbient: tag.ambientIsDark != nil)
@@ -131,7 +134,9 @@ public final class CardPictures {
 
     /// The same picture at the size it was taken, for the card that opens.
     public func fullSize(_ card: String) async -> PagePicture? {
-        guard let tag = tags[card], let image = await Self.decode(file(card), width: nil) else { return nil }
+        guard let tag = tags[card] else { return nil }
+        await writing[card]?.value
+        guard let image = await Self.decode(file(card), width: nil) else { return nil }
         return PagePicture(image: image, headroom: tag.headroom, pageWidth: tag.pageWidth, followsAmbient: tag.ambientIsDark != nil)
     }
 
@@ -165,8 +170,9 @@ public final class CardPictures {
         // Shown at once from the picture itself, small.
         remember(Self.thumbnail(of: picture.image), for: id)
         versions[id, default: 0] += 1
-        let file = file(id), image = picture.image
-        Task.detached(priority: .utility) {
+        let file = file(id), image = picture.image, previous = writing[id]
+        writing[id] = Task.detached(priority: .utility) {
+            await previous?.value
             guard let data = image.jpegData(compressionQuality: 0.82) else { return }
             try? data.write(to: file, options: .atomic)
         }
@@ -187,13 +193,18 @@ public final class CardPictures {
     public func keepOnly(_ cards: Set<String>) {
         let gone = tags.keys.filter { !cards.contains($0) }
         guard !gone.isEmpty else { return }
+        let writes = gone.compactMap { writing[$0] }
         for card in gone {
+            writing[card] = nil
             tags[card] = nil
             versions[card] = nil
             thumbnails.removeObject(forKey: card as NSString)
         }
         let files = gone.map(file)
-        Task.detached(priority: .utility) { files.forEach { try? FileManager.default.removeItem(at: $0) } }
+        Task.detached(priority: .utility) {
+            for write in writes { await write.value }
+            files.forEach { try? FileManager.default.removeItem(at: $0) }
+        }
         saveIndex()
     }
 
