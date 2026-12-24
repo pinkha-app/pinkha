@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 
 /// The button behind a leaf's, a book's or a callout's icon.
 ///
@@ -28,7 +29,7 @@ public struct HeaderActionButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline)
+            .font(.pinkha(.subheadline))
             // A list row sets a label's words far from its icon.
             .labelIconToTitleSpacing(6)
             .padding(.vertical, Self.reach)
