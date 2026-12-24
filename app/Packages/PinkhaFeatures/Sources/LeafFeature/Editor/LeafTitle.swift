@@ -56,7 +56,7 @@ private struct TitleEditor: UIViewRepresentable {
         typo.bold = true
         return typo.resolvedFont(theme: theme, size: HeadingFace.size(
             level: HeadingFace.title,
-            body: UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale))
+            body: UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale))
     }
 
     /// Resolves the foreground colour for the title — theme override

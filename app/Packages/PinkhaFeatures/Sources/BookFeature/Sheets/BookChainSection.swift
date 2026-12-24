@@ -91,9 +91,9 @@ private struct LinkedBookPicker: View {
     private var linkedFrom: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(vm.shownTitle)
-                .font(.title2.weight(.bold))
+                .font(.pinkha(.title2).weight(.bold))
             Text(end == .next ? "is followed by" : "comes after")
-                .font(.body)
+                .font(.pinkha(.body))
         }
         .foregroundStyle(.primary)
         .textCase(nil)

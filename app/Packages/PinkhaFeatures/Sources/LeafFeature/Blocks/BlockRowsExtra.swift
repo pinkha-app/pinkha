@@ -15,7 +15,7 @@ public struct QuoteRowView: View {
     @Environment(\.readerTypography) private var typography
 
     public var body: some View {
-        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let baseSize = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         // Build an italic variant by routing through the user's
         // custom-or-theme font resolver, then adding the italic
         // symbolic trait. Falls back to italic system if neither
@@ -113,7 +113,7 @@ private struct CalloutText: View {
     @Environment(\.readerTypography) private var typography
 
     var body: some View {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         let font = typography.resolvedFont(theme: theme, size: size)
         let attributes = typography.attributedAttributes(baseFontSize: size)
         BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
@@ -175,7 +175,7 @@ public struct TodoRowView: View {
     }
 
     private var baseSize: CGFloat {
-        UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
     }
 
     /// Merges the strikethrough-when-done attrs with the typography

@@ -78,7 +78,7 @@ struct CalloutBoxRowView: View {
 
     var body: some View {
         let look = CalloutLook(kind: kind)
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         var bold = typography
         let _ = bold.bold = true
         HStack(alignment: .top, spacing: 10) {

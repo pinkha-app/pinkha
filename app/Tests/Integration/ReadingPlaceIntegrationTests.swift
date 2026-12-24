@@ -367,6 +367,33 @@ struct ReadingPlaceIntegrationTests {
 
     // MARK: - The card's picture
 
+    /// The picture is written in the background: read at once, it is there,
+    /// and it is the last one kept.
+    @Test func aPictureJustKeptIsReadBack() async throws {
+        let screen = try LeafOnScreen()
+        defer { screen.cleanUp() }
+        screen.open(try screen.makeLeaf(blocks: 3))
+        await screen.settle()
+        await screen.close()
+        let card = try #require(screen.recents.current.cards.first)
+        let look = PageLook(settings: screen.settings, ambient: screen.ambient, width: 402, textSize: .large)
+        func page(_ height: CGFloat) -> PagePicture {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let size = CGSize(width: 1_200, height: height)
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                UIColor.brown.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+            return PagePicture(image: image, headroom: 0, pageWidth: 402, followsAmbient: false)
+        }
+        // The larger one takes longer to write.
+        screen.pictures.keep(page(6_000), for: card, look: look)
+        screen.pictures.keep(page(600), for: card, look: look)
+        let read = try #require(await screen.pictures.fullSize(card.id))
+        #expect(read.image.size.height == 600)
+    }
+
     /// Taken when the leaf goes, or drawn afterwards without opening it: the
     /// card shows the same page either way, on the same line.
     @Test(arguments: [0, 4_000] as [CGFloat])

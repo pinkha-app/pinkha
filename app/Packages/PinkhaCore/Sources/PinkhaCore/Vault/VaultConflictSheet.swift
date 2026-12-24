@@ -25,8 +25,8 @@ public struct VaultConflictSheet: View {
                 Section {
                     Button { resolve(.keepCurrent) } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Keep this version").font(.body.weight(.semibold))
-                            Text("The one Pinkha shows now.").font(.caption).foregroundStyle(.secondary)
+                            Text("Keep this version").font(.pinkha(.body).weight(.semibold))
+                            Text("The one Pinkha shows now.").font(.pinkha(.caption)).foregroundStyle(.secondary)
                         }
                     }
                 } footer: {
@@ -39,14 +39,14 @@ public struct VaultConflictSheet: View {
                             Button { resolve(.keepOther(version.id)) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(version.device ?? String(localized: "Another device"))
-                                        .font(.body.weight(.semibold))
+                                        .font(.pinkha(.body).weight(.semibold))
                                     if let modified = version.modified {
                                         Text(modified.formatted(date: .abbreviated, time: .shortened))
-                                            .font(.caption).foregroundStyle(.secondary)
+                                            .font(.pinkha(.caption)).foregroundStyle(.secondary)
                                     }
                                     if !version.preview.isEmpty {
                                         Text(verbatim: version.preview)
-                                            .font(.footnote).foregroundStyle(.secondary).lineLimit(4)
+                                            .font(.pinkha(.footnote)).foregroundStyle(.secondary).lineLimit(4)
                                     }
                                 }
                             }
@@ -62,7 +62,7 @@ public struct VaultConflictSheet: View {
 
                 Section {
                     Button { resolve(.keepBoth) } label: {
-                        Text("Keep both").font(.body.weight(.semibold))
+                        Text("Keep both").font(.pinkha(.body).weight(.semibold))
                     }
                 } footer: {
                     Text("Each other version becomes a new leaf beside this one.")

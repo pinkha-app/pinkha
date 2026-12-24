@@ -213,7 +213,7 @@ public struct ReaderSettingsSheet: View {
             // Apple-exact FR string "Thèmes et réglages" comes from
             // Localizable.xcstrings via this LocalizedStringKey.
             Text("Themes & Settings")
-                .font(.title2.weight(.bold))
+                .font(.pinkha(.title2).weight(.bold))
                 .lineLimit(1)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
@@ -488,10 +488,10 @@ extension ReaderSettingsSheet {
         } label: {
             VStack(spacing: 2) {
                 Text("This leaf has its own rendering")
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.secondary)
                 Text("Use default rendering")
-                    .font(.footnote.weight(.semibold))
+                    .font(.pinkha(.footnote).weight(.semibold))
             }
             .frame(maxWidth: .infinity)
         }

@@ -111,7 +111,7 @@ extension LeafView {
             .frame(width: 28, height: 1)
             .overlay {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
+                    .font(.pinkha(.title3))
                     .foregroundStyle(isSelected ? effectiveAccentColor : .secondary)
             }
             .accessibilityElement()
@@ -126,7 +126,7 @@ extension LeafView {
     var selectionToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Text("\(selectedBlocks.count) selected")
-                .font(.headline)
+                .font(.pinkha(.headline))
                 .monospacedDigit()
                 .accessibilityIdentifier("selection-count")
         }

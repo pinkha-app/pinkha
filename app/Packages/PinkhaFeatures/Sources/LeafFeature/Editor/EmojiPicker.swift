@@ -176,7 +176,7 @@ public struct EmojiPickerSheet: View {
     private func section(title: LocalizedStringKey, handle: String, cells: [GridCell]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.pinkha(.title3).weight(.semibold))
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: IconGridCell.side), spacing: 12)], spacing: 12) {
                 ForEach(cells) { cell in

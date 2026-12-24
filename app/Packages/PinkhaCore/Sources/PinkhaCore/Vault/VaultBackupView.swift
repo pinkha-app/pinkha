@@ -189,19 +189,19 @@ private struct VaultBackupList: View {
             if !o.restored.isEmpty {
                 DisclosureGroup("Restored files") {
                     ForEach(o.restored, id: \.self) { path in
-                        Text(path).font(.footnote.monospaced()).foregroundStyle(.secondary)
+                        Text(path).font(.pinkha(.footnote).monospaced()).foregroundStyle(.secondary)
                     }
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Your vault before the restore")
                 Text(restore.safetyCopyName)
-                    .font(.footnote.monospaced())
+                    .font(.pinkha(.footnote).monospaced())
                     .foregroundStyle(.secondary)
                 Text(restore.safetyCopyInCloud
                      ? "iCloud Drive ▸ Pinkha ▸ Snapshots ▸ Vault"
                      : "On this device, in Pinkha's snapshots")
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
@@ -254,11 +254,11 @@ private struct VaultBackupList: View {
                     Text(dateText(entry))
                     if entry.isSafetyCopy {
                         Text("Saved before a restore")
-                            .font(.footnote)
+                            .font(.pinkha(.footnote))
                             .foregroundStyle(.secondary)
                     }
                     contentsLabel(contents)
-                        .font(.subheadline)
+                        .font(.pinkha(.subheadline))
                 }
             }
         }

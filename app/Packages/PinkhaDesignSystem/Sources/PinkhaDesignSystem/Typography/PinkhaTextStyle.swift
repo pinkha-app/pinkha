@@ -1,6 +1,10 @@
 import SwiftUI
+import PinkhaCore
 
 // MARK: - Typography tokens
+//
+// The structural tokens go through `Font.pinkha`: the system text styles on
+// iPhone and iPad, the user's chosen size on the Mac (`MacTextSize`).
 //
 // Named `Font` tokens over Apple's text-style + design-family API. Every
 // token maps to a `Font.TextStyle` under the hood so **Dynamic Type scales
@@ -16,23 +20,23 @@ public extension Font {
 
     // MARK: Structural styles
     /// Largest title — welcome screens, empty-state hero copy.
-    static let pinkhaLargeTitle: Font = .largeTitle.weight(.bold)
+    @MainActor static var pinkhaLargeTitle: Font { .pinkha(.largeTitle).weight(.bold) }
     /// Section-header display (e.g. `Good morning.` on the Library home).
-    static let pinkhaTitle: Font = .title.weight(.bold)
+    @MainActor static var pinkhaTitle: Font { .pinkha(.title).weight(.bold) }
     /// Sheet titles, book names.
-    static let pinkhaTitle2: Font = .title2.weight(.semibold)
+    @MainActor static var pinkhaTitle2: Font { .pinkha(.title2).weight(.semibold) }
     /// Card titles, sub-section headers.
-    static let pinkhaTitle3: Font = .title3.weight(.semibold)
+    @MainActor static var pinkhaTitle3: Font { .pinkha(.title3).weight(.semibold) }
     /// Bold body text — form labels, list row primary.
-    static let pinkhaHeadline: Font = .headline
+    @MainActor static var pinkhaHeadline: Font { .pinkha(.headline) }
     /// Standard body copy.
-    static let pinkhaBody: Font = .body
+    @MainActor static var pinkhaBody: Font { .pinkha(.body) }
     /// Secondary body (subtitles under a title).
-    static let pinkhaCallout: Font = .callout
+    @MainActor static var pinkhaCallout: Font { .pinkha(.callout) }
     /// Metadata under a card (timestamps, tag counts).
-    static let pinkhaFootnote: Font = .footnote
+    @MainActor static var pinkhaFootnote: Font { .pinkha(.footnote) }
     /// Smallest metadata — section separators, hint chips.
-    static let pinkhaCaption: Font = .caption
+    @MainActor static var pinkhaCaption: Font { .pinkha(.caption) }
 
     // MARK: Reading styles (Leaf editor)
     /// Leaf body — SF Pro Serif at body size, best long-form reading feel.
@@ -56,5 +60,5 @@ public extension Font {
     /// component (`.caption.weight(.semibold)` + kerning at the call site).
     /// Tighter than `.footnote` — matches the visual density that reads
     /// as an inline label rather than a paragraph heading.
-    static let pinkhaSectionHeader: Font = .caption.weight(.semibold)
+    @MainActor static var pinkhaSectionHeader: Font { .pinkha(.caption).weight(.semibold) }
 }

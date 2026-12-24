@@ -106,7 +106,7 @@ public struct DuplicatesView: View {
             List {
                 Section {
                     Text("Copies are leaves or books with the same title **and** the same content. In each group, pick the one to keep; the others go to the Compost.")
-                        .font(.footnote)
+                        .font(.pinkha(.footnote))
                         .foregroundStyle(.secondary)
                 }
                 if let books = report?.books, !books.isEmpty {
@@ -149,9 +149,9 @@ public struct DuplicatesView: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.title.isEmpty ? String(localized: "Untitled") : group.title)
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                 Text("^[\(group.members.count) copy](inflect: true)")
-                    .font(.caption)
+                    .font(.pinkha(.caption))
                     .foregroundStyle(.secondary)
             }
             .opacity(included ? 1 : 0.5)
@@ -165,14 +165,14 @@ public struct DuplicatesView: View {
                 .accessibilityLabel(kept ? Text("Kept") : Text("Sent to Compost"))
             VStack(alignment: .leading, spacing: 4) {
                 Text(kept ? "Keep" : "Compost")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.pinkha(.subheadline).weight(.semibold))
                 if member.differingBlocks > 0 {
                     Text("^[\(Int(member.differingBlocks)) block](inflect: true) differ from the first copy")
-                        .font(.caption)
+                        .font(.pinkha(.caption))
                         .foregroundStyle(.orange)
                 }
                 Text("Edited \(Self.date(member.updatedAt))")
-                    .font(.caption)
+                    .font(.pinkha(.caption))
                     .foregroundStyle(.secondary)
                 badges(member)
             }
@@ -194,7 +194,7 @@ public struct DuplicatesView: View {
             HStack(spacing: 6) {
                 ForEach(labels.indices, id: \.self) { i in
                     Text(labels[i])
-                        .font(.caption2)
+                        .font(.pinkha(.caption2))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.15), in: Capsule())

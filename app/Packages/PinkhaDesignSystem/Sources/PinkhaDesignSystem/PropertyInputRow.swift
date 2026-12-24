@@ -21,7 +21,7 @@ public struct PropertyInputRow: View {
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(property.name)
-                    .font(.subheadline.weight(.medium))
+                    .font(.pinkha(.subheadline).weight(.medium))
                 editor
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -127,7 +127,7 @@ private struct MultiSelectInline: View {
                         toggle(opt)
                     } label: {
                         Text(opt)
-                            .font(.caption.weight(.medium))
+                            .font(.pinkha(.caption).weight(.medium))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(on ? Color.accentColor.opacity(0.18) : Color.pinkhaFillTertiary,

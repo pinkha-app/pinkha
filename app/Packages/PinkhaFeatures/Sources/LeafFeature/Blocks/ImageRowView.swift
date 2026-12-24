@@ -98,7 +98,7 @@ struct ImageRowView: View {
             .overlay(alignment: .trailing) { if canResize { resizeHandle(sizing) } }
         } else {
             Label("Image not found on this device", systemImage: "photo.badge.exclamationmark")
-                .font(.footnote)
+                .font(.pinkha(.footnote))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 80)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
@@ -122,13 +122,13 @@ struct ImageRowView: View {
                     .accessibilityLabel(block.content.plainText.isEmpty ? Text("Image") : Text(block.content.plainText))
             case .failed:
                 Label("Picture not loaded: \(address.host() ?? file)", systemImage: "wifi.exclamationmark")
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 80)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
             case .withheld:
                 Label(address.host() ?? file, systemImage: "photo")
-                    .font(.body)
+                    .font(.pinkha(.body))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 80)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemFill)))
@@ -175,7 +175,7 @@ struct ImageRowView: View {
     private func sizeBadge(_ width: ImageWidthFfi) -> some View {
         Text(sizing?.shownFraction(of: width, inColumn: columnWidth) ?? width.fraction,
              format: .percent.precision(.fractionLength(0)))
-            .font(.title2.weight(.semibold).monospacedDigit())
+            .font(.pinkha(.title2).weight(.semibold).monospacedDigit())
             .foregroundStyle(.primary)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -209,7 +209,7 @@ struct ImageRowView: View {
     }
 
     private var caption: some View {
-        let size = UIFont.preferredFont(forTextStyle: .footnote).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .footnote).pointSize * fontScale
         return BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                                placeholder: String(localized: "Add a caption…"),
                                baseFont: typography.resolvedFont(theme: theme, size: size),
@@ -284,7 +284,7 @@ struct ImageViewer: View {
             }
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .padding(12)
             }
             .buttonStyle(.glass)
