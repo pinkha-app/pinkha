@@ -187,7 +187,7 @@ public struct ReaderThemeCustomizationSheet: View {
             VStack(spacing: 24) {
                 if let reach = scope.reach {
                     Text(reach)
-                        .font(.footnote)
+                        .font(.pinkha(.footnote))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)
@@ -320,14 +320,14 @@ public struct ReaderThemeCustomizationSheet: View {
                             .font(.system(size: 22, weight: .regular))
                             .frame(width: 32, alignment: .leading)
                         Text("Font")
-                            .font(.body)
+                            .font(.pinkha(.body))
                         Spacer()
                         // Show the theme's display name when the user
                         // hasn't picked a custom font ("System" =
                         // inherit), else the custom font's name.
                         Text(fontFamily == "System" ? themeFontDisplayName : fontFamily)
                             .foregroundStyle(.secondary)
-                            .font(.body)
+                            .font(.pinkha(.body))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.tertiary)
@@ -346,7 +346,7 @@ public struct ReaderThemeCustomizationSheet: View {
                         .font(.system(size: 22, weight: .bold))
                         .frame(width: 32, alignment: .leading)
                     Text("Bold")
-                        .font(.body)
+                        .font(.pinkha(.body))
                     Spacer()
                     Toggle("", isOn: $bold)
                         .labelsHidden()
@@ -514,7 +514,7 @@ public struct ReaderThemeCustomizationSheet: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("Customize")
-                        .font(.body)
+                        .font(.pinkha(.body))
                     Spacer()
                     Toggle("", isOn: $customLayoutEnabled)
                         .labelsHidden()
@@ -611,7 +611,7 @@ public struct ReaderThemeCustomizationSheet: View {
     private var justifyRow: some View {
         HStack {
             Text("Justify Text")
-                .font(.body)
+                .font(.pinkha(.body))
             Spacer()
             Toggle("", isOn: $justify)
                 .labelsHidden()
@@ -635,7 +635,7 @@ public struct ReaderThemeCustomizationSheet: View {
             // are overrides to revert, greyed out (.secondary) when
             // the leaf is already at the theme's factory defaults.
             Text("Reset Theme")
-                .font(.body)
+                .font(.pinkha(.body))
                 .foregroundStyle(canReset ? Color.red : Color.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
@@ -659,7 +659,7 @@ public struct ReaderThemeCustomizationSheet: View {
                 confirmingApplyToAll = true
             } label: {
                 Text("Apply to All Leaves")
-                    .font(.body)
+                    .font(.pinkha(.body))
                     .foregroundStyle(Color.red)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -690,7 +690,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Text("These settings become the default for new leaves, and replace what you customized leaf by leaf.")
                 }
             }
-            .font(.footnote)
+            .font(.pinkha(.footnote))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
             .accessibilityIdentifier("reader-apply-to-all-footer")

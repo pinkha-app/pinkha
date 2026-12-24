@@ -139,7 +139,7 @@ private struct VaultMigrationProgressView: View {
         VStack(spacing: 20) {
             Spacer()
             Text(stepTitle)
-                .font(.headline)
+                .font(.pinkha(.headline))
                 .multilineTextAlignment(.center)
             Group {
                 if let fraction = progress.fraction {
@@ -151,12 +151,12 @@ private struct VaultMigrationProgressView: View {
             .frame(maxWidth: 320)
             if progress.total > 0 {
                 Text("\(Int(progress.done)) of \(Int(progress.total))")
-                    .font(.subheadline.monospacedDigit())
+                    .font(.pinkha(.subheadline).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Spacer()
             Text("Keep Pinkha open until the end. Your current library is not modified.")
-                .font(.footnote)
+                .font(.pinkha(.footnote))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -215,7 +215,7 @@ private struct VaultMigrationReportList: View {
         Section {
             if report.clean {
                 Label("Every item reads back identical", systemImage: "checkmark.seal")
-                    .font(.headline)
+                    .font(.pinkha(.headline))
                 Text("Your classic library stays as it is. You can switch now, or keep it and switch later.")
                     .foregroundStyle(.secondary)
                 if let onSwitch {
@@ -230,19 +230,19 @@ private struct VaultMigrationReportList: View {
                 }
             } else {
                 Label("Some items did not read back identical", systemImage: "exclamationmark.triangle")
-                    .font(.headline)
+                    .font(.pinkha(.headline))
                 Text("Your classic library is kept, and stays the one Pinkha opens. The differences are listed below; copy the report to send it.")
                     .foregroundStyle(.secondary)
             }
             if report.resumed {
                 Text("This run continued an earlier one.")
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.secondary)
             }
             if !report.snapshotPath.isEmpty {
                 LabeledContent("Snapshot taken first") {
                     Text(verbatim: URL(fileURLWithPath: report.snapshotPath).lastPathComponent)
-                        .font(.footnote.monospaced())
+                        .font(.pinkha(.footnote).monospaced())
                 }
             }
         }
@@ -255,7 +255,7 @@ private struct VaultMigrationReportList: View {
                 Text("Library").frame(width: 72, alignment: .trailing)
                 Text("Files").frame(width: 72, alignment: .trailing)
             }
-            .font(.caption.weight(.semibold))
+            .font(.pinkha(.caption).weight(.semibold))
             .foregroundStyle(.secondary)
             .accessibilityHidden(true)
             CountRow(label: "Leaves", source: report.source.liveLeaves, vault: report.vault.liveLeaves)
@@ -294,11 +294,11 @@ private struct VaultMigrationReportList: View {
                     .foregroundStyle(.orange)
             }
             Text("Copied as they are. New photos are stored as JPEG.")
-                .font(.footnote)
+                .font(.pinkha(.footnote))
                 .foregroundStyle(.secondary)
             ForEach(report.assets.heicFiles, id: \.self) { name in
                 Text(verbatim: name)
-                    .font(.caption.monospaced())
+                    .font(.pinkha(.caption).monospaced())
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
@@ -333,7 +333,7 @@ private struct VaultMigrationReportList: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "\(item.kind) · \(item.reason)")
                     Text(verbatim: item.id)
-                        .font(.caption.monospaced())
+                        .font(.pinkha(.caption).monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
@@ -352,10 +352,10 @@ private struct VaultMigrationReportList: View {
                     } label: {
                         HStack(spacing: 8) {
                             Text(verbatim: normalisation.code)
-                                .font(.body.monospaced())
+                                .font(.pinkha(.body).monospaced())
                             if normalisation.equivalence {
                                 Text("while comparing")
-                                    .font(.caption)
+                                    .font(.pinkha(.caption))
                                     .foregroundStyle(.secondary)
                             }
                         }

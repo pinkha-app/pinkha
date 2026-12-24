@@ -44,7 +44,7 @@ struct GroupsSheet: View {
                             Text("Settings").foregroundStyle(.primary)
                             Spacer()
                             Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
+                                .font(.pinkha(.footnote).weight(.semibold))
                                 .foregroundStyle(.tertiary)
                                 .accessibilityHidden(true)
                         }
@@ -115,13 +115,13 @@ struct GroupsSheet: View {
                 if isEditing {
                     Menu { menu(of: group, withCards: false) } label: {
                         Image(systemName: "ellipsis.circle")
-                            .font(.title3)
+                            .font(.pinkha(.title3))
                             .frame(width: 44, height: 44)
                             .contentShape(.rect)
                     }
                     .accessibilityLabel(Text("Options"))
                 } else if isCurrent {
-                    Image(systemName: "checkmark").font(.body.weight(.semibold)).accessibilityHidden(true)
+                    Image(systemName: "checkmark").font(.pinkha(.body).weight(.semibold)).accessibilityHidden(true)
                 }
             }
             .contentShape(.rect)
@@ -180,6 +180,6 @@ struct GroupsSheet: View {
     }
 
     private func rowIcon(_ name: String) -> some View {
-        Image(systemName: name).font(.title3).frame(width: 32).accessibilityHidden(true)
+        Image(systemName: name).font(.pinkha(.title3)).frame(width: 32).accessibilityHidden(true)
     }
 }

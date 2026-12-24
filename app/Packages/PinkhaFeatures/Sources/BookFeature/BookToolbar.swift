@@ -111,14 +111,14 @@ public struct BookToolbarView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: vm.activeView?.type.systemImage ?? "list.bullet")
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .foregroundStyle(accent)
                 Text(vm.activeView?.name ?? "View")
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .foregroundStyle(accent)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
+                    .font(.pinkha(.caption).weight(.bold))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 4)
@@ -201,7 +201,7 @@ public struct BookToolbarView: View {
             }
         } label: {
             Image(systemName: "arrow.up.arrow.down")
-                .font(.body.weight(.semibold))
+                .font(.pinkha(.body).weight(.semibold))
                 .foregroundStyle(vm.activeDateSort != nil
                                  ? settings.accentColor : .secondary)
                 .frame(width: 38, height: 38)
@@ -265,7 +265,7 @@ public struct BookToolbarView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+                .font(.pinkha(.body).weight(.semibold))
                 .foregroundStyle(active ? AnyShapeStyle(activeColor) : AnyShapeStyle(.secondary))
                 .frame(width: 38, height: 38)
                 .contentShape(Rectangle())
@@ -283,7 +283,7 @@ public struct BookToolbarView: View {
                 vm.addEntry()
             } label: {
                 Image(systemName: "plus")
-                    .font(.body.weight(.bold))
+                    .font(.pinkha(.body).weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 36)
                     .contentShape(Rectangle())
@@ -305,7 +305,7 @@ public struct BookToolbarView: View {
                 }
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
+                    .font(.pinkha(.caption).weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 28, height: 36)
                     .contentShape(Rectangle())

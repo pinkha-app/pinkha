@@ -31,7 +31,7 @@ struct TagLeavesSheet: View {
                             Image(systemName: "doc.text")
                         }
                     }
-                    .font(.body)
+                    .font(.pinkha(.body))
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }

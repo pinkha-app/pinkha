@@ -163,9 +163,9 @@ private struct BookRow: View {
                 Group {
                     if db.titlePlain.isEmpty { Text("Untitled") } else { Text(db.titlePlain) }
                 }
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                 if let date = formattedDate(dateIso) {
-                    Text(date).font(.caption).foregroundStyle(.secondary)
+                    Text(date).font(.pinkha(.caption)).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -182,7 +182,7 @@ private struct BookRow: View {
                 .frame(width: 34, height: 34)
         } else {
             Image(systemName: "book")
-                .font(.body.weight(.medium))
+                .font(.pinkha(.body).weight(.medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 34, height: 34)
                 .background(.secondary.opacity(0.12),

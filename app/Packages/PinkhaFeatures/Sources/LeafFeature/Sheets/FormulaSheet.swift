@@ -33,7 +33,7 @@ struct FormulaSheet: View {
                 if !isDrawn {
                     Label("This formula cannot be drawn: its source is shown instead.",
                           systemImage: "exclamationmark.triangle")
-                        .font(.body.weight(.semibold))
+                        .font(.pinkha(.body).weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 TextEditor(text: $source)

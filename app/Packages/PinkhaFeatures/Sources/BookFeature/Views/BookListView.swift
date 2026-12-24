@@ -136,14 +136,14 @@ private struct DateGroupHeader: View {
         Button(action: onToggle) {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.bold))
+                    .font(.pinkha(.caption2).weight(.bold))
                     .rotationEffect(.degrees(collapsed ? -90 : 0))
                     .foregroundStyle(.secondary)
                 Text(label)
                     .font(indent == 0 ? .headline : .subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                 Text("\(count)")
-                    .font(.caption)
+                    .font(.pinkha(.caption))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -380,7 +380,7 @@ private struct ListRow: View {
             iconView
             VStack(alignment: .leading, spacing: 6) {
                 Text(titleText.isEmpty ? "Untitled" : titleText)
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                 metadata
@@ -422,7 +422,7 @@ private struct ListRow: View {
             HStack(spacing: 6) {
                 ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in
                     Text(chip.label)
-                        .font(.caption.weight(.medium))
+                        .font(.pinkha(.caption).weight(.medium))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(chip.color.opacity(0.18),
@@ -435,7 +435,7 @@ private struct ListRow: View {
         }
         if let line = dateLine, !line.isEmpty {
             Text(line)
-                .font(.subheadline)
+                .font(.pinkha(.subheadline))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }

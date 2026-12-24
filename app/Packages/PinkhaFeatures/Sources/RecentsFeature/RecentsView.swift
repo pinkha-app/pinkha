@@ -322,7 +322,7 @@ public struct RecentsView: View {
 
     private func hint(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(.callout)
+            .font(.pinkha(.callout))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, spacing.xxl)
@@ -346,7 +346,7 @@ public struct RecentsView: View {
                         .onTapGesture { if isCurrent { startRenaming() } }
                 }
             }
-            .font(.largeTitle.bold())
+            .font(.pinkha(.largeTitle).bold())
             .foregroundStyle(.primary)
             if let selection, !selection.isEmpty, isCurrent { selectionCount(selection.count) }
             Spacer(minLength: 0)
@@ -358,7 +358,7 @@ public struct RecentsView: View {
     /// what its reader wants, at the size he reads.
     private func selectionCount(_ count: Int) -> some View {
         Text("\(count) cards selected")
-            .font(.body.weight(.medium))
+            .font(.pinkha(.body).weight(.medium))
             .dynamicTypeSize(...Self.largestTextInBars)
             .foregroundStyle(.primary)
             .lineLimit(1)

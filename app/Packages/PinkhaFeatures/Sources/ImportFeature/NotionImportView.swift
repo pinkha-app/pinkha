@@ -215,11 +215,11 @@ public struct NotionImportView: View {
                 }
             } else if let err = databasesError {
                 Text(err)
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.red)
             } else if availableBooks.isEmpty {
                 Text("No book visible. In Notion, open a book → ⋯ → Connect to → \(integrationName).")
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(availableBooks, id: \.id) { db in
@@ -239,7 +239,7 @@ public struct NotionImportView: View {
                 Spacer()
                 if !selectedIds.isEmpty {
                     Text("\(selectedIds.count) selected")
-                        .font(.caption)
+                        .font(.pinkha(.caption))
                         .foregroundStyle(.secondary)
                         .textCase(nil)
                 }
@@ -263,11 +263,11 @@ public struct NotionImportView: View {
                 }
             } else if let err = pagesError {
                 Text(err)
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.red)
             } else if availablePages.isEmpty {
                 Text("No standalone page visible. Share a page with \(integrationName) from its ⋯ menu in Notion.")
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(availablePages, id: \.id) { page in
@@ -287,7 +287,7 @@ public struct NotionImportView: View {
                 Spacer()
                 if !selectedPageIds.isEmpty {
                     Text("\(selectedPageIds.count) selected")
-                        .font(.caption)
+                        .font(.pinkha(.caption))
                         .foregroundStyle(.secondary)
                         .textCase(nil)
                 }
@@ -333,7 +333,7 @@ public struct NotionImportView: View {
     private var statusSection: some View {
         if case .failed(let msg) = state {
             Section {
-                Text(msg).foregroundStyle(.red).font(.footnote)
+                Text(msg).foregroundStyle(.red).font(.pinkha(.footnote))
             }
         }
     }
@@ -416,9 +416,9 @@ public struct NotionImportView: View {
             if case .done(let totals) = state {
                 VStack(spacing: 8) {
                     Text("Import complete!")
-                        .font(.title3.weight(.semibold))
+                        .font(.pinkha(.title3).weight(.semibold))
                     Text(successSummary(totals))
-                        .font(.subheadline)
+                        .font(.pinkha(.subheadline))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
@@ -706,7 +706,7 @@ private struct BookPickerRow: View {
                 // otherwise. Image icons aren't surfaced yet — the picker
                 // never falls into them.
                 if let emoji = db.iconEmoji, !emoji.isEmpty {
-                    Text(emoji).font(.title3)
+                    Text(emoji).font(.pinkha(.title3))
                 } else {
                     Image(systemName: "tablecells")
                         .foregroundStyle(.secondary)
@@ -743,7 +743,7 @@ private struct PagePickerRow: View {
         Button(action: onTap) {
             HStack(spacing: 12) {
                 if let emoji = page.iconEmoji, !emoji.isEmpty {
-                    Text(emoji).font(.title3)
+                    Text(emoji).font(.pinkha(.title3))
                 } else {
                     Image(systemName: "doc.text")
                         .foregroundStyle(.secondary)

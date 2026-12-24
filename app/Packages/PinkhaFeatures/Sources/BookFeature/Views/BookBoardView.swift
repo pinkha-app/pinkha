@@ -44,10 +44,10 @@ private struct BoardColumn: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(title.isEmpty ? "Untitled" : title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.pinkha(.subheadline).weight(.semibold))
                 Spacer(minLength: 4)
                 Text("\(entries.count)")
-                    .font(.subheadline)
+                    .font(.pinkha(.subheadline))
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
             }
@@ -72,7 +72,7 @@ private struct BoardColumn: View {
                     Image(systemName: "plus")
                     Text("Add card")
                 }
-                .font(.subheadline)
+                .font(.pinkha(.subheadline))
                 .foregroundStyle(.secondary)
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
@@ -115,7 +115,7 @@ private struct BoardCard: View {
                     IconView(icon: icon, textStyle: .title3)
                 }
                 Text(titleText.isEmpty ? "Untitled" : titleText)
-                    .font(.subheadline.weight(.medium))
+                    .font(.pinkha(.subheadline).weight(.medium))
                     .lineLimit(2)
             }
         }

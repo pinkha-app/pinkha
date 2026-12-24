@@ -75,7 +75,7 @@ private struct FilterRow: View {
             Image(systemName: property?.propertyType.icon ?? "questionmark.circle")
                 .foregroundStyle(.secondary)
             Text(property?.name ?? "—")
-                .font(.body.weight(.medium))
+                .font(.pinkha(.body).weight(.medium))
             Spacer(minLength: 4)
             TextField("value", text: Binding(
                 get: { filter.queryDraft },
