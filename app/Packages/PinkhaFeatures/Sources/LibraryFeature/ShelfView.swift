@@ -182,6 +182,7 @@ public struct ShelfView: View {
         // selection the shelf stays neutral.
         .tint(selection.isActive ? settings.accentColor : .primary)
         .environment(\.editMode, $selection.editMode)
+        .macCreationToolbar()
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.large)
         // « Done » takes the place of the way back, as on the home.

@@ -20,18 +20,33 @@ struct ReadableColumn: ViewModifier {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var textSize
-    @State private var width: CGFloat = 0
+    @State private var room = Room()
+
+    /// The list's visible width, and what the safe area hides on each side.
+    struct Room: Equatable {
+        var width: CGFloat = 0
+        var hiddenLeading: CGFloat = 0
+        var hiddenTrailing: CGFloat = 0
+    }
 
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .phone {
             content
         } else {
+            let margin = Self.margin(forWidth: room.width, lineWidth: lineWidth, isRegular: sizeClass == .regular)
             content
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                .contentMargins(
-                    .horizontal,
-                    Self.margin(forWidth: width, lineWidth: lineWidth, isRegular: sizeClass == .regular),
-                    for: .scrollContent)
+                .onGeometryChange(for: Room.self) { proxy in
+                    Room(width: proxy.size.width,
+                         hiddenLeading: proxy.safeAreaInsets.leading,
+                         hiddenTrailing: proxy.safeAreaInsets.trailing)
+                } action: { room = $0 }
+                // A content margin replaces the safe area instead of adding to
+                // it. In a split view the detail runs under the list column
+                // (380 pt of leading safe area on the Mac, measured 2026-12-24):
+                // a margin alone put the text's first quarter under that column.
+                .contentMargins(.leading, room.hiddenLeading + margin, for: .scrollContent)
+                .contentMargins(.trailing, room.hiddenTrailing + margin, for: .scrollContent)
+                .environment(\.readableColumnMargin, margin)
         }
     }
 
@@ -51,4 +66,10 @@ struct ReadableColumn: ViewModifier {
         guard isRegular else { return 0 }
         return max(0, ((width - lineWidth) / 2).rounded(.down))
     }
+}
+
+extension EnvironmentValues {
+    /// The margin `ReadableColumn` puts on each side of a leaf's text, so a
+    /// cover can reach past it to the panel's edges. Zero on an iPhone.
+    @Entry var readableColumnMargin: CGFloat = 0
 }

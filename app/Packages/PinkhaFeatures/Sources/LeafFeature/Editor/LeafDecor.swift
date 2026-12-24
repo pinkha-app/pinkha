@@ -28,13 +28,17 @@ public struct LeafDecorView: View {
     /// Re-loaded only when `cover` changes (`.task(id: cover)`).
     @State private var coverCache: UIImage?
 
+    @Environment(\.readableColumnMargin) private var columnMargin
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let coverId = cover {
                 coverView(coverId)
-                    .containerRelativeFrame(.horizontal)
+                    // Past the readable column, to the panel's edges.
+                    .containerRelativeFrame(.horizontal) { width, _ in width + 2 * columnMargin }
                     .frame(height: 220)
                     .clipped()
+                    .offset(x: -columnMargin)
                     .overlay(alignment: .bottomLeading) {
                         iconeBouton
                             .padding(.leading, 24)

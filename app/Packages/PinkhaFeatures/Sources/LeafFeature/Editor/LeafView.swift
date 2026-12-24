@@ -682,6 +682,7 @@ public struct LeafView: View {
         // « Lock a leaf when leaving it » can lock it from the background,
         // with blocks still selected: their actions must not outlive it.
         .onChange(of: vm.locked) { _, locked in if locked, isSelecting { leaveSelection() } }
+        .macCreationToolbar()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // iOS 26 Liquid Glass : the toolbar background uses an adaptive

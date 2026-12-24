@@ -130,16 +130,10 @@ public struct CreateBubble: View {
         true
     }
     static func isBookEnabled(in context: Composer.CreationContext) -> Bool {
-        switch context {
-        case .root, .shelf: return true
-        case .leaf, .book:  return false
-        }
+        context.acceptsNewBook
     }
     static func isShelfEnabled(in context: Composer.CreationContext) -> Bool {
-        switch context {
-        case .root, .shelf: return true
-        case .leaf, .book:  return false
-        }
+        context.acceptsNewShelf
     }
 
     public var body: some View {

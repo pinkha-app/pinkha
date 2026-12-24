@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaComposer
 import PinkhaFFI
 import PinkhaCore
 import PinkhaDesignSystem
@@ -116,6 +117,7 @@ public struct SearchView: View {
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
+            .macCreationToolbar()
             .navigationTitle("Search")
             .searchable(text: $query, prompt: "Search leaves, content, books, shelves…")
             // iOS 26 : collapse the search field into the trailing nav icon

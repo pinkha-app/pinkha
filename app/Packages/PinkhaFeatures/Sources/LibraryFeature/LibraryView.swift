@@ -417,8 +417,19 @@ public struct LibraryView: View {
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
                 NavigationStack(path: $path) {
+                    // The creation buttons go over the wide column, where
+                    // they have room; the pages it opens carry their own.
                     LibraryDetailPlaceholder()
-                        .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
+                        .macCreationToolbar()
+                        .navigationDestination(for: LibraryRoute.self) { route in
+                            destination(for: route)
+                                // On the Mac the list stays beside the page:
+                                // a « back » to the empty placeholder means
+                                // nothing. Deeper pages keep theirs. A narrow
+                                // iPad folds into one stack and needs it.
+                                .navigationBarBackButtonHidden(
+                                    UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
+                        }
                 }
             }
         }

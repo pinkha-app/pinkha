@@ -427,6 +427,8 @@ struct ContentView: View {
     /// home (inside a shelf / leaf / book). Always true when the user
     /// has opted out.
     private var shouldShowAccessory: Bool {
+        // The Mac has these buttons in its toolbar (`macCreationToolbar`).
+        guard UIDevice.current.userInterfaceIdiom != .mac else { return false }
         // The group bar is there, and its `+`.
         guard composer.selectedTab != .recents else { return false }
         guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
