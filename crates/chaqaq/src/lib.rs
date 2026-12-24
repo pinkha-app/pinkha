@@ -37,5 +37,5 @@ mod rich_text;
 pub use commands::{ApplyStyle, Command, Delete, History, Insert};
 pub use document::{InlineStyle, InlineText};
 pub use editor::EditorState;
-pub use parser::{parse_inline, parse_inline_with};
+pub use parser::{fence_code, parse_inline, parse_inline_with, unpad_code};
 pub use rich_text::{RichText, Span};

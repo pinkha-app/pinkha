@@ -299,6 +299,77 @@ fn a_bundle_without_images_stays_readable_by_older_versions() {
     assert_eq!(bundle["version"], 1);
 }
 
+#[test]
+fn inline_code_travels_and_asks_for_an_app_that_reads_it() {
+    let sender_api = api();
+    let note = sender_api.create_leaf("Notes".into()).expect("leaf");
+    let content = json!({"Text": [{"content": "cargo *test*", "styles": ["Code"]}]});
+    sender_api
+        .add_block(note.clone(), content.to_string())
+        .expect("block");
+    let file = scratch().join("Notes.pinkha");
+    sender_api
+        .export_leaf_bundle(
+            note.clone(),
+            path(&file),
+            path(&scratch()),
+            path(&scratch()),
+        )
+        .expect("export");
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 3);
+
+    let recipient = api();
+    let copy = recipient
+        .import_leaf_bundle(path(&file), path(&scratch()), path(&scratch()))
+        .expect("import");
+    assert_eq!(leaf(&recipient, &copy)["blocks"][0]["content"], content);
+    let markdown = sender_api.export_leaf_markdown(note).expect("markdown");
+    assert!(markdown.contains("`cargo *test*`"), "{markdown}");
+}
+
+#[test]
+fn formulas_travel_are_found_and_are_shared_as_they_are_written() {
+    let sender_api = api();
+    let note = sender_api.create_leaf("Notes".into()).expect("leaf");
+    let text = json!({"Text": [
+        {"content": "So ", "styles": []},
+        {"content": "\\sin^2 x", "styles": ["Math"]},
+    ]});
+    let block = json!({"Math": {"tex": "\\frac{a}{b}\n= c"}});
+    for content in [&text, &block] {
+        sender_api
+            .add_block(note.clone(), content.to_string())
+            .expect("block");
+    }
+    let file = scratch().join("Notes.pinkha");
+    sender_api
+        .export_leaf_bundle(
+            note.clone(),
+            path(&file),
+            path(&scratch()),
+            path(&scratch()),
+        )
+        .expect("export");
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 9);
+
+    let recipient = api();
+    let copy = recipient
+        .import_leaf_bundle(path(&file), path(&scratch()), path(&scratch()))
+        .expect("import");
+    let blocks = &leaf(&recipient, &copy)["blocks"];
+    assert_eq!(blocks[0]["content"], text);
+    assert_eq!(blocks[1]["content"], block);
+    for source in ["sin^2", "frac{a}"] {
+        let hits = recipient.search_in_blocks(source.into()).expect("search");
+        assert_eq!(hits.len(), 1, "{source}");
+    }
+    let markdown = sender_api.export_leaf_markdown(note).expect("markdown");
+    assert!(markdown.contains("So $\\sin^2 x$"), "{markdown}");
+    assert!(markdown.contains("$$\n\\frac{a}{b}\n= c\n$$"), "{markdown}");
+}
+
 /// A skin-toned icon (one person, and a ZWJ pair with a tone on each
 /// person) survives SQLite, the `.pinkha` file and the import, byte for byte.
 #[test]
@@ -331,4 +402,141 @@ fn a_skin_toned_icon_survives_storage_and_sharing() {
             .expect("import");
         assert_eq!(leaf(&recipient, &copy)["icon"], json!(icon), ".pinkha");
     }
+}
+
+#[test]
+fn a_comment_never_leaves_the_library() {
+    let sender_api = api();
+    let note = sender_api.create_leaf("Notes".into()).expect("leaf");
+    for content in [
+        json!({"Text": [
+            {"content": "Said", "styles": []},
+            {"content": "SECRET", "styles": ["Comment"]},
+            {"content": "aside", "styles": ["Note"]},
+        ]}),
+        json!({"Comment": {"text": "SECRET"}}),
+        json!({"Raw": {"markdown": "<div>%%SECRET%%<!--SECRET--></div>"}}),
+    ] {
+        sender_api
+            .add_block(note.clone(), content.to_string())
+            .expect("block");
+    }
+    let file = scratch().join("Notes.pinkha");
+    sender_api
+        .export_leaf_bundle(
+            note.clone(),
+            path(&file),
+            path(&scratch()),
+            path(&scratch()),
+        )
+        .expect("export");
+    let written = fs::read_to_string(&file).expect("read");
+    assert!(!written.contains("SECRET"), "{written}");
+    let bundle: Value = serde_json::from_str(&written).expect("json");
+    assert_eq!(
+        bundle["version"], 10,
+        "the note asks for an app that reads it"
+    );
+
+    let markdown = sender_api
+        .export_leaf_markdown(note.clone())
+        .expect("markdown");
+    assert_eq!(
+        markdown,
+        "# Notes\n\nSaid[^1]\n\n<div></div>\n\n[^1]: aside\n"
+    );
+    let hits = sender_api
+        .search_in_blocks("SECRET".into())
+        .expect("search");
+    assert_eq!(hits.len(), 1, "their author still finds them");
+}
+
+#[test]
+fn a_link_to_a_place_follows_the_copy() {
+    let s = sender();
+    let place = |id: &str, place: &str| format!("pinkha://leaf/{id}#{place}");
+    s.api
+        .add_block(
+            s.root.clone(),
+            link("dough", &place(&s.child, "The%20dough")),
+        )
+        .expect("link");
+    s.api
+        .add_block(
+            s.root.clone(),
+            json!({"Embed": {"url": place(&s.child, "%5Ep1")}}).to_string(),
+        )
+        .expect("embed");
+    let file = share(&s);
+    let bundle: Value = serde_json::from_slice(&fs::read(&file).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 11);
+
+    let recipient = api();
+    let dir = scratch();
+    let root = recipient
+        .import_leaf_bundle(path(&file), path(&dir), path(&dir))
+        .expect("import");
+    let child = &recipient.list_child_leaves(root.clone()).expect("child")[0].id;
+    let copy = leaf(&recipient, &root);
+    assert_eq!(
+        copy["blocks"][4]["content"]["Text"][0]["styles"][0]["Link"],
+        json!(place(child, "The%20dough"))
+    );
+    assert_eq!(
+        copy["blocks"][5]["content"]["Embed"]["url"],
+        json!(place(child, "%5Ep1"))
+    );
+}
+
+#[test]
+fn a_pdf_travels_with_its_name_and_never_over_another() {
+    let sender = api();
+    let id = sender.create_leaf("Papers".into()).expect("leaf");
+    let files = scratch();
+    fs::write(files.join("Report-1f3a9c02.pdf"), b"%PDF-1").expect("file");
+    let pdf = json!({"Pdf": {"file": "Report-1f3a9c02.pdf", "page": 3}});
+    sender.add_block(id.clone(), pdf.to_string()).expect("pdf");
+    let shared = scratch().join("Papers.pinkha");
+    sender
+        .export_leaf_bundle(id.clone(), path(&shared), path(&files), path(&files))
+        .expect("export");
+    assert_eq!(
+        sender.export_leaf_markdown(id).expect("text").trim_end(),
+        "# Papers\n\n📄 Report"
+    );
+
+    let root = sender
+        .import_leaf_bundle(path(&shared), path(&files), path(&files))
+        .expect("import");
+    let content = &leaf(&sender, &root)["blocks"][0]["content"]["Pdf"];
+    let name = content["file"].as_str().expect("name");
+    assert_eq!(content["page"], 3);
+    assert_ne!(name, "Report-1f3a9c02.pdf");
+    assert_eq!(pinkha::pdf_title(name.into()), "Report");
+    assert_eq!(fs::read(files.join(name)).expect("bytes"), b"%PDF-1");
+}
+
+#[test]
+fn a_section_is_read_from_another_leaf() {
+    let api = api();
+    let id = api.create_leaf("Bread".into()).expect("leaf");
+    for (level, words) in [(1, "Dough"), (2, "Rest"), (1, "Oven")] {
+        let heading =
+            json!({"Heading": {"level": level, "text": [{"content": words, "styles": []}]}});
+        api.add_block(id.clone(), heading.to_string())
+            .expect("heading");
+    }
+    let section = |place: &str| -> Vec<Value> {
+        let json = api
+            .leaf_section_json(id.clone(), place.into())
+            .expect("section");
+        serde_json::from_str(&json).expect("json")
+    };
+    assert_eq!(section("dough").len(), 2);
+    assert_eq!(section("Missing").len(), 0);
+    let link = pinkha::leaf_link(format!("pinkha://leaf/{id}#Dough%23Rest")).expect("link");
+    assert_eq!(link.leaf_id.as_deref(), Some(id.as_str()));
+    assert_eq!(link.place.as_deref(), Some("Dough#Rest"));
+    assert_eq!(link.heading.as_deref(), Some("Dough > Rest"));
+    assert!(pinkha::leaf_link("https://pinkha.app#a".into()).is_none());
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaFFI
+import PinkhaRichText
 import PinkhaCore
 import PinkhaComposer
 import PinkhaDesignSystem
@@ -49,6 +50,7 @@ public struct LeafView: View {
     @State var showingBlockPicker = false
     /// The image sources dialog (Photos, camera, Files, paste).
     @State var showingImageInsertion = false
+    @State var showingPDFInsertion = false
     /// The passage picker for a verse of La Bible ONT.
     @State var showingVerseInsertion = false
     @State var editMode: EditMode = .inactive
@@ -68,7 +70,7 @@ public struct LeafView: View {
     /// editor. The `navigationDestination` below pushes a new
     /// `LeafView` whenever this becomes non-nil — the mention link
     /// resolves to an internal navigation rather than an external URL open.
-    @State var pushedLeafId: String? = nil
+    @State var pushedLeaf: PushedLeaf? = nil
     /// Drives the morphing block FAB on the right. When true, the
     /// pencil button has stretched into the quick-insert capsule;
     /// the UndoRedoPill on the left hides itself to give the morph
@@ -87,6 +89,11 @@ public struct LeafView: View {
     /// blurred + dimmed. Cleared on the first user interaction (tap or
     /// scroll) so editing resumes naturally.
     @State var spotlightBlockId: String? = nil
+    /// A block to bring on screen, asked from inside the leaf (a footnote and
+    /// its mark). Counted, so that asking twice for the same one works.
+    @State var requestedBlock: BlockRequest? = nil
+    @State var openedTag: OpenedTag? = nil
+    @State var editedFormula: FormulaEdit? = nil
     /// Locks the auto-spotlight to the very first scroll movement we
     /// initiated — without this, the programmatic `proxy.scrollTo` below
     /// would itself trigger the "user scrolled, drop the spotlight" path.
@@ -231,14 +238,11 @@ public struct LeafView: View {
                         .task(id: scrollToBlockId) {
                             guard let target = scrollToBlockId else { return }
                             try? await Task.sleep(for: .milliseconds(350))
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                proxy.scrollTo(target, anchor: .center)
-                            }
-                            try? await Task.sleep(for: .milliseconds(150))
-                            withAnimation(.easeInOut(duration: 0.35)) {
-                                spotlightBlockId = target
-                                spotlightArmedAt = Date()
-                            }
+                            await bringOnScreen(target, with: proxy)
+                        }
+                        .task(id: requestedBlock) {
+                            guard let target = requestedBlock?.id else { return }
+                            await bringOnScreen(target, with: proxy)
                         }
                     overlayButtons
                 }
@@ -248,8 +252,36 @@ public struct LeafView: View {
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
+        .environment(\.leafPaper, leafPaper)
+        .sheet(item: $editedFormula) { FormulaSheet(edit: $0) }
+        .sheet(item: $openedTag) { tag in
+            TagLeavesSheet(tag: tag.name, api: vm.api) { leafId in
+                openedTag = nil
+                if leafId != vm.leafId { pushedLeaf = PushedLeaf(id: leafId) }
+            }
+        }
         // Read by `LeafPager` to paint around the page it turns.
         .preference(key: LeafPageSurfaceKey.self, value: pageSurface)
+    }
+
+    /// Scrolls to a block and lights it up.
+    private func bringOnScreen(_ target: String, with proxy: ScrollViewProxy) async {
+        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .center) }
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            spotlightBlockId = target
+            spotlightArmedAt = Date()
+        }
+    }
+
+    /// `nil` when a mark has no note, or a note no mark: felt, not silent.
+    func showBlock(_ block: EditableBlock?) {
+        guard let block else {
+            Haptic.warning()
+            return
+        }
+        requestedBlock = BlockRequest(id: block.id, count: (requestedBlock?.count ?? 0) + 1)
     }
 
     /// Restores the system brightness when the reader sheet closes, so a
@@ -479,13 +511,14 @@ public struct LeafView: View {
     /// (mesuré par `ReaderOptionsGeometryTests` et l'épreuve de parité).
     @ViewBuilder
     var blockRows: some View {
+        let hidden = vm.blocks.rowsHidden(by: vm.foldedCallouts)
         let chrome = LeafBlockRowChrome(margin: ReaderTypographyOverrides(vm.readerSettings).pageMargin)
         if #available(iOS 27.0, *) {
-            ForEach($vm.blocks) { $block in blockListRow($block).stillWhileSettling(readingPause) }
+            ForEach($vm.blocks) { $block in blockListRow($block, hidden: hidden) }
                 .reorderable()
                 .modifier(chrome)
         } else {
-            ForEach($vm.blocks) { $block in blockListRow($block).stillWhileSettling(readingPause) }
+            ForEach($vm.blocks) { $block in blockListRow($block, hidden: hidden) }
                 .onMove(perform: moveOnIOS26)
                 .modifier(chrome)
         }
@@ -501,6 +534,7 @@ public struct LeafView: View {
     var blockList: some View {
         List { documentRows }
             .modifier(LeafBlockListStyle())
+            .modifier(ReadableColumn())
             .modifier(BlockReorderContainerModifier(
                 isEnabled: !vm.locked, onLift: lift, onDrop: drop, onEnd: endDrag))
     }
@@ -648,6 +682,7 @@ public struct LeafView: View {
         // « Lock a leaf when leaving it » can lock it from the background,
         // with blocks still selected: their actions must not outlive it.
         .onChange(of: vm.locked) { _, locked in if locked, isSelecting { leaveSelection() } }
+        .macCreationToolbar()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // iOS 26 Liquid Glass : the toolbar background uses an adaptive
@@ -656,6 +691,7 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
+        .modifier(MacCoverUnderBar(hasCover: vm.cover != nil))
         .toolbar {
             if readerMode.isActive { readerToolbar }
             else if isSelecting { selectionToolbar }
@@ -760,7 +796,7 @@ public struct LeafView: View {
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in
             // Breadcrumb tapped an ancestor. We need to clear
-            // `pushedLeafId` on:
+            // `pushedLeaf` on:
             //  - the target itself (so the NavStack pops the
             //    descendant chain rooted at its `navigationDestination`
             //    binding), AND
@@ -772,7 +808,7 @@ public struct LeafView: View {
             guard let target = note.userInfo?["leafId"] as? String
             else { return }
             if target == vm.leafId || isDescendant(of: target) {
-                pushedLeafId = nil
+                pushedLeaf = nil
             }
         }
         .onReceive(NotificationCenter.default.publisher(
@@ -900,6 +936,14 @@ public struct LeafView: View {
             },
             onError: { vm.errorMessage = $0 }
         )
+        .pdfInsertion(
+            isPresented: $showingPDFInsertion,
+            onPicked: { source in
+                let afterId = vm.activeBlockId
+                Task { await vm.addPDF(source, afterId: afterId) }
+            },
+            onError: { vm.errorMessage = $0 }
+        )
         .sheet(isPresented: $showingBlockPicker) {
             BlockPickerSheet { type in insertBlock(type) }
         }
@@ -988,9 +1032,9 @@ public struct LeafView: View {
         // a block pushes a fresh LeafView onto the same NavigationStack.
         // The destination view runs through `onAppear { vm.load() }`, so the
         // target leaf loads from SQLite without any extra plumbing.
-        .navigationDestination(item: $pushedLeafId) { leafId in
+        .navigationDestination(item: $pushedLeaf) { pushed in
             // A sub-page or a mention may itself be a leaf of a book.
-            OpenedLeaf(leafId: leafId, api: vm.api)
+            OpenedLeaf(leafId: pushed.id, api: vm.api, scrollToBlockId: pushed.blockId)
                 // Mention-link pushes are editorial navigation — a Books-style
                 // crossfade reads better than a hard slide. The list-driven
                 // push in `LibraryView` keeps its zoom (Notes-style tile

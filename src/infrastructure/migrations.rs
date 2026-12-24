@@ -2,6 +2,7 @@ use crate::application::error::PinkhaError;
 use crate::domain::book::Book;
 use rusqlite::Connection;
 
+mod raw_markdown;
 mod title_repair;
 
 /// Applies all versioned schema migrations to the given SQLite connection.
@@ -360,6 +361,16 @@ pub fn apply_migrations(conn: &mut Connection) -> Result<(), PinkhaError> {
     conn.pragma_update(None, "user_version", 22)
         .map_err(|e| PinkhaError::Db(e.to_string()))?;
 
+    // ── v23 (#563) : source Markdown that Pinkha now understands ─────────
+    //
+    // Raw blocks and runs reach a library through a leaf shared from a
+    // vault. Once per version that learns a new construct.
+    if opened_at < raw_markdown::READER_VERSION {
+        raw_markdown::interpret_stored_sources(conn)?;
+    }
+    conn.pragma_update(None, "user_version", raw_markdown::READER_VERSION)
+        .map_err(|e| PinkhaError::Db(e.to_string()))?;
+
     Ok(())
 }
 
@@ -633,7 +644,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .expect("read user_version");
-        assert_eq!(version, 22);
+        assert_eq!(version, i64::from(raw_markdown::READER_VERSION));
     }
 
     /// v20 (#528), on data shaped like « 7 Sha'el »: three leaves written

@@ -218,7 +218,7 @@ public enum LaunchCensus {
     static func ledgerDirectory() -> URL? {
         let fm = FileManager.default
         let base: URL
-        if let cloud = fm.url(forUbiquityContainerIdentifier: nil) {
+        if let cloud = ICloudContainer.url(fm) {
             base = cloud.appendingPathComponent("Documents", isDirectory: true)
         } else if let local = try? DatabaseLocation.directory() {
             base = local

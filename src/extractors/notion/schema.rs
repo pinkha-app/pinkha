@@ -19,6 +19,8 @@ pub struct NotionAnnotations {
     pub strikethrough: bool,
     #[serde(default)]
     pub underline: bool,
+    #[serde(default)]
+    pub code: bool,
     /// Colour name as returned by the API (e.g. `"red"`, `"default"`).
     #[serde(default = "default_color")]
     pub color: String,
@@ -440,6 +442,9 @@ pub struct NotionBlock {
     pub bulleted_list_item: Option<RichTextBlock>,
     pub numbered_list_item: Option<RichTextBlock>,
     pub code: Option<CodeBlock>,
+    pub equation: Option<EquationBlock>,
+    pub table: Option<TableBlock>,
+    pub table_row: Option<TableRowBlock>,
     /// Child-page block payload — present when `type_ == "child_page"`. The
     /// block's `id` doubles as the embedded child page's Notion id, fetched
     /// separately during import to materialise the child leaf.
@@ -454,6 +459,13 @@ pub struct NotionBlock {
     /// it to an inline link that the mention-rewriting pass resolves to a
     /// `pinkha://leaf/{uuid}` when the target belongs to the same import.
     pub link_to_page: Option<LinkToPageBlock>,
+}
+
+/// Body of an `equation` block: its TeX.
+#[derive(Debug, Deserialize)]
+pub struct EquationBlock {
+    #[serde(default)]
+    pub expression: String,
 }
 
 /// Body of a `link_to_page` block. Exactly one of the two ids is set,
@@ -520,6 +532,20 @@ pub struct TodoBlock {
     pub checked: bool,
     #[serde(default = "default_color")]
     pub color: String,
+}
+
+/// A table: its rows are its children, fetched like any other block's.
+#[derive(Debug, Deserialize)]
+pub struct TableBlock {
+    pub table_width: usize,
+    #[serde(default)]
+    pub has_column_header: bool,
+}
+
+/// One row of a table.
+#[derive(Debug, Deserialize)]
+pub struct TableRowBlock {
+    pub cells: Vec<Vec<NotionRichText>>,
 }
 
 /// Code block — rich text (the code content) plus language hint.

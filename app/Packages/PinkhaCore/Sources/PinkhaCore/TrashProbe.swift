@@ -48,7 +48,7 @@ public enum TrashProbe {
     /// creating `Library/` itself, which the vault will own. Nil without
     /// iCloud. Never call from the main thread (the API's own rule).
     public static func containerFolder(stamp: String) -> URL? {
-        FileManager.default.url(forUbiquityContainerIdentifier: nil)?
+        ICloudContainer.url()?
             .appendingPathComponent("Documents", isDirectory: true)
             .appendingPathComponent("\(namePrefix)\(stamp)", isDirectory: true)
     }
@@ -410,7 +410,7 @@ public enum TrashProbe {
     public static func reportDirectory() throws -> URL {
         let fm = FileManager.default
         let documents: URL
-        if let cloud = fm.url(forUbiquityContainerIdentifier: nil) {
+        if let cloud = ICloudContainer.url(fm) {
             documents = cloud.appendingPathComponent("Documents", isDirectory: true)
         } else if let local = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
             documents = local

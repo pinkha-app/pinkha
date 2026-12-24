@@ -28,6 +28,7 @@ fn rig() -> Rig {
         Arc::new(EchoAttest::default()),
         keychain.clone(),
         Arc::new(MarkerCleaner::default()),
+        None,
     )
     .expect("publisher");
     let images = std::env::temp_dir().join(format!("pinkha-publish-{}", uuid::Uuid::new_v4()));
@@ -202,6 +203,7 @@ fn the_simulator_and_an_unconfigured_build_say_so() {
         Arc::new(EchoAttest::unsupported()),
         Arc::new(MemoryKeychain::default()),
         Arc::new(MarkerCleaner::default()),
+        None,
     )
     .expect("publisher");
     assert_eq!(
@@ -223,6 +225,7 @@ fn the_simulator_and_an_unconfigured_build_say_so() {
         Arc::new(EchoAttest::default()),
         Arc::new(MemoryKeychain::default()),
         Arc::new(MarkerCleaner::default()),
+        None,
     )
     .expect("publisher");
     assert!(!unconfigured.is_configured());

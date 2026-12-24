@@ -48,13 +48,13 @@ public struct BookCalendarView: View {
                     byAdding: .month, value: -1, to: displayedMonth) ?? displayedMonth
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .padding(8)
             }
             .buttonStyle(.plain)
 
             Text(displayedMonth, format: .dateTime.month(.wide).year())
-                .font(.headline)
+                .font(.pinkha(.headline))
                 .frame(maxWidth: .infinity)
 
             Button {
@@ -63,7 +63,7 @@ public struct BookCalendarView: View {
                     byAdding: .month, value: 1, to: displayedMonth) ?? displayedMonth
             } label: {
                 Image(systemName: "chevron.right")
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .padding(8)
             }
             .buttonStyle(.plain)
@@ -78,7 +78,7 @@ public struct BookCalendarView: View {
         HStack {
             ForEach(weekDaySymbols, id: \.self) { sym in
                 Text(sym)
-                    .font(.caption.weight(.medium))
+                    .font(.pinkha(.caption).weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             }
@@ -195,12 +195,12 @@ private struct DayCell: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(day, format: .dateTime.day())
-                    .font(.caption.weight(inMonth ? .semibold : .regular))
+                    .font(.pinkha(.caption).weight(inMonth ? .semibold : .regular))
                     .foregroundStyle(inMonth ? .primary : .tertiary)
                     .padding(.top, 4)
                 if !entries.isEmpty {
                     Text("\(entries.count)")
-                        .font(.caption2.weight(.bold))
+                        .font(.pinkha(.caption2).weight(.bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(settings.accentColor,
@@ -287,7 +287,7 @@ private struct DayDetailSheet: View {
             HStack(spacing: 12) {
                 if let icon, !icon.isEmpty { IconView(icon: icon, textStyle: .title3) }
                 Text(title.isEmpty ? "Untitled" : title)
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
             }
         }
 

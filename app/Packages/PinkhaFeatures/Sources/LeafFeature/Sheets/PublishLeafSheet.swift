@@ -102,7 +102,7 @@ public struct PublishLeafSheet: View {
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     Text(verbatim: publication.url)
-                        .font(.callout)
+                        .font(.pinkha(.callout))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)

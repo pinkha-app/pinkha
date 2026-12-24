@@ -86,7 +86,7 @@ final class RenderedBlocks {
 
     init(_ surface: RenderSurface, blocks: [EditableBlock], settings: LeafReaderSettings,
          theme: AppSettings.Theme = .original, width: CGFloat = 402, height: CGFloat = 1400,
-         editable: Bool = true) {
+         editable: Bool = true) async {
         let typography = ReaderTypographyOverrides(settings)
         let root: AnyView
         switch surface {
@@ -105,7 +105,7 @@ final class RenderedBlocks {
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
         window.rootViewController = host
         window.isHidden = false
-        layout()
+        await layout()
     }
 
     func close() {
@@ -113,17 +113,21 @@ final class RenderedBlocks {
         window.rootViewController = nil
     }
 
-    func layout() {
+    /// Suspends between two passes, never turns the run loop itself: from a
+    /// test, that holds the main queue for the whole process while frames go
+    /// on being drawn, and the suites running beside this one fail (#620).
+    func layout() async {
         for _ in 0..<4 {
             window.layoutIfNeeded()
             host.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            try? await Task.sleep(for: .milliseconds(20))
         }
     }
 
     /// Every block text view, top to bottom.
     var texts: [MeasuredText] {
         Self.all(in: host.view)
+            .filter { !LeafOnScreen.isHidden($0, below: host.view) }
             .map { MeasuredText(view: $0, frame: $0.convert($0.bounds, to: host.view)) }
             .sorted { $0.frame.minY < $1.frame.minY }
     }
@@ -218,18 +222,18 @@ struct ReaderOptionsGeometryTests {
     private func measure(_ surface: RenderSurface, _ settings: LeafReaderSettings,
                          theme: AppSettings.Theme = .original,
                          blocks: [EditableBlock] = [textBlock(longParagraph)],
-                         _ body: (RenderedBlocks) throws -> Void) rethrows {
-        let rendered = RenderedBlocks(surface, blocks: blocks, settings: settings, theme: theme)
+                         _ body: (RenderedBlocks) async throws -> Void) async rethrows {
+        let rendered = await RenderedBlocks(surface, blocks: blocks, settings: settings, theme: theme)
         defer { rendered.close() }
-        try body(rendered)
+        try await body(rendered)
     }
 
     private func value<T>(_ surface: RenderSurface, _ settings: LeafReaderSettings,
                           theme: AppSettings.Theme = .original,
                           blocks: [EditableBlock] = [textBlock(longParagraph)],
-                          _ read: (RenderedBlocks) throws -> T) throws -> T {
+                          _ read: (RenderedBlocks) throws -> T) async throws -> T {
         var result: T?
-        try measure(surface, settings, theme: theme, blocks: blocks) { result = try read($0) }
+        try await measure(surface, settings, theme: theme, blocks: blocks) { result = try read($0) }
         return try #require(result)
     }
 
@@ -237,11 +241,11 @@ struct ReaderOptionsGeometryTests {
 
     /// `lineHeightMultiple` multiplies the font's natural line height.
     @Test(arguments: RenderSurface.allCases)
-    func lineSpacingMultipliesTheLineHeight(surface: RenderSurface) throws {
-        let one = try value(surface, customSettings { $0.lineSpacing = 1.0 }) { try $0.text(containing: "quick") }
+    func lineSpacingMultipliesTheLineHeight(surface: RenderSurface) async throws {
+        let one = try await value(surface, customSettings { $0.lineSpacing = 1.0 }) { try $0.text(containing: "quick") }
         let pitchOne = one.linePitch
         let lineHeight = try #require(one.font).lineHeight
-        let pitchTwo = try value(surface, customSettings { $0.lineSpacing = 2.0 }) {
+        let pitchTwo = try await value(surface, customSettings { $0.lineSpacing = 2.0 }) {
             try $0.text(containing: "quick").linePitch
         }
         #expect(abs((pitchTwo - pitchOne) - lineHeight) <= 1,
@@ -251,8 +255,8 @@ struct ReaderOptionsGeometryTests {
     // ── Paragraph spacing ─────────────────────────────────────────────────
 
     @Test(arguments: RenderSurface.allCases, [0.0, 0.6, 1.5])
-    func paragraphSpacingIsTheGapBetweenBlocks(surface: RenderSurface, spacing: Double) throws {
-        try measure(surface, customSettings { $0.paragraphSpacing = spacing },
+    func paragraphSpacingIsTheGapBetweenBlocks(surface: RenderSurface, spacing: Double) async throws {
+        try await measure(surface, customSettings { $0.paragraphSpacing = spacing },
                     blocks: [textBlock("First paragraph."), textBlock("Second paragraph.")]) { r in
             let first = try r.text(containing: "First")
             let second = try r.text(containing: "Second")
@@ -267,14 +271,14 @@ struct ReaderOptionsGeometryTests {
     /// one included: a line of n characters widens by n × kern. Measured on
     /// TextKit's own line width (caret positions are pixel-snapped).
     @Test(arguments: RenderSurface.allCases)
-    func characterSpacingWidensEveryCharacter(surface: RenderSurface) throws {
+    func characterSpacingWidensEveryCharacter(surface: RenderSurface) async throws {
         // One letter repeated: no kerning pair, whose removal by an explicit
         // `.kern` would blur the measure.
         let sample = "nnnnnnnnnn"
-        let w0 = try value(surface, customSettings(), blocks: [textBlock(sample)]) {
+        let w0 = try await value(surface, customSettings(), blocks: [textBlock(sample)]) {
             try $0.text(containing: sample).lineWidth
         }
-        let w1 = try value(surface, customSettings { $0.letterSpacing = 0.2 }, blocks: [textBlock(sample)]) {
+        let w1 = try await value(surface, customSettings { $0.letterSpacing = 0.2 }, blocks: [textBlock(sample)]) {
             try $0.text(containing: sample).lineWidth
         }
         let expected = CGFloat(sample.count) * 0.2 * bodySize
@@ -286,27 +290,27 @@ struct ReaderOptionsGeometryTests {
     /// Word spacing widens the spaces only: `wordSpacing × size` per space,
     /// and a line without spaces does not move.
     @Test(arguments: RenderSurface.allCases)
-    func wordSpacingWidensTheSpacesOnly(surface: RenderSurface) throws {
-        func width(_ text: String, _ settings: LeafReaderSettings) throws -> CGFloat {
-            try value(surface, settings, blocks: [textBlock(text)]) { try $0.text(containing: text).lineWidth }
+    func wordSpacingWidensTheSpacesOnly(surface: RenderSurface) async throws {
+        func width(_ text: String, _ settings: LeafReaderSettings) async throws -> CGFloat {
+            try await value(surface, settings, blocks: [textBlock(text)]) { try $0.text(containing: text).lineWidth }
         }
         let spaced = "nn nn nn nn nn"
         let spaces = CGFloat(spaced.filter { $0 == " " }.count)
         let wide = customSettings { $0.wordSpacing = 0.3 }
         let expected = spaces * 0.3 * bodySize
-        let delta = try width(spaced, wide) - width(spaced, customSettings())
+        let delta = try await width(spaced, wide) - width(spaced, customSettings())
         #expect(abs(delta - expected) <= 1, "Δwidth \(delta), expected \(expected) (spaces only)")
         let solid = "nnnnnnnnnn"
-        let solidDelta = try width(solid, wide) - width(solid, customSettings())
+        let solidDelta = try await width(solid, wide) - width(solid, customSettings())
         #expect(abs(solidDelta) <= 0.5, "letters moved: Δwidth \(solidDelta) on a line without spaces")
     }
 
     // ── Margins ───────────────────────────────────────────────────────────
 
     @Test(arguments: RenderSurface.allCases)
-    func marginsInsetTheText(surface: RenderSurface) throws {
-        let x0 = try value(surface, customSettings()) { try $0.text(containing: "quick").frame.minX }
-        let x1 = try value(surface, customSettings { $0.marginScale = 0.3 }) {
+    func marginsInsetTheText(surface: RenderSurface) async throws {
+        let x0 = try await value(surface, customSettings()) { try $0.text(containing: "quick").frame.minX }
+        let x1 = try await value(surface, customSettings { $0.marginScale = 0.3 }) {
             try $0.text(containing: "quick").frame.minX
         }
         #expect(abs(x0 - 20) <= 1, "default margin \(x0)")
@@ -316,9 +320,9 @@ struct ReaderOptionsGeometryTests {
     // ── Justify ───────────────────────────────────────────────────────────
 
     @Test(arguments: RenderSurface.allCases)
-    func justifyFillsEveryLineButTheLast(surface: RenderSurface) throws {
+    func justifyFillsEveryLineButTheLast(surface: RenderSurface) async throws {
         for justify in [false, true] {
-            try measure(surface, customSettings { $0.justify = justify }) { r in
+            try await measure(surface, customSettings { $0.justify = justify }) { r in
                 let text = try r.text(containing: "quick")
                 let lines = text.lineRects
                 try #require(lines.count >= 3)
@@ -338,19 +342,19 @@ struct ReaderOptionsGeometryTests {
     // ── Font family, bold, size ───────────────────────────────────────────
 
     @Test(arguments: RenderSurface.allCases)
-    func fontFamilyIsTheOnePicked(surface: RenderSurface) throws {
-        let font = try value(surface, customSettings { $0.fontFamily = "Georgia" }) {
+    func fontFamilyIsTheOnePicked(surface: RenderSurface) async throws {
+        let font = try await value(surface, customSettings { $0.fontFamily = "Georgia" }) {
             try #require(try $0.text(containing: "quick").font)
         }
         #expect(font.familyName == "Georgia")
     }
 
     @Test(arguments: RenderSurface.allCases, [nil, "Georgia", "Charter"] as [String?])
-    func boldMakesTheTextBold(surface: RenderSurface, family: String?) throws {
-        let regular = try value(surface, customSettings { $0.fontFamily = family }) {
+    func boldMakesTheTextBold(surface: RenderSurface, family: String?) async throws {
+        let regular = try await value(surface, customSettings { $0.fontFamily = family }) {
             try $0.text(containing: "quick").weight
         }
-        let bold = try value(surface, customSettings { $0.fontFamily = family; $0.bold = true }) {
+        let bold = try await value(surface, customSettings { $0.fontFamily = family; $0.bold = true }) {
             try $0.text(containing: "quick").weight
         }
         #expect(regular < 0.1, "regular weight \(regular) for \(family ?? "theme")")
@@ -358,16 +362,16 @@ struct ReaderOptionsGeometryTests {
     }
 
     @Test(arguments: RenderSurface.allCases, [AppSettings.Theme.tranquille, .calme, .attention])
-    func boldWorksWithEveryBundledThemeFont(surface: RenderSurface, theme: AppSettings.Theme) throws {
-        let bold = try value(surface, customSettings { $0.bold = true }, theme: theme) {
+    func boldWorksWithEveryBundledThemeFont(surface: RenderSurface, theme: AppSettings.Theme) async throws {
+        let bold = try await value(surface, customSettings { $0.bold = true }, theme: theme) {
             try $0.text(containing: "quick").weight
         }
         #expect(bold >= 0.3, "bold weight \(bold) with \(theme)")
     }
 
     @Test(arguments: RenderSurface.allCases)
-    func textSizeScalesTheFont(surface: RenderSurface) throws {
-        let size = try value(surface, customSettings { $0.fontScale = 1.5 }) {
+    func textSizeScalesTheFont(surface: RenderSurface) async throws {
+        let size = try await value(surface, customSettings { $0.fontScale = 1.5 }) {
             try #require(try $0.text(containing: "quick").font).pointSize
         }
         #expect(abs(size - bodySize * 1.5) <= 0.5, "size \(size)")
@@ -379,7 +383,7 @@ struct ReaderOptionsGeometryTests {
     /// kern, default paragraph gap, default margin — while justify, bold and
     /// the font still apply (`ReaderTypographyOverrides.attributedAttributes`).
     @Test(arguments: RenderSurface.allCases)
-    func customizeOffIgnoresTheLayoutValues(surface: RenderSurface) throws {
+    func customizeOffIgnoresTheLayoutValues(surface: RenderSurface) async throws {
         var off = LeafReaderSettings()
         off.customLayoutEnabled = false
         off.lineSpacing = 2.4
@@ -392,14 +396,14 @@ struct ReaderOptionsGeometryTests {
         let sample = "nn nn nn nn nn"
         var neutral = LeafReaderSettings()
         neutral.customLayoutEnabled = false
-        let w0 = try value(surface, neutral, blocks: [textBlock(sample)]) {
+        let w0 = try await value(surface, neutral, blocks: [textBlock(sample)]) {
             try $0.text(containing: sample).lineWidth
         }
         var neutralBold = neutral
         neutralBold.bold = true
         neutralBold.justify = true
-        let naturalPitch = try value(surface, neutralBold) { try $0.text(containing: "quick").linePitch }
-        try measure(surface, off, blocks: [textBlock(longParagraph), textBlock("Second paragraph.")]) { r in
+        let naturalPitch = try await value(surface, neutralBold) { try $0.text(containing: "quick").linePitch }
+        try await measure(surface, off, blocks: [textBlock(longParagraph), textBlock("Second paragraph.")]) { r in
             let text = try r.text(containing: "quick")
             #expect(abs(text.linePitch - naturalPitch) <= 0.5,
                     "line spacing applied while off: \(text.linePitch) vs \(naturalPitch)")
@@ -415,7 +419,7 @@ struct ReaderOptionsGeometryTests {
         // Letter and word spacing ignored: the line is as wide as with no
         // spacing at all (compared at regular weight, bold being wider).
         off.bold = false
-        let w1 = try value(surface, off, blocks: [textBlock(sample)]) {
+        let w1 = try await value(surface, off, blocks: [textBlock(sample)]) {
             try $0.text(containing: sample).lineWidth
         }
         #expect(abs(w1 - w0) <= 0.5, "letter or word spacing applied while off: \(w0) → \(w1)")
@@ -427,7 +431,7 @@ struct ReaderOptionsGeometryTests {
     /// spacing of a typed space, and no word spacing on a letter typed after
     /// a space — in an existing paragraph and in a new, empty block.
     @Test(arguments: [false, true])
-    func optionsHoldAfterTyping(newBlock: Bool) throws {
+    func optionsHoldAfterTyping(newBlock: Bool) async throws {
         let settings = customSettings {
             $0.lineSpacing = 2.0
             $0.letterSpacing = 0.1
@@ -435,13 +439,13 @@ struct ReaderOptionsGeometryTests {
             $0.justify = true
         }
         let blocks = [newBlock ? textBlock("") : textBlock("Existing words")]
-        try measure(.leaf, settings, blocks: blocks) { r in
+        try await measure(.leaf, settings, blocks: blocks) { r in
             let view = try #require(r.texts.first).view
             view.delegate?.textViewDidBeginEditing?(view)
             view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
             view.insertText(newBlock ? "typed more words" : " typed more words")
             view.delegate?.textViewDidChange?(view)
-            r.layout()
+            await r.layout()
 
             let text = try #require(view.attributedText)
             let string = text.string as NSString

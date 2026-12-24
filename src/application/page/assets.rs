@@ -87,6 +87,11 @@ impl<'a> AssetCollector<'a> {
             .ok_or_else(|| RenderError::MissingImage {
                 file: file.to_string(),
             })?;
+        self.add_bytes(file, bytes)
+    }
+
+    /// The same for a picture made for the page. `file` names it in an error.
+    pub fn add_bytes(&mut self, file: &str, bytes: Vec<u8>) -> Result<String, RenderError> {
         let kind = sniff(&bytes).map_err(|format| RenderError::UnsupportedImage {
             file: file.to_string(),
             format: format.to_string(),

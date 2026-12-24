@@ -74,10 +74,14 @@ Georgia, Iowan Old Style, Palatino…) ; un nom inconnu est ignoré.
 | Text | `<p>` ; vide → `<p><br></p>` | retour à la ligne → `<br>` |
 | Heading 1/2/3 | `<h2>`/`<h3>`/`<h4>` | le titre de la feuille est le `<h1>` |
 | Puces, numéros | `<ul>` / `<ol>`, les blocs consécutifs regroupés | enfants imbriqués dans le `<li>` |
-| Todo | `<ul class="todo">`, case **dessinée** (`role="img"`, `aria-label` « Fait » / « À faire ») | jamais d'`<input>` |
+| Todo | `<ul class="todo">`, case **dessinée** (`role="img"`, `aria-label` « Fait », « À faire », « En cours », « Annulé », ou le caractère de la case) | jamais d'`<input>` |
 | Quote | `<blockquote>` | |
 | Encadré (Quote + icône) | `<div class="callout">` + emoji | icône `sf:` → encadré sans icône |
 | Code | `<pre dir="ltr"><code class="language-x">` | langue réduite à `[a-z0-9+#._-]` |
+| Formule | `<div class="formula" role="region" tabindex="0">` + MathML | plus large que la colonne, elle défile ; § 5 bis |
+| Diagramme (code `mermaid`) | `<figure class="diagram">` : `<picture>` et sa source dans `<details>` | § 5 ter ; non dessiné → bloc de code |
+| Commentaire (`%%…%%`, en bloc ou dans un texte) | **rien** | retiré avant le rendu, blocs bruts et titres compris (`for_a_reader`) ; `a_page_never_shows_a_comment` |
+| Note dans le texte (`^[…]`) | comme une note de bas de page | |
 | Divider | `<hr>` | |
 | Image | `<figure class="image w-small|w-medium|w-full|w-free">` + `<figcaption>` | 1/3, 2/3, pleine colonne, ou la largeur libre en `style="width:…%"` ; jamais plus haute que 80 % de l'écran ; `alt` = légende en texte |
 | Verset | `<figure class="verse">` | § 5 |
@@ -143,6 +147,30 @@ passage sur chaque bloc.
   toucher, **sans une ligne de script**.
 - Sans texte (jamais chargé) : libellé, attribution et lien restent.
 
+## 5 bis. Formules
+
+En **MathML**, que le navigateur compose et que les lecteurs d'écran lisent :
+ni script, ni image, ni police à charger. `math-core` (MIT, version exacte)
+traduit le TeX, et sa sortie est **relue balise par balise** contre deux listes,
+balises et attributs ; `\href`, les couleurs et ce qu'il ne connaît pas n'y
+passent pas. La formule montre alors sa source, `<code>$…$</code>`.
+
+Elle entre dans le texte **après** l'assainisseur, à la place d'un caractère que
+personne ne peut taper (U+FDD0), et jamais dans une balise : le `<math>` d'un
+HTML brut reste refusé (§ 7).
+
+## 5 ter. Diagrammes
+
+Une page n'exécute rien et refuse le SVG : elle porte **deux PNG**, un par
+schéma, choisis par `<source media="(prefers-color-scheme: dark)">`,
+le tout sans script. C'est l'app qui les dessine, à la demande du rendu
+(`DiagramSource` ; côté hôte, `DiagramDrawer` et `PageDiagrams`), aux couleurs
+exactes du thème de la page. Ce qui y est écrit devient l'`alt`, et la source
+reste lisible dessous, repliée. Sans hôte, ou si Mermaid ne comprend pas la
+source, la page montre le bloc de code.
+
+Ils comptent dans les cent images d'une page.
+
 ## 6. Images
 
 - Formats lus **dans les octets**, jamais dans l'extension : JPEG, PNG, GIF,
@@ -188,6 +216,12 @@ l'assainisseur. Celui de Pinkha ne construit jamais d'arbre :
 Les variables d'Obsidian que le vault écrit (`var(--color-red)`,
 `var(--text-muted)`) sont définies par la page sur ses propres valeurs : un
 `<span style>` venu d'Obsidian suit donc le schéma clair ou sombre.
+
+Le corps de la page, lui, ne pose d'`id` que là où **ses propres liens**
+mènent (`place-1`, `place-2`…) : jamais les mots d'un titre, qui viennent de
+l'auteur. Un passage intégré d'une autre feuille est un lien vers la page de
+celle-ci, sans son texte ; d'une feuille non publiée, il ne reste rien, pas même
+son nom. Un PDF est publié comme son nom : le fichier ne part pas.
 
 ## 8. Contraste
 

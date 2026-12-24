@@ -36,6 +36,9 @@ yaml-rust2 = "0.13"
 # SHA-256 fingerprints of vault files, which Swift recomputes with CryptoKit
 # (PHASE-2-VAULT-APP § 4.3). Already in the tree through rustls.
 ring = "0.17"
+# TeX to MathML, for the formulas of a published page. MIT, no script, no font.
+# Pinned: it is below 1.0, and its output is part of a page's fingerprint.
+math-core = "=0.9.1"
 
 [[bin]]
 name = "uniffi-bindgen"

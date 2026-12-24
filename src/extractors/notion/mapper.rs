@@ -6,7 +6,9 @@ use super::schema::{
     NotionAnnotations, NotionBlock, NotionPagePropValue, NotionPropertyDef, NotionRichText,
 };
 use crate::domain::book::{Property, PropertyType, PropertyValue};
+use crate::domain::highlight;
 use crate::domain::leaf::{BlockContent, InlineStyle, InlineText};
+use crate::domain::table::{Cell, ColumnAlignment, Table};
 
 // ── Book ID extraction ────────────────────────────────────────────────────
 
@@ -69,9 +71,13 @@ pub fn map_rich_text(items: &[NotionRichText]) -> Vec<InlineText> {
             // canonical Notion URL so the post-import rewrite pass can
             // swap it for the matching `pinkha://leaf/{uuid}` link.
             let href = r.href.clone().or_else(|| mention_href(r));
+            let mut styles = map_annotations(&r.annotations, href.as_deref());
+            if r.run_type == "equation" {
+                styles.push(InlineStyle::Math);
+            }
             InlineText {
                 content: r.plain_text.clone(),
-                styles: map_annotations(&r.annotations, href.as_deref()),
+                styles,
             }
         })
         .collect()
@@ -107,8 +113,16 @@ fn map_annotations(ann: &NotionAnnotations, href: Option<&str>) -> Vec<InlineSty
     if ann.strikethrough {
         styles.push(InlineStyle::Strikethrough);
     }
+    if ann.code {
+        styles.push(InlineStyle::Code);
+    }
     if let Some(color) = map_notion_color(&ann.color) {
         styles.push(InlineStyle::Color(color.to_string()));
+    }
+    if let Some(name) = ann.color.strip_suffix("_background") {
+        styles.push(InlineStyle::Highlight(
+            highlight::canonical(name).to_string(),
+        ));
     }
     if let Some(url) = href {
         styles.push(InlineStyle::Link(url.to_string()));
@@ -229,6 +243,9 @@ pub fn map_block(block: &NotionBlock) -> Option<BlockContent> {
             let rt = block.numbered_list_item.as_ref()?;
             Some(BlockContent::NumberedListItem(map_rich_text(&rt.rich_text)))
         }
+        "equation" => Some(BlockContent::Math {
+            tex: block.equation.as_ref()?.expression.clone(),
+        }),
         "code" => {
             let cb = block.code.as_ref()?;
             let text = cb
@@ -265,6 +282,29 @@ pub fn map_block(block: &NotionBlock) -> Option<BlockContent> {
         }
         _ => None,
     }
+}
+
+/// The rows of a table page, in order. Blocks of another kind are left out:
+/// Notion has none there.
+pub fn table_rows(blocks: &[NotionBlock]) -> Vec<Vec<Cell>> {
+    blocks
+        .iter()
+        .filter_map(|block| block.table_row.as_ref())
+        .map(|row| row.cells.iter().map(|cell| map_rich_text(cell)).collect())
+        .collect()
+}
+
+/// The table with its rows. Markdown's first row is always a header: a table
+/// that has none at Notion gets a blank one, and keeps all of its rows.
+pub fn with_table_rows(block: &NotionBlock, mut rows: Vec<Vec<Cell>>) -> Option<Table> {
+    let table = block.table.as_ref()?;
+    if !table.has_column_header {
+        rows.insert(0, Vec::new());
+    }
+    Some(Table::new(
+        vec![ColumnAlignment::default(); table.table_width],
+        rows,
+    ))
 }
 
 // ── Property type mapping ─────────────────────────────────────────────────────
@@ -441,6 +481,70 @@ mod tests {
         assert!(map_property_value(&val).is_none());
     }
 
+    #[test]
+    fn a_table_takes_its_rows_and_keeps_them_all_without_a_header() {
+        let json = |source: &str| serde_json::from_str::<NotionBlock>(source).expect("a block");
+        let rows = [
+            json(
+                r#"{"id": "r1", "type": "table_row", "table_row": {"cells": [
+                [{"plain_text": "Name", "href": null}], []]}}"#,
+            ),
+            json(
+                r#"{"id": "r2", "type": "table_row", "table_row": {"cells": [
+                [{"plain_text": "Mint", "href": null, "annotations": {"bold": true}}],
+                [{"plain_text": "3", "href": null}]]}}"#,
+            ),
+        ];
+        let table = |has_header: bool| {
+            let block = json(&format!(
+                r#"{{"id": "t", "type": "table", "has_children": true,
+                "table": {{"table_width": 2, "has_column_header": {has_header}}}}}"#
+            ));
+            with_table_rows(&block, table_rows(&rows)).expect("a table")
+        };
+        assert_eq!(table(true).plain_text(), "Name\nMint 3");
+        assert_eq!(table(true).rows()[1][0][0].styles, [InlineStyle::Bold]);
+        assert_eq!(table(false).plain_text(), "\nName\nMint 3");
+        assert!(table(false).has_blank_header());
+    }
+
+    #[test]
+    fn inline_code_is_a_style() {
+        let run: NotionRichText = serde_json::from_str(
+            r#"{"plain_text": "cargo test", "href": null,
+                "annotations": {"bold": true, "code": true, "color": "default"}}"#,
+        )
+        .expect("a Notion run");
+        assert_eq!(
+            map_rich_text(&[run]),
+            vec![InlineText {
+                content: "cargo test".into(),
+                styles: vec![InlineStyle::Bold, InlineStyle::Code],
+            }]
+        );
+    }
+
+    #[test]
+    fn equations_are_formulas() {
+        let run: NotionRichText = serde_json::from_str(
+            r#"{"type": "equation", "plain_text": "x^2", "href": null,
+                "equation": {"expression": "x^2"},
+                "annotations": {"color": "default"}}"#,
+        )
+        .expect("a Notion run");
+        assert_eq!(map_rich_text(&[run])[0].styles, [InlineStyle::Math]);
+        let block: NotionBlock = serde_json::from_str(
+            r#"{"id": "e", "type": "equation", "equation": {"expression": "e=mc^2"}}"#,
+        )
+        .expect("a Notion block");
+        assert_eq!(
+            map_block(&block),
+            Some(BlockContent::Math {
+                tex: "e=mc^2".into()
+            })
+        );
+    }
+
     // ── Block mapping tests ───────────────────────────────────────────────────
 
     /// Builds a `RichTextBlock` with a single plain-text run.
@@ -502,6 +606,9 @@ mod tests {
                 None
             },
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -563,12 +670,15 @@ mod tests {
             numbered_list_item: None,
             child_page: None,
             child_database: None,
+            table: None,
+            table_row: None,
             link_to_page: None,
             code: Some(CodeBlock {
                 rich_text: vec![rt],
                 language: "rust".to_string(),
                 color: "default".into(),
             }),
+            equation: None,
         };
         let result = map_block(&block);
         match result {
@@ -596,6 +706,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -649,6 +762,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -688,6 +804,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -730,6 +849,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -771,6 +893,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -811,6 +936,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -842,6 +970,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -993,6 +1124,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -1035,6 +1169,9 @@ mod tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: None,
@@ -1109,6 +1246,9 @@ mod link_to_page_tests {
             bulleted_list_item: None,
             numbered_list_item: None,
             code: None,
+            equation: None,
+            table: None,
+            table_row: None,
             child_page: None,
             child_database: None,
             link_to_page: Some(LinkToPageBlock {

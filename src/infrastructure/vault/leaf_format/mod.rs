@@ -8,7 +8,7 @@
 //! The two invariants (§ 1):
 //!
 //! - `parse(write(f)) ≅ f`: writing then reading gives an equivalent leaf,
-//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N11);
+//!   `≅` being [`equivalence::leaf_difference`] (normalisations N1–N14);
 //! - `write(parse(s)) == s`: a file Pinkha did not change is written back
 //!   byte for byte. Reading keeps each top-level block's exact source text
 //!   (and each frontmatter entry's); writing reuses the source of every part
@@ -22,22 +22,30 @@
 //! raw block holding its source, so a misreading can only ever cost
 //! interpretation, never bytes.
 
+mod addresses;
 mod block_parse;
 mod block_write;
 mod colors;
+mod emphasis;
+mod entities;
 pub mod equivalence;
 mod frontmatter;
 mod ids;
 mod inline_parse;
 mod inline_write;
 mod markers;
+mod tables;
 
 use std::collections::HashMap;
 
 use uuid::Uuid;
 
 use crate::domain::leaf::{Block, BlockContent, Leaf};
+use crate::domain::table::{Table, TableEdit};
 use crate::domain::verse::VersePassage;
+
+use block_write::Mark;
+use inline_parse::{Definition, Definitions};
 
 use super::book_format::InlineMarkdown;
 use super::book_format::row::FrontmatterValue;
@@ -59,7 +67,7 @@ pub(crate) const BLANKS: [char; 2] = [' ', '\t'];
 pub const ASSETS_DIR: &str = "_assets";
 
 /// The URL the domain uses for a link to a leaf.
-pub const LEAF_LINK_PREFIX: &str = "pinkha://leaf/";
+pub use crate::domain::place::LEAF_LINK_PREFIX;
 
 /// A leaf a wikilink resolves to, as the reader sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -262,18 +270,34 @@ struct BlockSource {
 /// A link target as written in the file, and what it resolved to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SeenLink {
-    Leaf { target: String, id: Uuid },
-    SubPage { target: String, id: Uuid },
-    Book { target: String, id: Uuid },
+    Leaf {
+        target: String,
+        id: Uuid,
+    },
+    SubPage {
+        target: String,
+        id: Uuid,
+    },
+    Book {
+        target: String,
+        id: Uuid,
+    },
+    /// `[text][label]`: where the definition of the label led.
+    Reference {
+        label: String,
+        definition: Definition,
+    },
 }
 
 /// What separates two sibling blocks: a blank line, except between list
-/// items of the same kind (§ 6.1).
+/// items of the same kind and footnotes (§ 6.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Separation {
     Bullet,
     Numbered,
     Todo,
+    /// Footnotes stand line after line at the end of a note.
+    Footnote,
     Other,
 }
 
@@ -283,6 +307,7 @@ impl Separation {
             BlockContent::BulletedListItem(_) => Self::Bullet,
             BlockContent::NumberedListItem(_) => Self::Numbered,
             BlockContent::Todo { .. } => Self::Todo,
+            BlockContent::Footnote { .. } => Self::Footnote,
             _ => Self::Other,
         }
     }
@@ -318,16 +343,19 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
         links: ctx.links,
         refs: ctx.block_refs,
     };
-    // The number each source block had in its list. A numbered item copied
-    // from the source after another number would show a stale one.
-    let source_ordinals = previous.map(source_ordinals).unwrap_or_default();
+    // The mark each source block has in the file. An item copied from the
+    // source where another number or another delimiter is due would show a
+    // stale one, or cut its list in two.
+    let definitions = Definitions::in_blocks(&leaf.blocks);
+    let source_marks = previous.map(source_marks).unwrap_or_default();
     // The previous block written: its separation, and its index in the
     // source when it was read from there with the same separation.
     let mut last: Option<(Separation, Option<usize>)> = None;
-    let mut ordinal = 0;
-    for block in &leaf.blocks {
+    let mut last_mark: Option<Mark> = None;
+    let numbers = block_write::mark_numbers(&leaf.blocks);
+    for (block, number) in leaf.blocks.iter().zip(numbers) {
         let separation = Separation::of(&block.content);
-        ordinal = block_write::next_ordinal(last.map(|(s, _)| s), ordinal, separation);
+        let continued = last_mark.filter(|_| last.is_some_and(|(s, _)| s == separation));
         // Where the block was in the file, when it keeps its kind of separation:
         // the blank lines around it can then stay as they were, even when the
         // block itself is encoded again.
@@ -335,9 +363,12 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
             let index = *source_order.get(&block.id)?;
             (p.blocks[index].separation == separation).then_some((index, &p.blocks[index]))
         });
-        let kept = placed.filter(|(index, source)| {
-            source_ordinals.get(*index) == Some(&ordinal)
-                && previous.is_some_and(|p| block_unchanged(block, source, p, ctx))
+        let placed_mark = placed.and_then(|(index, _)| source_marks.get(index).copied());
+        // A list keeps the marks it was written with (`*`, `1)`).
+        let mark = Mark::after(continued, placed_mark, block, number);
+        let kept = placed.filter(|(_, source)| {
+            placed_mark == Some(mark)
+                && previous.is_some_and(|p| block_unchanged(block, source, p, &definitions, ctx))
         });
         let gap = match (last, placed) {
             (None, Some((0, _))) if previous.is_some_and(|p| p.frontmatter.is_some()) => {
@@ -352,9 +383,10 @@ pub fn write_leaf(leaf: &Leaf, ctx: &WriteContext<'_>) -> String {
         out.push_str(&gap);
         match kept {
             Some((_, source)) => out.push_str(&source.source),
-            None => out.push_str(&block_write::encode_top_level(block, ordinal, &env)),
+            None => out.push_str(&block_write::encode_top_level(block, mark, &env)),
         }
         last = Some((separation, placed.map(|(i, _)| i)));
+        last_mark = Some(mark);
     }
     match (last, previous) {
         (Some((_, Some(index))), Some(p)) if index + 1 == p.blocks.len() => {
@@ -446,6 +478,7 @@ fn remap_tree(blocks: &mut [Block], lookup: &dyn Fn(Uuid) -> Uuid) {
 /// The whole file can be given back as read: nothing in the leaf, and
 /// nothing in what the context says about it, has moved.
 fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -> bool {
+    let definitions = Definitions::in_blocks(&leaf.blocks);
     !previous.edited_outside
         && !previous.claim_id
         && *leaf == previous.snapshot
@@ -458,22 +491,33 @@ fn nothing_changed(leaf: &Leaf, previous: &LeafSource, ctx: &WriteContext<'_>) -
         && previous
             .blocks
             .iter()
-            .all(|b| links_still_resolve(&b.links, ctx.links))
+            .all(|b| links_still_resolve(&b.links, ctx.links, &definitions))
 }
 
-/// The place of every source block in its numbered list (0 outside one). By
-/// position, not by the digits in the file: `1. 1. 1.` is a valid list, kept
-/// as typed while its items keep their places.
-fn source_ordinals(previous: &LeafSource) -> Vec<usize> {
-    let mut last = None;
-    let mut ordinal = 0;
+/// The mark of every source block: its bullet and delimiter as typed, and the
+/// number its place gives it, not the digits in the file — `1. 1. 1.` is a
+/// valid list, kept as typed while its items keep their places.
+fn source_marks(previous: &LeafSource) -> Vec<Mark> {
     previous
         .blocks
         .iter()
-        .map(|b| {
-            ordinal = block_write::next_ordinal(last, ordinal, b.separation);
-            last = Some(b.separation);
-            ordinal
+        .zip(block_write::mark_numbers(&previous.snapshot.blocks))
+        .map(|(block, number)| {
+            let text = block.source.trim_start_matches(BLANKS);
+            let first = text.chars().next().unwrap_or('-');
+            let delimiter = text.trim_start_matches(|c: char| c.is_ascii_digit());
+            let default = Mark::default();
+            Mark {
+                number,
+                bullet: match block.separation {
+                    Separation::Bullet | Separation::Todo => first,
+                    _ => default.bullet,
+                },
+                delimiter: match block.separation {
+                    Separation::Numbered => delimiter.chars().next().unwrap_or('.'),
+                    _ => default.delimiter,
+                },
+            }
         })
         .collect()
 }
@@ -482,6 +526,7 @@ fn block_unchanged(
     block: &Block,
     source: &BlockSource,
     previous: &LeafSource,
+    definitions: &Definitions,
     ctx: &WriteContext<'_>,
 ) -> bool {
     let Some(old) = previous.snapshot.blocks.iter().find(|b| b.id == block.id) else {
@@ -489,7 +534,7 @@ fn block_unchanged(
     };
     old == block
         && refs_unchanged(block, &previous.refs, ctx.block_refs)
-        && links_still_resolve(&source.links, ctx.links)
+        && links_still_resolve(&source.links, ctx.links, definitions)
 }
 
 fn refs_unchanged(
@@ -504,14 +549,83 @@ fn refs_unchanged(
             .all(|child| refs_unchanged(child, before, now))
 }
 
-fn links_still_resolve(links: &[SeenLink], vault: &dyn VaultLinks) -> bool {
+fn links_still_resolve(
+    links: &[SeenLink],
+    vault: &dyn VaultLinks,
+    definitions: &Definitions,
+) -> bool {
     links.iter().all(|link| match link {
         SeenLink::Leaf { target, id } => vault.leaf_by_target(target).map(|l| l.id) == Some(*id),
         SeenLink::SubPage { target, id } => vault
             .leaf_by_target(target)
             .is_some_and(|l| l.id == *id && l.is_subpage),
         SeenLink::Book { target, id } => vault.book_by_target(target) == Some(*id),
+        SeenLink::Reference { label, definition } => definitions.get(label) == Some(definition),
     })
+}
+
+/// Markdown with no file around it (a pasted text, a block's source) as
+/// blocks with fresh ids. Links to leaves are not resolved: they stay raw.
+pub fn read_fragment(markdown: &str) -> Vec<Block> {
+    let parsed = block_parse::parse_body(markdown, Uuid::nil(), &LinkTable::default());
+    let mut blocks: Vec<Block> = parsed.blocks.into_iter().map(|b| b.block).collect();
+    remap_tree(&mut blocks, &|_| Uuid::new_v4());
+    blocks
+}
+
+/// The table whose header is `lines[at]`, and the index after it.
+fn table_in(lines: &[&str], at: usize) -> Option<(Table, usize)> {
+    let (source, next) = tables::table_at(lines, at, |_| false)?;
+    let inline =
+        |cell: &str| inline_parse::parse_inline(cell, &LinkTable::default(), &mut Vec::new());
+    Some((source.read(inline), next))
+}
+
+/// The table a line typed as `| a | b |` starts: its header, and a blank row
+/// to write in. `None` for a line without a bar at each end.
+pub fn table_from_header(line: &str) -> Option<Table> {
+    let line = line.trim();
+    if line.len() < 3 || !line.starts_with('|') || !line.ends_with('|') {
+        return None;
+    }
+    let rule = "|-".repeat(tables::cell_count(line));
+    let (table, _) = table_in(&[line, &rule], 0)?;
+    let mut table = (!table.has_blank_header()).then_some(table)?;
+    table.edit(TableEdit::InsertRow(1)).then_some(table)
+}
+
+/// What a pasted text holds beyond paragraphs, as blocks: Markdown, or the
+/// rows of a spreadsheet. `None` for plain text, which belongs in the line
+/// being written.
+pub fn read_pasted(text: &str) -> Option<Vec<Block>> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    if let Some(table) = tables::from_spreadsheet(&text) {
+        return Some(vec![Block::new(BlockContent::Table(table))]);
+    }
+    let blocks = read_fragment(text.trim_matches('\n'));
+    // Lines that are only indented are no more code here than a tab is a
+    // table: code is pasted between fences, or from an editor as plain text.
+    let is_fenced = text.contains("```") || text.contains("~~~");
+    let is_prose = |block: &Block| {
+        block.children.is_empty()
+            && match block.content {
+                BlockContent::Text(_) | BlockContent::Raw { .. } | BlockContent::Embed { .. } => {
+                    true
+                }
+                BlockContent::Code { .. } => !is_fenced,
+                _ => false,
+            }
+    };
+    (!blocks.iter().all(is_prose)).then_some(blocks)
+}
+
+/// The reverse of [`read_fragment`], with no newline at the end.
+pub fn write_fragment(blocks: &[Block]) -> String {
+    let env = block_write::Env {
+        links: &LinkTable::default(),
+        refs: &HashMap::new(),
+    };
+    block_write::encode_siblings(blocks, &env).join("\n")
 }
 
 /// The leaf codec's rich text ⇄ inline Markdown, for the book codec's title
@@ -528,15 +642,6 @@ impl InlineMarkdown for LeafInline<'_> {
     fn runs_of(&self, markdown: &str) -> Vec<crate::domain::leaf::InlineText> {
         inline_parse::parse_inline(markdown, self.links, &mut Vec::new())
     }
-}
-
-/// The leaf id inside a `pinkha://leaf/<uuid>` URL (the older
-/// `pinkha://doc/<uuid>` form is read too).
-pub(crate) fn leaf_link_id(url: &str) -> Option<Uuid> {
-    let rest = url
-        .strip_prefix(LEAF_LINK_PREFIX)
-        .or_else(|| url.strip_prefix("pinkha://doc/"))?;
-    Uuid::parse_str(rest).ok()
 }
 
 #[cfg(test)]

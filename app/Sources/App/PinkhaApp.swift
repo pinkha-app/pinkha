@@ -53,6 +53,10 @@ struct PinkhaApp: App {
                     // etc.) keep their own behaviour ; everything
                     // else gets a soft selection click for free.
                     .buttonStyle(HapticTapStyle())
+                    // Text with no font of its own starts from the Mac's
+                    // chosen size (`MacTextSize`); iPhone and iPad keep
+                    // the system's default untouched.
+                    .pinkhaMacDefaultFont()
                 if showingSplash {
                     SplashView(isDismissing: dismissingSplash)
                         // Slow fade-out so the logo doesn't vanish —
@@ -63,6 +67,10 @@ struct PinkhaApp: App {
                         .zIndex(1)
                 }
             }
+            #if DEBUG && targetEnvironment(macCatalyst)
+            .task { await MacWindowSnapshot.runIfRequested() }
+            #endif
+            .task { MacContrast.raise() }
             .task {
                 // Honour the stored appearance preference at cold
                 // launch — `AppSettings.init()` can't apply it
@@ -87,5 +95,6 @@ struct PinkhaApp: App {
                 }
             }
         }
+        .commands { PinkhaCommands() }
     }
 }

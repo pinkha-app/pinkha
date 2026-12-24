@@ -14,6 +14,7 @@ CARGO_FLAG="--release"
 TARGETS=(
     "aarch64-apple-ios"
     "aarch64-apple-ios-sim"
+    "aarch64-apple-ios-macabi" # Mac Catalyst: the app on the Mac
     "aarch64-apple-darwin"
 )
 
@@ -63,6 +64,8 @@ xcodebuild -create-xcframework \
     -library "target/aarch64-apple-ios/$PROFILE/libpinkha.a" \
     -headers "$HDR" \
     -library "target/aarch64-apple-ios-sim/$PROFILE/libpinkha.a" \
+    -headers "$HDR" \
+    -library "target/aarch64-apple-ios-macabi/$PROFILE/libpinkha.a" \
     -headers "$HDR" \
     -library "target/aarch64-apple-darwin/$PROFILE/libpinkha.a" \
     -headers "$HDR" \

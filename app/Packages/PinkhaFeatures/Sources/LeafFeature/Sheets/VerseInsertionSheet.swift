@@ -102,7 +102,7 @@ struct VerseInsertionSheet: View {
         if let failure {
             Section {
                 Text(failure)
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.red)
             }
         }

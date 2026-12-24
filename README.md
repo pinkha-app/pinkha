@@ -38,12 +38,12 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 
 ### Writing
 
-- **Blocks**: text, three heading levels, quote, callout, to-do, bulleted and
-  numbered lists, code, divider, sub-page, embedded book, web embed, image,
-  verse. Blocks nest.
+- **Blocks**: text, six heading levels, quote, callout, to-do (open, in progress, done, cancelled), bulleted and
+  numbered lists, code, table, formula, Mermaid diagram, comment, footnote, divider, sub-page, embedded book, web embed, passage of another leaf, image,
+  PDF, verse. Blocks nest.
 - **Inline styles**: bold, italic, underline, strikethrough, links, nine
-  colours, highlight. Block colour too.
-- **Markdown shortcuts while typing**: `# ` `## ` `### ` `> ` `!! ` `[ ] ` `- ` `* ` `1. ` `---`. Undo gives the typed characters back.
+  colours, highlight, formulas, inline notes, and comments that no shared or published leaf shows. Block colour too.
+- **Markdown shortcuts while typing**: `# ` to `###### ` `> ` `!! ` `[ ] ` `- ` `* ` `1. ` `---`, three backticks for a code block, `` `code` `` for inline code. `| a | b |` then Return starts a table. `[text](url)` makes a link, `![text](url)` a picture, `[^1]` a footnote, `==text==` a highlight (`==🔴text==` for a colour), `#word` a tag, `[!warning] ` a callout with a title, `$x^2$` a formula, `$$` one on its own lines, `%%text%%` a comment, `%%` then Return one on its own lines, `^[text]` an inline note. Undo gives the typed characters back.
 - **Slash menu**: `/` at the start of a block or after a space changes the block's type; it filters as you type, in English or French, accents ignored.
 - **Undo and redo**, 1,000 levels. A burst of typing is one step.
 - **Locked leaves**: lock a leaf to read it safely. Two settings, off by
@@ -53,6 +53,12 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   resolution; resized by dragging their edge, a caption, full screen with zoom. HEIC photos are
   stored as JPEG, which Obsidian can show. No image or cover keeps where it
   was taken: GPS and place names are removed, without recompressing a JPEG.
+- **Links to a heading**: long-press a heading to copy its link. It opens the
+  leaf there; alone on its line, it can show the passage itself. In a vault,
+  Obsidian's `[[Note#Heading]]`, `[[#Heading]]` and `![[Note#^block]]` do the
+  same.
+- **PDFs**: one page in the leaf, the whole document full screen, its white
+  paper turned dark in dark mode unless you say otherwise.
 - **Verses of La Bible ONT**: pick a passage from
   [ontbible.com](https://ontbible.com)'s public corpus. The block shows it the
   way the ONT reader does, keeps the text for offline reading, refreshes itself

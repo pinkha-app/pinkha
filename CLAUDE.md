@@ -182,7 +182,7 @@ PinkhaRichText              éditeur chaqaq-backed (dépend PinkhaCore + DesignS
   ├─ SlashMenu.swift                            règles pures du menu / (ouverture, filtre, retrait)
   ├─ RichTextAttributes.swift                   NSAttributedString.Key.pinkhaColor
   ├─ RichTextConversion.swift                   spansToAttributed / attributedToSpans
-  └─ MarkdownShortcuts.swift                    markdownShortcut(for:) — H1/H2/H3/Quote/Callout/Todo/listes/Divider
+  └─ MarkdownShortcuts.swift                    markdownShortcut(for:) — H1 à H6/code/Quote/Callout/Todo/listes/Divider
 
 PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
   ├─ Composer.swift                  @Observable @MainActor (sheets, createMode, CreationContext, Notification.Name, TabKind, PendingChildPage)
@@ -259,13 +259,13 @@ Serveur MCP en **stdio** sur le SDK officiel **`rmcp`** (sert la révision sans 
 
 Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 
-- **`InlineStyle`** : Bold, Italic, Underline, Strikethrough, Color(String), Link(String)
+- **`InlineStyle`** : Bold, Italic, Underline, Strikethrough, Color(String), Link(String), Raw, Code
 - **`InlineText { content, styles }`** — fragment sérialisable de texte riche
 - **`RichText`** : string plate de chars + `Vec<Span>`. Indices char Unicode (pas bytes). `insert_char` / `delete_char` / `toggle_style` / `restore_spans`. Conversion `From<&Vec<InlineText>>` ↔ `From<&RichText> for Vec<InlineText>` sans perte.
 - **`EditorState { text, cursor, selection }`** : `insert`, `delete_before/after`, `move_left/right`, `go_to_start/end`, `select(range)`, `toggle_style(style)`
 - **`Command` trait** + `Insert`, `Delete`, `ApplyStyle` — chacun implémente `execute` / `undo`
 - **`History`** : pile undo/redo, capacité configurable (défaut 1 000), `apply` / `undo` / `redo` / `can_undo` / `can_redo`
-- **`parse_inline(input)`** : `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, combinaisons. **Seul un balisage complet est consommé ; tout le reste est du texte, rendu tel quel** (`[x]`, `{10:30}`, `____`, `snake_case`, un `**` non fermé). L'ancien parser jetait `[texte]` sans url : des titres y ont perdu des mots (#543). Un proptest (`no_visible_character_is_ever_lost`) tient la règle. `parse_inline_with(input, is_color)` laisse l'appelant dire quels noms sont des couleurs ; Pinkha passe par `domain::parser::parse_inline`, qui n'accepte que ses dix couleurs — ne pas appeler `chaqaq::parse_inline` directement.
+- **`parse_inline(input)`** : `**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `{color:text}`, `[label](url)`, `` `code` ``, combinaisons. **Seul un balisage complet est consommé ; tout le reste est du texte, rendu tel quel** (`[x]`, `{10:30}`, `____`, `snake_case`, un `**` non fermé). L'ancien parser jetait `[texte]` sans url : des titres y ont perdu des mots (#543). Un proptest (`no_visible_character_is_ever_lost`) tient la règle. `parse_inline_with(input, is_color)` laisse l'appelant dire quels noms sont des couleurs ; Pinkha passe par `domain::parser::parse_inline`, qui n'accepte que ses dix couleurs — ne pas appeler `chaqaq::parse_inline` directement.
 
 > **Note langue** : tous les commentaires et doc-comments sont en **anglais** — dans `crates/chaqaq` comme dans `pinkha`.
 
@@ -273,7 +273,7 @@ Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 
 ### `domain/leaf.rs`
 Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkha-spécifiques :
-- `BlockContent` — **15 variants** : Text, Heading { level, text }, Quote { icon, text }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Verse, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq). Les miroirs Swift ne connaissent pas encore `Raw`.
+- `BlockContent` — **21 variants** : Text, Heading { level, text }, Quote { icon, text }, Callout { kind, title, fold }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Pdf { file, page, height }, Verse, Table, Footnote, Math { tex }, Comment { text }, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq).
 - `Block { id: Uuid, content: BlockContent, children: Vec<Block>, color, background_color, text_direction }` — nœud récursif
 - `Leaf { id, cover, icon, title: Vec<InlineText>, blocks: Vec<Block>, shelf_id, parent_leaf_id, locked, created_at, accent_color, text_direction, theme, published_at, pinned_at, manual_order }` — **15 champs**
 - `LeafMeta { id, cover, icon, title, updated_at, created_at, published_at, shelf_id, parent_leaf_id, pinned_at, manual_order }` — vue légère sans blocks pour `list()`, construite **depuis les colonnes SQLite** (pas depuis le blob JSON)
@@ -398,8 +398,8 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `RichTextEditor : UIViewRepresentable` — bindings `spans` / `isFocused`, init public à 33 paramètres (callbacks + accent + theme + keyboard appearance + mention lookup…).
 - `spansToAttributed` / `attributedToSpans` — conversion aller-retour avec `NSAttributedString.Key.pinkhaColor` pour préserver le nom de couleur (round-trip fiable).
 - `MenuButton : UIButton` — détecte la fermeture des menus déroulants (hide-on-menu façon Notes.app) via `contextMenuInteraction(_:willEndFor:)`.
-- Toolbar pill iOS 26 : `UIVisualEffectView(UIGlassEffect())`, ordre Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, puis Return / Dismiss **épinglés** au bord droit (#531) : les outils défilent à côté d'eux, jamais dessous.
-- `markdownShortcut(for:)` (free function, testable) : `# `→H1, `## `→H2, `### `→H3, `> `→Quote, `!! `→Callout, `[ ] `→Todo, `- `/`* `→puce, `1. `/`1) `→numéro, `---`→Divider.
+- Toolbar pill iOS 26 : `UIVisualEffectView(UIGlassEffect())`, ordre Coller / Aa (B/I/U/S/code) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, puis Return / Dismiss **épinglés** au bord droit (#531) : les outils défilent à côté d'eux, jamais dessous.
+- `markdownShortcut(for:)` (free function, testable) : `# `→H1, `## `→H2, `### `→H3 … `###### `→H6, trois backticks→bloc de code, `> `→Quote, `!! `→Callout, `[ ] `→Todo, `- `/`* `→puce, `1. `/`1) `→numéro, `---`→Divider.
 - Optim : `lastSyncedSpans` par Coordinator (skip recomputation sur blocs non modifiés), `lastCanUndo`/`lastCanRedo` (évite recréation UIImage des boutons toolbar).
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
@@ -454,6 +454,57 @@ tort. Deux sessions s'y sont trompées le 2026-12-15.
 
 Ne pas régénérer les bindings **après** le xcframework : ils deviendraient
 l'artefact le plus récent et la garde reconstruirait à chaque lancement.
+
+### Pinkha sur le Mac (Mac Catalyst, #622)
+
+`./utilities/scripts/run-on-mac.sh` construit et ouvre l'app sur ce Mac
+(`--behind` : sans prendre l'écran). Signée localement, sans droits.
+
+- **Synchro iPhone ↔ Mac = la bibliothèque en fichiers** (`Documents/Library/`
+  du conteneur iCloud), un index par appareil. Mesuré sur le Mac entre deux
+  Pinkha ouvertes sur le même dossier : une feuille écrite par l'une arrive
+  dans l'autre en 3 s environ. Entre deux appareils s'ajoute le délai d'iCloud.
+- **Le Mac rejoint, il ne crée pas** : `VaultChoice.pinkhaFolder()` refuse
+  quand `Library/` n'existe pas. Une feuille écrite dans un dossier neuf
+  empêcherait l'iPhone d'y convertir sa bibliothèque.
+- **Deux portes, dans `ICloudContainer`** : `sharedURL()` pour ce qui se
+  partage (la bibliothèque, ses instantanés, une clé par appareil) ; `url()`
+  pour ce qu'un appareil garde de lui-même (instantanés classiques, journal
+  des lancements), `nil` sur le Mac. Dans le même dossier, les instantanés
+  vides du Mac pousseraient ceux de l'iPhone hors de la rotation.
+- Une app Mac non sandboxée atteint le conteneur **même sans droits**. Un
+  essai laisse donc `Snapshots/Vault/<clé>/` dans le vrai iCloud : à ranger.
+- Idiome Mac (`TARGETED_DEVICE_FAMILY` 6) : taille réelle. L'idiome iPad
+  réduit tout à 77 %.
+
+#### Taille du texte : `Font.pinkha`, jamais `.font(.body)` (#632)
+
+Le Mac dessine le texte à 13 pt (corps) et 10 pt (légendes), et n'a pas de
+Dynamic Type : `.dynamicTypeSize` à la racine ne change rien sous Catalyst,
+et agrandir la fenêtre entière rend le texte flou (mesuré dans #629, bords
+nets 48 % → 4 % à ×1,5). D'où `MacTextSize` (PinkhaCore) : corps à 18 pt par
+défaut, de 16 à 32 pt par ⌘+ / ⌘− / ⌘0 (menu Présentation), jamais rien
+sous 14 pt, choix gardé d'un lancement à l'autre. `--mac-text-size <pt>`
+fixe une taille pour un lancement sans l'écrire (captures).
+
+- **Tout texte passe par `.font(.pinkha(.style))`** ou
+  `UIFont.pinkhaPreferred(forTextStyle:)`, et les jetons `Font.pinkhaTitle…`
+  y passent aussi. Sur iPhone et iPad ils rendent la valeur du système
+  elle-même (`.body`, pas un équivalent) — un test le vérifie. Un
+  `.font(.body)` neuf resterait à 13 pt sur le Mac.
+- **Une longueur dessinée pour le texte** (cadre d'icône, marge de rangée)
+  passe par `MacTextSize.metric(_:)` : elle grandit avec le texte sur le
+  Mac, elle reste telle quelle ailleurs. La liste du Mac serre les rangées
+  sur leur texte : sans marge, la date touchait le trait.
+- **Ce que le système impose**, mesuré le 2026-12-24 :
+  - la **barre latérale** (`sidebarAdaptable`) garde sa taille, environ
+    13 pt, même avec une police posée sur le libellé du `Tab` ;
+  - dans la **barre d'outils**, `Button(titre)` reste à 13 pt, mais une vue
+    de libellé à nous garde sa police (et perd les couleurs de la barre, à
+    reposer). Un bouton **désactivé** y redevient petit : la barre le
+    redessine elle-même ;
+  - les boutons à icône de la barre ne gardent que l'icône, quel que soit le
+    style de libellé.
 
 ### Polices du lecteur
 
@@ -657,6 +708,91 @@ Deux options n'étaient pas appliquées, corrigées à la racine :
 - **Bold** ajoutait un trait de graisse au descripteur d'une fonte NOMMÉE
   (Georgia, Charter, Newsreader…) : le nom l'emporte, la graisse restait 0.
   `UIFont.withWeight` choisit la face de la famille la plus proche.
+
+### Tout Markdown, modifiable (VAULT-FORMAT § 24)
+
+La cible : tout ce que CommonMark et GFM expriment se modifie dans Pinkha.
+`tests/integration_markdown_spec.rs` passe les 695 exemples des deux specs au
+codec ; `READ_AS_SPECIFIED` retient combien sont lus comme la spec le dit, par
+section, et ne peut que monter.
+
+- **Un bloc de code est un seul span sans style** (`spansOrEmpty`), édité par
+  la même vue que les autres blocs (`RichTextEditor(isCode: true)`) : frappe,
+  annulation et focus sont ceux de tout le monde. Retour = une ligne de code ;
+  **après deux lignes vides à la fin, il quitte le bloc**.
+- **UIKit perd les attributs maison à la frappe** : une lettre tapée dans du
+  code garde la police, pas `.pinkhaCode`. `markMonospacedRuns` la remarque —
+  sans lui, une lettre tapée dans un `#tag` brut deviendrait du code.
+- **Chaque niveau de titre est un cran plus grand que le suivant**
+  (`HeadingFace`, 10 à 15 % selon la taille du texte), le dernier à la taille du
+  corps, le titre de la feuille au-dessus de tous. La taille d'abord, puis la
+  graisse et l'espace ; jamais une couleur plus pâle (kératocône).
+- **Un tableau n'a qu'une vue de texte** (`TableRowView`) : la cellule où l'on
+  écrit ; les autres sont du texte dessiné. La forme (lignes, colonnes) se
+  change en Rust (`edit_table`). Il n'est **pas** `.disabled` sur une feuille
+  verrouillée mais `isReadOnly` : sous `.disabled`, il ne reçoit plus aucun
+  toucher et un tableau large ne défile plus.
+- **Coller** passe d'abord par `paste_markdown` : du Markdown ou des lignes de
+  tableur deviennent des blocs, la prose reste dans la ligne.
+- **La barre d'une citation court le long des blocs qu'elle contient**
+  (`enclosingQuoteDepths`, dessinée par `LeafBlockRow`).
+- **Le numéro d'une liste** vient de `list_numbers` (Rust) et de
+  `numberedListOrdinal` (Swift), qui lisent tous deux `list_start` : changer
+  l'un, c'est changer l'autre.
+- **Une note de bas de page est deux choses** : l'appel, un style dont le texte
+  est l'étiquette, et la note, un bloc à la fin de la feuille.
+  `addFootnote(in:)` pose les deux en une seule annulation. L'appel est un lien
+  `pinkha://footnote/<étiquette>` ; le toucher amène à la note, et l'étiquette
+  de la note ramène à l'appel.
+- **La marque d'un surlignage est sa couleur de fond elle-même**
+  (`HighlightColor.band`, un objet `UIColor` unique par couleur) : UIKit garde
+  `.backgroundColor` à la frappe et perd nos attributs. Les teintes sont celles
+  de `page/palette.rs` ; changer l'une, c'est changer l'autre.
+- **Les rangées cachées par un encadré replié** ne sont pas retirées de
+  `vm.blocks` : `rowsHidden(by:)` les rend vides, pour que déplacer, annuler et
+  numéroter continuent de compter juste.
+- **Une formule est un seul caractère dans l'éditeur** (`FormulaAttachment`),
+  quelle que soit la longueur de son TeX. Une position se compte avec
+  `editorLength`, jamais avec la longueur de `content` ; un texte se compare et
+  se copie avec `sourceText`, car deux formules ont le même `string`. SwiftMath
+  et `math-core` sont épinglés à une version exacte : changer l'un, c'est
+  repasser `no_formula_breaks_the_page` et `FormulaTests`.
+- **Un diagramme est un bloc de code `mermaid`**, dessiné par
+  `DiagramRenderer.shared` : une seule vue web pour toute l'app, jamais montrée,
+  dont la page interdit tout script (la bibliothèque y entre en *user script*).
+  Monter de version : recompresser `dist/mermaid.min.js` par `xz -9e`, changer
+  l'empreinte dans `DiagramIntegrationTests`, regarder un diagramme de chaque
+  sorte en sombre.
+  Ses fichiers vivent dans `app/Resources/Diagrams`, pas dans le paquet : le
+  2026-12-23, la CI a gardé dans l'app une copie du matin du bundle de
+  `LeafFeature`, sans eux, et aucun diagramme ne se dessinait. Rien, dans le
+  plan de Xcode, ne lui fait relire ce bundle après l'écriture du paquet. Les
+  fichiers de la cible app, eux, sont suivis un par un.
+- **Un commentaire ne sort jamais** : toute sortie nouvelle (page, partage,
+  export pour quelqu'un d'autre) part de `domain::aside::without_comments` ou
+  `for_a_reader`, jamais de la feuille elle-même. Dans l'éditeur, sa marque est
+  son soulignement en tirets, celle d'une note la couleur de sa bande
+  (`Aside`) : comme pour le surlignage, ce qu'UIKit garde à la frappe.
+- **L'état d'une tâche** se change par `set_task_state`, qui tient `done` et
+  `task_mark` d'accord. `update_block` efface la marque quand `done` change.
+- **Un lien vers une feuille se lit par `domain::place::LeafLink`**, jamais en
+  découpant l'URL (`leafLink(url:)` en Swift) : il peut finir par un endroit
+  (`#Titre`, `#^id`), ou n'être qu'un endroit de la feuille même. Un nouvel
+  écran qui montre des liens passe par `onOpenLeafLink`.
+- **Un passage intégré** (`LeafSectionCard`) réemploie `LeafBlockRow` avec les
+  callbacks `readOnly` ; `isInsideSection` empêche un passage d'en montrer un
+  autre, sans quoi deux feuilles qui se citent ne finiraient jamais.
+- **Un PDF en sombre** est inversé puis tourné de 180° de teinte (`PDFPaper`),
+  réglage `pdfDarkPages`, allumé par défaut.
+- **Un variant qui porte du texte riche** l'expose par `rich_texts()` : la
+  recherche, les liens, le partage et les imports le parcourent par là.
+- **Version `.pinkha` écrite au plus juste** (`share.rs`, `version_needed`) :
+  un nouveau variant du modèle monte la version, seulement pour les feuilles
+  qui l'emploient.
+- **Un construct appris** : monter `READER_VERSION`
+  (`migrations/raw_markdown.rs`) et `INDEX_VERSION` (index du vault) ; les
+  sources brutes sont relues une fois, et remplacées seulement si elles
+  se réécrivent à l'octet près.
 
 ### Conversion à la frappe : raccourcis markdown et menu `/`
 
@@ -1392,6 +1528,23 @@ Pièges payés :
 - « Set as reading » attend 400 ms : le contour ne se voit glisser qu'une fois
   le menu refermé.
 
+**Un bloc de plus doit aussi se dessiner sans être ouvert** (`StillPage`, la
+page d'une carte redessinée hors écran). Quatre règles, chacune tenue par
+`RecentCardBlocksIntegrationTests`, qui compare la carte à la page :
+
+- **Aucune requête web.** `\.asksTheWeb` vaut `false` : `WebPicture` (jamais
+  `AsyncImage` dans une feuille) rend ce qui a déjà été montré depuis le
+  lancement, sinon une place avec le nom du site. Une carte peut être
+  redessinée après un changement venu d'un autre appareil : l'auteur n'a pas
+  ouvert cette image-là, son site n'a pas à le savoir.
+- **Pas de filtre SwiftUI** (`colorInvert`, `hueRotation`, `blur`) pour ce qui
+  porte du sens : `layer.render(in:)` les ignore. La page sombre d'un PDF est
+  dans l'image (`PDFPaper.darkened`).
+- **Ce qui se dessine en différé se fait attendre** : le photographe attend
+  `DiagramRenderer.isDrawing`.
+- **Les rangées cachées ne comptent pas** : un encadré replié n'a pas de
+  rangée pour ses blocs ; `ReadingPlaceRuler` reçoit donc `hidden`.
+
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
 « Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne
@@ -1797,10 +1950,10 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel
   - Éditeur de leaf : blocs Text, Heading (×3), Quote, Callout (Quote + emoji), Todo, Divider
   - Texte riche : gras, italique, souligné, barré, 9 couleurs (rouge, rose, orange, jaune, vert, cyan, bleu, violet, marron)
-  - Toolbar pill (style Notes.app) glass effect : Coller / Aa (B/I/U/S) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, Return et Dismiss épinglés à droite — hide-on-menu façon Notes
+  - Toolbar pill (style Notes.app) glass effect : Coller / Aa (B/I/U/S/code) / Highlighter / ¶ (block color) / Undo / Redo / Outdent / Indent, Return et Dismiss épinglés à droite — hide-on-menu façon Notes
   - **Block color** : `Block.color: Option<String>` côté Rust, palette ¶ dans la toolbar (même palette que le highlighter), priorité inline > block au render (un span sans inline color hérite, un span avec inline color override) — toute la chaîne validée Rust + UI + import Notion + best-effort Craft
   - **Indent / outdent** : boutons `increase.quotelevel` / `decrease.quotelevel` dans la pill, FFI Rust dédié (`indent_block` / `outdent_block`) qui gère le positionnement (outdent place le bloc juste après l'ancien parent, pas en fin de liste)
-  - Raccourcis markdown : `# `, `## `, `### `, `> `, `!! ` (callout), `[ ] `, `- `, `* `, `1. `, `---`
+  - Raccourcis markdown : `# `, `## `, `### ` … `###### `, trois backticks (code), `` `x` `` (code dans le texte), `> `, `!! ` (callout), `[ ] `, `- `, `* `, `1. `, `---`
   - Menu `/` : change le type du bloc, filtré à la frappe (français et anglais, sans accents)
   - Enter → nouveau bloc, Shift+Enter / Return toolbar → saut de ligne dans le bloc, drag & drop, swipe-to-delete, dismiss clavier par swipe
   - Focus automatique sur le bloc créé OU réinséré via undo

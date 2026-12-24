@@ -65,6 +65,7 @@ public struct BookView: View {
         // Empty nav-title — the H1 lives inside the doc-like header,
         // matching the leaf behaviour. The back button + any
         // overflow stays available in the toolbar slot.
+        .macCreationToolbar()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // Adaptive glass background re-vibrancies the nav-bar over

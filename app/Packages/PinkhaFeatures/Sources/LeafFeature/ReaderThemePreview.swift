@@ -82,7 +82,7 @@ struct ReaderThemePreview: View {
     let content: ReaderPreviewContent
 
     var body: some View {
-        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let baseSize = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         // A List scrolls, so the bounded preview scrolls in itself and
         // nothing in it becomes unreachable.
         List {
@@ -98,6 +98,7 @@ struct ReaderThemePreview: View {
                              autoFocusOffset: .constant(nil),
                              cb: content.callbacks(block),
                              ordinal: content.blocks.numberedListOrdinal(at: index),
+                             bars: content.blocks.enclosingBars(at: index),
                              editable: content.editable,
                              interactive: false) { EmptyView() }
             }

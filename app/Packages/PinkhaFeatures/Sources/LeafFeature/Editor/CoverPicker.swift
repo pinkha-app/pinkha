@@ -94,7 +94,7 @@ public struct CoverPickerSheet: View {
             dismiss()
         } label: {
             Label(title, systemImage: systemImage)
-                .font(.headline)
+                .font(.pinkha(.headline))
                 .frame(maxWidth: .infinity, minHeight: 60)
                 .background(Color.pinkhaFillTertiary, in: .rect(cornerRadius: 16, style: .continuous))
                 .contentShape(.rect)
@@ -104,7 +104,7 @@ public struct CoverPickerSheet: View {
 
     private func section(_ title: LocalizedStringKey, @ViewBuilder tiles: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title3.weight(.semibold))
+            Text(title).font(.pinkha(.title3).weight(.semibold))
             LazyVGrid(columns: columns, spacing: 16, content: tiles)
         }
     }
@@ -122,7 +122,7 @@ public struct CoverPickerSheet: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .strokeBorder(isWorn ? Color.primary : .clear, lineWidth: 4)
                     }
-                if let name { Text(name).font(.body.weight(.medium)) }
+                if let name { Text(name).font(.pinkha(.body).weight(.medium)) }
             }
             .contentShape(.rect)
         }
@@ -141,7 +141,7 @@ struct RemoveButton: View {
     var body: some View {
         Button(role: .destructive, action: action) {
             Label(title, systemImage: "trash")
-                .font(.headline)
+                .font(.pinkha(.headline))
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .background(Color(uiColor: .secondarySystemBackground), in: .capsule)

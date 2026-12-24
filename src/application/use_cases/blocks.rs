@@ -1,7 +1,7 @@
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
 use crate::application::use_cases::leaf::find_block_mut;
-use crate::domain::leaf::{Block, BlockContent, Leaf};
+use crate::domain::leaf::{Block, BlockContent, Leaf, MAX_LIST_START};
 use uuid::Uuid;
 
 /// Appends a new block to the leaf's top-level block list and persists.
@@ -27,7 +27,15 @@ pub fn update_block(
     let repo = uow.leaves();
     let mut doc = repo.load(leaf_id)?;
     let block = find_block_mut(&mut doc.blocks, block_id).ok_or(PinkhaError::NotFound(block_id))?;
-    block.content = new_content;
+    let before = std::mem::replace(&mut block.content, new_content);
+    // Its text was edited, not its box.
+    let is_same_task = match (&before, &block.content) {
+        (BlockContent::Todo { done: a, .. }, BlockContent::Todo { done: b, .. }) => a == b,
+        _ => false,
+    };
+    if !is_same_task {
+        block.task_mark = None;
+    }
     repo.save(&doc)
 }
 
@@ -83,6 +91,51 @@ pub fn set_block_text_direction(
     repo.save(&doc)
 }
 
+/// Makes a numbered item start a list at `start`, or go on with the list
+/// before it (`None`).
+pub fn set_list_start(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    block_id: Uuid,
+    start: Option<u32>,
+) -> Result<(), PinkhaError> {
+    if start.is_some_and(|n| n > MAX_LIST_START) {
+        return Err(PinkhaError::InvalidOperation(format!(
+            "a list starts at {MAX_LIST_START} at most"
+        )));
+    }
+    let repo = uow.leaves();
+    let mut leaf = repo.load(leaf_id)?;
+    let block =
+        find_block_mut(&mut leaf.blocks, block_id).ok_or(PinkhaError::NotFound(block_id))?;
+    if !matches!(block.content, BlockContent::NumberedListItem(_)) {
+        return Err(PinkhaError::InvalidOperation(
+            "only a numbered item starts a list".to_string(),
+        ));
+    }
+    block.list_start = start;
+    repo.save(&leaf)
+}
+
+/// Sets what is in a task's box: ` `, `x`, or a mark such as `/` or `-`.
+pub fn set_task_state(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    block_id: Uuid,
+    state: char,
+) -> Result<(), PinkhaError> {
+    let repo = uow.leaves();
+    let mut leaf = repo.load(leaf_id)?;
+    let block =
+        find_block_mut(&mut leaf.blocks, block_id).ok_or(PinkhaError::NotFound(block_id))?;
+    if !block.set_task_state(state) {
+        return Err(PinkhaError::InvalidOperation(
+            "only a task has a state, of one character".to_string(),
+        ));
+    }
+    repo.save(&leaf)
+}
+
 /// Duplicates a block (with all its descendants) and inserts the copy
 /// directly after the original, at the same level in the tree. Every
 /// block (and child block) in the clone receives a fresh UUID so the
@@ -109,7 +162,9 @@ pub fn duplicate_block(
 /// if the block isn't in this subtree.
 fn duplicate_in_tree(blocks: &mut Vec<Block>, block_id: Uuid) -> Option<Uuid> {
     if let Some(pos) = blocks.iter().position(|b| b.id == block_id) {
-        let clone = clone_with_fresh_ids(&blocks[pos]);
+        let mut clone = clone_with_fresh_ids(&blocks[pos]);
+        // The copy comes after the item: it goes on with its list.
+        clone.list_start = None;
         let new_id = clone.id;
         blocks.insert(pos + 1, clone);
         return Some(new_id);
@@ -131,6 +186,8 @@ fn clone_with_fresh_ids(block: &Block) -> Block {
         color: block.color.clone(),
         background_color: block.background_color.clone(),
         text_direction: block.text_direction.clone(),
+        list_start: block.list_start,
+        task_mark: block.task_mark,
         children: block.children.iter().map(clone_with_fresh_ids).collect(),
     }
 }

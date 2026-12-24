@@ -363,6 +363,11 @@ pub fn save_edited_block(
             icon: icon.clone(),
             text: inlines,
         },
+        BlockContent::Callout { kind, fold, .. } => BlockContent::Callout {
+            kind: kind.clone(),
+            title: inlines,
+            fold: *fold,
+        },
         BlockContent::Todo { done, .. } => BlockContent::Todo {
             text: inlines,
             done: *done,

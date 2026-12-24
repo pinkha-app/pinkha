@@ -15,7 +15,7 @@ public struct QuoteRowView: View {
     @Environment(\.readerTypography) private var typography
 
     public var body: some View {
-        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let baseSize = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         // Build an italic variant by routing through the user's
         // custom-or-theme font resolver, then adding the italic
         // symbolic trait. Falls back to italic system if neither
@@ -113,7 +113,7 @@ private struct CalloutText: View {
     @Environment(\.readerTypography) private var typography
 
     var body: some View {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         let font = typography.resolvedFont(theme: theme, size: size)
         let attributes = typography.attributedAttributes(baseFontSize: size)
         BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
@@ -175,7 +175,7 @@ public struct TodoRowView: View {
     }
 
     private var baseSize: CGFloat {
-        UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
     }
 
     /// Merges the strikethrough-when-done attrs with the typography
@@ -194,8 +194,7 @@ public struct TodoRowView: View {
             Button {
                 cb.onToggleDone?()
             } label: {
-                Image(systemName: block.done ? "checkmark.square.fill" : "square")
-                    .font(.body)
+                TaskBox(state: block.taskState, textSize: baseSize)
                     // Use the BlockCallbacks-supplied accent so a
                     // per-doc override (LeafView.effectiveAccentColor)
                     // wins over `settings.accentColor`. The callback's
@@ -203,10 +202,12 @@ public struct TodoRowView: View {
                     // previews. `.foregroundStyle(.tint)` was failing
                     // to propagate through here in earlier tests, so
                     // we plumb an explicit value instead.
-                    .foregroundStyle(block.done ? cb.accentColor : Color.secondary)
+                    .foregroundStyle(block.taskState == " " ? Color.secondary : cb.accentColor)
             }
             .buttonStyle(.plain)
             .padding(.top, 8)
+            .accessibilityLabel(Text("Task"))
+            .accessibilityValue(TaskState(rawValue: block.taskState).map { Text($0.label) } ?? Text(verbatim: block.taskState))
             BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                            placeholder: "To do…",
                            baseFont: typography.resolvedFont(theme: theme, size: baseSize),

@@ -14,7 +14,8 @@ pub const OTHER_PAGE_ID: &str = "abcdefghijklmnopqrstuvwxyz";
 pub const OTHER_PAGE_URL: &str = "https://pages.pinkha.app/abcdefghijklmnopqrstuvwxyz";
 
 /// Tags a page may contain, document structure included.
-const ALLOWED_TAGS: [&str; 64] = [
+const ALLOWED_TAGS: [&str; 91] = [
+    "section",
     "html",
     "head",
     "meta",
@@ -66,6 +67,8 @@ const ALLOWED_TAGS: [&str; 64] = [
     "figure",
     "figcaption",
     "img",
+    "picture",
+    "source",
     "details",
     "summary",
     "table",
@@ -79,11 +82,38 @@ const ALLOWED_TAGS: [&str; 64] = [
     "dl",
     "dt",
     "dd",
+    "math",
+    "mrow",
+    "mi",
+    "mn",
+    "mo",
+    "mtext",
+    "mspace",
+    "mfrac",
+    "msqrt",
+    "mroot",
+    "msub",
+    "msup",
+    "msubsup",
+    "munder",
+    "mover",
+    "munderover",
+    "mmultiscripts",
+    "mprescripts",
+    "mtable",
+    "mtr",
+    "mtd",
+    "mpadded",
+    "mphantom",
+    "menclose",
 ];
 
-const VOID_TAGS: [&str; 5] = ["meta", "br", "wbr", "hr", "img"];
+const VOID_TAGS: [&str; 6] = ["meta", "br", "wbr", "hr", "img", "source"];
 
-const ALLOWED_ATTRIBUTES: [&str; 20] = [
+const ALLOWED_ATTRIBUTES: [&str; 47] = [
+    "media",
+    "srcset",
+    "open",
     "lang",
     "charset",
     "name",
@@ -97,6 +127,9 @@ const ALLOWED_ATTRIBUTES: [&str; 20] = [
     "loading",
     "decoding",
     "role",
+    "tabindex",
+    "start",
+    "id",
     "aria-label",
     "aria-hidden",
     "title",
@@ -104,6 +137,27 @@ const ALLOWED_ATTRIBUTES: [&str; 20] = [
     "colspan",
     "rowspan",
     "start",
+    "display",
+    "mathvariant",
+    "stretchy",
+    "symmetric",
+    "largeop",
+    "movablelimits",
+    "form",
+    "lspace",
+    "rspace",
+    "minsize",
+    "maxsize",
+    "linethickness",
+    "displaystyle",
+    "scriptlevel",
+    "width",
+    "height",
+    "voffset",
+    "accent",
+    "accentunder",
+    "notation",
+    "columnspan",
 ];
 
 struct Tag {
@@ -296,7 +350,7 @@ pub fn audit(html: &str, page_id: &str) -> Result<(), String> {
                         "href" if !is_safe_href(value) => {
                             return Err(format!("unsafe href {value:?}"));
                         }
-                        "src" if !is_image_src(value, page_id) => {
+                        "src" | "srcset" if !is_image_src(value, page_id) => {
                             return Err(format!("src {value:?} is not one of the page's images"));
                         }
                         "style" => check_css(value)?,
@@ -443,6 +497,8 @@ mod tests {
             "<form></form>",
             "a < b",
             "<svg></svg>",
+            "<math href=\"https://e.org\"></math>",
+            "<math><annotation-xml></annotation-xml></math>",
         ] {
             let page = ok.replace("<p>x</p>", bad);
             assert!(audit(&page, PAGE_ID).is_err(), "{bad}");

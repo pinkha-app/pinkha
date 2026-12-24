@@ -23,7 +23,7 @@ struct LeafConflictModifier: ViewModifier {
                         showingVersions = true
                     } label: {
                         Label("This leaf has other versions", systemImage: "square.on.square.dashed")
-                            .font(.subheadline.weight(.medium))
+                            .font(.pinkha(.subheadline).weight(.medium))
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                     }

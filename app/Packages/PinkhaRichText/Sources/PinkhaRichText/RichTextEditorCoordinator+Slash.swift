@@ -123,14 +123,14 @@ extension RichTextEditorCoordinator {
             return
         }
         Haptic.tap()
-        let typed = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        let typed = spans(of: tv.attributedText)
         let token = slashTokenRange(in: text, start: session.start, caret: caret)
         endSlashSession()
         removeTypedCharacters(token, from: tv, caret: token.location)
         parent.onSlashCommand?(SlashPick(
             command: session.matches[index],
             typed: typed,
-            remaining: attributedToSpans(tv.attributedText, police: parent.baseFont),
+            remaining: spans(of: tv.attributedText),
             caret: token.location))
     }
 
@@ -140,7 +140,7 @@ extension RichTextEditorCoordinator {
     func removeTypedCharacters(_ range: NSRange, from tv: UITextView, caret: Int) {
         tv.textStorage.replaceCharacters(in: range, with: "")
         knownText = tv.text ?? ""
-        storedSpans = attributedToSpans(tv.attributedText, police: parent.baseFont)
+        storedSpans = spans(of: tv.attributedText)
         tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
         tv.invalidateIntrinsicContentSize()
     }

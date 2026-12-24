@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 import UIKit
 
 // ── System-style alert card ───────────────────────────────────────────────────
@@ -71,11 +72,11 @@ public struct SystemAlertCard: View {
                         .padding(.bottom, 6)
                 }
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.pinkha(.title3).weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let message {
                     Text(message)
-                        .font(.subheadline)
+                        .font(.pinkha(.subheadline))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

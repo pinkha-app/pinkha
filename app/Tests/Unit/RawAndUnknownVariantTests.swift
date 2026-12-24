@@ -99,10 +99,10 @@ struct UnknownVariantTests {
     }
 
     @Test func unknownStylesAreKept() throws {
-        let json = #"{"content":"x","styles":["Superscript",{"Highlight":"yellow"},"Italic"]}"#
+        let json = #"{"content":"x","styles":["Superscript",{"Glow":"yellow"},"Italic"]}"#
         let (decoded, data) = try roundTrip(InlineTextFfi.self, json)
         #expect(decoded.styles == [.unknown(.string("Superscript")),
-                                   .unknown(.object(["Highlight": .string("yellow")])),
+                                   .unknown(.object(["Glow": .string("yellow")])),
                                    .italic])
         #expect(try jsonObject(data) == jsonObject(Data(json.utf8)))
     }
@@ -173,7 +173,7 @@ struct RawStyleAttributedTests {
 
     @Test func unknownStylesSurviveTheEditor() {
         let spans = [InlineTextFfi(content: "x²", styles: [.italic, .unknown(.string("Superscript")),
-                                                          .unknown(.object(["Highlight": .string("yellow")]))])]
+                                                          .unknown(.object(["Glow": .string("yellow")]))])]
         let back = attributedToSpans(spansToAttributed(spans, police: font), police: font)
         #expect(back == spans)
     }
