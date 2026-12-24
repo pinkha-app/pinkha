@@ -311,7 +311,7 @@ public struct CreateBubble: View {
                 // without disturbing the layout (idiomatic SwiftUI fix for
                 // small visual asymmetries like this).
                 Image(systemName: "ellipsis")
-                    .font(.title3.weight(.regular))
+                    .font(.pinkha(.title3).weight(.regular))
                     .frame(height: 22)
                     // The ellipsis sits visually higher than the other
                     // glyphs because its tight 3-dot shape centres at a

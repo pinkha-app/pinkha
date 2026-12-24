@@ -150,7 +150,7 @@ public struct AllLeavesSwitcher: View {
                     .tint(.red)
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.title3.weight(.semibold))
+                        .font(.pinkha(.title3).weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 44, height: 44)
                 }
@@ -165,7 +165,7 @@ public struct AllLeavesSwitcher: View {
                 // don't have workspaces yet) but the pill anchors the
                 // visual.
                 Text("All leaves")
-                    .font(.subheadline.weight(.medium))
+                    .font(.pinkha(.subheadline).weight(.medium))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 18)
                     .frame(height: 44)
@@ -238,7 +238,7 @@ public struct AllLeavesSwitcher: View {
             // / "0 leaf"), with the FR plural rules served from
             // Localizable.xcstrings.
             Text("^[\(filteredItems.count) leaf](inflect: true)")
-                .font(.subheadline.weight(.medium))
+                .font(.pinkha(.subheadline).weight(.medium))
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 14)
                 .frame(height: 44)
@@ -259,7 +259,7 @@ public struct AllLeavesSwitcher: View {
                 dismiss()
             } label: {
                 Image(systemName: "checkmark")
-                    .font(.title3.weight(.semibold))
+                    .font(.pinkha(.title3).weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
             }

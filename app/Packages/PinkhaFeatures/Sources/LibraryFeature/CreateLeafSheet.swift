@@ -193,7 +193,7 @@ public struct CreateLeafSheet: View {
     private var coverPicker: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Cover", systemImage: "photo")
-                .font(.subheadline)
+                .font(.pinkha(.subheadline))
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -255,7 +255,7 @@ public struct CreateLeafSheet: View {
                                             dash: standaloneStyle.customCoverData == nil ? [3, 3] : []
                                         )))
                             Text("Custom")
-                                .font(.subheadline)
+                                .font(.pinkha(.subheadline))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -341,7 +341,7 @@ public struct CreateLeafSheet: View {
                             .strokeBorder(isSelected ? Color.accentColor : .secondary.opacity(0.3),
                                           lineWidth: isSelected ? 2 : 0.5))
                 Text(label)
-                    .font(.subheadline)
+                    .font(.pinkha(.subheadline))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -362,7 +362,7 @@ public struct CreateLeafSheet: View {
                     IconView(icon: icon, textStyle: .title3)
                 } else {
                     Text("Choose…")
-                        .font(.title3)
+                        .font(.pinkha(.title3))
                         .foregroundStyle(.secondary)
                 }
                 if standaloneStyle.icon != nil {

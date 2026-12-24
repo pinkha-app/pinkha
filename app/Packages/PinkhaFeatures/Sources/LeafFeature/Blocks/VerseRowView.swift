@@ -43,7 +43,7 @@ struct VerseRowView: View {
                 }
             } else {
                 Text("The text of this passage has not been loaded yet.")
-                    .font(.footnote)
+                    .font(.pinkha(.footnote))
                     .foregroundStyle(.secondary)
             }
             source
@@ -106,7 +106,7 @@ struct VerseRowView: View {
                     .imageScale(.small)
                     .accessibilityHidden(true)
             }
-            .font(.footnote)
+            .font(.pinkha(.footnote))
             .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
@@ -117,7 +117,7 @@ struct VerseRowView: View {
     // ── Composition ──────────────────────────────────────────────────────
 
     private var bodySize: CGFloat {
-        UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
     }
 
     private var bodyFont: Font {

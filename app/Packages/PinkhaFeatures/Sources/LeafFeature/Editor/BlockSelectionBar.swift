@@ -16,7 +16,7 @@ struct BlockSelectionBar: View {
         VStack(spacing: 8) {
             if skippedCount > 0 {
                 Text("\(skippedCount) blocks left unchanged")
-                    .font(.subheadline.weight(.medium))
+                    .font(.pinkha(.subheadline).weight(.medium))
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .glassEffect(.regular, in: .capsule)
@@ -26,7 +26,7 @@ struct BlockSelectionBar: View {
             Group {
                 if selectedCount == 0 {
                     Text("Tap blocks to select them, hold one to move it")
-                        .font(.subheadline)
+                        .font(.pinkha(.subheadline))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 20)
                         .frame(minHeight: 54)
@@ -98,7 +98,7 @@ struct BlockSelectionBar: View {
 
     private func icon(_ systemName: String) -> some View {
         Image(systemName: systemName)
-            .font(.title3.weight(.medium))
+            .font(.pinkha(.title3).weight(.medium))
             .frame(width: 48, height: 54)
             .contentShape(Rectangle())
     }

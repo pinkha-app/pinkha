@@ -851,7 +851,7 @@ private struct TextRowView: View {
     @Environment(\.readerTypography) private var typography
 
     public var body: some View {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                        placeholder: String(localized: "Text…"),
                        baseFont: typography.resolvedFont(theme: theme, size: size),
@@ -906,7 +906,7 @@ private struct HeadingRowView: View {
     @Environment(\.readerTypography) private var typography
 
     private var uiFont: UIFont {
-        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let body = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         let effectiveSize = HeadingFace.size(level: level, body: body)
         let baseWeight = HeadingFace.weight(level: level)
         // Headings stay bold/semibold regardless of the body's bold
@@ -948,7 +948,7 @@ private struct BulletedListItemRowView: View {
     @Environment(\.readerTypography) private var typography
 
     public var body: some View {
-        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let baseSize = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         HStack(alignment: .top, spacing: 10) {
             Text("•")
                 .font(theme.font(size: baseSize))
@@ -980,7 +980,7 @@ private struct NumberedListItemRowView: View {
     @Environment(\.readerTypography) private var typography
 
     public var body: some View {
-        let baseSize = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let baseSize = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         HStack(alignment: .top, spacing: 10) {
             Text(verbatim: "\(ordinal).")
                 .font(theme.font(size: baseSize).monospacedDigit())
@@ -1023,7 +1023,7 @@ public struct ChildLeafRowView: View {
                     IconView(icon: icon, textStyle: .title3)
                 } else {
                     Image(systemName: "doc.text")
-                        .font(.callout.weight(.medium))
+                        .font(.pinkha(.callout).weight(.medium))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -1031,12 +1031,12 @@ public struct ChildLeafRowView: View {
                 if let r = resolved, !r.title.isEmpty { Text(r.title) }
                 else { Text("Untitled") }
             }
-                .font(.body.weight(.medium))
+                .font(.pinkha(.body).weight(.medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+                .font(.pinkha(.footnote).weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 12)

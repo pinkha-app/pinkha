@@ -16,10 +16,10 @@ struct CommentRowView: View {
     private var ink: Color { cb.themeForegroundColor ?? .primary }
 
     var body: some View {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         VStack(alignment: .leading, spacing: 0) {
             Label("Comment", systemImage: "eye.slash")
-                .font(.body.weight(.semibold))
+                .font(.pinkha(.body).weight(.semibold))
                 .foregroundStyle(ink)
                 .accessibilityHint(Text("Only you see it: it is never shared or published."))
             BlockTextEditor(

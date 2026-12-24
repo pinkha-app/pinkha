@@ -71,7 +71,7 @@ struct FormulaView: View {
     var fontScale: Double = 1
 
     var body: some View {
-        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let body = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         if tex.isEmpty {
             Label("Formula…", systemImage: "function").font(.system(size: body))
         } else if let drawing = Formula.drawing(of: tex, size: body * 1.4, isBlock: true) {

@@ -52,9 +52,9 @@ public struct LibraryRow: View {
             itemIcon
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.titlePlain.isEmpty ? "Untitled" : item.titlePlain)
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                 if let date = formattedDate(displayDateIso ?? item.updatedAt) {
-                    Text(date).font(.caption).pinkhaQuiet()
+                    Text(date).font(.pinkha(.caption)).pinkhaQuiet()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,7 +95,7 @@ public struct LibraryRow: View {
                 IconView(icon: icon, textStyle: .title2).frame(width: 34, height: 34)
             } else {
                 Image(systemName: "doc.text")
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(width: 34, height: 34)
                     .background(.secondary.opacity(0.12),
@@ -106,7 +106,7 @@ public struct LibraryRow: View {
                 IconView(icon: icon, textStyle: .title2).frame(width: 34, height: 34)
             } else {
                 Image(systemName: "tablecells")
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(width: 34, height: 34)
                     .background(.secondary.opacity(0.12),
