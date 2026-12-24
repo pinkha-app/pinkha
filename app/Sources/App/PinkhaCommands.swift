@@ -43,7 +43,17 @@ struct PinkhaCommands: Commands {
             Button("Compost") { composer?.showingTrash = true }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
         }
-        SidebarCommands()
+        // The Mac's sidebar is ours (#636), the iPad's the system's.
+        if UIDevice.current.userInterfaceIdiom == .mac {
+            CommandGroup(replacing: .sidebar) {
+                Button(composer?.showsSidebar == false ? "Show Sidebar" : "Hide Sidebar") {
+                    composer?.showsSidebar.toggle()
+                }
+                .keyboardShortcut("s", modifiers: [.control, .command])
+            }
+        } else {
+            SidebarCommands()
+        }
         // The Mac has no Dynamic Type: the app's own text size (`MacTextSize`).
         CommandGroup(after: .toolbar) {
             let size = MacTextSize.shared
@@ -89,6 +99,16 @@ struct PinkhaCommands: Commands {
             case .recents: "Recents"
             case .inbox: "Inbox"
             case .search: "Search"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .library: "books.vertical.fill"
+            case .books: "book.fill"
+            case .recents: "square.on.square"
+            case .inbox: "tray.fill"
+            case .search: "magnifyingglass"
             }
         }
 
