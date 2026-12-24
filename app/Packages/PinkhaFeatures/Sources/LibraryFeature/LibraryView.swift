@@ -29,6 +29,11 @@ public struct LibraryView: View {
     /// not visibly pop when `path.removeAll()` is called from outside.
     /// External mutations route through `Composer.popHomeNotification`.
     @State private var path: [LibraryRoute] = []
+    @State private var listVisibility: NavigationSplitViewVisibility = {
+        // A screenshot of the folded list (#636).
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("--store-screenshots") && args.contains("--mac-list-hidden") ? .detailOnly : .automatic
+    }()
     /// Shared geometry namespace for the Apple Music / Books-style
     /// zoom transition when a doc card opens. Source views (list
     /// rows, Recent cards) tag themselves with
@@ -412,8 +417,9 @@ public struct LibraryView: View {
                     .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
             }
         } else {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: $listVisibility) {
                 stackContent
+                    .modifier(MacListToggle(visibility: $listVisibility, column: .list))
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
                 NavigationStack(path: $path) {
@@ -421,8 +427,10 @@ public struct LibraryView: View {
                     // they have room; the pages it opens carry their own.
                     LibraryDetailPlaceholder()
                         .macCreationToolbar()
+                        .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
                         .navigationDestination(for: LibraryRoute.self) { route in
                             destination(for: route)
+                                .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
                                 // On the Mac the list stays beside the page:
                                 // a « back » to the empty placeholder means
                                 // nothing. Deeper pages keep theirs. A narrow
@@ -859,5 +867,46 @@ public struct LibraryView: View {
         case 12..<18: return "Good afternoon."
         default:      return "Good evening."
         }
+    }
+}
+
+/// The Mac's button that folds the list column (#636). The system's toggle
+/// wears the same sidebar icon as the button that folds the app's own
+/// sidebar, beside it; this one says what it folds.
+///
+/// It sits where the system's did: over the list while the list shows,
+/// over the page once it is folded, so it is always there to bring it back.
+/// The iPad keeps the system's toggle.
+private struct MacListToggle: ViewModifier {
+    enum Column { case list, detail }
+
+    @Binding var visibility: NavigationSplitViewVisibility
+    let column: Column
+
+    private var isListHidden: Bool { visibility == .detailOnly }
+
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .mac {
+            content
+                .toolbar(removing: column == .list ? .sidebarToggle : nil)
+                .toolbar {
+                    if column == .list {
+                        ToolbarItem(placement: .topBarTrailing) { toggle }
+                    } else if isListHidden {
+                        ToolbarItem(placement: .topBarLeading) { toggle }
+                    }
+                }
+        } else {
+            content
+        }
+    }
+
+    private var toggle: some View {
+        Button {
+            withAnimation { visibility = isListHidden ? .all : .detailOnly }
+        } label: {
+            Label(isListHidden ? "Show List" : "Hide List", systemImage: "list.bullet")
+        }
+        .help(isListHidden ? "Show List" : "Hide List")
     }
 }

@@ -74,6 +74,7 @@ struct MacSidebar: View {
         }
         .buttonStyle(.plain)
         .help(composer.showsSidebar ? "Hide Sidebar" : "Show Sidebar")
+        .accessibilityLabel(composer.showsSidebar ? "Hide Sidebar" : "Show Sidebar")
         .padding(.top, MacTextSize.metric(6))
     }
 }

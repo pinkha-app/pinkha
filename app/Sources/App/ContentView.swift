@@ -355,6 +355,9 @@ struct ContentView: View {
         default:
             break
         }
+        #if DEBUG && targetEnvironment(macCatalyst)
+        await MacWindowSnapshot.runSectionRoundTripIfRequested(composer: composer)
+        #endif
     }
 
     /// The vault's automatic snapshot, if due, off the main thread.
