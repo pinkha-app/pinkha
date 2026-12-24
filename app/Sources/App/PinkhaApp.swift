@@ -66,6 +66,7 @@ struct PinkhaApp: App {
             #if DEBUG && targetEnvironment(macCatalyst)
             .task { await MacWindowSnapshot.runIfRequested() }
             #endif
+            .task { MacContrast.raise() }
             .task {
                 // Honour the stored appearance preference at cold
                 // launch — `AppSettings.init()` can't apply it

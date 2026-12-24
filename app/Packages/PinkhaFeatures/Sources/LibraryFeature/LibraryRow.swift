@@ -54,7 +54,7 @@ public struct LibraryRow: View {
                 Text(item.titlePlain.isEmpty ? "Untitled" : item.titlePlain)
                     .font(.body.weight(.medium))
                 if let date = formattedDate(displayDateIso ?? item.updatedAt) {
-                    Text(date).font(.caption).foregroundStyle(.secondary)
+                    Text(date).font(.caption).pinkhaQuiet()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

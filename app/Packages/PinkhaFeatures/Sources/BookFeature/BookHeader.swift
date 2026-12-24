@@ -99,9 +99,9 @@ public struct BookHeaderView: View {
                 // Description — multiline plain text, lighter weight. Empty
                 // is a valid state ; SwiftUI's `TextField` placeholder shows
                 // "Add a description" until the user types.
-                TextField("Add a description", text: $descriptionDraft, axis: .vertical)
+                TextField("Add a description", text: $descriptionDraft, prompt: QuietPrompt.text("Add a description"), axis: .vertical)
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .pinkhaQuiet()
                     .focused($descriptionFocused)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)

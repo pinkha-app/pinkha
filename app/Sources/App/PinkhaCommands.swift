@@ -16,6 +16,10 @@ struct PinkhaCommands: Commands {
     @FocusedValue(\.offersClassicLibraryTools) private var offersClassicLibraryTools
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { composer?.showingSettings = true }
+                .keyboardShortcut(",")
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Leaf") { composer?.openNewLeaf() }
                 .keyboardShortcut("n")

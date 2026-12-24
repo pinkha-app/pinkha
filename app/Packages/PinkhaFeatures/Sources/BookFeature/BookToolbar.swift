@@ -310,6 +310,8 @@ public struct BookToolbarView: View {
                     .frame(width: 28, height: 36)
                     .contentShape(Rectangle())
             }
+            // The label is the arrow: the Mac's own would make two.
+            .pinkhaHidesMacMenuIndicator()
         }
         .background(settings.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }

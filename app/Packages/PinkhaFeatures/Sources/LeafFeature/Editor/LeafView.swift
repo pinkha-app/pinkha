@@ -690,6 +690,7 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
+        .modifier(MacCoverUnderBar(hasCover: vm.cover != nil))
         .toolbar {
             if readerMode.isActive { readerToolbar }
             else if isSelecting { selectionToolbar }

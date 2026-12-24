@@ -593,6 +593,12 @@ private struct ContentSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $composer.showingCreateLeaf) { createDocSheet }
+            // From the Library's gear and from ⌘, in any section. The store
+            // is injected explicitly, as for Backup below.
+            .sheet(isPresented: $composer.showingSettings) {
+                SettingsView(renderingSheet: AnyView(DefaultRenderingSheet().environment(store)))
+                    .environment(store)
+            }
             .sheet(isPresented: $composer.showingTrash) {
                 TrashView().environment(store)
             }
