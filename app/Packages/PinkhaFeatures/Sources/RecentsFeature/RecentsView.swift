@@ -259,7 +259,9 @@ public struct RecentsView: View {
 
     private var look: PageLook? {
         reach.window.map {
-            PageLook(settings: settings, ambient: ambient, width: $0.bounds.width, textSize: textSize)
+            PageLook(
+                settings: settings, ambient: ambient, width: PagePicture.width(onScreen: $0.bounds.width),
+                textSize: textSize)
         }
     }
 
