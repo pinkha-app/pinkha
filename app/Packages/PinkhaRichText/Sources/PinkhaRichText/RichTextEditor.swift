@@ -314,7 +314,7 @@ public struct RichTextEditor: UIViewRepresentable {
 
     public static func paragraphInsets(typography: ReaderTypographyOverrides,
                                        fontScale: Double) -> UIEdgeInsets {
-        let body = UIFont.preferredFont(forTextStyle: .body).pointSize * CGFloat(fontScale)
+        let body = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * CGFloat(fontScale)
         let half = typography.paragraphGap(baseFontSize: body) / 2
         return UIEdgeInsets(top: half, left: 0, bottom: half, right: 0)
     }

@@ -565,7 +565,7 @@ public struct ShelvesSectionView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "books.vertical.fill")
-                        .font(.title3)
+                        .font(.pinkha(.title3))
                         .foregroundStyle(.tint)
                         .frame(width: 28)
                     Text("New Shelf").foregroundStyle(.tint)
@@ -650,7 +650,7 @@ struct ShelvesSectionHeader: View {
                 }
             } label: {
                 Image(systemName: "arrow.up.arrow.down.circle")
-                    .font(.body)
+                    .font(.pinkha(.body))
                     .foregroundStyle(.secondary)
             }
             .menuStyle(.button)

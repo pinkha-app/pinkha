@@ -129,11 +129,11 @@ private struct PropertyRow: View {
             Image(systemName: prop.propertyType.icon)
                 .foregroundStyle(.secondary)
             Text(prop.name)
-                .font(.body)
+                .font(.pinkha(.body))
             Spacer(minLength: 4)
             if case .title = prop.propertyType {
                 Text("Title")
-                    .font(.caption)
+                    .font(.pinkha(.caption))
                     .foregroundStyle(.tertiary)
             }
         }

@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 import PinkhaFFI
 import PinkhaDesignSystem
 import LeafFeature
@@ -79,7 +80,7 @@ private struct GalleryCard: View {
             }
 
             Text(titleText.isEmpty ? "Untitled" : titleText)
-                .font(.subheadline.weight(.semibold))
+                .font(.pinkha(.subheadline).weight(.semibold))
                 .lineLimit(2)
         }
         .padding(.horizontal, 12)

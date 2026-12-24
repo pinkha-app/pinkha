@@ -314,7 +314,7 @@ public struct SettingsView: View {
             showingResetConfirm = true
         } label: {
             Label("Reset", systemImage: "arrow.counterclockwise")
-                .font(.subheadline.weight(.semibold))
+                .font(.pinkha(.subheadline).weight(.semibold))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
         }
@@ -339,7 +339,7 @@ public struct SettingsView: View {
                             .frame(width: 32, height: 32)
                         if choice == settings.accentChoice {
                             Image(systemName: "checkmark")
-                                .font(.caption.weight(.bold))
+                                .font(.pinkha(.caption).weight(.bold))
                                 .foregroundStyle(.white)
                         }
                     }

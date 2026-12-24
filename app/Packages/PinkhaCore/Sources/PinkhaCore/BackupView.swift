@@ -259,11 +259,11 @@ public struct BackupView: View {
                     Text(dateText(entry))
                     if entry.isSafetyCopy {
                         Text("Saved before a restore")
-                            .font(.footnote)
+                            .font(.pinkha(.footnote))
                             .foregroundStyle(.secondary)
                     }
                     contentsLabel(state, entry: entry)
-                        .font(.subheadline)
+                        .font(.pinkha(.subheadline))
                 }
             }
         }

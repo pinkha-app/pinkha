@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 import UIKit
 
 /// Keeps a leaf's lines to a readable length on a wide window: the text
@@ -51,6 +52,10 @@ struct ReadableColumn: ViewModifier {
     }
 
     private var lineWidth: CGFloat {
+        // The Mac has no Dynamic Type: its body follows `MacTextSize`.
+        if UIDevice.current.userInterfaceIdiom == .mac {
+            return Self.lineWidth(bodyPointSize: UIFont.pinkhaPreferred(forTextStyle: .body).pointSize)
+        }
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize))
         let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
         return Self.lineWidth(bodyPointSize: body.pointSize)

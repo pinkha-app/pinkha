@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 import PinkhaDesignSystem
 import PinkhaFFI
 import PinkhaRichText
@@ -33,7 +34,7 @@ struct LeafSectionCard: View {
             if !isInsideSection, let section {
                 if section.blocks.isEmpty {
                     Text("This passage is not in the leaf any more.")
-                        .font(.body)
+                        .font(.pinkha(.body))
                         .foregroundStyle(ink)
                 } else {
                     passage(section.blocks)
@@ -54,12 +55,12 @@ struct LeafSectionCard: View {
         HStack(spacing: 8) {
             if let icon = section?.icon { IconView(icon: icon, textStyle: .subheadline) }
             Text(source)
-                .font(.body.weight(.semibold))
+                .font(.pinkha(.body).weight(.semibold))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             Image(systemName: "arrow.up.right.square")
-                .font(.body)
+                .font(.pinkha(.body))
                 .foregroundStyle(ink.opacity(0.7))
         }
     }
@@ -84,7 +85,7 @@ struct LeafSectionCard: View {
             }
             if blocks.count > shown.count {
                 Text("Open the leaf to read the rest.")
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .foregroundStyle(ink)
                     .padding(.top, 8)
             }

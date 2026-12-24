@@ -47,7 +47,7 @@ struct CodeRowView: View {
                 Button { isSourceShown.toggle() } label: {
                     Label(isSourceShown ? LocalizedStringKey("Hide the source") : "Show the source",
                           systemImage: "chevron.left.forwardslash.chevron.right")
-                        .font(.body.weight(.semibold))
+                        .font(.pinkha(.body).weight(.semibold))
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -65,7 +65,7 @@ struct CodeRowView: View {
     }
 
     private var code: some View {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         return VStack(alignment: .leading, spacing: 0) {
             header
             BlockTextEditor(
@@ -102,7 +102,7 @@ struct CodeRowView: View {
                 languageName.frame(minHeight: 44).opacity(language.isEmpty ? 0 : 1)
             }
         }
-        .font(.body.weight(.semibold))
+        .font(.pinkha(.body).weight(.semibold))
         .tint(cb.themeForegroundColor ?? .primary)
         .foregroundStyle(cb.themeForegroundColor ?? .primary)
         .padding(.leading, 12)

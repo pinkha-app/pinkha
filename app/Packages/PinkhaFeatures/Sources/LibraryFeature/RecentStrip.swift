@@ -208,12 +208,12 @@ public struct RecentCard: View {
             // surface below — same trick Notion uses.
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.titlePlain.isEmpty ? "Untitled" : item.titlePlain)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.pinkha(.subheadline).weight(.semibold))
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let date = formattedRelativeDate(item.updatedAt) {
                     Text(date)
-                        .font(.caption2)
+                        .font(.pinkha(.caption2))
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -257,7 +257,7 @@ public struct RecentCard: View {
                 IconView(icon: icon, textStyle: .title2, platesSymbol: true)
             } else {
                 Image(systemName: "doc.text")
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(width: iconSize, height: iconSize)
                     .background(Color.pinkhaSurface, in: Circle())
@@ -268,7 +268,7 @@ public struct RecentCard: View {
                 IconView(icon: icon, textStyle: .title2, platesSymbol: true)
             } else {
                 Image(systemName: "tablecells")
-                    .font(.body.weight(.medium))
+                    .font(.pinkha(.body).weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(width: iconSize, height: iconSize)
                     .background(Color.pinkhaSurface, in: Circle())
@@ -299,11 +299,11 @@ public struct LeafCardPreview: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(doc.titlePlain.isEmpty ? "Untitled" : doc.titlePlain)
-                    .font(.title3.weight(.semibold))
+                    .font(.pinkha(.title3).weight(.semibold))
                     .lineLimit(2)
                 if let date = formattedRelativeDate(doc.updatedAt) {
                     Text(date)
-                        .font(.footnote)
+                        .font(.pinkha(.footnote))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
@@ -320,7 +320,7 @@ public struct LeafCardPreview: View {
                         IconView(icon: icon, size: 30)
                     } else {
                         Image(systemName: "doc.text")
-                            .font(.title2.weight(.medium))
+                            .font(.pinkha(.title2).weight(.medium))
                             .foregroundStyle(.secondary)
                     }
                 }

@@ -17,7 +17,7 @@ struct FootnoteRowView: View {
     @Environment(\.readerTypography) private var typography
 
     var body: some View {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         HStack(alignment: .top, spacing: 8) {
             Button { cb.onOpenFootnoteMark?(label) } label: {
                 Text(verbatim: label)

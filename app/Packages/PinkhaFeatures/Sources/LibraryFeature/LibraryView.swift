@@ -661,12 +661,12 @@ public struct LibraryView: View {
                 HStack(spacing: 6) {
                     SectionHeader(title: "Pinned")
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.pinkha(.caption).weight(.semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(pinnedCollapsed ? 0 : 90))
                     if pinnedCollapsed {
                         Text("\(sortedPinnedLeaves.count)")
-                            .font(.caption.weight(.semibold))
+                            .font(.pinkha(.caption).weight(.semibold))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                     }
@@ -715,7 +715,7 @@ public struct LibraryView: View {
                 }
             } label: {
                 Image(systemName: "arrow.up.arrow.down.circle")
-                    .font(.body)
+                    .font(.pinkha(.body))
                     .foregroundStyle(.secondary)
             }
             .menuStyle(.button)

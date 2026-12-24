@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 
 // The "Slide" page turn is the chapter swipe of the ONT reader
 // (`ONTBibleApp/…/ReadingFeature/Presentation/ChapterSwipe.swift`), ported
@@ -222,10 +223,10 @@ struct PageTurnLabel: View {
                     Text(shown(book.title))
                         .lineLimit(3)
                 }
-                .font(.caption.weight(.bold))
+                .font(.pinkha(.caption).weight(.bold))
             }
             Text(shown(stop.title))
-                .font(.caption.weight(.medium))
+                .font(.pinkha(.caption).weight(.medium))
                 .lineLimit(3)
         }
         .multilineTextAlignment(.center)

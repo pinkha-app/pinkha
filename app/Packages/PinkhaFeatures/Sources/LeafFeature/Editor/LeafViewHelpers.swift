@@ -37,7 +37,7 @@ public struct AddBlockButton: View {
                 Image(systemName: "plus.circle")
                 Text("New block")
             }
-            .font(.subheadline)
+            .font(.pinkha(.subheadline))
             .pinkhaQuiet(.tertiary)
             .padding(.vertical, 12)
         }
@@ -69,7 +69,7 @@ public struct UndoRedoPill: View {
     private func iconButton(icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.body.weight(.semibold))
+                .font(.pinkha(.body).weight(.semibold))
                 .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.45))
                 .frame(width: 54, height: 54)
                 .contentShape(Rectangle())

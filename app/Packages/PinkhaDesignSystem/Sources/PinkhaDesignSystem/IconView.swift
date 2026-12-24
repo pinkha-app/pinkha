@@ -36,7 +36,7 @@ public struct IconView: View {
     /// the `Text(icon).font(.title2)` they replace.
     public init(icon: String, textStyle: Font.TextStyle, platesSymbol: Bool = false) {
         self.kind = IconKind.parse(icon)
-        self.font = .system(textStyle)
+        self.font = .pinkha(textStyle)
         self.platesSymbol = platesSymbol
     }
 

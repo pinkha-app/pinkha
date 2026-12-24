@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaComposer
+import PinkhaCore
 
 // The menu bar on the Mac, and the ⌘-hold overlay on an iPad with a keyboard.
 // An iPhone shows neither, so nothing here reaches it.
@@ -43,6 +44,19 @@ struct PinkhaCommands: Commands {
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
         }
         SidebarCommands()
+        // The Mac has no Dynamic Type: the app's own text size (`MacTextSize`).
+        CommandGroup(after: .toolbar) {
+            let size = MacTextSize.shared
+            Button("Larger Text") { size.grow() }
+                .keyboardShortcut("+")
+                .disabled(!size.canGrow)
+            Button("Smaller Text") { size.shrink() }
+                .keyboardShortcut("-")
+                .disabled(!size.canShrink)
+            Button("Default Text Size") { size.reset() }
+                .keyboardShortcut("0")
+                .disabled(size.isDefault)
+        }
         CommandMenu("Go") {
             ForEach(Section.allCases, id: \.self) { section in
                 Button(section.title) { composer?.selectedTab = section.tab }

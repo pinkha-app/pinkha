@@ -199,7 +199,7 @@ public struct TrashProbeView: View {
         Section {
             if let url = model.reportURL {
                 Text(verbatim: url.path)
-                    .font(.footnote.monospaced())
+                    .font(.pinkha(.footnote).monospaced())
                     .textSelection(.enabled)
                 ShareLink(item: url) {
                     Label { Text(verbatim: "Share the JSON report") } icon: { Image(systemName: "square.and.arrow.up") }
@@ -230,7 +230,7 @@ public struct TrashProbeView: View {
             }
             ForEach(report.probeFolders, id: \.self) { folder in
                 Text(verbatim: folder)
-                    .font(.footnote.monospaced())
+                    .font(.pinkha(.footnote).monospaced())
                     .textSelection(.enabled)
             }
         } header: {
@@ -278,7 +278,7 @@ private struct TrashProbeCaseRow: View {
                     fact("check \(index + 1)", check)
                 }
             }
-            .font(.footnote)
+            .font(.pinkha(.footnote))
             .textSelection(.enabled)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -286,9 +286,9 @@ private struct TrashProbeCaseRow: View {
                     .foregroundStyle(tint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "\(result.caseId.rawValue) · \(result.status.rawValue)")
-                        .font(.body.weight(.semibold))
+                        .font(.pinkha(.body).weight(.semibold))
                     Text(verbatim: result.title)
-                        .font(.footnote)
+                        .font(.pinkha(.footnote))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -299,7 +299,7 @@ private struct TrashProbeCaseRow: View {
     private func fact(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: label).foregroundStyle(.secondary)
-            Text(verbatim: value).font(.footnote.monospaced())
+            Text(verbatim: value).font(.pinkha(.footnote).monospaced())
         }
     }
 

@@ -58,17 +58,17 @@ public struct EmbedRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(resolved?.title.isEmpty == false
                           ? resolved!.title : "Untitled")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.pinkha(.subheadline).weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text("pinkha leaf")
-                        .font(.caption2)
+                        .font(.pinkha(.caption2))
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.up.right.square")
                     .foregroundStyle(.tertiary)
-                    .font(.subheadline)
+                    .font(.pinkha(.subheadline))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -112,14 +112,14 @@ public struct EmbedRowView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(external?.title ?? prettyHost)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.pinkha(.subheadline).weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     if let description = external?.description,
                        !description.isEmpty {
                         Text(description)
-                            .font(.caption)
+                            .font(.pinkha(.caption))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -144,7 +144,7 @@ public struct EmbedRowView: View {
                                 .foregroundStyle(.tertiary)
                         }
                         Text(prettyHost)
-                            .font(.caption2)
+                            .font(.pinkha(.caption2))
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }

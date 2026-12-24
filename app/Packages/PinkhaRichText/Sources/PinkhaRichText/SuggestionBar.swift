@@ -1,4 +1,5 @@
 import UIKit
+import PinkhaCore
 
 // ── Suggestion bar ────────────────────────────────────────────────────────────
 //
@@ -111,7 +112,7 @@ final class SuggestionBar: UIView {
         var config = UIButton.Configuration.plain()
         var title = AttributedString(chip.title)
         // As large as the text being typed, up to what the bar holds.
-        let size = min(UIFont.preferredFont(forTextStyle: .body).pointSize, 24)
+        let size = min(UIFont.pinkhaPreferred(forTextStyle: .body).pointSize, 24)
         title.font = .systemFont(ofSize: size, weight: .medium)
         config.attributedTitle = title
         config.image = UIImage(systemName: chip.symbol, withConfiguration:

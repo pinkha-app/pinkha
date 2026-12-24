@@ -54,15 +54,15 @@ struct PDFRowView: View {
     private var caption: some View {
         HStack(spacing: 10) {
             Image(systemName: isMissing ? "questionmark.folder" : "doc.richtext")
-                .font(.title3)
+                .font(.pinkha(.title3))
                 .foregroundStyle(.primary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(pdf.title)
-                    .font(.body.weight(.semibold))
+                    .font(.pinkha(.body).weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                 (isMissing ? Text("File not found") : pageCount)
-                    .font(.subheadline)
+                    .font(.pinkha(.subheadline))
                     .foregroundStyle(.primary)
             }
         }

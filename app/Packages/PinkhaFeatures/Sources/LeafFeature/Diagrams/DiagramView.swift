@@ -27,7 +27,7 @@ struct DiagramView: View {
     }
 
     private var request: Request {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale
+        let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         return Request(source: source, style: .init(
             paper: paper.hex(in: environment), ink: ink.hex(in: environment), fontSize: size))
     }
@@ -71,9 +71,9 @@ struct DiagramView: View {
     private func explanation(_ failure: DiagramRenderer.Failure) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("This diagram cannot be drawn.", systemImage: "exclamationmark.triangle")
-                .font(.body.weight(.semibold))
+                .font(.pinkha(.body).weight(.semibold))
             if case .notUnderstood(let message) = failure {
-                Text(verbatim: message).font(.callout.monospaced()).textSelection(.enabled)
+                Text(verbatim: message).font(.pinkha(.callout).monospaced()).textSelection(.enabled)
             }
         }
         .foregroundStyle(ink)
@@ -120,7 +120,7 @@ struct DiagramViewer: View {
                 .accessibilityIdentifier("diagram-full-screen")
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.title3.weight(.bold))
+                    .font(.pinkha(.title3).weight(.bold))
                     .frame(width: 32, height: 32)
                     .padding(8)
             }

@@ -280,13 +280,13 @@ private struct LeafHitSectionHeader: View {
                 IconView(icon: icon, textStyle: .body)
             } else {
                 Image(systemName: "doc.text")
-                    .font(.footnote.weight(.medium))
+                    .font(.pinkha(.footnote).weight(.medium))
                     .foregroundStyle(.secondary)
             }
             Group {
                 if doc.titlePlain.isEmpty { Text("Untitled") } else { Text(doc.titlePlain) }
             }
-                .font(.caption.weight(.semibold))
+                .font(.pinkha(.caption).weight(.semibold))
                 .textCase(.uppercase)
                 .kerning(0.5)
                 .foregroundStyle(.secondary)
@@ -307,7 +307,7 @@ private struct SnippetRow: View {
 
     public var body: some View {
         Text(highlightedSnippet)
-            .font(.subheadline)
+            .font(.pinkha(.subheadline))
             .foregroundStyle(.secondary)
             .lineLimit(3)
             .frame(maxWidth: .infinity, alignment: .leading)

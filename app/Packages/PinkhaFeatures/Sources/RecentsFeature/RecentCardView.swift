@@ -108,7 +108,7 @@ struct RecentCardView: View {
     private var title: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: isMarkedActive ? "book.fill" : "doc.text")
-                .font(.caption)
+                .font(.pinkha(.caption))
                 .foregroundStyle(accent)
             if let icon = card.leaf.icon {
                 IconView(icon: icon, textStyle: .subheadline)
@@ -117,7 +117,7 @@ struct RecentCardView: View {
                 .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                 .truncationMode(.tail)
         }
-        .font(.subheadline.weight(isMarkedActive ? .bold : .semibold))
+        .font(.pinkha(.subheadline).weight(isMarkedActive ? .bold : .semibold))
         .foregroundStyle(isMarkedActive ? AnyShapeStyle(accent) : AnyShapeStyle(.primary))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isMarkedActive)
         .padding(.horizontal, spacing.xs)
@@ -147,7 +147,7 @@ struct RecentCardView: View {
     private var selectionMark: some View {
         if let isSelected {
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.title3.weight(.semibold))
+                .font(.pinkha(.title3).weight(.semibold))
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(
                     isSelected ? AnyShapeStyle(.background) : AnyShapeStyle(.primary),
@@ -219,7 +219,7 @@ struct CardPage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let icon = card.leaf.icon { IconView(icon: icon, size: 34) }
                     Text(verbatim: card.displayTitle)
-                        .font(.headline)
+                        .font(.pinkha(.headline))
                         .foregroundStyle(.primary)
                         .lineLimit(4)
                 }
@@ -287,15 +287,15 @@ struct PinnedCard: View {
                 if let icon = card.leaf.icon {
                     IconView(icon: icon, textStyle: .body)
                 } else {
-                    Image(systemName: isActive ? "book.fill" : "doc.text.fill").font(.caption)
+                    Image(systemName: isActive ? "book.fill" : "doc.text.fill").font(.pinkha(.caption))
                 }
                 Text(verbatim: card.displayTitle).lineLimit(1).fontWeight(isActive ? .bold : .semibold)
                 Image(systemName: isSelected == true ? "checkmark" : "pin.fill")
-                    .font(.caption2.weight(.bold))
+                    .font(.pinkha(.caption2).weight(.bold))
                     .frame(width: pinDiameter, height: pinDiameter)
                     .background(.background.opacity(0.18), in: Circle())
             }
-            .font(.body)
+            .font(.pinkha(.body))
             .foregroundStyle(.background)
             .padding(.leading, spacing.m)
             .padding(.trailing, spacing.xs + 2)
@@ -325,7 +325,7 @@ struct NewCard: View {
             Color.clear
                 .aspectRatio(RecentCardView.pageRatio, contentMode: .fit)
                 .overlay {
-                    Image(systemName: "plus").font(.title.weight(.light)).foregroundStyle(.primary)
+                    Image(systemName: "plus").font(.pinkha(.title).weight(.light)).foregroundStyle(.primary)
                 }
                 .background {
                     RoundedRectangle(cornerRadius: PinkhaRadius.page, style: .continuous)

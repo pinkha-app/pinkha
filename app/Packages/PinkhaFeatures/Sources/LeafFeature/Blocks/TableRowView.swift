@@ -63,7 +63,7 @@ struct TableRowView: View {
     // MARK: The grid
 
     private var grid: some View {
-        let font = typography.resolvedFont(theme: theme, size: UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale)
+        let font = typography.resolvedFont(theme: theme, size: UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale)
         let widths = columnWidths.widths(of: table, font: font, page: pageWidth)
         return ScrollViewReader { scroll in
             ScrollView(.horizontal) {
@@ -236,7 +236,7 @@ struct TableRowView: View {
 
     private func toolLabel(_ title: LocalizedStringKey, symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .font(.body.weight(.semibold))
+            .font(.pinkha(.body).weight(.semibold))
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .background(Color.secondary.opacity(0.16), in: Capsule())

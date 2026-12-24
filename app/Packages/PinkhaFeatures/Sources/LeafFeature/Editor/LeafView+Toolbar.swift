@@ -402,13 +402,13 @@ public extension LeafView {
                 ForEach(Array(path.enumerated()), id: \.element.id) { idx, meta in
                     if idx > 0 {
                         Image(systemName: "chevron.right")
-                            .font(.caption2)
+                            .font(.pinkha(.caption2))
                             .foregroundStyle(.tertiary)
                     }
                     let isLast = idx == path.count - 1
                     let titleText = Text(meta.titlePlain.isEmpty
                                           ? "Untitled" : meta.titlePlain)
-                        .font(.subheadline.weight(isLast ? .semibold : .regular))
+                        .font(.pinkha(.subheadline).weight(isLast ? .semibold : .regular))
                         .foregroundStyle(isLast ? .primary : .secondary)
                     if isLast {
                         // Current doc — non-tappable, just shows
@@ -448,7 +448,7 @@ public extension LeafView {
                         Text(vm.title)
                     }
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.pinkha(.subheadline).weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 16)

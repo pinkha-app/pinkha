@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaCore
 import PinkhaFFI
 
 // ── Raw Markdown block ───────────────────────────────────────────────────────
@@ -23,11 +24,11 @@ struct RawBlockRowView: View {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
                     .accessibilityHidden(true)
             }
-            .font(.subheadline.weight(.semibold))
+            .font(.pinkha(.subheadline).weight(.semibold))
             .foregroundStyle(ink)
 
             Text(verbatim: markdown)
-                .font(.system(size: UIFont.preferredFont(forTextStyle: .body).pointSize * fontScale, design: .monospaced))
+                .font(.system(size: UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale, design: .monospaced))
                 .foregroundStyle(ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -61,7 +62,7 @@ struct UnknownBlockRowView: View {
                 Text("This block needs a newer version of Pinkha.")
             }
         }
-        .font(.body)
+        .font(.pinkha(.body))
         .foregroundStyle(.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
