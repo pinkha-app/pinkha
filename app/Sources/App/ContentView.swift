@@ -90,6 +90,8 @@ struct ContentView: View {
     @ViewBuilder
     private var tabsChrome: some View {
         rootTabs
+            // iPad and Mac: a sidebar in place of the tab bar.
+            .modifier(SidebarOnWideScreens())
             // A new library, a new tree: nothing pushed in one library (a
             // leaf, a shelf) survives into the other, whose ids differ.
             .id(store.connectionID)
@@ -211,6 +213,9 @@ struct ContentView: View {
             .onChange(of: store.loadGeneration, initial: true) { recents.reload(from: store.api) }
             .environment(store)
             .environment(publishing)
+            // What the menu bar acts on (`PinkhaCommands`).
+            .focusedSceneValue(\.composer, composer)
+            .focusedSceneValue(\.offersClassicLibraryTools, !store.isVaultMode)
             // Reservations an interrupted publish left without content.
             .task { publishing.sweepAbandonedReservations() }
             .simultaneousGesture(swipeUpGesture)
@@ -422,6 +427,8 @@ struct ContentView: View {
     /// home (inside a shelf / leaf / book). Always true when the user
     /// has opted out.
     private var shouldShowAccessory: Bool {
+        // The Mac has these buttons in its toolbar (`macCreationToolbar`).
+        guard UIDevice.current.userInterfaceIdiom != .mac else { return false }
         // The group bar is there, and its `+`.
         guard composer.selectedTab != .recents else { return false }
         guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
@@ -502,6 +509,8 @@ struct ContentView: View {
         // The cards are already what the switcher shows, and a finger near
         // the bottom there scrolls them or carries one.
         guard composer.selectedTab != .recents else { return false }
+        // A mouse drag is no swipe; the Mac opens the switcher from its menu.
+        guard UIDevice.current.userInterfaceIdiom != .mac else { return false }
         // `UIScreen.main` is deprecated since iOS 16 — read the active
         // window scene's screen instead. Falls back to 0 (gesture never
         // qualifies) if no scene is foreground, which is the safer
@@ -551,6 +560,25 @@ struct ContentView: View {
     }
 }
 
+// ── Wide screens ─────────────────────────────────────────────────────────────
+
+/// The tab bar becomes a sidebar on an iPad and on the Mac, and folds back
+/// into a tab bar when an iPad window narrows. The iPhone keeps its tab bar
+/// exactly as it was: the style is not even applied there, so its detached
+/// search bubble and bottom accessory cannot change.
+///
+/// The idiom never changes while the app runs, so the branch below is taken
+/// once and never swapped — swapping it would rebuild the whole tab tree.
+private struct SidebarOnWideScreens: ViewModifier {
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            content
+        } else {
+            content.tabViewStyle(.sidebarAdaptable)
+        }
+    }
+}
+
 // ── Sheet stack ──────────────────────────────────────────────────────────────
 
 /// Bundles every modal presentation (create-doc sheet, trash, full-screen
@@ -567,6 +595,12 @@ private struct ContentSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $composer.showingCreateLeaf) { createDocSheet }
+            // From the Library's gear and from ⌘, in any section. The store
+            // is injected explicitly, as for Backup below.
+            .sheet(isPresented: $composer.showingSettings) {
+                SettingsView(renderingSheet: AnyView(DefaultRenderingSheet().environment(store)))
+                    .environment(store)
+            }
             .sheet(isPresented: $composer.showingTrash) {
                 TrashView().environment(store)
             }

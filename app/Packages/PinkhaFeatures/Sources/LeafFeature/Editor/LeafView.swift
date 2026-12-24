@@ -534,6 +534,7 @@ public struct LeafView: View {
     var blockList: some View {
         List { documentRows }
             .modifier(LeafBlockListStyle())
+            .modifier(ReadableColumn())
             .modifier(BlockReorderContainerModifier(
                 isEnabled: !vm.locked, onLift: lift, onDrop: drop, onEnd: endDrag))
     }
@@ -681,6 +682,7 @@ public struct LeafView: View {
         // « Lock a leaf when leaving it » can lock it from the background,
         // with blocks still selected: their actions must not outlive it.
         .onChange(of: vm.locked) { _, locked in if locked, isSelecting { leaveSelection() } }
+        .macCreationToolbar()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // iOS 26 Liquid Glass : the toolbar background uses an adaptive
@@ -689,6 +691,7 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
+        .modifier(MacCoverUnderBar(hasCover: vm.cover != nil))
         .toolbar {
             if readerMode.isActive { readerToolbar }
             else if isSelecting { selectionToolbar }

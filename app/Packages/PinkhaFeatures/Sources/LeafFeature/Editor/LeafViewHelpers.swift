@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaDesignSystem
 import PinkhaRichText
 import PinkhaCore
 
@@ -37,7 +38,7 @@ public struct AddBlockButton: View {
                 Text("New block")
             }
             .font(.subheadline)
-            .foregroundStyle(.tertiary)
+            .pinkhaQuiet(.tertiary)
             .padding(.vertical, 12)
         }
         .buttonStyle(.plain)

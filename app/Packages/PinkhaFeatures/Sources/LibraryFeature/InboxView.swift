@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaComposer
 import PinkhaCore
 
 // ── Tab: Inbox ────────────────────────────────────────────────────────────────
@@ -25,6 +26,7 @@ public struct InboxView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .macCreationToolbar()
             .navigationTitle("Inbox")
             .navigationBarTitleDisplayMode(.large)
         }

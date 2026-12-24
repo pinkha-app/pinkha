@@ -1,0 +1,91 @@
+import SwiftUI
+import PinkhaComposer
+
+// The menu bar on the Mac, and the ⌘-hold overlay on an iPad with a keyboard.
+// An iPhone shows neither, so nothing here reaches it.
+
+extension FocusedValues {
+    /// The composer of the window in front: the menus act on that window.
+    @Entry var composer: Composer?
+    /// False on a vault, where Rust refuses the classic library's imports.
+    @Entry var offersClassicLibraryTools: Bool?
+}
+
+struct PinkhaCommands: Commands {
+    @FocusedValue(\.composer) private var composer
+    @FocusedValue(\.offersClassicLibraryTools) private var offersClassicLibraryTools
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { composer?.showingSettings = true }
+                .keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("New Leaf") { composer?.openNewLeaf() }
+                .keyboardShortcut("n")
+            Button("New Book") { composer?.openNewBook() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Shelf") { composer?.openNewShelf() }
+                .keyboardShortcut("n", modifiers: [.command, .option])
+        }
+        CommandGroup(after: .newItem) {
+            if offersClassicLibraryTools == true {
+                Menu("Import From") {
+                    Button("Notion…") { composer?.showingNotionImport = true }
+                    Button("Bear…") { composer?.showingBearImport = true }
+                    Button("Craft TextBundle…") { composer?.showingCraftTextBundleImport = true }
+                    Button("Craft Database…") { composer?.showingCraftCombinedImport = true }
+                }
+            }
+            Divider()
+            Button("Backup…") { composer?.showingBackup = true }
+            Button("Compost") { composer?.showingTrash = true }
+                .keyboardShortcut(.delete, modifiers: [.command, .shift])
+        }
+        SidebarCommands()
+        CommandMenu("Go") {
+            ForEach(Section.allCases, id: \.self) { section in
+                Button(section.title) { composer?.selectedTab = section.tab }
+                    .keyboardShortcut(section.key)
+            }
+            Divider()
+            Button("Find") { composer?.selectedTab = .search }
+                .keyboardShortcut("f")
+        }
+    }
+
+    /// The five sections, in the sidebar's order: ⌘1 is the top one.
+    enum Section: CaseIterable {
+        case library, books, recents, inbox, search
+
+        var tab: Composer.TabKind {
+            switch self {
+            case .library: .leaves
+            case .books: .books
+            case .recents: .recents
+            case .inbox: .inbox
+            case .search: .search
+            }
+        }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .library: "Library"
+            case .books: "Books"
+            case .recents: "Recents"
+            case .inbox: "Inbox"
+            case .search: "Search"
+            }
+        }
+
+        var key: KeyEquivalent {
+            switch self {
+            case .library: "1"
+            case .books: "2"
+            case .recents: "3"
+            case .inbox: "4"
+            case .search: "5"
+            }
+        }
+    }
+}

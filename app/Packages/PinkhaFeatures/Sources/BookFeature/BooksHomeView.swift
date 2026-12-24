@@ -1,4 +1,5 @@
 import SwiftUI
+import PinkhaComposer
 import PinkhaFFI
 import PinkhaCore
 import PinkhaDesignSystem
@@ -87,6 +88,7 @@ public struct BooksHomeView: View {
                     }
                 }
             .listStyle(.insetGrouped)
+            .macCreationToolbar()
             .navigationTitle("Books")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

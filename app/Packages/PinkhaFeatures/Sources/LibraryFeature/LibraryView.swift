@@ -21,7 +21,6 @@ public struct LibraryView: View {
     @Environment(Composer.self) var composer
     @Environment(AppSettings.self) var settings
     @Environment(TabManager.self) var tabManager
-    @State private var showingSettings = false
     /// Programmatic navigation stack so a freshly-created leaf can be
     /// pushed onto the editor right after the create sheet dismisses
     /// — driven by `composer.pendingOpenLeaf`. Must stay `@State` here :
@@ -299,7 +298,7 @@ public struct LibraryView: View {
                 DeleteSelectionButton(selection: selection) { showingBulkDeleteConfirm = true }
             } else {
                 Button {
-                    showingSettings = true
+                    composer.showingSettings = true
                 } label: {
                     Image(systemName: "gear")
                 }
@@ -334,6 +333,7 @@ public struct LibraryView: View {
             listContent
         }
         .listStyle(.insetGrouped)
+        .pinkhaMacListText()
         // Re-tint the List with the accent so the edit-mode
         // selection circles stay readable. Without this they'd
         // inherit the `.tint(.primary)` set just before the rename
@@ -345,14 +345,9 @@ public struct LibraryView: View {
         .databaseDeleteDialog(pending: $pendingBookDeletion, store: store)
         .shelfDeleteDialog(pending: $pendingShelfDeletion, store: store)
         .toolbar { toolbarContent }
-        // Le store est injecté EXPLICITEMENT : une feuille iOS 26 ne
-        // propage pas de façon fiable l'environnement de la vue qui la
-        // présente, et la section de sauvegarde a besoin de l'API pour
-        // écrire l'archive. Sans cette ligne le bouton reste grisé.
-        .sheet(isPresented: $showingSettings) {
-            SettingsView(renderingSheet: AnyView(DefaultRenderingSheet().environment(store)))
-                .environment(store)
-        }
+        // Settings is presented by ContentView (`composer.showingSettings`),
+        // so that ⌘, opens it from any section.
+        //
         // Ouverture déterministe pour les tests UI : atteindre les réglages
         // demanderait sinon de traverser un menu déroulant, notoirement
         // instable sur simulateur.
@@ -362,7 +357,7 @@ public struct LibraryView: View {
         // tour de boucle neuf, une fois la vue posée.
         .task {
             if ProcessInfo.processInfo.arguments.contains("--ui-test-settings") {
-                showingSettings = true
+                composer.showingSettings = true
             }
         }
         // Surfaced from the "Add to a book" long-press menu on leaf
@@ -375,25 +370,66 @@ public struct LibraryView: View {
         }
         .deleteSelectionDialog(isPresented: $showingBulkDeleteConfirm, count: selection.ids.count,
                                delete: deleteSelected)
-        // Single typed destination for both leaves and shelves so
-        // every drill-in goes through `path` — previously shelves
-        // were closure-pushed, which broke the swipe-back from a
-        // leaf created inside a shelf (the system would rebuild the
-        // stack to honour the path and drop the closure-pushed
-        // shelf). Switch on the case to pick the right destination.
-        .navigationDestination(for: LibraryRoute.self) { route in
-            switch route {
-            case .leaf(let leafId):
-                if let api = store.api {
-                    // Home, recents, shelves, deep links and the tab
-                    // switcher all land here: a leaf of a book pages.
-                    OpenedLeaf(leafId: leafId, api: api, onDisappear: store.load)
-                        .navigationTransition(.zoom(sourceID: leafId, in: docZoom))
-                }
-            case .shelf(let shelfId):
-                if let shelf = store.listShelves().first(where: { $0.id == shelfId }) {
-                    ShelfView(store: store, shelf: shelf)
-                        .navigationTransition(.zoom(sourceID: shelfId, in: docZoom))
+    }
+
+    /// Single typed destination for both leaves and shelves so
+    /// every drill-in goes through `path` — previously shelves
+    /// were closure-pushed, which broke the swipe-back from a
+    /// leaf created inside a shelf (the system would rebuild the
+    /// stack to honour the path and drop the closure-pushed
+    /// shelf). Switch on the case to pick the right destination.
+    @ViewBuilder
+    private func destination(for route: LibraryRoute) -> some View {
+        switch route {
+        case .leaf(let leafId):
+            if let api = store.api {
+                // Home, recents, shelves, deep links and the tab
+                // switcher all land here: a leaf of a book pages.
+                OpenedLeaf(leafId: leafId, api: api, onDisappear: store.load)
+                    .navigationTransition(.zoom(sourceID: leafId, in: docZoom))
+            }
+        case .shelf(let shelfId):
+            if let shelf = store.listShelves().first(where: { $0.id == shelfId }) {
+                ShelfView(store: store, shelf: shelf)
+                    .navigationTransition(.zoom(sourceID: shelfId, in: docZoom))
+            }
+        }
+    }
+
+    /// iPhone: one stack, as before. iPad and Mac: the list beside what it
+    /// opened (`NavigationSplitView`). A link in the list sets the detail
+    /// column's stack; a link inside the detail pushes onto it — so `path`
+    /// keeps meaning « what is open », and everything that writes it
+    /// (`pendingOpenLeaf`, the switcher, the breadcrumbs) works unchanged.
+    /// A narrow iPad window folds the two columns back into one stack.
+    ///
+    /// The idiom never changes while the app runs: this branch is taken once.
+    @ViewBuilder
+    private var navigationRoot: some View {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            NavigationStack(path: $path) {
+                stackContent
+                    .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
+            }
+        } else {
+            NavigationSplitView {
+                stackContent
+                    .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
+            } detail: {
+                NavigationStack(path: $path) {
+                    // The creation buttons go over the wide column, where
+                    // they have room; the pages it opens carry their own.
+                    LibraryDetailPlaceholder()
+                        .macCreationToolbar()
+                        .navigationDestination(for: LibraryRoute.self) { route in
+                            destination(for: route)
+                                // On the Mac the list stays beside the page:
+                                // a « back » to the empty placeholder means
+                                // nothing. Deeper pages keep theirs. A narrow
+                                // iPad folds into one stack and needs it.
+                                .navigationBarBackButtonHidden(
+                                    UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
+                        }
                 }
             }
         }
@@ -413,9 +449,7 @@ public struct LibraryView: View {
     }
 
     public var body: some View {
-        NavigationStack(path: $path) {
-            stackContent
-        }
+        navigationRoot
         .task(id: path) { await dropRepeats() }
         .onChange(of: composer.pendingOpenLeaf) { _, newValue in
             // Wait for the create sheet to finish dismissing before

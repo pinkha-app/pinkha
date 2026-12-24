@@ -24,6 +24,8 @@ public final class Composer {
     public var showingTrash = false
     /// Whether the Backup view (export, snapshots, restore) is on screen.
     public var showingBackup = false
+    /// App settings. Here and not in the Library, so ⌘, opens it from any section.
+    public var showingSettings = false
     /// Whether the Duplicates view (copies left by old Notion re-imports,
     /// PRO-236) is on screen.
     public var showingDuplicates = false
