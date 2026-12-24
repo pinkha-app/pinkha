@@ -541,6 +541,93 @@ interface MigrationProgressListener {
     void on_progress(MigrationStepFfi step, u32 done, u32 total);
 };
 
+// ── Recents tab ───────────────────────────────────────────────────────────────
+
+/// Every group of the Recents tab, main group first.
+dictionary RecentsFfi {
+    sequence<RecentGroupFfi> groups;
+    string current_group_id;
+};
+
+/// The main group has an empty name: the app shows a translated one.
+dictionary RecentGroupFfi {
+    string id;
+    string name;
+    boolean is_main;
+    sequence<RecentCardFfi> cards;
+    string? active_card_id;
+};
+
+/// A leaf kept open. `is_pinned` is the card's own pin, not the leaf's.
+/// `place_stamp` changes when the place in the leaf does.
+dictionary RecentCardFfi {
+    string id;
+    LeafMetaFfi leaf;
+    boolean is_pinned;
+    string opened_at;
+    string place_stamp;
+};
+
+/// What stands at the top of the visible area: a block (null above the first
+/// one), and how far into its line, or into its height when it has no text.
+dictionary ReadingPlaceFfi {
+    BlockPlaceFfi? block;
+    double shift;
+};
+
+/// `character` counts Unicode scalar values; `quote` is the text from it on,
+/// `nearby` the blocks around, nearest first.
+dictionary BlockPlaceFfi {
+    string id;
+    u32 index;
+    u32? character;
+    string quote;
+    sequence<string> nearby;
+};
+
+/// A place found again in the leaf as it is now.
+dictionary ResolvedPlaceFfi {
+    string? block_id;
+    u32? character;
+    double shift;
+};
+
+/// The card that carries the leaf on screen, and where to open it.
+dictionary RecentReadingFfi {
+    string card_id;
+    ResolvedPlaceFfi? place;
+};
+
+/// What a card shows without a kept picture: a Leaf with only the blocks
+/// around the place.
+dictionary RecentPageFfi {
+    string leaf_json;
+    ResolvedPlaceFfi? place;
+};
+
+enum RecentOrderFfi { "Book", "LastOpened" };
+
+/// A change to the current group, or to a selection taken in every group.
+[Enum]
+interface RecentChangeFfi {
+    Activate(string card_id);
+    Close(string card_id);
+    CloseSelection(sequence<string> card_ids);
+    CloseOthers(string card_id);
+    CloseAll();
+    SetPinned(sequence<string> card_ids, boolean pinned);
+    Move(string card_id, u32 destination);
+    MoveToGroup(sequence<string> card_ids, string group_id);
+    MoveToNewGroup(sequence<string> card_ids, string name, boolean opens);
+    DuplicateToGroup(sequence<string> card_ids, string group_id);
+    DuplicateToNewGroup(sequence<string> card_ids, string name);
+    AddGroup(string name);
+    SelectGroup(string group_id);
+    RenameGroup(string group_id, string name);
+    MoveGroups(sequence<u32> from, u32 destination);
+    DeleteGroup(string group_id);
+};
+
 // ── Main facade ───────────────────────────────────────────────────────────────
 
 interface PinkhaApi {
@@ -555,6 +642,57 @@ interface PinkhaApi {
     /// classic library is not opened.
     [Name=open_vault, Throws=PinkhaError]
     constructor(VaultFiles files, string index_path, string cache_dir);
+
+    // ── Recents tab ────────────────────────────────────────
+
+    /// Opens the file the Recents tab is kept in, or makes it: one per
+    /// library, outside the library's own database and outside a vault.
+    [Throws=PinkhaError]
+    void open_recents(string path);
+
+    /// Every group and card. A leaf in the compost has no card here until
+    /// it is restored.
+    [Throws=PinkhaError]
+    RecentsFfi recents();
+
+    /// A leaf is opened: the current group gets a card for it, or activates
+    /// the one it has.
+    [Throws=PinkhaError]
+    RecentReadingFfi open_recent(string leaf_id);
+
+    /// The page turned: the card that carried the previous leaf follows.
+    [Throws=PinkhaError]
+    RecentReadingFfi follow_recent(string card_id, string leaf_id);
+
+    /// Where `follow_recent` would open the leaf. Changes nothing: a page
+    /// being curled shows it before the reader has decided.
+    [Throws=PinkhaError]
+    ResolvedPlaceFfi? glimpse_recent(string card_id, string leaf_id);
+
+    /// A page opened earlier is on screen again. The card that carries it,
+    /// or null when the current group reads another leaf.
+    [Throws=PinkhaError]
+    string? resume_recent(string card_id, string leaf_id);
+
+    /// Notes where the reader is in a leaf; null at its top.
+    [Throws=PinkhaError]
+    void save_recent_place(string card_id, string leaf_id, ReadingPlaceFfi? place);
+
+    /// The part of its leaf a card shows, from where the reader left it.
+    [Throws=PinkhaError]
+    RecentPageFfi recent_page(string card_id);
+
+    /// Makes one change, and returns the tab as it is after.
+    [Throws=PinkhaError]
+    RecentsFfi change_recents(RecentChangeFfi change);
+
+    /// Sorts the current group once.
+    [Throws=PinkhaError]
+    RecentsFfi sort_recents(RecentOrderFfi order);
+
+    /// The cards of every group whose title holds `query`.
+    [Throws=PinkhaError]
+    sequence<string> find_recents(string query);
 
     // ── Vault (PHASE-2-VAULT-APP) ──────────────────────────
 

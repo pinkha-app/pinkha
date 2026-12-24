@@ -255,7 +255,7 @@ public struct LibraryView: View {
         pinnedSection
 
         if !store.listShelves().isEmpty {
-            ShelvesSectionView(store: store) { shelf in
+            ShelvesSectionView(store: store, isSelecting: selection.isActive) { shelf in
                 pendingShelfDeletion = shelf
             }
         }
@@ -399,10 +399,24 @@ public struct LibraryView: View {
         }
     }
 
+    /// Takes off the page a double tap pushed twice, once both are in.
+    ///
+    /// Refusing it in the path's binding was not enough: the path then stays
+    /// what it was, SwiftUI sees no change, and its stack keeps both pages.
+    private func dropRepeats() async {
+        guard path != path.withoutRepeats else { return }
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        var unseen = Transaction()
+        unseen.disablesAnimations = true
+        withTransaction(unseen) { path = path.withoutRepeats }
+    }
+
     public var body: some View {
         NavigationStack(path: $path) {
             stackContent
         }
+        .task(id: path) { await dropRepeats() }
         .onChange(of: composer.pendingOpenLeaf) { _, newValue in
             // Wait for the create sheet to finish dismissing before
             // pushing, otherwise SwiftUI can race the path update

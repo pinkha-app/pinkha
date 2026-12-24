@@ -535,6 +535,22 @@ fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
+    typealias FfiType = Double
+    typealias SwiftType = Double
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Double {
+        return try lift(readDouble(&buf))
+    }
+
+    public static func write(_ value: Double, into buf: inout [UInt8]) {
+        writeDouble(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -1238,6 +1254,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func cancelImport() 
     
     /**
+     * Makes one change, and returns the tab as it is after.
+     */
+    func changeRecents(change: RecentChangeFfi) throws  -> RecentsFfi
+    
+    /**
      * Returns a column aggregate as JSON.
      */
     func columnAggregateBookJson(bookId: String, propertyId: String, aggregateJson: String) throws  -> String
@@ -1375,6 +1396,16 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func findDuplicates() throws  -> DuplicateReportFfi
     
     /**
+     * The cards of every group whose title holds `query`.
+     */
+    func findRecents(query: String) throws  -> [String]
+    
+    /**
+     * The page turned: the card that carried the previous leaf follows.
+     */
+    func followRecent(cardId: String, leafId: String) throws  -> RecentReadingFfi
+    
+    /**
      * Returns the full book serialized as JSON (with entries and views).
      */
     func getBookJson(id: String) throws  -> String
@@ -1390,6 +1421,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func getLeafMeta(id: String) throws  -> LeafMetaFfi
     
     func getShelf(id: String) throws  -> ShelfMetaFfi
+    
+    /**
+     * Where `follow_recent` would open the leaf. Changes nothing: a page
+     * being curled shows it before the reader has decided.
+     */
+    func glimpseRecent(cardId: String, leafId: String) throws  -> ResolvedPlaceFfi?
     
     /**
      * Returns the grouped entries as JSON.
@@ -1658,6 +1695,18 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func ontVerseWebUrl(reference: String) throws  -> String
     
     /**
+     * A leaf is opened: the current group gets a card for it, or activates
+     * the one it has.
+     */
+    func openRecent(leafId: String) throws  -> RecentReadingFfi
+    
+    /**
+     * Opens the file the Recents tab is kept in, or makes it: one per
+     * library, outside the library's own database and outside a vault.
+     */
+    func openRecents(path: String) throws 
+    
+    /**
      * The Library's items in the order `key` gives, ids first first: the
      * Books tab's rule, ties included (creation instant, manual order, id,
      * in the sort's direction).
@@ -1715,6 +1764,17 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Reads the whole vault again into a fresh index.
      */
     func rebuildVaultIndex() throws 
+    
+    /**
+     * The part of its leaf a card shows, from where the reader left it.
+     */
+    func recentPage(cardId: String) throws  -> RecentPageFfi
+    
+    /**
+     * Every group and card. A leaf in the compost has no card here until
+     * it is restored.
+     */
+    func recents() throws  -> RecentsFfi
     
     /**
      * Refreshes the leaf's verse blocks; JSON `[{block_id, content}]` of
@@ -1819,6 +1879,17 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * (`…-before-restore`), so the restore can be undone.
      */
     func restoreVaultMissing(sourcePath: String, safetyDir: String) throws  -> VaultRestoreOutcomeFfi
+    
+    /**
+     * A page opened earlier is on screen again. The card that carries it,
+     * or null when the current group reads another leaf.
+     */
+    func resumeRecent(cardId: String, leafId: String) throws  -> String?
+    
+    /**
+     * Notes where the reader is in a leaf; null at its top.
+     */
+    func saveRecentPlace(cardId: String, leafId: String, place: ReadingPlaceFfi?) throws 
     
     /**
      * Returns the entries matching the search query as JSON.
@@ -1948,6 +2019,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * cancelled read abandons it: no file, no rotation.
      */
     func snapshotVault(dir: String, keep: UInt32) throws  -> String
+    
+    /**
+     * Sorts the current group once.
+     */
+    func sortRecents(order: RecentOrderFfi) throws  -> RecentsFfi
     
     /**
      * Runs every search axis in one call (titles, block content with
@@ -2326,6 +2402,19 @@ open func cancelImport()  {try! rustCall() {
 }
     
     /**
+     * Makes one change, and returns the tab as it is after.
+     */
+open func changeRecents(change: RecentChangeFfi)throws  -> RecentsFfi  {
+    return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_change_recents(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRecentChangeFfi_lower(change),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns a column aggregate as JSON.
      */
 open func columnAggregateBookJson(bookId: String, propertyId: String, aggregateJson: String)throws  -> String  {
@@ -2694,6 +2783,33 @@ open func findDuplicates()throws  -> DuplicateReportFfi  {
 }
     
     /**
+     * The cards of every group whose title holds `query`.
+     */
+open func findRecents(query: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_find_recents(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The page turned: the card that carried the previous leaf follows.
+     */
+open func followRecent(cardId: String, leafId: String)throws  -> RecentReadingFfi  {
+    return try  FfiConverterTypeRecentReadingFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_follow_recent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cardId),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the full book serialized as JSON (with entries and views).
      */
 open func getBookJson(id: String)throws  -> String  {
@@ -2738,6 +2854,21 @@ open func getShelf(id: String)throws  -> ShelfMetaFfi  {
     uniffi_pinkha_fn_method_pinkhaapi_get_shelf(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Where `follow_recent` would open the leaf. Changes nothing: a page
+     * being curled shows it before the reader has decided.
+     */
+open func glimpseRecent(cardId: String, leafId: String)throws  -> ResolvedPlaceFfi?  {
+    return try  FfiConverterOptionTypeResolvedPlaceFfi.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_glimpse_recent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cardId),
+        FfiConverterString.lower(leafId),uniffiCallStatus
     )
 })
 }
@@ -3424,6 +3555,33 @@ open func ontVerseWebUrl(reference: String)throws  -> String  {
 }
     
     /**
+     * A leaf is opened: the current group gets a card for it, or activates
+     * the one it has.
+     */
+open func openRecent(leafId: String)throws  -> RecentReadingFfi  {
+    return try  FfiConverterTypeRecentReadingFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_open_recent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Opens the file the Recents tab is kept in, or makes it: one per
+     * library, outside the library's own database and outside a vault.
+     */
+open func openRecents(path: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_open_recents(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * The Library's items in the order `key` gives, ids first first: the
      * Books tab's rule, ties included (creation instant, manual order, id,
      * in the sort's direction).
@@ -3570,6 +3728,32 @@ open func rebuildVaultIndex()throws   {try rustCallWithError(FfiConverterTypePin
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * The part of its leaf a card shows, from where the reader left it.
+     */
+open func recentPage(cardId: String)throws  -> RecentPageFfi  {
+    return try  FfiConverterTypeRecentPageFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_recent_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cardId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Every group and card. A leaf in the compost has no card here until
+     * it is restored.
+     */
+open func recents()throws  -> RecentsFfi  {
+    return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_recents(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -3840,6 +4024,35 @@ open func restoreVaultMissing(sourcePath: String, safetyDir: String)throws  -> V
         FfiConverterString.lower(safetyDir),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * A page opened earlier is on screen again. The card that carries it,
+     * or null when the current group reads another leaf.
+     */
+open func resumeRecent(cardId: String, leafId: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_resume_recent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cardId),
+        FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Notes where the reader is in a leaf; null at its top.
+     */
+open func saveRecentPlace(cardId: String, leafId: String, place: ReadingPlaceFfi?)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_save_recent_place(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cardId),
+        FfiConverterString.lower(leafId),
+        FfiConverterOptionTypeReadingPlaceFfi.lower(place),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -4143,6 +4356,19 @@ open func snapshotVault(dir: String, keep: UInt32)throws  -> String  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(dir),
         FfiConverterUInt32.lower(keep),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sorts the current group once.
+     */
+open func sortRecents(order: RecentOrderFfi)throws  -> RecentsFfi  {
+    return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_sort_recents(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRecentOrderFfi_lower(order),uniffiCallStatus
     )
 })
 }
@@ -6090,6 +6316,76 @@ public func FfiConverterTypeVaultFiles_lower(_ value: VaultFiles) -> UInt64 {
 }
 
 
+
+
+/**
+ * `character` counts Unicode scalar values; `quote` is the text from it on,
+ * `nearby` the blocks around, nearest first.
+ */
+public struct BlockPlaceFfi: Equatable, Hashable {
+    public var id: String
+    public var index: UInt32
+    public var character: UInt32?
+    public var quote: String
+    public var nearby: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, index: UInt32, character: UInt32?, quote: String, nearby: [String]) {
+        self.id = id
+        self.index = index
+        self.character = character
+        self.quote = quote
+        self.nearby = nearby
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BlockPlaceFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlockPlaceFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlockPlaceFfi {
+        return
+            try BlockPlaceFfi(
+                id: FfiConverterString.read(from: &buf), 
+                index: FfiConverterUInt32.read(from: &buf), 
+                character: FfiConverterOptionUInt32.read(from: &buf), 
+                quote: FfiConverterString.read(from: &buf), 
+                nearby: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BlockPlaceFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterOptionUInt32.write(value.character, into: &buf)
+        FfiConverterString.write(value.quote, into: &buf)
+        FfiConverterSequenceString.write(value.nearby, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockPlaceFfi_lift(_ buf: RustBuffer) throws -> BlockPlaceFfi {
+    return try FfiConverterTypeBlockPlaceFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockPlaceFfi_lower(_ value: BlockPlaceFfi) -> RustBuffer {
+    return FfiConverterTypeBlockPlaceFfi.lower(value)
+}
 
 
 /**
@@ -8588,6 +8884,375 @@ public func FfiConverterTypePublishOutcomeFfi_lower(_ value: PublishOutcomeFfi) 
 
 
 /**
+ * What stands at the top of the visible area: a block (null above the first
+ * one), and how far into its line, or into its height when it has no text.
+ */
+public struct ReadingPlaceFfi: Equatable, Hashable {
+    public var block: BlockPlaceFfi?
+    public var shift: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(block: BlockPlaceFfi?, shift: Double) {
+        self.block = block
+        self.shift = shift
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReadingPlaceFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReadingPlaceFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReadingPlaceFfi {
+        return
+            try ReadingPlaceFfi(
+                block: FfiConverterOptionTypeBlockPlaceFfi.read(from: &buf), 
+                shift: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReadingPlaceFfi, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeBlockPlaceFfi.write(value.block, into: &buf)
+        FfiConverterDouble.write(value.shift, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReadingPlaceFfi_lift(_ buf: RustBuffer) throws -> ReadingPlaceFfi {
+    return try FfiConverterTypeReadingPlaceFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReadingPlaceFfi_lower(_ value: ReadingPlaceFfi) -> RustBuffer {
+    return FfiConverterTypeReadingPlaceFfi.lower(value)
+}
+
+
+/**
+ * A leaf kept open. `is_pinned` is the card's own pin, not the leaf's.
+ * `place_stamp` changes when the place in the leaf does.
+ */
+public struct RecentCardFfi: Equatable, Hashable {
+    public var id: String
+    public var leaf: LeafMetaFfi
+    public var isPinned: Bool
+    public var openedAt: String
+    public var placeStamp: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, leaf: LeafMetaFfi, isPinned: Bool, openedAt: String, placeStamp: String) {
+        self.id = id
+        self.leaf = leaf
+        self.isPinned = isPinned
+        self.openedAt = openedAt
+        self.placeStamp = placeStamp
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecentCardFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentCardFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentCardFfi {
+        return
+            try RecentCardFfi(
+                id: FfiConverterString.read(from: &buf), 
+                leaf: FfiConverterTypeLeafMetaFfi.read(from: &buf), 
+                isPinned: FfiConverterBool.read(from: &buf), 
+                openedAt: FfiConverterString.read(from: &buf), 
+                placeStamp: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecentCardFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeLeafMetaFfi.write(value.leaf, into: &buf)
+        FfiConverterBool.write(value.isPinned, into: &buf)
+        FfiConverterString.write(value.openedAt, into: &buf)
+        FfiConverterString.write(value.placeStamp, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentCardFfi_lift(_ buf: RustBuffer) throws -> RecentCardFfi {
+    return try FfiConverterTypeRecentCardFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentCardFfi_lower(_ value: RecentCardFfi) -> RustBuffer {
+    return FfiConverterTypeRecentCardFfi.lower(value)
+}
+
+
+/**
+ * The main group has an empty name: the app shows a translated one.
+ */
+public struct RecentGroupFfi: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var isMain: Bool
+    public var cards: [RecentCardFfi]
+    public var activeCardId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, isMain: Bool, cards: [RecentCardFfi], activeCardId: String?) {
+        self.id = id
+        self.name = name
+        self.isMain = isMain
+        self.cards = cards
+        self.activeCardId = activeCardId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecentGroupFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentGroupFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentGroupFfi {
+        return
+            try RecentGroupFfi(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                isMain: FfiConverterBool.read(from: &buf), 
+                cards: FfiConverterSequenceTypeRecentCardFfi.read(from: &buf), 
+                activeCardId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecentGroupFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.isMain, into: &buf)
+        FfiConverterSequenceTypeRecentCardFfi.write(value.cards, into: &buf)
+        FfiConverterOptionString.write(value.activeCardId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentGroupFfi_lift(_ buf: RustBuffer) throws -> RecentGroupFfi {
+    return try FfiConverterTypeRecentGroupFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentGroupFfi_lower(_ value: RecentGroupFfi) -> RustBuffer {
+    return FfiConverterTypeRecentGroupFfi.lower(value)
+}
+
+
+/**
+ * What a card shows without a kept picture: a Leaf with only the blocks
+ * around the place.
+ */
+public struct RecentPageFfi: Equatable, Hashable {
+    public var leafJson: String
+    public var place: ResolvedPlaceFfi?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(leafJson: String, place: ResolvedPlaceFfi?) {
+        self.leafJson = leafJson
+        self.place = place
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecentPageFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentPageFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentPageFfi {
+        return
+            try RecentPageFfi(
+                leafJson: FfiConverterString.read(from: &buf), 
+                place: FfiConverterOptionTypeResolvedPlaceFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecentPageFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.leafJson, into: &buf)
+        FfiConverterOptionTypeResolvedPlaceFfi.write(value.place, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentPageFfi_lift(_ buf: RustBuffer) throws -> RecentPageFfi {
+    return try FfiConverterTypeRecentPageFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentPageFfi_lower(_ value: RecentPageFfi) -> RustBuffer {
+    return FfiConverterTypeRecentPageFfi.lower(value)
+}
+
+
+/**
+ * The card that carries the leaf on screen, and where to open it.
+ */
+public struct RecentReadingFfi: Equatable, Hashable {
+    public var cardId: String
+    public var place: ResolvedPlaceFfi?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(cardId: String, place: ResolvedPlaceFfi?) {
+        self.cardId = cardId
+        self.place = place
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecentReadingFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentReadingFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentReadingFfi {
+        return
+            try RecentReadingFfi(
+                cardId: FfiConverterString.read(from: &buf), 
+                place: FfiConverterOptionTypeResolvedPlaceFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecentReadingFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.cardId, into: &buf)
+        FfiConverterOptionTypeResolvedPlaceFfi.write(value.place, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentReadingFfi_lift(_ buf: RustBuffer) throws -> RecentReadingFfi {
+    return try FfiConverterTypeRecentReadingFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentReadingFfi_lower(_ value: RecentReadingFfi) -> RustBuffer {
+    return FfiConverterTypeRecentReadingFfi.lower(value)
+}
+
+
+/**
+ * Every group of the Recents tab, main group first.
+ */
+public struct RecentsFfi: Equatable, Hashable {
+    public var groups: [RecentGroupFfi]
+    public var currentGroupId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(groups: [RecentGroupFfi], currentGroupId: String) {
+        self.groups = groups
+        self.currentGroupId = currentGroupId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecentsFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentsFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentsFfi {
+        return
+            try RecentsFfi(
+                groups: FfiConverterSequenceTypeRecentGroupFfi.read(from: &buf), 
+                currentGroupId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecentsFfi, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeRecentGroupFfi.write(value.groups, into: &buf)
+        FfiConverterString.write(value.currentGroupId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsFfi_lift(_ buf: RustBuffer) throws -> RecentsFfi {
+    return try FfiConverterTypeRecentsFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsFfi_lower(_ value: RecentsFfi) -> RustBuffer {
+    return FfiConverterTypeRecentsFfi.lower(value)
+}
+
+
+/**
  * The pages that cite a changed leaf, republished.
  */
 public struct RepublishReportFfi: Equatable, Hashable {
@@ -8641,6 +9306,67 @@ public func FfiConverterTypeRepublishReportFfi_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeRepublishReportFfi_lower(_ value: RepublishReportFfi) -> RustBuffer {
     return FfiConverterTypeRepublishReportFfi.lower(value)
+}
+
+
+/**
+ * A place found again in the leaf as it is now.
+ */
+public struct ResolvedPlaceFfi: Equatable, Hashable {
+    public var blockId: String?
+    public var character: UInt32?
+    public var shift: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(blockId: String?, character: UInt32?, shift: Double) {
+        self.blockId = blockId
+        self.character = character
+        self.shift = shift
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ResolvedPlaceFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResolvedPlaceFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResolvedPlaceFfi {
+        return
+            try ResolvedPlaceFfi(
+                blockId: FfiConverterOptionString.read(from: &buf), 
+                character: FfiConverterOptionUInt32.read(from: &buf), 
+                shift: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ResolvedPlaceFfi, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.blockId, into: &buf)
+        FfiConverterOptionUInt32.write(value.character, into: &buf)
+        FfiConverterDouble.write(value.shift, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResolvedPlaceFfi_lift(_ buf: RustBuffer) throws -> ResolvedPlaceFfi {
+    return try FfiConverterTypeResolvedPlaceFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResolvedPlaceFfi_lower(_ value: ResolvedPlaceFfi) -> RustBuffer {
+    return FfiConverterTypeResolvedPlaceFfi.lower(value)
 }
 
 
@@ -10679,6 +11405,293 @@ public func FfiConverterTypePublishErrorCode_lower(_ value: PublishErrorCode) ->
 
 
 /**
+ * A change to the current group, or to a selection taken in every group.
+ */
+
+public enum RecentChangeFfi: Equatable, Hashable {
+    
+    case activate(cardId: String
+    )
+    case close(cardId: String
+    )
+    case closeSelection(cardIds: [String]
+    )
+    case closeOthers(cardId: String
+    )
+    case closeAll
+    case setPinned(cardIds: [String], pinned: Bool
+    )
+    case move(cardId: String, destination: UInt32
+    )
+    case moveToGroup(cardIds: [String], groupId: String
+    )
+    case moveToNewGroup(cardIds: [String], name: String, opens: Bool
+    )
+    case duplicateToGroup(cardIds: [String], groupId: String
+    )
+    case duplicateToNewGroup(cardIds: [String], name: String
+    )
+    case addGroup(name: String
+    )
+    case selectGroup(groupId: String
+    )
+    case renameGroup(groupId: String, name: String
+    )
+    case moveGroups(from: [UInt32], destination: UInt32
+    )
+    case deleteGroup(groupId: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension RecentChangeFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentChangeFfi: FfiConverterRustBuffer {
+    typealias SwiftType = RecentChangeFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentChangeFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .activate(cardId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .close(cardId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .closeSelection(cardIds: try FfiConverterSequenceString.read(from: &buf)
+        )
+        
+        case 4: return .closeOthers(cardId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .closeAll
+        
+        case 6: return .setPinned(cardIds: try FfiConverterSequenceString.read(from: &buf), pinned: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 7: return .move(cardId: try FfiConverterString.read(from: &buf), destination: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 8: return .moveToGroup(cardIds: try FfiConverterSequenceString.read(from: &buf), groupId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 9: return .moveToNewGroup(cardIds: try FfiConverterSequenceString.read(from: &buf), name: try FfiConverterString.read(from: &buf), opens: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 10: return .duplicateToGroup(cardIds: try FfiConverterSequenceString.read(from: &buf), groupId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 11: return .duplicateToNewGroup(cardIds: try FfiConverterSequenceString.read(from: &buf), name: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 12: return .addGroup(name: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 13: return .selectGroup(groupId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 14: return .renameGroup(groupId: try FfiConverterString.read(from: &buf), name: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 15: return .moveGroups(from: try FfiConverterSequenceUInt32.read(from: &buf), destination: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 16: return .deleteGroup(groupId: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RecentChangeFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .activate(cardId):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(cardId, into: &buf)
+            
+        
+        case let .close(cardId):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(cardId, into: &buf)
+            
+        
+        case let .closeSelection(cardIds):
+            writeInt(&buf, Int32(3))
+            FfiConverterSequenceString.write(cardIds, into: &buf)
+            
+        
+        case let .closeOthers(cardId):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(cardId, into: &buf)
+            
+        
+        case .closeAll:
+            writeInt(&buf, Int32(5))
+        
+        
+        case let .setPinned(cardIds,pinned):
+            writeInt(&buf, Int32(6))
+            FfiConverterSequenceString.write(cardIds, into: &buf)
+            FfiConverterBool.write(pinned, into: &buf)
+            
+        
+        case let .move(cardId,destination):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(cardId, into: &buf)
+            FfiConverterUInt32.write(destination, into: &buf)
+            
+        
+        case let .moveToGroup(cardIds,groupId):
+            writeInt(&buf, Int32(8))
+            FfiConverterSequenceString.write(cardIds, into: &buf)
+            FfiConverterString.write(groupId, into: &buf)
+            
+        
+        case let .moveToNewGroup(cardIds,name,opens):
+            writeInt(&buf, Int32(9))
+            FfiConverterSequenceString.write(cardIds, into: &buf)
+            FfiConverterString.write(name, into: &buf)
+            FfiConverterBool.write(opens, into: &buf)
+            
+        
+        case let .duplicateToGroup(cardIds,groupId):
+            writeInt(&buf, Int32(10))
+            FfiConverterSequenceString.write(cardIds, into: &buf)
+            FfiConverterString.write(groupId, into: &buf)
+            
+        
+        case let .duplicateToNewGroup(cardIds,name):
+            writeInt(&buf, Int32(11))
+            FfiConverterSequenceString.write(cardIds, into: &buf)
+            FfiConverterString.write(name, into: &buf)
+            
+        
+        case let .addGroup(name):
+            writeInt(&buf, Int32(12))
+            FfiConverterString.write(name, into: &buf)
+            
+        
+        case let .selectGroup(groupId):
+            writeInt(&buf, Int32(13))
+            FfiConverterString.write(groupId, into: &buf)
+            
+        
+        case let .renameGroup(groupId,name):
+            writeInt(&buf, Int32(14))
+            FfiConverterString.write(groupId, into: &buf)
+            FfiConverterString.write(name, into: &buf)
+            
+        
+        case let .moveGroups(from,destination):
+            writeInt(&buf, Int32(15))
+            FfiConverterSequenceUInt32.write(from, into: &buf)
+            FfiConverterUInt32.write(destination, into: &buf)
+            
+        
+        case let .deleteGroup(groupId):
+            writeInt(&buf, Int32(16))
+            FfiConverterString.write(groupId, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentChangeFfi_lift(_ buf: RustBuffer) throws -> RecentChangeFfi {
+    return try FfiConverterTypeRecentChangeFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentChangeFfi_lower(_ value: RecentChangeFfi) -> RustBuffer {
+    return FfiConverterTypeRecentChangeFfi.lower(value)
+}
+
+
+
+
+public enum RecentOrderFfi: Equatable, Hashable {
+    
+    case book
+    case lastOpened
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension RecentOrderFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentOrderFfi: FfiConverterRustBuffer {
+    typealias SwiftType = RecentOrderFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentOrderFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .book
+        
+        case 2: return .lastOpened
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RecentOrderFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .book:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .lastOpened:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentOrderFfi_lift(_ buf: RustBuffer) throws -> RecentOrderFfi {
+    return try FfiConverterTypeRecentOrderFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentOrderFfi_lower(_ value: RecentOrderFfi) -> RustBuffer {
+    return FfiConverterTypeRecentOrderFfi.lower(value)
+}
+
+
+
+/**
  * Whether a file's bytes are on this device (`ubiquitousItemDownloadingStatus`).
  */
 
@@ -11081,6 +12094,30 @@ public func FfiConverterTypeVaultLaunchVerdictFfi_lower(_ value: VaultLaunchVerd
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
     typealias SwiftType = Int32?
 
@@ -11225,6 +12262,30 @@ fileprivate struct FfiConverterOptionTypeMigrationProgressListener: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeBlockPlaceFfi: FfiConverterRustBuffer {
+    typealias SwiftType = BlockPlaceFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBlockPlaceFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBlockPlaceFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeBookCrossingFfi: FfiConverterRustBuffer {
     typealias SwiftType = BookCrossingFfi?
 
@@ -11313,6 +12374,54 @@ fileprivate struct FfiConverterOptionTypePublicationFfi: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePublicationFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeReadingPlaceFfi: FfiConverterRustBuffer {
+    typealias SwiftType = ReadingPlaceFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReadingPlaceFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReadingPlaceFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeResolvedPlaceFfi: FfiConverterRustBuffer {
+    typealias SwiftType = ResolvedPlaceFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeResolvedPlaceFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeResolvedPlaceFfi.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -11411,6 +12520,31 @@ fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
         case 1: return try FfiConverterSequenceString.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt32]
+
+    public static func write(_ value: [UInt32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterUInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
     }
 }
 
@@ -11867,6 +13001,56 @@ fileprivate struct FfiConverterSequenceTypePublicationFfi: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeRecentCardFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [RecentCardFfi]
+
+    public static func write(_ value: [RecentCardFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRecentCardFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RecentCardFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RecentCardFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRecentCardFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRecentGroupFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [RecentGroupFfi]
+
+    public static func write(_ value: [RecentGroupFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRecentGroupFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RecentGroupFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RecentGroupFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRecentGroupFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeShelfMetaFfi: FfiConverterRustBuffer {
     typealias SwiftType = [ShelfMetaFfi]
 
@@ -12091,6 +13275,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_cancel_import() != 54498) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_change_recents() != 39732) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_column_aggregate_book_json() != 5376) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12175,6 +13362,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates() != 54987) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_find_recents() != 62766) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_follow_recent() != 31337) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_get_book_json() != 33136) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12185,6 +13378,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_get_shelf() != 26827) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_glimpse_recent() != 41198) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_grouped_query_book_json() != 9171) {
@@ -12328,6 +13524,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_ont_verse_web_url() != 27161) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_open_recent() != 21004) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_open_recents() != 19646) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_order_library_items() != 40153) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12359,6 +13561,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_rebuild_vault_index() != 52026) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_recent_page() != 62568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_recents() != 8311) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_refresh_leaf_verses() != 38610) {
@@ -12419,6 +13627,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_restore_vault_missing() != 11991) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_resume_recent() != 5514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_save_recent_place() != 35838) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_search_book_entries_json() != 37409) {
@@ -12482,6 +13696,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_snapshot_vault() != 13115) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_sort_recents() != 3597) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_super_search() != 47711) {

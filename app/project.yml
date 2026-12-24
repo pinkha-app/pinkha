@@ -148,6 +148,8 @@ targets:
         product: ImportFeature
       - package: PinkhaFeatures
         product: SearchFeature
+      - package: PinkhaFeatures
+        product: RecentsFeature
       - package: Sentry
         product: Sentry
 

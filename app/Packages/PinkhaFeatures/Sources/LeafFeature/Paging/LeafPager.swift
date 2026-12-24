@@ -43,6 +43,7 @@ public struct LeafPager: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ReaderMode.self) private var readerMode
     @Environment(\.layoutDirection) private var outerLayoutDirection
+    @Environment(\.readingSession) private var readingSession
 
     /// The pages of the book the leaf was opened in. Past its ends the
     /// reader may be in another book: ask `position`, not this.
@@ -339,6 +340,7 @@ public struct LeafPager: View {
               let next = neighbour(forward: forward)
         else { return }
         inTransition = true
+        readingSession?.noteNow()
         curlOrigin = (origin, position)
         glimpse.isActive = true
         swapLive(to: tabManager.open(leafId: next.leafId, api: origin.api),
@@ -351,6 +353,7 @@ public struct LeafPager: View {
             // Only now has the first leaf been left: it could not say so
             // itself when the curl took it off the screen.
             if settings.locksLeafOnLeaving { curlOrigin?.leaf.lockOnLeaving() }
+            readingSession?.turned(to: position.leafId)
             curlOrigin = nil
             glimpse.isActive = false
             inTransition = false
