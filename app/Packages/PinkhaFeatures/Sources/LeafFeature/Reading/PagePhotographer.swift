@@ -12,6 +12,20 @@ extension PagePicture {
     private static let scale: CGFloat = 2
     /// What stays above the first line of a card.
     private static let breath: CGFloat = 10
+    /// The page a card shows away from the phone: an iPhone's. Taken at the
+    /// width of a Mac window, the text of a 165 pt card was unreadable (#630).
+    static let cardPageWidth: CGFloat = 390
+
+    /// The width a card's page is drawn at. On the phone, the screen's: the
+    /// card is the page as it was read.
+    static func width(onScreen screenWidth: CGFloat, idiom: UIUserInterfaceIdiom) -> CGFloat {
+        idiom == .phone ? screenWidth : cardPageWidth
+    }
+
+    @MainActor
+    public static func width(onScreen screenWidth: CGFloat) -> CGFloat {
+        width(onScreen: screenWidth, idiom: UIDevice.current.userInterfaceIdiom)
+    }
 
     /// The list as it stands, on its paper, without the bars over it.
     @MainActor
@@ -77,7 +91,7 @@ public final class PagePhotographer {
     /// Another call replaces what was left of this one.
     public func photograph(_ cards: [RecentCardFfi], in window: UIWindow, studio: Studio, after delay: Duration = .zero) {
         work?.cancel()
-        let look = studio.look(width: window.bounds.width)
+        let look = studio.look(width: PagePicture.width(onScreen: window.bounds.width))
         let stale = cards.filter { !pictures.isCurrent($0, look: look) && !failed.contains($0.id + $0.leaf.updatedAt) }
         guard !stale.isEmpty, let api = studio.store.api else { return }
         work = Task { [weak self] in
@@ -111,7 +125,9 @@ public final class PagePhotographer {
             .environment(studio.settings).environment(studio.store).environment(\.dynamicTypeSize, studio.textSize)
         let controller = UIHostingController(rootView: view)
         controller.overrideUserInterfaceStyle = look.isDark ? .dark : .light
-        controller.view.frame = window.bounds
+        // The reading place is found again in this list, at this width.
+        controller.view.frame = CGRect(
+            x: 0, y: 0, width: PagePicture.width(onScreen: window.bounds.width), height: window.bounds.height)
         controller.view.isUserInteractionEnabled = false
         controller.view.accessibilityElementsHidden = true
         // Where the bar would be: the text runs over the same room.
