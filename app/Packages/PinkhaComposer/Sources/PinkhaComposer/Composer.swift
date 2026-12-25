@@ -99,6 +99,10 @@ public final class Composer {
     /// the Library after closing all open leaves).
     public var selectedTab: TabKind = .leaves
 
+    /// The Mac's sidebar, ours rather than the system's (#636): folded by
+    /// its button and by View ▸ Hide Sidebar.
+    public var showsSidebar = true
+
     // NavigationStack path lives back in `LibraryView.@State` because
     // `NavigationStack(path: $model.path)` is buggy in iOS — it doesn't
     // visibly pop when the binding is mutated, while `@State` does.

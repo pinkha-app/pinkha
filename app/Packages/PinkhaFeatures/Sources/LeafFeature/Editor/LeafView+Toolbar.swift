@@ -220,7 +220,12 @@ public extension LeafView {
             Button { readerMode.exit() } label: {
                 // The bar draws its glass 8 pt wider than the item: 36 makes
                 // a circle of 44, and all of it answers to touch.
+                // The glyph has a width of its own: left to the text size, it
+                // would outgrow the circle, which does not follow it.
                 Image(systemName: "eyeglasses.slash")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 28)
                     .frame(width: 36, height: 36)
                     .contentShape(Circle().inset(by: -4))
                     .contentShape(.accessibility, Circle().inset(by: -4))

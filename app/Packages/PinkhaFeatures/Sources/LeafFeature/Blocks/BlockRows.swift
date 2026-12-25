@@ -875,12 +875,20 @@ enum HeadingFace {
     /// The leaf's own title, above every heading.
     static let title = 0
 
-    /// `body` is the size of the text around, the reader's own scale included.
-    /// The last level has it; each one above is a clear step larger. The step
-    /// shrinks as the text grows, or a title would no longer fit a phone.
-    static func size(level: Int, body: CGFloat) -> CGFloat {
-        let step = min(max(1.15 - (body - 17) * 0.0015, 1.1), 1.15)
-        return body * pow(step, CGFloat(6 - min(max(level, title), 6)))
+    /// The title at the reader's own scale of 1. It does not follow the system
+    /// text size, which would make a title fill the screen.
+    private static let titleSize: CGFloat = 32
+
+    /// The least each level grows over the next, for a body so large that it
+    /// would otherwise catch up with the title.
+    private static let smallestStep: CGFloat = 1.06
+
+    /// `body` is the size of the text around before `scale`, the reader's own.
+    /// The last level has the body's size, and the others climb to the title
+    /// in equal steps.
+    static func size(level: Int, body: CGFloat, scale: CGFloat) -> CGFloat {
+        let step = max(pow(titleSize / body, 1.0 / 6), smallestStep)
+        return body * scale * pow(step, CGFloat(6 - min(max(level, title), 6)))
     }
 
     static func weight(level: Int) -> UIFont.Weight { level < 4 ? .bold : .semibold }
@@ -906,8 +914,8 @@ private struct HeadingRowView: View {
     @Environment(\.readerTypography) private var typography
 
     private var uiFont: UIFont {
-        let body = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
-        let effectiveSize = HeadingFace.size(level: level, body: body)
+        let body = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize
+        let effectiveSize = HeadingFace.size(level: level, body: body, scale: fontScale)
         let baseWeight = HeadingFace.weight(level: level)
         // Headings stay bold/semibold regardless of the body's bold
         // toggle ; the toggle only nudges them when the user wants
