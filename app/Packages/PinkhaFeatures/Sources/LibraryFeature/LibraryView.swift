@@ -885,6 +885,10 @@ private struct MacListToggle: ViewModifier {
 
     private var isListHidden: Bool { visibility == .detailOnly }
 
+    // Typed: a bare ternary of literals may resolve to `String`, which no
+    // catalogue translates.
+    private var title: LocalizedStringKey { isListHidden ? "Show List" : "Hide List" }
+
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .mac {
             content
@@ -905,8 +909,8 @@ private struct MacListToggle: ViewModifier {
         Button {
             withAnimation { visibility = isListHidden ? .all : .detailOnly }
         } label: {
-            Label(isListHidden ? "Show List" : "Hide List", systemImage: "list.bullet")
+            Label(title, systemImage: "list.bullet")
         }
-        .help(isListHidden ? "Show List" : "Hide List")
+        .help(title)
     }
 }

@@ -46,7 +46,8 @@ struct PinkhaCommands: Commands {
         // The Mac's sidebar is ours (#636), the iPad's the system's.
         if UIDevice.current.userInterfaceIdiom == .mac {
             CommandGroup(replacing: .sidebar) {
-                Button(composer?.showsSidebar == false ? "Show Sidebar" : "Hide Sidebar") {
+                let title: LocalizedStringKey = composer?.showsSidebar == false ? "Show Sidebar" : "Hide Sidebar"
+                Button(title) {
                     composer?.showsSidebar.toggle()
                 }
                 .keyboardShortcut("s", modifiers: [.control, .command])

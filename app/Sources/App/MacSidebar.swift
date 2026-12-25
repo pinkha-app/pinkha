@@ -62,6 +62,12 @@ struct MacSidebar: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    // Typed: a bare ternary of literals may resolve to `String`, which no
+    // catalogue translates.
+    private var foldTitle: LocalizedStringKey {
+        composer.showsSidebar ? "Hide Sidebar" : "Show Sidebar"
+    }
+
     private var foldButton: some View {
         Button {
             composer.showsSidebar.toggle()
@@ -73,8 +79,8 @@ struct MacSidebar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(composer.showsSidebar ? "Hide Sidebar" : "Show Sidebar")
-        .accessibilityLabel(composer.showsSidebar ? "Hide Sidebar" : "Show Sidebar")
+        .help(foldTitle)
+        .accessibilityLabel(foldTitle)
         .padding(.top, MacTextSize.metric(6))
     }
 }
