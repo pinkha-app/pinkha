@@ -91,7 +91,7 @@ struct ContentView: View {
     private var tabsChrome: some View {
         rootTabs
             // iPad and Mac: a sidebar in place of the tab bar.
-            .modifier(SidebarOnWideScreens())
+            .modifier(SidebarOnWideScreens(composer: composer, hasInboxNotification: store.hasInboxNotification))
             // A new library, a new tree: nothing pushed in one library (a
             // leaf, a shelf) survives into the other, whose ids differ.
             .id(store.connectionID)
@@ -337,6 +337,10 @@ struct ContentView: View {
     /// Through `.task`, like the alert above: navigating from `onAppear`
     /// reopens the update recursion documented in CLAUDE.md.
     private func openScreenshotScreen() async {
+        if ProcessInfo.processInfo.arguments.contains("--store-screenshots"),
+           ProcessInfo.processInfo.arguments.contains("--mac-sidebar-folded") {
+            composer.showsSidebar = false
+        }
         switch screenshotScreen {
         case "leaf":
             // After the splash : `LibraryView` consumes `pendingOpenLeaf`
@@ -351,6 +355,9 @@ struct ContentView: View {
         default:
             break
         }
+        #if DEBUG && targetEnvironment(macCatalyst)
+        await MacWindowSnapshot.runSectionRoundTripIfRequested(composer: composer)
+        #endif
     }
 
     /// The vault's automatic snapshot, if due, off the main thread.
@@ -459,21 +466,26 @@ struct ContentView: View {
                     // the only reliable way to pop a NavigationStack
                     // whose path mutation didn't take (SwiftUI bug).
                     .id(composer.leavesHomeKey)
+                    .modifier(TabBarHiddenOnMac())
             }
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
                 BooksHomeView(store: store, openOnAppear: screenshotBookId)
+                    .modifier(TabBarHiddenOnMac())
             }
             Tab("Recents", systemImage: "square.on.square", value: Composer.TabKind.recents) {
                 RecentsView()
+                    .modifier(TabBarHiddenOnMac())
             }
             Tab("Inbox",
                 systemImage: store.hasInboxNotification ? "tray.badge.fill" : "tray.fill",
                 value: Composer.TabKind.inbox) {
                 InboxView(store: store)
+                    .modifier(TabBarHiddenOnMac())
             }
             Tab(value: Composer.TabKind.search, role: .search) {
                 SearchView(store: store)
+                    .modifier(TabBarHiddenOnMac())
             }
         }
     }
@@ -569,12 +581,38 @@ struct ContentView: View {
 ///
 /// The idiom never changes while the app runs, so the branch below is taken
 /// once and never swapped — swapping it would rebuild the whole tab tree.
+///
+/// The Mac draws a sidebar of its own (#636): the system's keeps its labels
+/// at 13 pt whatever their font, and `Font.pinkha` is the app's text size
+/// there. The tab view stays underneath, its bar hidden: it is what keeps
+/// each section as it was left.
 private struct SidebarOnWideScreens: ViewModifier {
+    let composer: Composer
+    let hasInboxNotification: Bool
+
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        switch UIDevice.current.userInterfaceIdiom {
+        case .phone:
             content
-        } else {
+        case .mac:
+            HStack(spacing: 0) {
+                MacSidebar(composer: composer, hasInboxNotification: hasInboxNotification)
+                Divider().ignoresSafeArea()
+                content.tabViewStyle(.tabBarOnly)
+            }
+        default:
             content.tabViewStyle(.sidebarAdaptable)
+        }
+    }
+}
+
+/// On the Mac the sections are chosen from `MacSidebar`.
+private struct TabBarHiddenOnMac: ViewModifier {
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .mac {
+            content.toolbarVisibility(.hidden, for: .tabBar)
+        } else {
+            content
         }
     }
 }
