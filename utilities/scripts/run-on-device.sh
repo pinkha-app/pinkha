@@ -38,6 +38,34 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 
+# ── Project — BEFORE looking for the iPhone ───────────────────────────────
+# `xcodebuild -showdestinations` reads the project: with an unreadable
+# project.pbxproj it lists nothing, and the search below blamed the iPhone.
+# Seen on 2026-12-25.
+
+# Prune iCloud Drive conflict copies before regenerating — repo lives
+# in iCloud which auto-creates "Foo 2.swift", "Pinkha 3.xcodeproj" etc.
+# on sync conflicts. They confuse Xcode and bloat the tree.
+# `|| true` : `find -delete` renvoie non-zero des qu'il ne peut pas parcourir
+# un dossier, et `set -e` tuait alors le script en silence — juste apres avoir
+# resolu l'appareil, donc sans le moindre message. Meme piege que la detection
+# de destination plus haut. Un menage optionnel ne doit pas couler le lancement.
+find app -name "* [2-9].swift" -delete 2>/dev/null || true
+find app -name "* [2-9].xcodeproj" -type d -exec rm -rf {} + 2>/dev/null || true
+find utilities/scripts -name "* [2-9].sh" -delete 2>/dev/null || true
+
+echo "→ Regenerating Pinkha.xcodeproj (xcodegen)…"
+(cd app && xcodegen generate >/dev/null)
+
+# xcodegen doesn't register the .icon bundle with the wrapper.icon file
+# type that actool expects. The Ruby patch redoes that step idempotently.
+# Le patch d'icone tourne desormais en `options.postGenCommand` dans
+# app/project.yml — xcodegen l'a donc deja execute juste au-dessus. On garde
+# l'appel explicite en filet, au bon chemin (il a demenage dans utilities/).
+if [ -f "utilities/scripts/patch-app-icon.rb" ]; then
+    ./utilities/scripts/patch-app-icon.rb >/dev/null
+fi
+
 # ── Device discovery ──────────────────────────────────────────────────────────
 # devicectl uses CoreDevice UUIDs; xcodebuild needs the Apple Mobile Device ID
 # (hardware-serial-derived). They look identical at a glance but aren't
@@ -108,29 +136,6 @@ if [[ -z "$XCODE_DEVICE_ID" ]]; then
     echo "  Unlock the iPhone, keep it connected, and retry." >&2
     echo "  Override with: XCODE_DEVICE_ID=<hardware-udid> $0" >&2
     exit 1
-fi
-
-# Prune iCloud Drive conflict copies before regenerating — repo lives
-# in iCloud which auto-creates "Foo 2.swift", "Pinkha 3.xcodeproj" etc.
-# on sync conflicts. They confuse Xcode and bloat the tree.
-# `|| true` : `find -delete` renvoie non-zero des qu'il ne peut pas parcourir
-# un dossier, et `set -e` tuait alors le script en silence — juste apres avoir
-# resolu l'appareil, donc sans le moindre message. Meme piege que la detection
-# de destination plus haut. Un menage optionnel ne doit pas couler le lancement.
-find app -name "* [2-9].swift" -delete 2>/dev/null || true
-find app -name "* [2-9].xcodeproj" -type d -exec rm -rf {} + 2>/dev/null || true
-find utilities/scripts -name "* [2-9].sh" -delete 2>/dev/null || true
-
-echo "→ Regenerating Pinkha.xcodeproj (xcodegen)…"
-(cd app && xcodegen generate >/dev/null)
-
-# xcodegen doesn't register the .icon bundle with the wrapper.icon file
-# type that actool expects. The Ruby patch redoes that step idempotently.
-# Le patch d'icone tourne desormais en `options.postGenCommand` dans
-# app/project.yml — xcodegen l'a donc deja execute juste au-dessus. On garde
-# l'appel explicite en filet, au bon chemin (il a demenage dans utilities/).
-if [ -f "utilities/scripts/patch-app-icon.rb" ]; then
-    ./utilities/scripts/patch-app-icon.rb >/dev/null
 fi
 
 echo "→ Building for device ${XCODE_DEVICE_ID}…"
