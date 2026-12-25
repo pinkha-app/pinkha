@@ -35,17 +35,24 @@ struct HeadingFaceTests {
     /// From the smallest text to the largest accessibility size.
     @Test(arguments: [CGFloat(14), 17, 23, 34, 53])
     func eachLevelIsAStepLargerThanTheNext(body: CGFloat) {
-        let sizes = (0...6).map { HeadingFace.size(level: $0, body: body) }
+        let sizes = (0...6).map { HeadingFace.size(level: $0, body: body, scale: 1) }
         #expect(sizes[6] == body)
         for (larger, smaller) in zip(sizes, sizes.dropFirst()) {
-            #expect(larger / smaller >= 1.099, "at \(body)")
+            #expect(larger / smaller >= 1.059, "at \(body)")
         }
-        #expect(sizes[0] <= 96, "a word still fits a phone")
+        #expect(sizes[0] <= 80, "a word still fits a phone")
+    }
+
+    /// The title follows the reader's scale, not the system text size.
+    @Test(arguments: [CGFloat(14), 17, 21])
+    func theTitleKeepsItsSize(body: CGFloat) {
+        #expect(abs(HeadingFace.size(level: HeadingFace.title, body: body, scale: 1) - 32) < 0.01)
+        #expect(abs(HeadingFace.size(level: HeadingFace.title, body: body, scale: 1.5) - 48) < 0.01)
     }
 
     @Test func atTheDefaultSizeTheStepIsAtLeastTwoPoints() {
-        let sizes = (1...6).map { HeadingFace.size(level: $0, body: 17).rounded() }
-        #expect(sizes == [34, 30, 26, 22, 20, 17])
+        let sizes = (1...6).map { HeadingFace.size(level: $0, body: 17, scale: 1).rounded() }
+        #expect(sizes == [29, 26, 23, 21, 19, 17])
     }
 }
 

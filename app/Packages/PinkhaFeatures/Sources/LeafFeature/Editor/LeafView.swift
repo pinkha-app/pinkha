@@ -611,6 +611,9 @@ public struct LeafView: View {
 
     /// What the leaf shows as it goes, for its card in Recents.
     private func photograph(_ list: UICollectionView, _ ruler: ReadingPlaceRuler) {
+        // Away from the phone the card's page is narrower than the screen:
+        // `PagePhotographer` draws it, and the reader's page is left alone.
+        guard PagePicture.width(onScreen: list.bounds.width) == list.bounds.width else { return }
         guard let readingSession, let picture = PagePicture.taken(
             of: list, ruler: ruler, paper: UIColor(leafPaper), isCovered: vm.cover != nil,
             followsAmbient: ReaderAppearance.parse(vm.readerSettings.themeAppearance) == .ambient)
