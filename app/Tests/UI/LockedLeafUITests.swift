@@ -432,6 +432,28 @@ final class LockedLeafUITests: XCTestCase {
         XCTAssertEqual(glass.height, 44, accuracy: 1.5, "\(glass)")
     }
 
+    /// The glasses keep clear of the circle's edge, and the title its size,
+    /// with a large system text.
+    func testTheGlassesFitTheirCircleWithLargeText() throws {
+        let previous = XCUIDevice.shared.appearance
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = previous }
+        let app = launchLongLeaves(arguments: [
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
+        open("Long Leaf", in: app)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+        lock(app).tap()
+        XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
+        Thread.sleep(forTimeInterval: 1)
+        keep("exit-large-text")
+        let area = exitFullText(app).frame
+        let (pixels, width, _) = try greys(of: XCUIScreen.main.screenshot().image, in: area)
+        let columns = pixels.indices.filter { pixels[$0] > 200 }.map { $0 % width }
+        let glyph = CGFloat(try XCTUnwrap(columns.max()) - XCTUnwrap(columns.min()) + 1)
+            / (CGFloat(width) / area.width)
+        XCTAssertEqual(glyph, 28, accuracy: 2)
+    }
+
     /// In full text no bar stands at the bottom: the text dissolves over the
     /// last 60 pt only, and the end of the leaf scrolls clear of it.
     func testTheBottomBlurIsShortInFullText() throws {
