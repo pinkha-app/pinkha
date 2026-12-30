@@ -137,6 +137,19 @@ func still(side: Int) async throws -> CGImage {
     return try picture(context)
 }
 
+/// The pot filling a square: `IconView` draws it at the size of an emoji.
+@MainActor
+func glyph(side: Int) async throws -> CGImage {
+    let large = try await render(try await PotStudio(textureSide: 6144), .init(), width: side * 6, height: side * 6)
+    let box = try opaqueBox(large)
+    let scale = CGFloat(side) * 0.96 / max(box.width, box.height)
+    let context = try canvas(width: side, height: side)
+    let half = CGFloat(side) / 2
+    context.draw(large, in: CGRect(x: half - box.midX * scale, y: half - (CGFloat(large.height) - box.midY) * scale,
+                                   width: CGFloat(large.width) * scale, height: CGFloat(large.height) * scale))
+    return try picture(context)
+}
+
 /// Pictures in rows, 1000 points each and more, on a dark ground.
 func comparison(_ rows: [[CGImage]], cell: Int = 1200, gap: Int = 80, ground: CGFloat = 0.075) throws -> CGImage {
     let columns = rows.map(\.count).max() ?? 0
@@ -162,6 +175,9 @@ case "logo" where arguments.count == 4:
 case "still" where arguments.count == 4:
     guard let side = Int(arguments[2]) else { throw Failure("not a size: \(arguments[2])") }
     try save(await still(side: side), to: URL(fileURLWithPath: arguments[3]))
+case "glyph" where arguments.count == 4:
+    guard let side = Int(arguments[2]) else { throw Failure("not a size: \(arguments[2])") }
+    try save(await glyph(side: side), to: URL(fileURLWithPath: arguments[3]))
 case "dawn" where arguments.count == 3:
     let studio = try await PotStudio(textureSide: 1024)
     let steps = (0..<12).map { Float($0) / 11 }
@@ -181,6 +197,6 @@ case "compare" where arguments.count > 4:
     let rows = stride(from: 0, to: images.count, by: 2).map { Array(images[$0..<min($0 + 2, images.count)]) }
     try save(comparison(rows), to: URL(fileURLWithPath: arguments[2]))
 default:
-    print("usage: render logo <model.png> <out.png> | still <side> <out.png> | dawn <out.png> | sheet <folder> | compare <out.png> <pictures…>")
+    print("usage: render logo <model.png> <out.png> | still <side> <out.png> | glyph <side> <out.png> | dawn <out.png> | sheet <folder> | compare <out.png> <pictures…>")
     exit(2)
 }

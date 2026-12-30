@@ -6,12 +6,13 @@ import UIKit
 /// What a stored icon string holds.
 ///
 /// Leaves, books, shelves and callouts keep their icon as one `String`.
-/// Two kinds share that field, told apart by a prefix:
+/// These kinds share that field, told apart by a prefix:
 ///
 /// | stored             | kind                         |
 /// |--------------------|------------------------------|
 /// | `"📕"`             | `.emoji("📕")`               |
 /// | `"sf:book.closed"` | `.symbol("book.closed")`     |
+/// | `"sf:pinkha.pot"`  | `.pot`, the 3D pot of the app |
 /// | `nil`, `""`        | `.none`                      |
 ///
 /// The prefix is the contract with the icon picker and with the Rust core
@@ -21,9 +22,14 @@ import UIKit
 public enum IconKind: Equatable, Sendable {
     case emoji(String)
     case symbol(String)
+    case pot
     case none
 
     public static let symbolPrefix = "sf:"
+
+    /// Written as a symbol: the Rust core and the files of a vault already
+    /// carry it, and a Pinkha that does not know it draws a page.
+    public static let storedPot = symbolPrefix + "pinkha.pot"
 
     /// Drawn in place of a symbol name this OS does not know — a name
     /// picked on a newer iOS, or a typo in imported data. A neutral page
@@ -34,6 +40,7 @@ public enum IconKind: Equatable, Sendable {
         guard let stored,
               !stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return .none }
+        if stored == storedPot { return .pot }
         if stored.hasPrefix(symbolPrefix) {
             return .symbol(String(stored.dropFirst(symbolPrefix.count)))
         }

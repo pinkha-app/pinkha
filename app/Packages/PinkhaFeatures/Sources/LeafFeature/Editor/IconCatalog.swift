@@ -51,6 +51,11 @@ public enum IconCatalog {
         public var id: String { key }
     }
 
+    /// Pinkha's own, ahead of both lists.
+    public static let own = [Section(key: "Pinkha", items: [
+        Item(value: IconKind.storedPot, searchText: fold("pinkha clay pot 3d argile poterie jarre pottery jar"))
+    ])]
+
     public static let emoji: [Section] = load("emoji", emojiSections(from:))
 
     /// The emoji catalogue as bundled (`emoji.json`). A toned form is not an

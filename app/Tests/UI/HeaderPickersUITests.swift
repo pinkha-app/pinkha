@@ -66,6 +66,21 @@ final class HeaderPickersUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add icon"].firstMatch.waitForExistence(timeout: 5))
     }
 
+    func testTheClayPotIsAnIcon() {
+        let app = openLeaf("Long Leaf")
+        tap("Add icon", in: app)
+        XCTAssertTrue(app.buttons["icon-cell-sf:pinkha.pot"].firstMatch.waitForExistence(timeout: 8))
+        keep("pot-in-picker", app)
+        tap("icon-cell-sf:pinkha.pot", in: app)
+        let icon = app.descendants(matching: .any)["leaf-icon"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        XCTAssertEqual(icon.value as? String, "sf:pinkha.pot")
+        keep("pot-on-leaf", app)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts.byLabel("Long Leaf").waitForExistence(timeout: 8))
+        keep("pot-in-library", app)
+    }
+
     func testABookPicksItsCoverAndIconTheSameWay() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-data", "--ui-test-book", "--ui-test-cover-menu"]
