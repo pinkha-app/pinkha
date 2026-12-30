@@ -20,6 +20,7 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::path::Path;
 use std::sync::Mutex;
 
 use super::fs::{
@@ -178,6 +179,20 @@ impl VaultFileSystem for Lens<'_> {
             path: path.to_string(),
             fingerprint: Fingerprint::of(contents),
             size: contents.len() as u64,
+        });
+        Ok(())
+    }
+
+    fn copy_in(&self, source: &Path, path: &str) -> io::Result<()> {
+        self.forget();
+        let fingerprint = Fingerprint::of_file(source)?;
+        let size = std::fs::metadata(source)?.len();
+        self.inner.copy_in(source, path)?;
+        self.parents_of(path);
+        self.touched(Touch::Wrote {
+            path: path.to_string(),
+            fingerprint,
+            size,
         });
         Ok(())
     }

@@ -311,12 +311,25 @@ public extension LeafView {
     func presentShareSheet(sourceView: UIView) {
         vm.flushAllBursts()
         let title = vm.title.isEmpty ? String(localized: "Untitled") : vm.title
-        guard let file = tryCatch(into: &vm.errorMessage, {
+        guard let bundle = tryCatch(into: &vm.errorMessage, {
             try LeafSharing.makeBundle(api: vm.api, leafId: vm.leafId, title: title)
         }) else { return }
-        present([file], from: sourceView) {
-            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        let folder = bundle.file.deletingLastPathComponent()
+        let share = {
+            present([bundle.file], from: sourceView) { try? FileManager.default.removeItem(at: folder) }
         }
+        guard !bundle.leftOut.isEmpty else { return share() }
+        // Said before the sheet: what is sent is not the whole leaf.
+        let names = bundle.leftOut.formatted(.list(type: .and))
+        let warning = UIAlertController(
+            title: String(localized: "Too big to be sent"),
+            message: String(localized: "A shared leaf holds 256 MB at most. Without its video: \(names)."),
+            preferredStyle: .alert)
+        warning.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
+            try? FileManager.default.removeItem(at: folder)
+        })
+        warning.addAction(UIAlertAction(title: String(localized: "Share Without It"), style: .default) { _ in share() })
+        topmostController?.present(warning, animated: true)
     }
 
     /// The leaf as Markdown text, for Messages, Mail, Notes and the rest.
@@ -333,13 +346,16 @@ public extension LeafView {
         avc.completionWithItemsHandler = { _, _, _, _ in onDone?() }
         avc.popoverPresentationController?.sourceView = sourceView
         avc.popoverPresentationController?.sourceRect = sourceView.bounds
-        // Find the top-most presented controller so the share sheet
-        // stacks above any open sheet (sub-leaf editor, etc.).
+        topmostController?.present(avc, animated: true)
+    }
+
+    /// The share sheet stacks above any open sheet (sub-leaf editor, etc.).
+    private var topmostController: UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let root = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
         var presenter = root
         while let next = presenter?.presentedViewController { presenter = next }
-        presenter?.present(avc, animated: true)
+        return presenter
     }
 
     /// Whether `vm.leafId` is somewhere below `targetId` in the

@@ -14,12 +14,12 @@ use crate::domain::leaf::{
     Block, BlockContent, ImageWidth, InlineStyle, InlineText, Leaf, footnote_labels,
     is_symbol_icon, is_web_address, same_footnote,
 };
-use crate::domain::pdf;
 use crate::domain::place::{self, LeafLink, leaf_links};
 use crate::domain::table::{Cell, ColumnAlignment, Table};
 use crate::domain::task;
 use crate::domain::text_colour;
 use crate::domain::verse::{ONT_ATTRIBUTION, PassageRun, RunTone, VersePassage, VerseReference};
+use crate::domain::{pdf, video};
 
 use super::assets::{AssetCollector, sha256_hex, sniff};
 use super::html::{attr, push_text, push_text_with_breaks, text};
@@ -43,6 +43,7 @@ struct Strings {
     table: &'static str,
     formula: &'static str,
     diagram: &'static str,
+    video: &'static str,
     source: &'static str,
     gloss: &'static str,
     published_with: &'static str,
@@ -61,6 +62,7 @@ const FRENCH: Strings = Strings {
     table: "Tableau",
     formula: "Formule",
     diagram: "Diagramme",
+    video: "Vidéo",
     source: "Source du diagramme",
     gloss: "Note du traducteur",
     published_with: "Publié avec Pinkha",
@@ -79,6 +81,7 @@ const ENGLISH: Strings = Strings {
     table: "Table",
     formula: "Formula",
     diagram: "Diagram",
+    video: "Video",
     source: "Source of the diagram",
     gloss: "Translator’s note",
     published_with: "Published with Pinkha",
@@ -571,6 +574,12 @@ impl Renderer<'_, '_> {
                 "<p{}>PDF — {}</p>\n",
                 self.attributes(block, &["placeholder"], true),
                 text(pdf::title(file))
+            )),
+            BlockContent::Video { file, .. } => out.push_str(&format!(
+                "<p{}>{} — {}</p>\n",
+                self.attributes(block, &["placeholder"], true),
+                self.strings.video,
+                text(video::title(file))
             )),
             BlockContent::Image {
                 file,

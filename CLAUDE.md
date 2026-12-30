@@ -280,7 +280,7 @@ Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 
 ### `domain/leaf.rs`
 Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkha-spécifiques :
-- `BlockContent` — **21 variants** : Text, Heading { level, text }, Quote { icon, text }, Callout { kind, title, fold }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Pdf { file, page, height }, Verse, Table, Footnote, Math { tex }, Comment { text }, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq).
+- `BlockContent` — **22 variants** : Text, Heading { level, text }, Quote { icon, text }, Callout { kind, title, fold }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Pdf { file, page, height }, Video { file, width }, Verse, Table, Footnote, Math { tex }, Comment { text }, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq).
 - `Block { id: Uuid, content: BlockContent, children: Vec<Block>, color, background_color, text_direction }` — nœud récursif
 - `Leaf { id, cover, icon, title: Vec<InlineText>, blocks: Vec<Block>, shelf_id, parent_leaf_id, locked, created_at, accent_color, text_direction, theme, published_at, pinned_at, manual_order }` — **15 champs**
 - `LeafMeta { id, cover, icon, title, updated_at, created_at, published_at, shelf_id, parent_leaf_id, pinned_at, manual_order }` — vue légère sans blocks pour `list()`, construite **depuis les colonnes SQLite** (pas depuis le blob JSON)
@@ -1490,6 +1490,26 @@ vivent dans `Application Support/Pinkha/Images/` (`ImageStorage`).
   dès qu'il y a une image, plafond 256 Mo ; noms neufs à l'arrivée).
 - Reste à faire : purger les fichiers d'images dont le bloc n'existe plus
   (au vidage du Compost), et importer les images Notion/Craft.
+
+### Blocs vidéo : de fichier à fichier (#649)
+
+`BlockContent::Video { file, width }`, `![[clip.mp4]]` dans le vault. Le fichier
+vit à côté des images (`VideoStorage`), sous le nom qu'il avait suivi de huit
+chiffres hexadécimaux, comme un PDF. MP4, MOV et M4V : ce qu'iOS lit **et**
+qu'Obsidian montre.
+
+- **Une vidéo ne passe jamais entière en mémoire** : copie de fichier à
+  l'insertion, `copy_in` (`VaultFiles`) à la migration, morceaux de 48 Ko en
+  base 64 dans le `.pinkha` (`bundle_videos.rs`, champ `videos`, version 12).
+- **Le `.pinkha` reste sous 256 Mo** : une vidéo qui le ferait dépasser ne part
+  pas. `export_leaf_bundle` rend son nom, et l'app le dit avant d'envoyer.
+- **Jamais de lieu**, comme les images : une vidéo qui en porte un est recopiée
+  sans lui et sans réencodage (`AVMetadataItemFilter.forSharing()`), ou refusée.
+- **Rien ne se lance seul** : une image fixe, puis le lecteur du système au
+  toucher (`VideoRowView`).
+- Sur le web et sur papier, une vidéo est son nom.
+- Une version antérieure garde `![[clip.mp4]]` octet pour octet dans un vault ;
+  dans une bibliothèque SQLite, elle refuse d'ouvrir la feuille, sans l'abîmer.
 
 ### Migration vers le vault : prouvée avant d'être proposée (#485)
 

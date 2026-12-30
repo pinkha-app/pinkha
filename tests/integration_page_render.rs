@@ -561,6 +561,18 @@ fn a_link_leads_to_its_place_only_when_the_page_has_it() {
 }
 
 #[test]
+fn a_video_is_published_as_its_name() {
+    let leaf = leaf_with(vec![block(BlockContent::Video {
+        file: "Balade-1f3a9c02.mov".into(),
+        width: ImageWidth::Full,
+    })]);
+    assert_eq!(
+        body(&render(&leaf, &resources())),
+        "<p class=\"placeholder\" dir=\"auto\">Vidéo — Balade</p>\n"
+    );
+}
+
+#[test]
 fn a_pdf_is_published_as_its_name() {
     let leaf = leaf_with(vec![block(BlockContent::Pdf {
         file: "Rapport <1>-1f3a9c02.pdf".into(),

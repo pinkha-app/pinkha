@@ -289,7 +289,7 @@ func blockContent(for type: NewBlockType,
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
-    case .leaf, .image, .pdf: return .text(spans)
+    case .leaf, .image, .pdf, .video: return .text(spans)
     // Same: a verse needs a passage, chosen in its own sheet.
     case .verse:    return .text(spans)
     }
@@ -434,6 +434,8 @@ public struct BlockRowView: View {
                              file: file, width: width, cb: cb)
             case .pdf(let pdf):
                 PDFRowView(pdf: pdf)
+            case .video(let file, let width):
+                VideoRowView(file: file, width: width)
             case .verse(let reference, let passage):
                 VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses)
             case .raw(let markdown):
@@ -663,23 +665,30 @@ public struct BlockRowView: View {
         }
     }
 
-    /// The entries only an image or a verse has, above the common ones.
-    @ViewBuilder
-    private var kindMenu: some View {
-        if case .image(let file, _, let width) = block.content, let onConvert = cb.onConvertContent {
-            Section("Image size") {
-                ForEach(ImageWidthFfi.steps, id: \.self) { step in
-                    Button {
-                        onConvert(.image(file: file, caption: block.spans, width: step))
-                    } label: {
-                        Label {
-                            Text(step.label)
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon(step == width ? "checkmark" : step.systemImage))
-                        }
+    private func sizeSection(_ width: ImageWidthFfi, choose: @escaping (ImageWidthFfi) -> Void) -> some View {
+        Section("Image size") {
+            ForEach(ImageWidthFfi.steps, id: \.self) { step in
+                Button {
+                    choose(step)
+                } label: {
+                    Label {
+                        Text(step.label)
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon(step == width ? "checkmark" : step.systemImage))
                     }
                 }
             }
+        }
+    }
+
+    /// The entries only an image or a verse has, above the common ones.
+    @ViewBuilder
+    private var kindMenu: some View {
+        if case .video(let file, let width) = block.content, let onConvert = cb.onConvertContent {
+            sizeSection(width) { onConvert(.video(file: file, width: $0)) }
+        }
+        if case .image(let file, _, let width) = block.content, let onConvert = cb.onConvertContent {
+            sizeSection(width) { onConvert(.image(file: file, caption: block.spans, width: $0)) }
             if block.spans.isEmpty {
                 Button {
                     autoFocusId = block.id

@@ -43,6 +43,12 @@ namespace pinkha {
     /// The file name a PDF is kept under, from the one it came with.
     string fresh_pdf_name(string original);
 
+    /// The name a video is shown under, from its file's.
+    string video_title(string file);
+
+    /// The file name a video is kept under, from the one it came with.
+    string fresh_video_name(string original);
+
     /// A block's content as Markdown, to copy it.
     [Throws=PinkhaError]
     string content_markdown(string content_json);
@@ -611,6 +617,12 @@ interface VaultFiles {
     /// writes over a placeholder (`NotDownloaded`).
     [Throws=VaultIoError]
     void write_atomic(string path, bytes contents, string? expected_fingerprint);
+
+    /// Copies the device's file at `source` (an absolute path) to `path`,
+    /// creating its folders; throws `AlreadyExists` rather than replace.
+    /// A big file never passes through memory.
+    [Throws=VaultIoError]
+    void copy_in(string source, string path);
 
     [Throws=VaultIoError]
     void create_dir_all(string path);
@@ -1222,9 +1234,10 @@ interface PinkhaApi {
     u64 export_library(string dest_path);
 
     /// Writes a leaf, its sub-pages and their covers to a `.pinkha` file
-    /// that another Pinkha opens as a fresh copy.
+    /// that another Pinkha opens as a fresh copy. Returns the names of the
+    /// videos left out: past 256 MB, the file could not be opened again.
     [Throws=PinkhaError]
-    void export_leaf_bundle(string leaf_id, string dest_path, string covers_dir, string images_dir);
+    sequence<string> export_leaf_bundle(string leaf_id, string dest_path, string covers_dir, string images_dir);
 
     /// Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
     [Throws=PinkhaError]

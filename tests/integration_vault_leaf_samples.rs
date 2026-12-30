@@ -172,6 +172,7 @@ fn all_the_blocks_sample_reads_as_every_block_pinkha_has() {
             BlockContent::Math { .. } => "math",
             BlockContent::Comment { .. } => "comment",
             BlockContent::Pdf { .. } => "pdf",
+            BlockContent::Video { .. } => "video",
             BlockContent::Raw { .. } => "raw",
         })
         .collect();

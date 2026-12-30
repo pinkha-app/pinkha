@@ -57,8 +57,8 @@ use yaml_rust2::Yaml;
 
 use crate::application::error::PinkhaError;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
-use crate::domain::pdf;
 use crate::domain::tag;
+use crate::domain::{pdf, video};
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
@@ -480,6 +480,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             BlockContent::Raw { markdown } => markdown.clone(),
             BlockContent::Embed { url } => url.clone(),
             BlockContent::Pdf { file, .. } => pdf::title(file).to_string(),
+            BlockContent::Video { file, .. } => video::title(file).to_string(),
             BlockContent::Verse { reference, .. } => reference.clone(),
             BlockContent::Divider
             | BlockContent::Breadcrumb

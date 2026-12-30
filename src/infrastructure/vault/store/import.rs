@@ -8,6 +8,7 @@
 //! file, and none of removing one.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use uuid::Uuid;
 
@@ -58,6 +59,15 @@ pub struct Inventory {
     /// The leaves of the rows of books in the compost, which the index does
     /// not hold (they come back with their book).
     pub rows_in_compost: Vec<Leaf>,
+}
+
+fn asset_path(name: &str) -> Result<String, PinkhaError> {
+    if name.is_empty() || name.contains('/') || name.starts_with('.') {
+        return Err(PinkhaError::InvalidOperation(
+            "an asset is a bare file name".to_string(),
+        ));
+    }
+    Ok(paths::join(ASSETS_DIR, name))
 }
 
 impl Vault<'_> {
@@ -241,12 +251,7 @@ impl Vault<'_> {
     }
 
     fn import_asset(&self, name: &str, bytes: &[u8]) -> Result<AssetWrite, PinkhaError> {
-        if name.is_empty() || name.contains('/') || name.starts_with('.') {
-            return Err(PinkhaError::InvalidOperation(
-                "an asset is a bare file name".to_string(),
-            ));
-        }
-        let path = paths::join(ASSETS_DIR, name);
+        let path = asset_path(name)?;
         if self.fs.kind(&path)?.is_some() {
             let there = self.fs.read_bytes(&path)?;
             return Ok(if Fingerprint::of(&there) == Fingerprint::of(bytes) {
@@ -256,6 +261,22 @@ impl Vault<'_> {
             });
         }
         self.fs.write_atomic_if(&path, bytes, None)?;
+        Ok(AssetWrite::Written)
+    }
+
+    /// The file is compared by its size: reading back a whole video that
+    /// iCloud may have to download would cost more than it proves.
+    fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetWrite, PinkhaError> {
+        let path = asset_path(name)?;
+        if let Some(there) = self.fs.stat(&path)? {
+            let size = std::fs::metadata(source)?.len();
+            return Ok(if there.size == Some(size) {
+                AssetWrite::AlreadyThere
+            } else {
+                AssetWrite::Different
+            });
+        }
+        self.fs.copy_in(source, &path)?;
         Ok(AssetWrite::Written)
     }
 
@@ -409,6 +430,11 @@ impl MarkdownVaultStore {
     /// are `Different` and stay.
     pub fn import_asset(&self, name: &str, bytes: &[u8]) -> Result<AssetWrite, PinkhaError> {
         self.with(|v| v.import_asset(name, bytes))
+    }
+
+    /// [`Self::import_asset`] for a file too big to be held in memory.
+    pub fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetWrite, PinkhaError> {
+        self.with(|v| v.copy_asset(name, source))
     }
 
     /// The bytes of a picture a leaf names, as the vault stores it: a bare

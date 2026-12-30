@@ -71,7 +71,9 @@ extension LeafViewModel {
               FileManager.default.fileExists(atPath: url.path),
               let type = UTType(filenameExtension: url.pathExtension) else { return nil }
         let item = NSItemProvider()
-        item.suggestedName = type.conforms(to: .pdf) ? pdfTitle(file: file) : nil
+        item.suggestedName = if type.conforms(to: .pdf) { pdfTitle(file: file) }
+            else if type.conforms(to: .movie) { videoTitle(file: file) }
+            else { nil }
         item.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { take in
             take(url, false, nil)
             return nil
@@ -95,6 +97,8 @@ extension LeafViewModel {
             defer { file.discard() }
             if type == .pdf {
                 await addPDF(file.url, afterId: afterId)
+            } else if type == .movie {
+                await addVideo(file.url, afterId: afterId)
             } else {
                 let data = try await Task.detached { try Data(contentsOf: file.url) }.value
                 await addImage(PickedImage(data: data, fileExtension: file.url.pathExtension), afterId: afterId)

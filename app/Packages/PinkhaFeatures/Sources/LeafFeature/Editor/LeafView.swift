@@ -972,6 +972,7 @@ public struct LeafView: View {
                 vm.seedPreviewParity(paragraphSpacing: UITestParitySeed.paragraphSpacing)
             }
             if UITestBlockKindsSeed.isRequested { await vm.seedEveryBlockKind() }
+            if UITestVideoSeed.isRequested { await vm.seedVideos() }
         }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(

@@ -1482,6 +1482,8 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * How many rows fill a column, and its total, span or count per option.
      */
     func columnSummary(bookId: String, propertyId: String) throws  -> ColumnSummaryFfi
+    
+    /**
      * The selected blocks, for the pasteboard. The leaf does not change.
      */
     func copyBlocks(leafId: String, blockIds: [String]) throws  -> CopiedBlocksFfi
@@ -1587,9 +1589,10 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     
     /**
      * Writes a leaf, its sub-pages and their covers to a `.pinkha` file
-     * that another Pinkha opens as a fresh copy.
+     * that another Pinkha opens as a fresh copy. Returns the names of the
+     * videos left out: past 256 MB, the file could not be opened again.
      */
-    func exportLeafBundle(leafId: String, destPath: String, coversDir: String, imagesDir: String) throws 
+    func exportLeafBundle(leafId: String, destPath: String, coversDir: String, imagesDir: String) throws  -> [String]
     
     /**
      * The leaf as Markdown, for apps that are not Pinkha.
@@ -2726,6 +2729,11 @@ open func columnSummary(bookId: String, propertyId: String)throws  -> ColumnSumm
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(propertyId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * The selected blocks, for the pasteboard. The leaf does not change.
      */
 open func copyBlocks(leafId: String, blockIds: [String])throws  -> CopiedBlocksFfi  {
@@ -3020,9 +3028,11 @@ open func expireRecents(expiry: RecentsExpiryFfi, readingLeafId: String?)throws 
     
     /**
      * Writes a leaf, its sub-pages and their covers to a `.pinkha` file
-     * that another Pinkha opens as a fresh copy.
+     * that another Pinkha opens as a fresh copy. Returns the names of the
+     * videos left out: past 256 MB, the file could not be opened again.
      */
-open func exportLeafBundle(leafId: String, destPath: String, coversDir: String, imagesDir: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+open func exportLeafBundle(leafId: String, destPath: String, coversDir: String, imagesDir: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_export_leaf_bundle(
             self.uniffiCloneHandle(),
@@ -3031,7 +3041,7 @@ open func exportLeafBundle(leafId: String, destPath: String, coversDir: String, 
         FfiConverterString.lower(coversDir),
         FfiConverterString.lower(imagesDir),uniffiCallStatus
     )
-}
+})
 }
     
     /**
@@ -6184,6 +6194,13 @@ public func FfiConverterTypePublisher_lower(_ value: Publisher) -> UInt64 {
  */
 public protocol VaultFiles: AnyObject, Sendable {
     
+    /**
+     * Copies the device's file at `source` (an absolute path) to `path`,
+     * creating its folders; throws `AlreadyExists` rather than replace.
+     * A big file never passes through memory.
+     */
+    func copyIn(source: String, path: String) throws 
+    
     func createDirAll(path: String) throws 
     
     /**
@@ -6296,6 +6313,21 @@ open class VaultFilesImpl: VaultFiles, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Copies the device's file at `source` (an absolute path) to `path`,
+     * creating its folders; throws `AlreadyExists` rather than replace.
+     * A big file never passes through memory.
+     */
+open func copyIn(source: String, path: String)throws   {try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_copy_in(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+}
+}
     
 open func createDirAll(path: String)throws   {try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
         uniffiCallStatus in
@@ -6456,6 +6488,33 @@ fileprivate struct UniffiCallbackInterfaceVaultFiles {
             } catch {
                 fatalError("Uniffi callback interface VaultFiles: handle missing in uniffiClone")
             }
+        },
+        copyIn: { (
+            uniffiHandle: UInt64,
+            source: RustBuffer,
+            path: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.copyIn(
+                     source: try FfiConverterString.lift(source),
+                     path: try FfiConverterString.lift(path)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
         },
         createDirAll: { (
             uniffiHandle: UInt64,
@@ -7473,20 +7532,6 @@ public struct ColumnSummaryFfi: Equatable, Hashable {
         self.latest = latest
         self.checked = checked
         self.options = options
- * Copied blocks: `blocks_json` for Pinkha, `text` (Markdown) for the other
- * apps, `file` when a picture or a PDF is all there is.
- */
-public struct CopiedBlocksFfi: Equatable, Hashable {
-    public var blocksJson: String
-    public var text: String
-    public var file: String?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(blocksJson: String, text: String, file: String?) {
-        self.blocksJson = blocksJson
-        self.text = text
-        self.file = file
     }
 
     
@@ -7496,7 +7541,6 @@ public struct CopiedBlocksFfi: Equatable, Hashable {
 
 #if compiler(>=6)
 extension ColumnSummaryFfi: Sendable {}
-extension CopiedBlocksFfi: Sendable {}
 #endif
 
 #if swift(>=5.8)
@@ -7530,6 +7574,54 @@ public struct FfiConverterTypeColumnSummaryFfi: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.latest, into: &buf)
         FfiConverterOptionUInt32.write(value.checked, into: &buf)
         FfiConverterSequenceTypeOptionCountFfi.write(value.options, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnSummaryFfi_lift(_ buf: RustBuffer) throws -> ColumnSummaryFfi {
+    return try FfiConverterTypeColumnSummaryFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnSummaryFfi_lower(_ value: ColumnSummaryFfi) -> RustBuffer {
+    return FfiConverterTypeColumnSummaryFfi.lower(value)
+}
+
+
+/**
+ * Copied blocks: `blocks_json` for Pinkha, `text` (Markdown) for the other
+ * apps, `file` when a picture or a PDF is all there is.
+ */
+public struct CopiedBlocksFfi: Equatable, Hashable {
+    public var blocksJson: String
+    public var text: String
+    public var file: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(blocksJson: String, text: String, file: String?) {
+        self.blocksJson = blocksJson
+        self.text = text
+        self.file = file
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CopiedBlocksFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 public struct FfiConverterTypeCopiedBlocksFfi: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CopiedBlocksFfi {
         return
@@ -7551,8 +7643,6 @@ public struct FfiConverterTypeCopiedBlocksFfi: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeColumnSummaryFfi_lift(_ buf: RustBuffer) throws -> ColumnSummaryFfi {
-    return try FfiConverterTypeColumnSummaryFfi.lift(buf)
 public func FfiConverterTypeCopiedBlocksFfi_lift(_ buf: RustBuffer) throws -> CopiedBlocksFfi {
     return try FfiConverterTypeCopiedBlocksFfi.lift(buf)
 }
@@ -7560,8 +7650,6 @@ public func FfiConverterTypeCopiedBlocksFfi_lift(_ buf: RustBuffer) throws -> Co
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeColumnSummaryFfi_lower(_ value: ColumnSummaryFfi) -> RustBuffer {
-    return FfiConverterTypeColumnSummaryFfi.lower(value)
 public func FfiConverterTypeCopiedBlocksFfi_lower(_ value: CopiedBlocksFfi) -> RustBuffer {
     return FfiConverterTypeCopiedBlocksFfi.lower(value)
 }
@@ -14727,6 +14815,17 @@ public func freshPdfName(original: String) -> String  {
 })
 }
 /**
+ * The file name a video is kept under, from the one it came with.
+ */
+public func freshVideoName(original: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_fresh_video_name(
+        FfiConverterString.lower(original),uniffiCallStatus
+    )
+})
+}
+/**
  * Where a link to a leaf leads; null for any other URL.
  */
 public func leafLink(url: String) -> LeafLinkFfi?  {
@@ -14795,6 +14894,17 @@ public func tagsInText(text: String) -> [TagRangeFfi]  {
     )
 })
 }
+/**
+ * The name a video is shown under, from its file's.
+ */
+public func videoTitle(file: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_video_title(
+        FfiConverterString.lower(file),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -14832,6 +14942,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_func_fresh_pdf_name() != 42515) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_func_fresh_video_name() != 41356) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_func_leaf_link() != 24518) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14848,6 +14961,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_tags_in_text() != 31722) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_video_title() != 138) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_appattestprovider_attest_key() != 43430) {
@@ -14908,6 +15024,8 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_column_summary() != 42395) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_copy_blocks() != 6205) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14977,7 +15095,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_expire_recents() != 51825) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_bundle() != 19385) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_bundle() != 47887) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_markdown() != 26120) {
@@ -15497,6 +15615,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_publisher_unpublish() != 26013) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_copy_in() != 60655) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_vaultfiles_create_dir_all() != 1874) {

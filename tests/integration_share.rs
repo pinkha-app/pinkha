@@ -517,6 +517,65 @@ fn a_pdf_travels_with_its_name_and_never_over_another() {
 }
 
 #[test]
+fn a_video_travels_with_its_bytes_and_its_name() {
+    let sender = api();
+    let id = sender.create_leaf("Walk".into()).expect("leaf");
+    let files = scratch();
+    let bytes: Vec<u8> = (0..200_000_u32).map(|n| (n % 251) as u8).collect();
+    fs::write(files.join("River-1f3a9c02.mov"), &bytes).expect("file");
+    let video = json!({"Video": {"file": "River-1f3a9c02.mov", "width": "Medium"}});
+    sender
+        .add_block(id.clone(), video.to_string())
+        .expect("video");
+    let shared = scratch().join("Walk.pinkha");
+    let left_out = sender
+        .export_leaf_bundle(id.clone(), path(&shared), path(&files), path(&files))
+        .expect("export");
+    assert!(left_out.is_empty());
+    let bundle: Value = serde_json::from_slice(&fs::read(&shared).expect("read")).expect("json");
+    assert_eq!(bundle["version"], 12);
+    assert_eq!(
+        sender.export_leaf_markdown(id).expect("text").trim_end(),
+        "# Walk\n\n🎬 River"
+    );
+
+    let root = sender
+        .import_leaf_bundle(path(&shared), path(&files), path(&files))
+        .expect("import");
+    let content = &leaf(&sender, &root)["blocks"][0]["content"]["Video"];
+    let name = content["file"].as_str().expect("name");
+    assert_eq!(content["width"], "Medium");
+    assert_ne!(name, "River-1f3a9c02.mov");
+    assert_eq!(pinkha::video_title(name.into()), "River");
+    assert_eq!(fs::read(files.join(name)).expect("bytes"), bytes);
+}
+
+#[test]
+fn a_video_too_big_to_be_opened_again_stays_behind_and_is_named() {
+    let sender = api();
+    let id = sender.create_leaf("Walk".into()).expect("leaf");
+    let files = scratch();
+    // Sparse: it weighs nothing on the disk.
+    fs::File::create(files.join("Film-1f3a9c02.mp4"))
+        .and_then(|file| file.set_len(300 * 1024 * 1024))
+        .expect("file");
+    let video = json!({"Video": {"file": "Film-1f3a9c02.mp4", "width": "Full"}});
+    sender
+        .add_block(id.clone(), video.to_string())
+        .expect("video");
+    let shared = scratch().join("Walk.pinkha");
+    let left_out = sender
+        .export_leaf_bundle(id, path(&shared), path(&files), path(&files))
+        .expect("export");
+    assert_eq!(left_out, ["Film"]);
+    assert!(fs::metadata(&shared).expect("file").len() < 100_000);
+    let root = sender
+        .import_leaf_bundle(path(&shared), path(&files), path(&files))
+        .expect("the leaf still opens");
+    assert!(leaf(&sender, &root)["blocks"][0]["content"]["Video"].is_object());
+}
+
+#[test]
 fn a_section_is_read_from_another_leaf() {
     let api = api();
     let id = api.create_leaf("Bread".into()).expect("leaf");

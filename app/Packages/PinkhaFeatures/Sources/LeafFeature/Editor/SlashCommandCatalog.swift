@@ -40,6 +40,7 @@ extension NewBlockType {
         case .leaf:     return ["Leaf", "Feuille", "Page", "Subpage", "Sous-page"]
         case .image:    return ["Image", "Photo", "Picture"]
         case .pdf:      return ["PDF", "Document", "File", "Fichier"]
+        case .video:    return ["Video", "Vidéo", "Movie", "Film", "Clip"]
         case .verse:    return ["ONT Bible verse", "La Bible ONT", "Verset"]
         }
     }

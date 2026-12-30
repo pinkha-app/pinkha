@@ -56,6 +56,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     case leaf = "Leaf"
     case image = "Image"
     case pdf = "PDF"
+    case video = "Video"
     case verse = "ONT Bible verse"
     public var id: String { rawValue }
     /// User-facing label resolved through `Localizable.xcstrings`.
@@ -88,6 +89,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .leaf:     return "Leaf"
         case .image:    return "Image"
         case .pdf:      return "PDF"
+        case .video:    return "Video"
         case .verse:    return "La Bible ONT"
         }
     }
@@ -116,6 +118,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .leaf:     return "doc.text"
         case .image:    return "photo"
         case .pdf:      return "doc.richtext"
+        case .video:    return "video"
         case .verse:    return "book.closed"
         }
     }
@@ -137,14 +140,14 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return .bulleted
         case .numbered: return .numbered
         case .code:     return .code
-        case .divider, .leaf, .image, .pdf, .verse, .table, .footnote, .titledCallout, .formula, .diagram, .comment: return nil
+        case .divider, .leaf, .image, .pdf, .video, .verse, .table, .footnote, .titledCallout, .formula, .diagram, .comment: return nil
         }
     }
 
     /// A block with nothing to show until something is picked for it.
     var comesFromAPicker: Bool {
         switch self {
-        case .leaf, .image, .pdf, .verse: return true
+        case .leaf, .image, .pdf, .video, .verse: return true
         default: return false
         }
     }

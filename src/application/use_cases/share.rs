@@ -32,16 +32,16 @@ use crate::domain::leaf::{
     Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
     list_numbers,
 };
-use crate::domain::pdf;
 use crate::domain::place::{LeafLink, block_id_for_reference, leaf_links};
 use crate::domain::table::{ColumnAlignment, Table};
 use crate::domain::task;
 use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
+use crate::domain::{pdf, video};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 11;
+pub const BUNDLE_VERSION: u32 = 12;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -61,7 +61,9 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
         .iter()
         .flat_map(leaf_links)
         .any(|link| link.leaf.is_some() && link.place.is_some());
-    if leads_to_a_place || holds(|content| matches!(content, BlockContent::Pdf { .. })) {
+    if holds(|content| matches!(content, BlockContent::Video { .. })) {
+        12
+    } else if leads_to_a_place || holds(|content| matches!(content, BlockContent::Pdf { .. })) {
         11
     } else if has_style(|style| *style == InlineStyle::Note) {
         10
@@ -253,20 +255,38 @@ fn remap_runs(runs: &mut [InlineText], ids: &HashMap<Uuid, Uuid>) {
 /// Every picture and PDF the bundle's leaves show, once each — what the FFI
 /// layer reads into `images` before writing the file.
 pub fn image_files(bundle: &LeafBundle) -> Vec<String> {
-    fn walk(blocks: &[Block], out: &mut Vec<String>) {
+    files(bundle, |content| match content {
+        BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } => Some(file),
+        _ => None,
+    })
+}
+
+/// The video files of the bundle, which travel apart from the others.
+pub fn video_files(bundle: &LeafBundle) -> Vec<String> {
+    files(bundle, |content| match content {
+        BlockContent::Video { file, .. } => Some(file),
+        _ => None,
+    })
+}
+
+fn files(bundle: &LeafBundle, file_of: fn(&BlockContent) -> Option<&String>) -> Vec<String> {
+    fn walk(
+        blocks: &[Block],
+        file_of: fn(&BlockContent) -> Option<&String>,
+        out: &mut Vec<String>,
+    ) {
         for block in blocks {
-            if let BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } =
-                &block.content
+            if let Some(file) = file_of(&block.content)
                 && !out.contains(file)
             {
                 out.push(file.clone());
             }
-            walk(&block.children, out);
+            walk(&block.children, file_of, out);
         }
     }
     let mut out = Vec::new();
     for leaf in &bundle.leaves {
-        walk(&leaf.blocks, &mut out);
+        walk(&leaf.blocks, file_of, &mut out);
     }
     out
 }
@@ -323,7 +343,9 @@ fn remap_blocks_with_images(
                 }]);
             }
             // Renamed on import, with the other images of the bundle.
-            BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } => {
+            BlockContent::Image { file, .. }
+            | BlockContent::Pdf { file, .. }
+            | BlockContent::Video { file, .. } => {
                 if let Some(saved) = images.get(file.as_str()) {
                     *file = saved.clone();
                 }
@@ -592,6 +614,7 @@ fn blocks_to_markdown(
             ),
             BlockContent::Embed { url } if LeafLink::parse(url).is_some() => continue,
             BlockContent::Pdf { file, .. } => format!("{indent}📄 {}", pdf::title(file)),
+            BlockContent::Video { file, .. } => format!("{indent}🎬 {}", video::title(file)),
             BlockContent::Embed { url } => format!("{indent}{url}"),
             BlockContent::Verse { reference, passage } => {
                 match verse_to_markdown(reference, passage.as_ref(), indent) {

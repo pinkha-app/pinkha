@@ -8,7 +8,7 @@ public enum BlocksPasteboard {
     /// JSON from `PinkhaApi.copyBlocks`.
     public static let type = "com.gloiiire.pinkha.blocks"
     /// Files that become a block of their own, in the order they are looked for.
-    public static let fileTypes: [UTType] = [.pdf, .image]
+    public static let fileTypes: [UTType] = [.pdf, .movie, .image]
 
     public static func holdsBlocks(_ pasteboard: UIPasteboard = .general) -> Bool {
         pasteboard.contains(pasteboardTypes: [type])

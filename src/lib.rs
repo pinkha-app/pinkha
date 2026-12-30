@@ -41,8 +41,8 @@ pub use ffi::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
     VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, callout_shown_as,
     content_markdown, edit_table, evaluate_vault_launch, formula_from_typed, formula_is_readable,
-    fresh_pdf_name, leaf_link, link_to_heading, pdf_title, spoken_formula, table_from_header,
-    tags_in_text,
+    fresh_pdf_name, fresh_video_name, leaf_link, link_to_heading, pdf_title, spoken_formula,
+    table_from_header, tags_in_text, video_title,
 };
 
 uniffi::include_scaffolding!("pinkha");

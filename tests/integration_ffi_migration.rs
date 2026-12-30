@@ -199,6 +199,33 @@ fn the_vault_opens_with_the_library_it_was_given() {
 }
 
 #[test]
+fn a_video_is_copied_beside_the_pictures() {
+    let run = Run::new();
+    let name = "River walk-1f3a9c02.mov";
+    let bytes: Vec<u8> = (0..3_000_000_u32).map(|n| (n % 251) as u8).collect();
+    std::fs::write(run.library.images.join(name), &bytes).expect("video");
+    let id = run.api.create_leaf("Walk".into()).expect("leaf");
+    let block = format!(r#"{{"Video":{{"file":"{name}","width":"Medium"}}}}"#);
+    run.api.add_block(id.clone(), block).expect("block");
+
+    let report = run.migrate().expect("migration");
+    assert!(report.clean, "{}", report.text);
+    let copy = run.vault.join("_assets").join(name);
+    assert_eq!(std::fs::read(copy).expect("copied"), bytes);
+    let folder = std::fs::read_dir(run.vault.join("_assets")).expect("assets");
+    assert_eq!(
+        folder.count() as u32,
+        report.assets.copied,
+        "nothing left over"
+    );
+    let written = std::fs::read_to_string(run.vault.join("Walk.md")).expect("leaf file");
+    assert!(
+        written.contains(&format!("![[_assets/{name}|480]]")),
+        "{written}"
+    );
+}
+
+#[test]
 fn a_folder_with_other_files_is_refused_before_any_snapshot() {
     let run = Run::new();
     StdFileSystem::new(&run.vault)

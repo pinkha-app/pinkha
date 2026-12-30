@@ -174,7 +174,7 @@ pub struct CopiedBlocks {
     pub blocks: Vec<Block>,
     /// The same in Markdown, without what only the author reads.
     pub text: String,
-    /// The file a lone picture or PDF is: another app wants it, not its name.
+    /// The file a lone picture, PDF or video is: another app wants it, not its name.
     pub file: Option<String>,
 }
 
@@ -198,9 +198,9 @@ pub fn copy_blocks(
 
 fn local_file(content: &BlockContent) -> Option<String> {
     match content {
-        BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } => {
-            (!is_web_address(file)).then(|| file.clone())
-        }
+        BlockContent::Image { file, .. }
+        | BlockContent::Pdf { file, .. }
+        | BlockContent::Video { file, .. } => (!is_web_address(file)).then(|| file.clone()),
         _ => None,
     }
 }
@@ -406,6 +406,7 @@ fn own_text(content: &BlockContent) -> Option<Vec<InlineText>> {
         | BlockContent::Leaf { .. }
         | BlockContent::Embed { .. }
         | BlockContent::Pdf { .. }
+        | BlockContent::Video { .. }
         | BlockContent::Image { .. }
         | BlockContent::Table(_)
         // Its label would be lost, and its marks would point nowhere.

@@ -464,6 +464,10 @@ impl AssetSource for Pictures {
     fn read_asset(&self, _kind: AssetKind, name: &str) -> Result<Option<Vec<u8>>, PinkhaError> {
         Ok(self.0.get(name).cloned())
     }
+
+    fn asset_file(&self, _kind: AssetKind, _name: &str) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 fn target(fs: Arc<MemoryFileSystem>) -> VaultTarget {

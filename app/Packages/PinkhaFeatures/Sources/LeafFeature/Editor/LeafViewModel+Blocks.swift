@@ -41,6 +41,7 @@ public extension LeafViewModel {
             case .image:    return nil
             // Same: `addPDF(_:afterId:)`.
             case .pdf:      return nil
+            case .video:    return nil
             // Verses come with a passage: `addVerse(_:afterId:)`.
             case .verse:    return nil
             }
@@ -136,6 +137,13 @@ public extension LeafViewModel {
                 return try ImageStorage.savePDF(from: source)
             }.value
             activeBlockId = try insertNewBlock(.pdf(PDFFfi(file: file)), afterId: afterId)
+        } catch { report(error) }
+    }
+
+    func addVideo(_ source: URL, afterId: String?) async {
+        do {
+            let file = try await VideoStorage.save(from: source)
+            activeBlockId = try insertNewBlock(.video(file: file, width: .full), afterId: afterId)
         } catch { report(error) }
     }
 

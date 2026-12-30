@@ -334,6 +334,17 @@ fn optional_word() -> impl Strategy<Value = Option<String>> {
     )
 }
 
+fn image_width() -> impl Strategy<Value = ImageWidth> {
+    prop::sample::select(vec![
+        ImageWidth::Small,
+        ImageWidth::Medium,
+        ImageWidth::Full,
+        ImageWidth::Pixels(300),
+        ImageWidth::Pixels(1),
+        ImageWidth::Pixels(719),
+    ])
+}
+
 fn asset() -> impl Strategy<Value = Option<String>> {
     prop::option::of(
         prop::sample::select(vec![
@@ -506,6 +517,19 @@ fn content() -> impl Strategy<Value = BlockContent> {
                 page: page.and_then(NonZeroU32::new),
                 height: height.and_then(NonZeroU32::new),
             }),
+        1 => (
+            prop::sample::select(vec![
+                "River walk-1f3a9c02.mov",
+                "Clips/a.MP4",
+                "a [1]#2.m4v",
+                "not a video",
+            ]),
+            image_width(),
+        )
+            .prop_map(|(file, width)| BlockContent::Video {
+                file: file.into(),
+                width,
+            }),
         1 => prop::sample::select(vec![
             "https://www.youtube.com/watch?v=1".to_string(),
             format!("pinkha://leaf/{KNOWN}"),
@@ -523,14 +547,7 @@ fn content() -> impl Strategy<Value = BlockContent> {
                 "Photos/a [1].png",
             ]),
             rich(),
-            prop::sample::select(vec![
-                ImageWidth::Small,
-                ImageWidth::Medium,
-                ImageWidth::Full,
-                ImageWidth::Pixels(300),
-                ImageWidth::Pixels(1),
-                ImageWidth::Pixels(719),
-            ]),
+            image_width(),
         )
             .prop_map(|(file, caption, width)| BlockContent::Image {
                 file: file.into(),

@@ -242,6 +242,7 @@ pub fn content_kind(content: &BlockContent) -> &'static str {
         BlockContent::Embed { .. } => "Embed",
         BlockContent::Image { .. } => "Image",
         BlockContent::Pdf { .. } => "Pdf",
+        BlockContent::Video { .. } => "Video",
         BlockContent::Verse { .. } => "Verse",
         BlockContent::Table(_) => "Table",
         BlockContent::Footnote { .. } => "Footnote",

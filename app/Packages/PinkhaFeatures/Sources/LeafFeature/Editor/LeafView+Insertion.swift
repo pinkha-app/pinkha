@@ -6,7 +6,7 @@ import PinkhaFFI
 
 /// Which chooser is open for a new block, and where the block goes.
 struct BlockInsertion {
-    enum Chooser { case leaf, image, pdf, verse }
+    enum Chooser { case leaf, image, pdf, video, verse }
 
     var chooser: Chooser?
     /// The block the new one goes under; `nil` is the end of the leaf. Kept
@@ -42,6 +42,7 @@ extension LeafView {
             case .leaf:  insertion.chooser = .leaf
             case .image: insertion.chooser = .image
             case .pdf:   insertion.chooser = .pdf
+            case .video: insertion.chooser = .video
             default:     insertion.chooser = .verse
             }
         }
@@ -78,6 +79,9 @@ struct BlockInsertionChoosers: ViewModifier {
             .pdfInsertion(isPresented: shows(.pdf), onPicked: { source in
                 let afterId = insertion.afterId
                 Task { await vm.addPDF(source, afterId: afterId) }
+            }, onPasted: paste, onError: report)
+            .videoInsertion(isPresented: shows(.video), add: { [afterId = insertion.afterId] source in
+                await vm.addVideo(source, afterId: afterId)
             }, onPasted: paste, onError: report)
             .sheet(isPresented: $isChoosingKind, onDismiss: { insertion.isAtEnd = false }) {
                 BlockPickerSheet(onSelect: onKind)
