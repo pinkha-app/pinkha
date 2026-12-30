@@ -6,7 +6,7 @@ import PinkhaFFI
 
 /// Which chooser is open for a new block, and where the block goes.
 struct BlockInsertion {
-    enum Chooser { case image, pdf, verse }
+    enum Chooser { case leaf, image, pdf, verse }
 
     var chooser: Chooser?
     /// The block the new one goes under; `nil` is the end of the leaf. Kept
@@ -39,6 +39,7 @@ extension LeafView {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             switch type {
+            case .leaf:  insertion.chooser = .leaf
             case .image: insertion.chooser = .image
             case .pdf:   insertion.chooser = .pdf
             default:     insertion.chooser = .verse
@@ -54,6 +55,7 @@ struct BlockInsertionChoosers: ViewModifier {
     @Binding var insertion: BlockInsertion
     @Binding var isChoosingKind: Bool
     let onKind: (NewBlockType) -> Void
+    let onLeafCreated: () -> Void
 
     private func shows(_ chooser: BlockInsertion.Chooser) -> Binding<Bool> {
         Binding(get: { insertion.chooser == chooser },
@@ -79,6 +81,14 @@ struct BlockInsertionChoosers: ViewModifier {
             }, onPasted: paste, onError: report)
             .sheet(isPresented: $isChoosingKind, onDismiss: { insertion.isAtEnd = false }) {
                 BlockPickerSheet(onSelect: onKind)
+            }
+            .sheet(isPresented: shows(.leaf)) {
+                LeafInsertionSheet(leafId: vm.leafId, api: vm.api, onCreate: { title in
+                    if vm.addNewChildLeaf(title: title, afterId: insertion.afterId) { onLeafCreated() }
+                }, onPick: { id in
+                    vm.addLeafReference(to: id, afterId: insertion.afterId)
+                })
+                .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: shows(.verse)) {
                 VerseInsertionSheet(api: vm.api) { content in

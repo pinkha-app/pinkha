@@ -934,7 +934,7 @@ public struct LeafView: View {
         }
         .modifier(BlockInsertionChoosers(
             vm: vm, insertion: $insertion, isChoosingKind: $showingBlockPicker,
-            onKind: { insertBlock($0, atEnd: insertion.isAtEnd) }))
+            onKind: { insertBlock($0, atEnd: insertion.isAtEnd) }, onLeafCreated: store.load))
         // The corpus may have changed since the verses were quoted. Rust
         // fetches at most the manifest (cached five minutes) unless a book
         // actually changed.

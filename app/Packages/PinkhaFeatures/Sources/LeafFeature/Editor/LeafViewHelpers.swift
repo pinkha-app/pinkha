@@ -96,6 +96,7 @@ public struct BlockPickerSheet: View {
                     Label(type.displayName, systemImage: type.icone)
                         .foregroundStyle(.primary)
                 }
+                .accessibilityIdentifier("pick-\(type)")
             }
             .navigationTitle("Add a block")
             .navigationBarTitleDisplayMode(.inline)

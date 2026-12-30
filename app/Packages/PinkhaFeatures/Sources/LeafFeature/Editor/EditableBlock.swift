@@ -53,6 +53,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
     case table = "Table"
     case footnote = "Footnote"
     case divider = "Divider"
+    case leaf = "Leaf"
     case image = "Image"
     case pdf = "PDF"
     case verse = "ONT Bible verse"
@@ -84,6 +85,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .table:    return "Table"
         case .footnote: return "Footnote"
         case .divider:  return "Divider"
+        case .leaf:     return "Leaf"
         case .image:    return "Image"
         case .pdf:      return "PDF"
         case .verse:    return "La Bible ONT"
@@ -111,6 +113,7 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .table:    return "tablecells"
         case .footnote: return "textformat.superscript"
         case .divider:  return "minus"
+        case .leaf:     return "doc.text"
         case .image:    return "photo"
         case .pdf:      return "doc.richtext"
         case .verse:    return "book.closed"
@@ -134,12 +137,17 @@ public enum NewBlockType: String, CaseIterable, Identifiable {
         case .bulleted: return .bulleted
         case .numbered: return .numbered
         case .code:     return .code
-        case .divider, .image, .pdf, .verse, .table, .footnote, .titledCallout, .formula, .diagram, .comment: return nil
+        case .divider, .leaf, .image, .pdf, .verse, .table, .footnote, .titledCallout, .formula, .diagram, .comment: return nil
         }
     }
 
     /// A block with nothing to show until something is picked for it.
-    var comesFromAPicker: Bool { self == .image || self == .pdf || self == .verse }
+    var comesFromAPicker: Bool {
+        switch self {
+        case .leaf, .image, .pdf, .verse: return true
+        default: return false
+        }
+    }
 
     /// What "Change to" offers, for one block or for a selection.
     public static var convertible: [NewBlockType] {

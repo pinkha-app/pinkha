@@ -289,7 +289,7 @@ func blockContent(for type: NewBlockType,
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
-    case .image, .pdf: return .text(spans)
+    case .leaf, .image, .pdf: return .text(spans)
     // Same: a verse needs a passage, chosen in its own sheet.
     case .verse:    return .text(spans)
     }
