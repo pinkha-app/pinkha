@@ -29,7 +29,11 @@ final class LeafPropertiesUITests: XCTestCase {
     private func openTempo(in app: XCUIApplication) {
         let leaf = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == 'Tempo' OR label BEGINSWITH 'Tempo,'")).firstMatch
-        XCTAssertTrue(leaf.waitForExistence(timeout: 10), "no « Tempo »")
+        // An upright iPad opens with its list folded.
+        let list = app.buttons.matching(
+            NSPredicate(format: "label IN {'Show Sidebar', 'Afficher la barre latérale'}")).firstMatch
+        if !leaf.waitForExistence(timeout: 6), list.exists { list.tap() }
+        XCTAssertTrue(leaf.waitForExistence(timeout: 6), "no « Tempo »")
         leaf.tap()
         XCTAssertTrue(element("leaf-property-Publication", in: app).waitForExistence(timeout: 8), "no properties")
     }
@@ -80,7 +84,10 @@ final class LeafPropertiesUITests: XCTestCase {
 
     func testTheBookChoosesWhatItsLeavesShow() {
         let app = launch()
-        app.tabBars.buttons["Books"].firstMatch.tap()
+        let books = app.buttons.matching(NSPredicate(format: "label == 'Books'")).firstMatch
+        XCTAssertTrue(books.waitForExistence(timeout: 10))
+        books.tap()
+        XCTAssertTrue(app.staticTexts["Journal"].firstMatch.waitForExistence(timeout: 8))
         app.staticTexts["Journal"].firstMatch.tap()
         let options = app.buttons["Book options"].firstMatch
         XCTAssertTrue(options.waitForExistence(timeout: 5))
