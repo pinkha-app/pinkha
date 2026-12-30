@@ -380,6 +380,15 @@ public final class BookViewModel {
         descriptionPlain = descriptionSpans.map(\.content).joined()
     }
 
+    /// Saves a description draft only if it says something the book does
+    /// not: the header calls this on blur, but also on the ways out where
+    /// blur may never come — leaving the book, the app leaving the
+    /// foreground. A locked book keeps what it has.
+    func commitDescriptionDraft(_ draft: [InlineTextFfi]) {
+        guard !locked, draft.filter({ !$0.content.isEmpty }) != descriptionSpans else { return }
+        saveDescription(draft)
+    }
+
     func saveCover(_ identifier: String?) {
         let result: ()? = tryCatch(into: &errorMessage) {
             try api.updateBookCover(id: bookId, cover: identifier)

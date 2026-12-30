@@ -30,7 +30,12 @@ public struct BookHeaderView: View {
     /// Set while undo or redo writes the draft, so the write is not
     /// recorded as a change of its own.
     @State private var replayingHistory = false
+    /// Something was typed since the last save. Leaving the book or the
+    /// app may take the view away before blur saves it: only a typed draft
+    /// is saved then, never one still waiting for the book to load.
+    @State private var descriptionTyped = false
     @Environment(AppSettings.self) private var settings
+    @Environment(\.scenePhase) private var scenePhase
 
 
     public var body: some View {
@@ -117,14 +122,19 @@ public struct BookHeaderView: View {
                     // Only what is typed is a step: the book read again
                     // writes the draft too, while nobody edits it.
                     .onChange(of: descriptionDraft) { old, _ in
-                        if descriptionEditing, !replayingHistory { descriptionHistory.record(old) }
+                        if descriptionEditing {
+                            descriptionTyped = true
+                            if !replayingHistory { descriptionHistory.record(old) }
+                        }
                         replayingHistory = false
                     }
                     .onChange(of: descriptionEditing) { _, editing in
-                        if !editing, descriptionDraft != vm.descriptionSpans {
-                            vm.saveDescription(descriptionDraft)
-                        }
+                        if !editing { commitDescription() }
                     }
+                    .onChange(of: scenePhase) { _, phase in
+                        if phase != .active { commitDescription() }
+                    }
+                    .onDisappear { commitDescription() }
             }
         }
         .photosPicker(isPresented: $photosPickerOpen, selection: $photoSelection, matching: .images)
@@ -167,6 +177,12 @@ public struct BookHeaderView: View {
             canRedoProvider: { descriptionHistory.canRedo },
             accentColor: UIColor(settings.accentColor)
         )
+    }
+
+    private func commitDescription() {
+        guard descriptionTyped else { return }
+        vm.commitDescriptionDraft(descriptionDraft)
+        descriptionTyped = false
     }
 
     private func replay(_ spans: [InlineTextFfi]?) {
