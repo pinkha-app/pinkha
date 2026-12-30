@@ -159,6 +159,26 @@ dictionary DuplicateReportFfi {
     sequence<DuplicateGroupFfi> near_leaves;
 };
 
+/// What one column of a book holds. Fields that do not apply to the
+/// column's kind are null, and `options` is empty.
+dictionary ColumnSummaryFfi {
+    u32 rows;
+    u32? filled;
+    f64? sum;
+    f64? average;
+    f64? minimum;
+    f64? maximum;
+    string? earliest;
+    string? latest;
+    u32? checked;
+    sequence<OptionCountFfi> options;
+};
+
+dictionary OptionCountFfi {
+    string name;
+    u32 count;
+};
+
 dictionary BulkOutcomeFfi {
     u32 affected;
     u32 skipped;
@@ -1326,6 +1346,11 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void update_book_description(string id, string description);
 
+    /// Replaces the book's description with the editor's runs, styles and
+    /// all (`[InlineText]` as JSON; `[]` clears it).
+    [Throws=PinkhaError]
+    void update_book_description_json(string id, string description_json);
+
     /// Flips the book's read-only flag.
     [Throws=PinkhaError]
     void update_book_locked(string id, boolean locked);
@@ -1483,6 +1508,10 @@ interface PinkhaApi {
         string view_id,
         string grouping_json
     );
+
+    /// How many rows fill a column, and its total, span or count per option.
+    [Throws=PinkhaError]
+    ColumnSummaryFfi column_summary(string book_id, string property_id);
 
     /// Returns a column aggregate as JSON.
     [Throws=PinkhaError]

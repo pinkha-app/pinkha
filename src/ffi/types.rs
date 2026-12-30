@@ -274,6 +274,77 @@ pub struct BulkOutcomeFfi {
     pub skipped: u32,
 }
 
+/// What one column of a book holds (`column_summary`). The fields that do
+/// not apply to the column's kind are `None`, and `options` is empty.
+#[derive(Debug, Clone)]
+pub struct ColumnSummaryFfi {
+    pub rows: u32,
+    /// `None` for a rollup: its values are computed, never stored.
+    pub filled: Option<u32>,
+    pub sum: Option<f64>,
+    pub average: Option<f64>,
+    pub minimum: Option<f64>,
+    pub maximum: Option<f64>,
+    pub earliest: Option<String>,
+    pub latest: Option<String>,
+    pub checked: Option<u32>,
+    pub options: Vec<OptionCountFfi>,
+}
+
+/// How many rows chose one option of a selection column.
+#[derive(Debug, Clone)]
+pub struct OptionCountFfi {
+    pub name: String,
+    pub count: u32,
+}
+
+impl From<crate::application::book_use_cases::ColumnSummary> for ColumnSummaryFfi {
+    fn from(summary: crate::application::book_use_cases::ColumnSummary) -> Self {
+        use crate::application::book_use_cases::ColumnDetails;
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let mut ffi = Self {
+            rows: count(summary.rows),
+            filled: summary.filled.map(count),
+            sum: None,
+            average: None,
+            minimum: None,
+            maximum: None,
+            earliest: None,
+            latest: None,
+            checked: None,
+            options: vec![],
+        };
+        match summary.details {
+            ColumnDetails::Counts => {}
+            ColumnDetails::Numbers(stats) => {
+                if let Some(stats) = stats {
+                    ffi.sum = Some(stats.sum);
+                    ffi.average = Some(stats.average);
+                    ffi.minimum = Some(stats.minimum);
+                    ffi.maximum = Some(stats.maximum);
+                }
+            }
+            ColumnDetails::Dates(span) => {
+                if let Some((earliest, latest)) = span {
+                    ffi.earliest = Some(earliest);
+                    ffi.latest = Some(latest);
+                }
+            }
+            ColumnDetails::Options(options) => {
+                ffi.options = options
+                    .into_iter()
+                    .map(|o| OptionCountFfi {
+                        name: o.name,
+                        count: count(o.count),
+                    })
+                    .collect();
+            }
+            ColumnDetails::Checkbox { checked } => ffi.checked = Some(count(checked)),
+        }
+        ffi
+    }
+}
+
 /// One leaf of a book, as the page turn announces it.
 #[derive(Debug, Clone)]
 pub struct LeafPageStopFfi {

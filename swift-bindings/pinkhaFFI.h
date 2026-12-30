@@ -627,6 +627,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_change_recents(uint64_t ptr, RustBu
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_column_aggregate_book_json(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustBuffer aggregate_json, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_COLUMN_SUMMARY
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_COLUMN_SUMMARY
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_column_summary(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CREATE_BOOK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CREATE_BOOK
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_create_book(uint64_t ptr, RustBuffer title, RustCallStatus *_Nonnull out_status
@@ -1395,6 +1400,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_update_book_cover(uint64_t ptr, RustBuffe
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION
 void uniffi_pinkha_fn_method_pinkhaapi_update_book_description(uint64_t ptr, RustBuffer id, RustBuffer description, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+void uniffi_pinkha_fn_method_pinkhaapi_update_book_description_json(uint64_t ptr, RustBuffer id, RustBuffer description_json, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_ICON
@@ -2216,6 +2226,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_change_recents(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COLUMN_AGGREGATE_BOOK_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COLUMN_AGGREGATE_BOOK_JSON
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_column_aggregate_book_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COLUMN_SUMMARY
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COLUMN_SUMMARY
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_column_summary(void
     
 );
 #endif
@@ -3140,6 +3156,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_book_cover(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_book_description(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_book_description_json(void
     
 );
 #endif

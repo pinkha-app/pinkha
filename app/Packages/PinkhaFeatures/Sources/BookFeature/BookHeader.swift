@@ -3,6 +3,8 @@ import PinkhaCore
 import PhotosUI
 import LeafFeature
 import PinkhaDesignSystem
+import PinkhaRichText
+import PinkhaFFI
 
 /// Doc-like header for a Book : cover banner (optional) + icon
 /// (optional) + large editable title + rich-text description. Mirrors
@@ -19,9 +21,21 @@ public struct BookHeaderView: View {
     @State private var emojiPickerOpen = false
     @State private var coverPickerOpen = false
     @State private var titleDraft = ""
-    @State private var descriptionDraft = ""
     @FocusState private var titleFocused: Bool
-    @FocusState private var descriptionFocused: Bool
+    /// The description is written in the leaf's editor, with its keyboard
+    /// bar: styles, highlight, colour, link, undo, line break.
+    @State private var descriptionDraft: [InlineTextFfi] = []
+    @State private var descriptionEditing = false
+    @State private var descriptionHistory = TypingHistory<[InlineTextFfi]>()
+    /// Set while undo or redo writes the draft, so the write is not
+    /// recorded as a change of its own.
+    @State private var replayingHistory = false
+    /// Something was typed since the last save. Leaving the book or the
+    /// app may take the view away before blur saves it: only a typed draft
+    /// is saved then, never one still waiting for the book to load.
+    @State private var descriptionTyped = false
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.scenePhase) private var scenePhase
 
 
     public var body: some View {
@@ -61,21 +75,19 @@ public struct BookHeaderView: View {
                 Color.clear.frame(height: 50)
             }
 
-            // Title + description. Locked books render plain Text —
-            // not a disabled TextField — mirroring how leaves swap
-            // their editor surfaces out entirely. `.disabled` alone
-            // proved bypassable on device (iOS 26 quirk with
-            // `axis: .vertical` fields), and a read-only header also
-            // shouldn't show the "Add a description" placeholder.
+            // Title + description. A locked title renders plain Text —
+            // not a disabled TextField, which proved bypassable on device
+            // (iOS 26 quirk with `axis: .vertical` fields). The locked
+            // description keeps its styles in a read-only editor, and is
+            // left out when empty: no "Add a description" placeholder.
             if vm.locked {
                 Text(vm.titlePlain.isEmpty ? String(localized: "Untitled") : vm.titlePlain)
                     .font(.system(size: 34, weight: .bold))
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
-                if !vm.descriptionPlain.isEmpty {
-                    Text(vm.descriptionPlain)
-                        .font(.pinkha(.body))
-                        .foregroundStyle(.secondary)
+                if !vm.descriptionSpans.isEmpty {
+                    descriptionEditor
+                        .disabled(true)
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                         .padding(.bottom, 4)
@@ -97,25 +109,32 @@ public struct BookHeaderView: View {
                         }
                     }
 
-                // Description — multiline plain text, lighter weight. Empty
-                // is a valid state ; SwiftUI's `TextField` placeholder shows
-                // "Add a description" until the user types.
-                TextField("Add a description", text: $descriptionDraft, prompt: QuietPrompt.text("Add a description"), axis: .vertical)
-                    .font(.pinkha(.body))
-                    .pinkhaQuiet()
-                    .focused($descriptionFocused)
+                descriptionEditor
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 4)
-                    .onAppear { descriptionDraft = vm.descriptionPlain }
-                    .onChange(of: vm.descriptionPlain) { _, v in
-                        if !descriptionFocused { descriptionDraft = v }
+                    .onAppear { descriptionDraft = vm.descriptionSpans }
+                    .onChange(of: vm.descriptionSpans) { _, spans in
+                        guard !descriptionEditing, spans != descriptionDraft else { return }
+                        descriptionDraft = spans
+                        descriptionHistory.reset()
                     }
-                    .onChange(of: descriptionFocused) { _, focused in
-                        if !focused, descriptionDraft != vm.descriptionPlain {
-                            vm.saveDescription(descriptionDraft)
+                    // Only what is typed is a step: the book read again
+                    // writes the draft too, while nobody edits it.
+                    .onChange(of: descriptionDraft) { old, _ in
+                        if descriptionEditing {
+                            descriptionTyped = true
+                            if !replayingHistory { descriptionHistory.record(old) }
                         }
+                        replayingHistory = false
                     }
+                    .onChange(of: descriptionEditing) { _, editing in
+                        if !editing { commitDescription() }
+                    }
+                    .onChange(of: scenePhase) { _, phase in
+                        if phase != .active { commitDescription() }
+                    }
+                    .onDisappear { commitDescription() }
             }
         }
         .photosPicker(isPresented: $photosPickerOpen, selection: $photoSelection, matching: .images)
@@ -141,6 +160,35 @@ public struct BookHeaderView: View {
             EmojiPickerSheet(selection: vm.icon, recents: recentEmojis,
                              onRemove: vm.icon == nil ? nil : { pickIcon(nil) }, onSelect: pickIcon)
         }
+    }
+
+    /// Return closes the keyboard: a description is one paragraph, and the
+    /// bar's line-break button breaks a line, as in a leaf.
+    private var descriptionEditor: some View {
+        RichTextEditor(
+            spans: vm.locked ? .constant(vm.descriptionSpans) : $descriptionDraft,
+            isFocused: $descriptionEditing,
+            placeholder: String(localized: "Add a description"),
+            baseFont: .pinkhaPreferred(forTextStyle: .body),
+            onReturn: { descriptionEditing = false },
+            onUndo: { replay(descriptionHistory.undo(from: descriptionDraft)) },
+            onRedo: { replay(descriptionHistory.redo(from: descriptionDraft)) },
+            canUndoProvider: { descriptionHistory.canUndo },
+            canRedoProvider: { descriptionHistory.canRedo },
+            accentColor: UIColor(settings.accentColor)
+        )
+    }
+
+    private func commitDescription() {
+        guard descriptionTyped else { return }
+        vm.commitDescriptionDraft(descriptionDraft)
+        descriptionTyped = false
+    }
+
+    private func replay(_ spans: [InlineTextFfi]?) {
+        guard let spans, spans != descriptionDraft else { return }
+        replayingHistory = true
+        descriptionDraft = spans
     }
 
     private var iconButton: some View {
