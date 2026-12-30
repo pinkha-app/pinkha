@@ -38,16 +38,25 @@ final class BarGatheringUITests: XCTestCase {
         keep(app, "\(title) 4 spread again")
     }
 
-    func testTheSwipeBackWorksWhileGathered() {
+    func testTheSwipeBackWorksWhileGathered() { swipeBack(from: 0.002, locked: false) }
+
+    /// A locked leaf goes back from anywhere on the page.
+    func testTheSwipeBackWorksWhileGatheredAndLocked() { swipeBack(from: 0.3, locked: true) }
+
+    private func swipeBack(from start: CGFloat, locked: Bool) {
         let app = open("Long Leaf")
         XCTAssertTrue(app.buttons["Leaf options"].waitForExistence(timeout: 10))
         drag(app, from: 0.8, to: 0.2)
         XCTAssertTrue(app.buttons["Leaf options"].waitForNonExistence(timeout: 3))
+        if locked {
+            app.buttons["Lock"].tap()
+            XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout: 3))
+        }
         let window = app.windows.firstMatch
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5)).press(
-            forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        window.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
         XCTAssertTrue(app.staticTexts["Long Covered Leaf"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Lock"].exists)
+        XCTAssertFalse(app.buttons[locked ? "Unlock" : "Lock"].exists)
         keep(app, "library after the swipe")
     }
 
