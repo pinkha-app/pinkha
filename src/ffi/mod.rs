@@ -70,10 +70,10 @@ pub use tables::{
 };
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,
-    DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi,
-    LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi,
-    LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
-    ShelfMetaFfi, SuperSearchResultsFfi, TagFfi, TagRangeFfi,
+    ColumnSummaryFfi, DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi,
+    ImportResultFfi, LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi,
+    LibraryCensusFfi, LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,
+    OptionCountFfi, RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi, TagFfi, TagRangeFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

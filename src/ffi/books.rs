@@ -8,7 +8,7 @@ use crate::application::{book_use_cases, use_cases};
 use crate::domain::book::{Aggregate, Entry, Filter, Property, PropertyValue, Sort, View};
 use crate::domain::parser::parse_inline;
 
-use super::types::{BookMetaFfi, book_meta_to_ffi};
+use super::types::{BookMetaFfi, ColumnSummaryFfi, book_meta_to_ffi};
 use super::validation::{parse_json, parse_uuid, to_json, validate_string};
 use super::{PinkhaApi, PinkhaError};
 
@@ -447,6 +447,20 @@ impl PinkhaApi {
         let value = book_use_cases::column_aggregate(&self.uow(), book_uuid, prop_uuid, aggregate)
             .map_err(PinkhaError::from)?;
         to_json(&value)
+    }
+
+    /// What one column holds: how many rows fill it, and its total, span or
+    /// count per option, by kind.
+    pub fn column_summary(
+        &self,
+        book_id: String,
+        property_id: String,
+    ) -> Result<ColumnSummaryFfi, PinkhaError> {
+        let book_uuid = parse_uuid(&book_id)?;
+        let prop_uuid = parse_uuid(&property_id)?;
+        book_use_cases::column_summary(&self.uow(), book_uuid, prop_uuid)
+            .map(ColumnSummaryFfi::from)
+            .map_err(PinkhaError::from)
     }
 
     /// Searches all text-valued properties of a book's entries for `query`

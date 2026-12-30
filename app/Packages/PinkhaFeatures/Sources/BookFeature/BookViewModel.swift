@@ -531,6 +531,16 @@ public final class BookViewModel {
         if groupByPropertyId == id { groupByPropertyId = nil }
     }
 
+    /// What a column holds, computed by Rust over the rows on disk. `nil`
+    /// when the read fails; the error goes to the alert.
+    func columnSummary(propertyId: String) -> ColumnSummaryFfi? {
+        var summary: ColumnSummaryFfi?
+        tryCatch(into: &errorMessage) {
+            summary = try api.columnSummary(bookId: bookId, propertyId: propertyId)
+        }
+        return summary
+    }
+
     // ── Grouping ─────────────────────────────────────────────────────────────
 
     func setGroupBy(propertyId: String?) {

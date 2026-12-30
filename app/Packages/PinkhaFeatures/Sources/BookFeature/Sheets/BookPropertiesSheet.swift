@@ -136,6 +136,16 @@ private struct PropertyRow: View {
                     .font(.pinkha(.caption))
                     .foregroundStyle(.tertiary)
             }
+            // A link of its own, beside the name: a tap on the row renames.
+            NavigationLink {
+                ColumnInfoView(property: prop, vm: vm)
+            } label: {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel("Column info")
         }
         .contentShape(Rectangle())
         .onTapGesture {
