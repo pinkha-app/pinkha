@@ -182,6 +182,8 @@ struct AppSettingsReaderTests {
 
     @Test func finger_count_clamps_to_2_or_3() {
         clearReaderKeys()
+        // The UI tests launch the same app with the same stored settings.
+        defer { clearReaderKeys() }
         let s = AppSettings()
         s.readerLongPressFingerCount = 1
         #expect(s.readerLongPressFingerCount == 2) // clamped up

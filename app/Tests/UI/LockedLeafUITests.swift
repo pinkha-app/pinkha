@@ -15,6 +15,7 @@ final class LockedLeafUITests: XCTestCase {
         app.launchArguments = [
             "--ui-test-clean", seed,
             "-pinkha.settings.bookPageTurn", "slide",
+            "-pinkha.settings.readerLongPressFingerCount", "2",
             "-pinkha.settings.locksLeafOnLeaving", lockOnLeaving ? "YES" : "NO",
             "-pinkha.settings.readsLockedLeavesInFullText", fullText ? "YES" : "NO",
             // A leaf that keeps its card in Recents is not left yet.
