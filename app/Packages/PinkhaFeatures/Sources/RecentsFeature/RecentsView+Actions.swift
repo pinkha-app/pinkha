@@ -40,9 +40,9 @@ extension RecentsView {
                     recents.move(ids, toGroup: group)
                 })),
             CardAction(title: "", kind: .section([
-                CardAction(title: String(localized: "Close card"), symbol: "xmark", kind: .destructive) { close(ids) },
+                CardAction(title: String(localized: "Take off the Desk"), symbol: "xmark", kind: .destructive) { close(ids) },
                 CardAction(
-                    title: String(localized: "Close other cards"), symbol: "xmark.square", kind: .destructive,
+                    title: String(localized: "Take the others off"), symbol: "xmark.square", kind: .destructive,
                     isDisabled: current.cards.count < 2
                 ) {
                     withAnimation(settling) { recents.closeOthers(than: card.id) }

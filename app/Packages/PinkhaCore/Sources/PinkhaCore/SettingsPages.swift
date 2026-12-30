@@ -10,7 +10,7 @@ enum SettingsPage: String, Hashable {
         case .reading: "Reading settings"
         case .locking: "Locked leaves"
         case .writing: "Writing"
-        case .recents: "Recents"
+        case .recents: "Desk"
         case .libraryInFiles: "Library in files (beta)"
         }
     }
@@ -220,7 +220,7 @@ struct LockingSettingsPage: View {
                         .onChange(of: settings.locksLeafOnLeaving) { _, _ in Haptic.toggle() }
                 } footer: {
                     if settings.showsRecentsTab {
-                        Text("A leaf that has a card in Recents stays as it is: closing its card locks it.")
+                        Text("A leaf that is on the Desk stays as it is: taking it off locks it.")
                     } else {
                         Text("Leaving is going back, turning the page, switching tab or putting the app in the background.")
                     }

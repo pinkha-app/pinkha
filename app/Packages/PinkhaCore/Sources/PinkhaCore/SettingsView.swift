@@ -100,7 +100,7 @@ public struct SettingsView: View {
                 link(.locking)
                 link(.writing)
             }
-            Section("Recents") { link(.recents) }
+            Section("Desk") { link(.recents) }
             if toolScreen != nil { library }
             Section {
                 row("Reset settings", systemImage: "arrow.counterclockwise") { confirmingReset = true }

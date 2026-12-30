@@ -133,7 +133,7 @@ final class LeafNavigationUITests: XCTestCase {
 
     /// The card's leaf is on screen, in the Library.
     private func openCard(_ title: String, in app: XCUIApplication) {
-        app.tabBars.buttons["Recents"].firstMatch.tap()
+        app.tabBars.buttons["Desk"].firstMatch.tap()
         let card = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND label == %@", title)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 6))
         Thread.sleep(forTimeInterval: 1)

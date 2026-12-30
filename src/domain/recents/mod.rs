@@ -29,14 +29,18 @@ use uuid::Uuid;
 /// pages of a long book would otherwise grow without end.
 const PLACES_PER_CARD: usize = 64;
 
-/// The order « Sort by » gives the cards of a group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The order a group keeps its cards in. Pinned cards come first, but in
+/// [`RecentOrder::ByHand`], where nothing moves by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RecentOrder {
+    /// Last opened first.
+    #[default]
+    LastOpened,
     /// By book, then the order that book shows its leaves in. Leaves of no
     /// book come last.
     Book,
-    /// Last opened first.
-    LastOpened,
+    /// Where the reader put them; a new one goes last.
+    ByHand,
 }
 
 /// What makes cards close by themselves. A pinned card never does.
@@ -133,6 +137,7 @@ pub struct RecentGroup {
     /// [`RecentGroup::active_card`], which steps over a card out of reach.
     pub active_card_id: Option<Uuid>,
     pub created_at: String,
+    pub order: RecentOrder,
 }
 
 impl RecentGroup {
@@ -143,6 +148,7 @@ impl RecentGroup {
             cards: Vec::new(),
             active_card_id: None,
             created_at: now.to_string(),
+            order: RecentOrder::default(),
         }
     }
 
@@ -534,6 +540,7 @@ impl Recents {
         let Some(at) = group.position(card_id) else {
             return;
         };
+        let before = group.cards.clone();
         let card = group.cards.remove(at);
         let mut visible = (0..group.cards.len()).filter(|i| group.cards[*i].reachable);
         let slot = visible.nth(destination).unwrap_or_else(|| {
@@ -541,16 +548,37 @@ impl Recents {
             last.map_or(group.cards.len(), |last| last + 1)
         });
         group.cards.insert(slot, card);
+        // Put back where it was, a card says nothing of the order.
+        if group.cards != before {
+            group.order = RecentOrder::ByHand;
+        }
     }
 
-    /// Sorts the current group. `book_rank` gives the rank of each leaf that
-    /// is in a book; the others keep their order, after them.
-    pub fn arrange(&mut self, order: RecentOrder, book_rank: &HashMap<Uuid, usize>) {
-        let cards = &mut self.current_mut().cards;
-        match order {
-            RecentOrder::LastOpened => cards.sort_by(|a, b| b.opened_at.cmp(&a.opened_at)),
-            RecentOrder::Book => cards
-                .sort_by_key(|card| book_rank.get(&card.leaf_id).copied().unwrap_or(usize::MAX)),
+    /// Chooses the order the current group keeps from now on.
+    pub fn set_order(&mut self, order: RecentOrder) {
+        self.current_mut().order = order;
+    }
+
+    /// Whether [`Recents::sort`] needs the rank of the leaves in the books.
+    pub fn follows_books(&self) -> bool {
+        self.groups
+            .iter()
+            .any(|group| group.order == RecentOrder::Book && group.cards.len() > 1)
+    }
+
+    /// Puts the cards of every group in the order it keeps. `book_rank`
+    /// gives the rank of each leaf that is in a book; the others keep their
+    /// order, after them.
+    pub fn sort(&mut self, book_rank: &HashMap<Uuid, usize>) {
+        for RecentGroup { order, cards, .. } in &mut self.groups {
+            match order {
+                RecentOrder::ByHand => continue,
+                RecentOrder::LastOpened => cards.sort_by(|a, b| b.opened_at.cmp(&a.opened_at)),
+                RecentOrder::Book => cards.sort_by_key(|card| {
+                    book_rank.get(&card.leaf_id).copied().unwrap_or(usize::MAX)
+                }),
+            }
+            cards.sort_by_key(|card| !card.is_pinned);
         }
     }
 

@@ -435,7 +435,8 @@ fn sorting_by_book_puts_leaves_of_no_book_last_in_their_order() {
         cards: [a, b, c],
     } = three();
     let rank = HashMap::from([(leaves[2], 0)]);
-    recents.arrange(RecentOrder::Book, &rank);
+    recents.set_order(RecentOrder::Book);
+    recents.sort(&rank);
     assert_eq!(ids(recents.current()), [c, a, b]);
 }
 
@@ -446,8 +447,40 @@ fn sorting_by_last_opened_puts_the_latest_first() {
         cards: [a, b, c],
         ..
     } = three();
-    recents.arrange(RecentOrder::LastOpened, &HashMap::new());
+    recents.sort(&HashMap::new());
     assert_eq!(ids(recents.current()), [b, c, a]);
+}
+
+#[test]
+fn a_leaf_opened_again_comes_first_and_pinned_cards_stay_before_it() {
+    let Three {
+        mut recents,
+        leaves,
+        cards: [a, b, c],
+    } = three();
+    recents.set_pinned(c, true);
+    recents.open(leaves[0], &at(50));
+    recents.sort(&HashMap::new());
+    assert_eq!(ids(recents.current()), [c, a, b]);
+}
+
+#[test]
+fn a_card_moved_by_hand_keeps_its_place_until_an_order_is_chosen() {
+    let Three {
+        mut recents,
+        leaves,
+        cards: [a, b, c],
+    } = three();
+    recents.move_to(a, 0);
+    assert_eq!(recents.current().order, RecentOrder::LastOpened);
+    recents.move_to(a, 2);
+    assert_eq!(recents.current().order, RecentOrder::ByHand);
+    recents.open(leaves[1], &at(50));
+    recents.sort(&HashMap::new());
+    assert_eq!(ids(recents.current()), [b, c, a]);
+    recents.set_order(RecentOrder::LastOpened);
+    recents.sort(&HashMap::new());
+    assert_eq!(recents.current().cards[0].id, b);
 }
 
 // ── Groups ──────────────────────────────────────────────────────────────

@@ -84,7 +84,7 @@ final class RecentsUITests: XCTestCase {
                                "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
         app.launch()
         XCTAssertTrue(tab("Bibliothèque", in: app).waitForExistence(timeout: 20))
-        XCTAssertFalse(tab("Récents", in: app).exists)
+        XCTAssertFalse(tab("Bureau", in: app).exists)
     }
 
     /// Creating a group used to throw the names off their capsule.
@@ -131,12 +131,55 @@ final class RecentsUITests: XCTestCase {
         sleep(1)
         keep("opened")
         XCTAssertFalse(app.buttons["create-menu"].isHittable, "the Library shows its home, not the leaf")
-        tab("Récents", in: app).tap()
+        tab("Bureau", in: app).tap()
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 6), "the cards are gone")
         sleep(1)
         let active = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'"))
         XCTAssertEqual(active.firstMatch.label, title, "the leaf just read is not the one being read")
+        XCTAssertEqual(cards(app).element(boundBy: 0).label, title, "the leaf just read does not come first")
         keep("back")
+    }
+
+    /// Far down the Desk, the leaf just read is still in sight on coming back.
+    func testTheLeafJustReadIsInSightFromFarDown() {
+        let app = openRecents(["--ui-test-recents", "40"])
+        for _ in 0..<3 { app.swipeUp() }
+        sleep(1)
+        guard let card = cards(app).allElementsBoundByIndex.first(where: \.isHittable) else {
+            return XCTFail("no card in sight")
+        }
+        let title = card.label
+        middle(of: card).tap()
+        XCTAssertTrue(waitUntilSelected(tab("Bibliothèque", in: app)))
+        sleep(1)
+        tab("Bureau", in: app).tap()
+        sleep(2)
+        let read = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND label == %@", title))
+        XCTAssertTrue(read.firstMatch.exists && read.firstMatch.isHittable, "« \(title) » has to be looked for")
+        keep("back-from-far-down")
+    }
+
+    func testMovingACardByHandFreesTheArrangement() {
+        let app = openRecents()
+        func openSortMenu() {
+            app.buttons["options-menu"].tap()
+            let sort = app.buttons["Trier par"]
+            XCTAssertTrue(sort.waitForExistence(timeout: 5))
+            sort.tap()
+        }
+        openSortMenu()
+        let latest = app.buttons["Dernière ouverte"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 5))
+        XCTAssertTrue(latest.isSelected, "last opened is not the order to begin with")
+        keep("sort-menu")
+        latest.tap()
+        sleep(1)
+        let first = middle(of: cards(app).element(boundBy: 0)), second = middle(of: cards(app).element(boundBy: 1))
+        first.press(forDuration: 0.7, thenDragTo: second, withVelocity: 300, thenHoldForDuration: 0.5)
+        sleep(2)
+        openSortMenu()
+        XCTAssertTrue(app.buttons["Disposition libre"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Disposition libre"].isSelected, "the card moved by hand would go back")
     }
 
     // MARK: - The menu
@@ -191,7 +234,7 @@ final class RecentsUITests: XCTestCase {
     func testHoldingTheCapsuleOpensItsMenu() {
         let app = openRecents()
         groupSwitcher(app).press(forDuration: 1.2)
-        for entry in ["Gérer les groupes", "Sélectionner des cartes", "Copier les références", "Fermer toutes les cartes"] {
+        for entry in ["Gérer les groupes", "Sélectionner des cartes", "Copier les références", "Tout enlever du bureau"] {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "« \(entry) » is missing")
         }
         keep("capsule-menu")

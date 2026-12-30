@@ -2997,7 +2997,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dernier ouvert"
+            "value": "Dernière ouverte"
           }
         }
       }
@@ -11901,57 +11901,6 @@
         }
       }
     },
-    "Close all cards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close all cards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fermer toutes les cartes"
-          }
-        }
-      }
-    },
-    "Close card": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close card"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fermer la carte"
-          }
-        }
-      }
-    },
-    "Close other cards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close other cards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fermer les autres cartes"
-          }
-        }
-      }
-    },
     "Copy reference": {
       "extractionState": "manual",
       "localizations": {
@@ -12033,23 +11982,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nom du groupe"
-          }
-        }
-      }
-    },
-    "Leaves you open are kept here, next to the one you are reading.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leaves you open are kept here, next to the one you are reading."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les feuilles que vous ouvrez restent ici, à côté de celle que vous lisez."
           }
         }
       }
@@ -12715,16 +12647,6 @@
         }
       }
     },
-    "A leaf that has a card in Recents stays as it is: closing its card locks it.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une feuille qui a sa carte dans Récents reste comme elle est : fermer sa carte la verrouille."
-          }
-        }
-      }
-    },
     "After": {
       "localizations": {
         "fr": {
@@ -13041,16 +12963,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bande des récentes"
-          }
-        }
-      }
-    },
-    "Recents tab": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onglet Récents"
           }
         }
       }
@@ -13521,6 +13433,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partager sans elle"
+          }
+        }
+      }
+    },
+    "Desk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desk"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bureau"
+          }
+        }
+      }
+    },
+    "Desk tab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desk tab"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onglet Bureau"
+          }
+        }
+      }
+    },
+    "Take off the Desk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take off the Desk"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlever du bureau"
+          }
+        }
+      }
+    },
+    "Take the others off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the others off"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlever les autres"
+          }
+        }
+      }
+    },
+    "Clear the Desk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear the Desk"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout enlever du bureau"
+          }
+        }
+      }
+    },
+    "Free arrangement": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free arrangement"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disposition libre"
+          }
+        }
+      }
+    },
+    "The leaves you open are laid here, next to the one you are reading.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The leaves you open are laid here, next to the one you are reading."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles que vous ouvrez se posent ici, à côté de celle que vous lisez."
+          }
+        }
+      }
+    },
+    "A leaf that is on the Desk stays as it is: taking it off locks it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A leaf that is on the Desk stays as it is: taking it off locks it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une feuille posée sur le bureau reste comme elle est : l’enlever la verrouille."
           }
         }
       }

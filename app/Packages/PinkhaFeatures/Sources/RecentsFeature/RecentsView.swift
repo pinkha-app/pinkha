@@ -92,7 +92,7 @@ public struct RecentsView: View {
             content
                 .background(Color.pinkhaGround.ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationTitle("Recents")
+                .navigationTitle("Desk")
                 .alert("New group", isPresented: $isNamingGroup) {
                     TextField("Group name", text: $newGroupName)
                     Button("Create", action: createGroup)
@@ -219,6 +219,10 @@ public struct RecentsView: View {
             if !query.isEmpty { found = recents.matches(query) }
             photograph()
         }
+        .onChange(of: latest) { before, now in
+            guard before.group == now.group, now.openedAt > before.openedAt else { return }
+            pageScrolls[now.group]?.scrollTo(edge: .top)
+        }
         .onChange(of: look) { photograph() }
         .onChange(of: query) { _, query in
             withAnimation(reduceMotion ? nil : PinkhaMotion.default) { found = recents.matches(query) }
@@ -265,6 +269,19 @@ public struct RecentsView: View {
             studio: .init(settings: settings, ambient: ambient, store: store, textSize: textSize), after: delay)
     }
 
+    private struct Latest: Equatable {
+        let group: String
+        let openedAt: String
+    }
+
+    /// The first card and when it was opened. A later one means that a leaf
+    /// was opened and went first: the reader, coming back, finds it without
+    /// scrolling. Closing the first card is not that: the next one is older.
+    private var latest: Latest {
+        let first = recents.current.cards.first { !$0.isPinned }
+        return Latest(group: recents.current.id, openedAt: first?.openedAt ?? "")
+    }
+
     // MARK: - One group
 
     private func groupPage(_ group: RecentGroupFfi) -> some View {
@@ -291,7 +308,7 @@ public struct RecentsView: View {
                 .padding(.bottom, spacing.m)
 
                 if group.cards.isEmpty {
-                    hint("Leaves you open are kept here, next to the one you are reading.")
+                    hint("The leaves you open are laid here, next to the one you are reading.")
                 } else if found != nil && cards.isEmpty && pinned.isEmpty {
                     hint("No card has this in its title.")
                 }
@@ -496,7 +513,7 @@ enum CardsSpace { static let name = "recents-cards" }
 
 extension RecentGroupFfi {
     /// The main group carries the name of the tab, in the reader's language.
-    var title: String { isMain ? String(localized: "Recents") : name }
+    var title: String { isMain ? String(localized: "Desk") : name }
 }
 
 /// What the finger and the screen's own work need of the cards, and nothing

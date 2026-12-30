@@ -9,7 +9,7 @@ struct RecentsSettingsPage: View {
         @Bindable var settings = settings
         Form {
             Section {
-                Toggle("Recents tab", isOn: $settings.showsRecentsTab)
+                Toggle("Desk tab", isOn: $settings.showsRecentsTab)
                     .tint(settings.accentColor)
                     .onChange(of: settings.showsRecentsTab) { _, _ in Haptic.toggle() }
             } footer: {

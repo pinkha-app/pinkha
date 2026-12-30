@@ -34,6 +34,7 @@ pub struct RecentGroupFfi {
     pub is_main: bool,
     pub cards: Vec<RecentCardFfi>,
     pub active_card_id: Option<String>,
+    pub order: RecentOrderFfi,
 }
 
 /// A leaf kept open. `is_pinned` is the card's own pin, not the leaf's.
@@ -91,8 +92,19 @@ pub struct RecentPageFfi {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecentOrderFfi {
-    Book,
     LastOpened,
+    Book,
+    ByHand,
+}
+
+impl From<RecentOrder> for RecentOrderFfi {
+    fn from(order: RecentOrder) -> Self {
+        match order {
+            RecentOrder::LastOpened => Self::LastOpened,
+            RecentOrder::Book => Self::Book,
+            RecentOrder::ByHand => Self::ByHand,
+        }
+    }
 }
 
 /// See [`RecentsExpiry`]. `instant` is RFC 3339.
@@ -284,11 +296,13 @@ impl PinkhaApi {
         .map(recents_to_ffi)
     }
 
-    /// Sorts the current group once; the cards can be moved again after.
+    /// Chooses the order the current group keeps, until another is chosen
+    /// or a card is moved by hand.
     pub fn sort_recents(&self, order: RecentOrderFfi) -> Result<RecentsFfi, PinkhaError> {
         let order = match order {
             RecentOrderFfi::Book => RecentOrder::Book,
             RecentOrderFfi::LastOpened => RecentOrder::LastOpened,
+            RecentOrderFfi::ByHand => RecentOrder::ByHand,
         };
         self.with_recents(|store| recents_use_cases::arrange_recents(&self.uow(), store, order))
             .map(recents_to_ffi)
@@ -481,6 +495,7 @@ fn recents_to_ffi(view: RecentsView) -> RecentsFfi {
                 is_main: group.is_main(),
                 cards: group.visible_cards().filter_map(card_to_ffi).collect(),
                 active_card_id: group.active_card().map(|card| card.id.to_string()),
+                order: group.order.into(),
             })
             .collect(),
     }

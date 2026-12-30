@@ -78,6 +78,13 @@ fn seen_from(uow: &dyn UnitOfWork, mut recents: Recents) -> RecentsView {
         .filter_map(|id| Some((id, uow.leaves().load_meta(id).ok()?)))
         .collect();
     recents.mark_reachable(|id| leaves.contains_key(&id));
+    let rank = if recents.follows_books() {
+        // Books that cannot be read now leave the cards as they are.
+        book_rank(uow).unwrap_or_default()
+    } else {
+        HashMap::new()
+    };
+    recents.sort(&rank);
     RecentsView { recents, leaves }
 }
 
@@ -246,16 +253,13 @@ pub fn expire_recents(
 
 // ── Sorting and finding ─────────────────────────────────────────────────
 
+/// See [`Recents::set_order`].
 pub fn arrange_recents(
     uow: &dyn UnitOfWork,
     store: &dyn RecentsRepository,
     order: RecentOrder,
 ) -> Result<RecentsView, PinkhaError> {
-    let rank = match order {
-        RecentOrder::Book => book_rank(uow)?,
-        RecentOrder::LastOpened => HashMap::new(),
-    };
-    change_recents(uow, store, |recents| recents.arrange(order, &rank)).map(|(_, view)| view)
+    change_recents(uow, store, |recents| recents.set_order(order)).map(|(_, view)| view)
 }
 
 /// The rank of every leaf of a book: the books in the reader's own order,

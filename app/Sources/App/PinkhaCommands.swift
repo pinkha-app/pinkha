@@ -103,7 +103,7 @@ struct PinkhaCommands: Commands {
             switch self {
             case .library: "Library"
             case .books: "Books"
-            case .recents: "Recents"
+            case .recents: "Desk"
             case .inbox: "Inbox"
             case .search: "Search"
             }

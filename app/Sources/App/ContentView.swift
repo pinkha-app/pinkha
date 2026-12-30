@@ -385,7 +385,7 @@ struct ContentView: View {
                     .modifier(TabBarHiddenOnMac())
             }
             if settings.showsRecentsTab {
-                Tab("Recents", systemImage: "square.on.square", value: Composer.TabKind.recents) {
+                Tab("Desk", systemImage: "square.on.square", value: Composer.TabKind.recents) {
                     RecentsView()
                         .modifier(TabBarHiddenOnMac())
                 }
