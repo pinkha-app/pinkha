@@ -1,0 +1,41 @@
+import SwiftUI
+
+/// Opens a page beside the list, on the iPad and the Mac.
+struct RouteOpener {
+    /// The page the wide column was opened with.
+    let current: LibraryRoute?
+    let open: @MainActor (LibraryRoute) -> Void
+}
+
+extension EnvironmentValues {
+    /// Set on the list that stands beside its pages; `nil` in a single stack.
+    @Entry var routeOpener: RouteOpener?
+}
+
+/// A row that opens a leaf or a shelf.
+///
+/// Beside the pages, a `NavigationLink(value:)` never opened anything: the
+/// list has a selection of its own, for « Select », and keeps the tap (#677).
+/// There the row opens the page itself.
+struct RouteLink<Label: View>: View {
+    let route: LibraryRoute
+    @ViewBuilder let label: Label
+
+    @Environment(\.routeOpener) private var opener
+
+    var body: some View {
+        if let opener {
+            let isCurrent = opener.current == route
+            Button { opener.open(route) } label: {
+                label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            .listRowBackground(isCurrent ? Color.primary.opacity(0.16) : nil)
+        } else {
+            NavigationLink(value: route) { label }
+        }
+    }
+}

@@ -27,6 +27,8 @@ public struct LibraryView: View {
     /// not visibly pop when `path.removeAll()` is called from outside.
     /// External mutations route through `Composer.popHomeNotification`.
     @State private var path: [LibraryRoute] = []
+    /// The column a window too narrow for two shows.
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var listVisibility: NavigationSplitViewVisibility = {
         // A screenshot of the folded list (#636).
         let args = ProcessInfo.processInfo.arguments
@@ -218,8 +220,9 @@ public struct LibraryView: View {
                     zoomNamespace: docZoom,
                     onDisappear: { store.load() },
                     onOpenLeaf: { leafId in
-                        path.append(.leaf(leafId))
+                        if Self.opensBeside { open(.leaf(leafId)) } else { path.append(.leaf(leafId)) }
                     },
+                    onOpenBook: Self.opensBeside ? { open(.book($0)) } : nil,
                     onRenameLeaf: { doc in
                         renameDraft = doc.titlePlain
                         renamingDoc = doc
@@ -394,6 +397,11 @@ public struct LibraryView: View {
                 OpenedLeaf(leafId: leafId, api: api, onDisappear: store.load)
                     .navigationTransition(.zoom(sourceID: leafId, in: docZoom))
             }
+        case .book(let bookId):
+            if let api = store.api {
+                BookView(bookId: bookId, api: api, onDisappear: store.load)
+                    .navigationTransition(.zoom(sourceID: bookId, in: docZoom))
+            }
         case .shelf(let shelfId):
             if let shelf = store.listShelves().first(where: { $0.id == shelfId }) {
                 ShelfView(store: store, shelf: shelf)
@@ -403,8 +411,8 @@ public struct LibraryView: View {
     }
 
     /// iPhone: one stack, as before. iPad and Mac: the list beside what it
-    /// opened (`NavigationSplitView`). A link in the list sets the detail
-    /// column's stack; a link inside the detail pushes onto it — so `path`
+    /// opened (`NavigationSplitView`). A row of the list sets the detail
+    /// column's stack (`RouteLink`); a link inside the detail pushes onto it — so `path`
     /// keeps meaning « what is open », and everything that writes it
     /// (`pendingOpenLeaf`, the switcher, the breadcrumbs) works unchanged.
     /// A narrow iPad window folds the two columns back into one stack.
@@ -412,14 +420,16 @@ public struct LibraryView: View {
     /// The idiom never changes while the app runs: this branch is taken once.
     @ViewBuilder
     private var navigationRoot: some View {
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if !Self.opensBeside {
             NavigationStack(path: $path) {
                 stackContent
                     .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
             }
         } else {
-            NavigationSplitView(columnVisibility: $listVisibility) {
+            NavigationSplitView(columnVisibility: $listVisibility, preferredCompactColumn: $compactColumn) {
                 stackContent
+                    // While rows are being selected, a tap is the list's.
+                    .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open))
                     .modifier(MacListToggle(visibility: $listVisibility, column: .list))
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
@@ -441,6 +451,18 @@ public struct LibraryView: View {
                         }
                 }
             }
+        }
+    }
+
+    /// The iPad and the Mac: what the list opens stands beside it.
+    private static var opensBeside: Bool { UIDevice.current.userInterfaceIdiom != .phone }
+
+    /// Opens a page from the list that stands beside it.
+    private func open(_ route: LibraryRoute) {
+        Task { @MainActor in
+            if path.first == route { await clear() }
+            show([route])
+            compactColumn = .detail
         }
     }
 
@@ -595,7 +617,7 @@ public struct LibraryView: View {
             Section {
                 if !pinnedCollapsed {
                 ForEach(sortedPinnedLeaves, id: \.id) { doc in
-                    NavigationLink(value: LibraryRoute.leaf(doc.id)) {
+                    RouteLink(route: .leaf(doc.id)) {
                         LibraryRow(item: .leaf(doc), store: store)
                     }
                     .matchedTransitionSource(id: doc.id, in: docZoom)
@@ -779,7 +801,8 @@ public struct LibraryView: View {
         let docs = store.allLeaves.map(\.id).joined(separator: ",")
         let shvs = store.shelves.map(\.id).joined(separator: ",")
         let tabs = tabManager.openTabs.map(\.leafId).joined(separator: ",")
-        return "\(docs)|\(shvs)|\(tabs)"
+        let books = store.books.map(\.id).joined(separator: ",")
+        return "\(docs)|\(shvs)|\(tabs)|\(books)"
     }
 
     /// Drops any leaf or shelf on the nav stack that's either been
@@ -795,11 +818,13 @@ public struct LibraryView: View {
         // mounted on the stack — those are still valid pages.
         let docs = Set(store.allLeaves.map(\.id))
         let shvs = Set(store.shelves.map(\.id))
+        let books = Set(store.books.map(\.id))
         let tabs = Set(tabManager.openTabs.map(\.leafId))
         path = path.filter { route in
             switch route {
             case .leaf(let id):  return docs.contains(id) && tabs.contains(id)
             case .shelf(let id): return shvs.contains(id)
+            case .book(let id):  return books.contains(id)
             }
         }
     }
@@ -850,7 +875,7 @@ public struct LibraryView: View {
     func itemRow(_ item: WorkspaceItem, api: PinkhaApi) -> some View {
         switch item {
         case .leaf(let doc):
-            NavigationLink(value: LibraryRoute.leaf(doc.id)) {
+            RouteLink(route: .leaf(doc.id)) {
                 LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
             }
             .matchedTransitionSource(id: doc.id, in: docZoom)
@@ -876,9 +901,15 @@ public struct LibraryView: View {
                 LeafCardPreview(doc: doc)
             }
         case .book(let db):
-            NavigationLink(destination: BookView(bookId: db.id, api: api,
-                                                    onDisappear: store.load)) {
-                LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+            if Self.opensBeside {
+                RouteLink(route: .book(db.id)) {
+                    LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+                }
+            } else {
+                NavigationLink(destination: BookView(bookId: db.id, api: api,
+                                                        onDisappear: store.load)) {
+                    LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+                }
             }
         }
     }
