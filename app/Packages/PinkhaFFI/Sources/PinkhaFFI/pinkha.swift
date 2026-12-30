@@ -1577,6 +1577,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func emptyTrash() throws  -> UInt32
     
     /**
+     * Closes the cards whose time has come, in every group. The leaf on
+     * screen (`reading_leaf_id`) keeps its card.
+     */
+    func expireRecents(expiry: RecentsExpiryFfi, readingLeafId: String?) throws  -> RecentsFfi
+    
+    /**
      * Writes a leaf, its sub-pages and their covers to a `.pinkha` file
      * that another Pinkha opens as a fresh copy.
      */
@@ -2968,6 +2974,21 @@ open func emptyTrash()throws  -> UInt32  {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_empty_trash(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Closes the cards whose time has come, in every group. The leaf on
+     * screen (`reading_leaf_id`) keeps its card.
+     */
+open func expireRecents(expiry: RecentsExpiryFfi, readingLeafId: String?)throws  -> RecentsFfi  {
+    return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_expire_recents(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRecentsExpiryFfi_lower(expiry),
+        FfiConverterOptionString.lower(readingLeafId),uniffiCallStatus
     )
 })
 }
@@ -12609,6 +12630,102 @@ public func FfiConverterTypeRecentOrderFfi_lower(_ value: RecentOrderFfi) -> Rus
 
 
 /**
+ * What makes the cards of Recents close by themselves; a pinned one never
+ * does. `instant` is RFC 3339.
+ */
+
+public enum RecentsExpiryFfi: Equatable, Hashable {
+    
+    case openedBefore(instant: String
+    )
+    case allIdle(seconds: UInt64
+    )
+    case allAged(seconds: UInt64
+    )
+    case eachIdle(seconds: UInt64
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension RecentsExpiryFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentsExpiryFfi: FfiConverterRustBuffer {
+    typealias SwiftType = RecentsExpiryFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentsExpiryFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .openedBefore(instant: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .allIdle(seconds: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 3: return .allAged(seconds: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 4: return .eachIdle(seconds: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RecentsExpiryFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .openedBefore(instant):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(instant, into: &buf)
+            
+        
+        case let .allIdle(seconds):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(seconds, into: &buf)
+            
+        
+        case let .allAged(seconds):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt64.write(seconds, into: &buf)
+            
+        
+        case let .eachIdle(seconds):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt64.write(seconds, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsExpiryFfi_lift(_ buf: RustBuffer) throws -> RecentsExpiryFfi {
+    return try FfiConverterTypeRecentsExpiryFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsExpiryFfi_lower(_ value: RecentsExpiryFfi) -> RustBuffer {
+    return FfiConverterTypeRecentsExpiryFfi.lower(value)
+}
+
+
+
+/**
  * A change of a table's shape. Row 0 is the header.
  */
 
@@ -14763,6 +14880,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_empty_trash() != 53275) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_expire_recents() != 51825) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_export_leaf_bundle() != 19385) {

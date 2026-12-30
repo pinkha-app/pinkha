@@ -16,7 +16,7 @@ extension RecentsView {
                     action: commitRenaming)
             } else {
                 RoundGlassButton("Settings", systemImage: "line.3.horizontal", diameter: barButton.size) {
-                    isShowingSettings = true
+                    composer.showingSettings = true
                 }
                 .opacity(selection == nil ? 1 : 0)
                 .disabled(selection != nil)

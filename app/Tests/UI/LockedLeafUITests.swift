@@ -7,8 +7,8 @@ final class LockedLeafUITests: XCTestCase {
 
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    /// One seed at a time: with both, the rows run down under the create
-    /// bubble, and a tap on the last one creates a book.
+    /// One seed at a time: with both, the rows run down under the
+    /// tab bar, and a tap on the last one changes tab.
     private func launch(seed: String = "--ui-test-data",
                         lockOnLeaving: Bool = false, fullText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()

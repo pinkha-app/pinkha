@@ -30,7 +30,7 @@ import SwiftUI
 ///
 /// The system draws the effect "at both edges of the scroll view in the
 /// scrolling direction" — the top under the navigation bar, the bottom
-/// under the tab bar and the accessory bubbles. Both get the same style so
+/// under the tab bar. Both get the same style so
 /// the two ends of a screen agree. A pinned section header keeps its own
 /// background under the bar, which is what keeps it readable.
 ///

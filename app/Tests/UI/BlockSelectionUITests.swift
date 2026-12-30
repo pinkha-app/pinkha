@@ -19,8 +19,7 @@ final class BlockSelectionUITests: XCTestCase {
                                // Left by another test, these move the rows
                                // and the edge the list scrolls from.
                                "-pinkha.settings.theme", "original",
-                               "-pinkha.settings.defaultReaderSettings", "none",
-                               "-pinkha.settings.hidesAccessoryOutsideLibraryRoot", "NO"]
+                               "-pinkha.settings.defaultReaderSettings", "none"]
         app.launch()
         let row = app.staticTexts.byLabel("Seeded Leaf 1")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "seeded leaf never appeared")
@@ -125,8 +124,8 @@ final class BlockSelectionUITests: XCTestCase {
         XCTAssertEqual(Array(moved.suffix(2)), ["Vegetables", "A detail"])
     }
 
-    /// Held just above the create bubble, the list scrolls under the finger.
-    /// Over the bubble the finger has left the list, and the drop is refused.
+    /// Held just above the tab bar, the list scrolls under the finger.
+    /// Over the bar the finger has left the list, and the drop is refused.
     func testTheListScrollsWhileABlockIsHeldAtTheEdge() {
         let app = openLeaf()
         enterSelection(app)

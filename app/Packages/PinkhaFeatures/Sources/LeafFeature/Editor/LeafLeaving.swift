@@ -18,9 +18,11 @@ extension LeafView {
     /// « Lock a leaf when leaving it »: called when anything takes the leaf
     /// off the screen — back, page turn, another tab, a sub-page — and when
     /// the app goes to the background. A curl that falls back has left
-    /// nothing.
+    /// nothing, and a leaf that keeps its card in Recents is not left yet:
+    /// closing the card locks it.
     func lockIfLeft() {
         guard settings.locksLeafOnLeaving, glimpse?.isActive != true else { return }
+        if settings.showsRecentsTab, recents?.holds(leaf: vm.leafId) == true { return }
         vm.lockOnLeaving()
     }
 }

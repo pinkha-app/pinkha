@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The clay pot": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le pot d’argile"
+          }
+        }
+      }
+    },
+    "Clay pot": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pot d’argile"
+          }
+        }
+      }
+    },
+    "Turn it with a finger, pinch to come closer, double-tap to put it back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tournez-le du doigt, pincez pour vous approcher, touchez deux fois pour le remettre en place."
+          }
+        }
+      }
+    },
+    "Swipe up or down to turn it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balayez vers le haut ou le bas pour le tourner."
+          }
+        }
+      }
+    },
+    "Look inside": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regarder à l’intérieur"
+          }
+        }
+      }
+    },
+    "Look underneath": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regarder dessous"
+          }
+        }
+      }
+    },
+    "Put it back": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le remettre en place"
+          }
+        }
+      }
+    },
+    "The pot could not be drawn": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le pot n’a pas pu être dessiné"
+          }
+        }
+      }
+    },
     "Locked leaves": {
       "extractionState": "manual",
       "localizations": {
@@ -586,24 +674,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tous les livres"
-          }
-        }
-      }
-    },
-    "All leaves": {
-      "comment": "Overflow menu item — opens the Safari-tab-style switcher.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All leaves"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toutes les feuilles"
           }
         }
       }
@@ -5352,40 +5422,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prendre une photo"
-          }
-        }
-      }
-    },
-    "Tap Book below to open your first one.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap Book below to open your first one."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez Livre ci-dessous pour ouvrir votre premier livre."
-          }
-        }
-      }
-    },
-    "Tap Leaf below to take your first one.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap Leaf below to take your first one."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez Feuille ci-dessous pour prendre votre première feuille."
           }
         }
       }
@@ -12493,17 +12529,6 @@
         }
       }
     },
-    "All leaves, import, backup, compost": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toutes les feuilles, import, sauvegarde, compost"
-          }
-        }
-      }
-    },
     "Add a description": {
       "extractionState": "manual",
       "localizations": {
@@ -12654,6 +12679,462 @@
           "stringUnit": {
             "state": "translated",
             "value": "Taille du texte par défaut"
+          }
+        }
+      }
+    },
+    "A leaf locks itself once you stop writing, so that scrolling never opens the keyboard. Tap twice in the text to unlock it and write there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une feuille se verrouille dès que vous arrêtez d’écrire : faire défiler n’ouvre plus le clavier. Touchez deux fois le texte pour la déverrouiller et y écrire."
+          }
+        }
+      }
+    },
+    "A leaf that has a card in Recents stays as it is: closing its card locks it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une feuille qui a sa carte dans Récents reste comme elle est : fermer sa carte la verrouille."
+          }
+        }
+      }
+    },
+    "After": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après"
+          }
+        }
+      }
+    },
+    "After the first one opened": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après la première ouverte"
+          }
+        }
+      }
+    },
+    "After the last one opened": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après la dernière ouverte"
+          }
+        }
+      }
+    },
+    "All together": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes ensemble"
+          }
+        }
+      }
+    },
+    "Are you sure?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Êtes-vous sûr ?"
+          }
+        }
+      }
+    },
+    "At a set time": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À une heure fixe"
+          }
+        }
+      }
+    },
+    "Cards": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartes"
+          }
+        }
+      }
+    },
+    "Cards stay until you close them.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les cartes restent jusqu’à ce que vous les fermiez."
+          }
+        }
+      }
+    },
+    "Close after": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer après"
+          }
+        }
+      }
+    },
+    "Close by themselves": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermeture automatique"
+          }
+        }
+      }
+    },
+    "Dark variant": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variante sombre"
+          }
+        }
+      }
+    },
+    "Delay": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Délai"
+          }
+        }
+      }
+    },
+    "Display": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affichage"
+          }
+        }
+      }
+    },
+    "Each card closes when its leaf has not been opened for this long. Pinned cards stay, and so does the leaf you are reading.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque carte se ferme quand sa feuille n’a pas été ouverte depuis ce temps. Les cartes épinglées restent, ainsi que la feuille que vous lisez."
+          }
+        }
+      }
+    },
+    "Every day at": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque jour à"
+          }
+        }
+      }
+    },
+    "Fingers": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doigts"
+          }
+        }
+      }
+    },
+    "Hide status bar": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer la barre d’état"
+          }
+        }
+      }
+    },
+    "Hides the tab bar and the buttons so you can just read. Hold several fingers on a leaf, or use the glasses in its ⋯ menu. The floating glasses button brings everything back.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masque la barre d’onglets et les boutons, pour ne faire que lire. Maintenez plusieurs doigts sur une feuille, ou touchez les lunettes de son menu ⋯. Le bouton flottant aux lunettes ramène tout."
+          }
+        }
+      }
+    },
+    "Hours": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heures"
+          }
+        }
+      }
+    },
+    "Minutes": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes"
+          }
+        }
+      }
+    },
+    "Seconds": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secondes"
+          }
+        }
+      }
+    },
+    "Import, backup, compost": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import, sauvegarde, compost"
+          }
+        }
+      }
+    },
+    "Leaving is going back, turning the page, switching tab or putting the app in the background.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter, c’est revenir en arrière, tourner la page, changer d’onglet ou mettre l’app en arrière-plan."
+          }
+        }
+      }
+    },
+    "Link previews": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçus des liens"
+          }
+        }
+      }
+    },
+    "Lock while reading": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verrouiller pendant la lecture"
+          }
+        }
+      }
+    },
+    "Long-press gesture": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geste d’appui long"
+          }
+        }
+      }
+    },
+    "On (default): embedded links load a title, image and icon from the site itself. Off: an embed shows only its address, and opening a leaf makes no network request.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activé (par défaut) : un lien intégré charge son titre, son image et son icône depuis le site. Désactivé : il ne montre que son adresse, et ouvrir une feuille n’envoie aucune requête."
+          }
+        }
+      }
+    },
+    "One by one": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une par une"
+          }
+        }
+      }
+    },
+    "Privacy": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confidentialité"
+          }
+        }
+      }
+    },
+    "Reader mode": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plein texte"
+          }
+        }
+      }
+    },
+    "Reader mode comes by itself as soon as a leaf is locked, or opened locked. The glasses button brings the controls back and unlocks the leaf.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le plein texte vient de lui-même dès qu’une feuille est verrouillée, ou ouverte verrouillée. Le bouton aux lunettes ramène les commandes et déverrouille la feuille."
+          }
+        }
+      }
+    },
+    "Recent strip": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bande des récentes"
+          }
+        }
+      }
+    },
+    "Recents tab": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onglet Récents"
+          }
+        }
+      }
+    },
+    "Reset settings": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser les réglages"
+          }
+        }
+      }
+    },
+    "The cards close all at once. Pinned cards stay, and so does the leaf you are reading.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les cartes se ferment toutes d’un coup. Les cartes épinglées restent, ainsi que la feuille que vous lisez."
+          }
+        }
+      }
+    },
+    "The leaves you open are kept there as cards.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles que vous ouvrez y sont gardées en cartes."
+          }
+        }
+      }
+    },
+    "When": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand"
+          }
+        }
+      }
+    },
+    "When you open a leaf from search, the rest of the page is blurred. Turn this on to also paint a soft tint behind the matched block.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand vous ouvrez une feuille depuis la recherche, le reste de la page est flouté. Activez ceci pour teinter aussi le bloc trouvé."
+          }
+        }
+      }
+    },
+    "Writing": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture"
+          }
+        }
+      }
+    },
+    "Your leaves are not touched.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos feuilles ne changent pas."
+          }
+        }
+      }
+    },
+    "Reading settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture"
+          }
+        }
+      }
+    },
+    "Tap + to take your first leaf.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez + pour créer votre première feuille."
+          }
+        }
+      }
+    },
+    "Tap + to make your first book.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez + pour créer votre premier livre."
           }
         }
       }

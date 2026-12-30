@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::application::book_use_cases::{self, BookSortKey};
@@ -13,7 +14,7 @@ use crate::application::unit_of_work::UnitOfWork;
 use crate::application::use_cases;
 use crate::domain::book::ChainDirection;
 use crate::domain::leaf::{BlockContent, Leaf, LeafMeta};
-use crate::domain::recents::{ReadingPlace, RecentOrder, Recents, ResolvedPlace};
+use crate::domain::recents::{ReadingPlace, RecentOrder, Recents, RecentsExpiry, ResolvedPlace};
 
 /// How much of a leaf a card shows: well over a screenful.
 const PAGE_BLOCKS: usize = 60;
@@ -224,6 +225,23 @@ fn page_from(
         })
         .map(|(_, root)| root)
         .collect()
+}
+
+// ── Closing by themselves ───────────────────────────────────────────────
+
+/// See [`Recents::expire`]. Writes only when a card closed.
+pub fn expire_recents(
+    uow: &dyn UnitOfWork,
+    store: &dyn RecentsRepository,
+    expiry: RecentsExpiry,
+    reading: Option<Uuid>,
+    now: DateTime<Utc>,
+) -> Result<RecentsView, PinkhaError> {
+    let mut view = recents(uow, store)?;
+    if view.recents.expire(expiry, reading, now) {
+        store.save(&view.recents)?;
+    }
+    Ok(view)
 }
 
 // ── Sorting and finding ─────────────────────────────────────────────────

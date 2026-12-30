@@ -144,34 +144,23 @@ extension RecentsView {
     /// The page grows from its card to the screen, then is the leaf itself,
     /// at the line the card shows.
     func enter(_ card: RecentCardFfi) {
-        guard opening == nil else { return }
-        guard !reduceMotion, reach.visible.contains(card.id), !card.isPinned, let frame = reach.frames[card.id] else {
-            return land(card)
-        }
+        guard !stage.isRunning else { return }
+        guard !reduceMotion, reach.visible.contains(card.id), !card.isPinned,
+              let frame = reach.frames[card.id], let window = reach.window
+        else { return land(card) }
+        let face = CGRect(
+            x: frame.minX, y: frame.minY, width: frame.width, height: frame.width / RecentCardView.pageRatio)
         Task { @MainActor in
             let picture = await pictures?.fullSize(card.id) ?? pictures?.ready(card.id)
-            let face = CGRect(
-                x: frame.minX, y: frame.minY, width: frame.width, height: frame.width / RecentCardView.pageRatio)
-            opening = Opening(picture: picture, from: face, isCovering: false)
-            try? await Task.sleep(for: .milliseconds(16))
-            withAnimation(PinkhaMotion.unfold) { opening?.isCovering = true }
-            try? await Task.sleep(for: .milliseconds(380))
-            land(card)
+            stage.open(picture, from: face, in: window) { land(card) }
         }
     }
 
+    /// The leaf opens in the Library, not here: this tab holds the cards.
     private func land(_ card: RecentCardFfi) {
         recents.activate(card.id)
-        withTransaction(.still) { path = [OpenedCard(card: card.id, leaf: card.leaf.id)] }
-    }
-
-    /// The leaf is under the page that grew: a moment later, it is all there.
-    func uncover() {
-        guard opening != nil else { return }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(250))
-            opening = nil
-        }
+        composer.pendingLanding = card.leaf.id
+        composer.selectedTab = .leaves
     }
 
     func backToReading() {
@@ -183,59 +172,5 @@ extension RecentsView {
     func goToLibrary() {
         NotificationCenter.default.post(name: Composer.popHomeNotification, object: nil)
         composer.selectedTab = .leaves
-    }
-}
-
-/// A card on its way to being the page.
-struct Opening {
-    let picture: PagePicture?
-    let from: CGRect
-    var isCovering: Bool
-}
-
-struct OpeningSurface: View {
-    let opening: Opening?
-
-    var body: some View {
-        if let opening {
-            GeometryReader { screen in
-                let full = screen.frame(in: .global)
-                GrowingPage(
-                    picture: opening.picture, from: opening.from.offsetBy(dx: -full.minX, dy: -full.minY),
-                    to: CGRect(origin: .zero, size: full.size), progress: opening.isCovering ? 1 : 0)
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-}
-
-/// One image from the card to the screen: the text gets bigger, the room
-/// under the bar opens above it, and the last frame is the leaf's first.
-private struct GrowingPage: View, Animatable {
-    let picture: PagePicture?
-    let from: CGRect
-    let to: CGRect
-    nonisolated var progress: CGFloat
-
-    nonisolated var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    var body: some View {
-        // The spring goes past its end; the page must not, or its text would
-        // shrink back into place under the leaf.
-        let part = min(max(progress, 0), 1)
-        func between(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * part }
-        let width = max(between(from.width, to.width), 1), height = max(between(from.height, to.height), 1)
-        return Color.pinkhaSurface
-            .overlay(alignment: .top) {
-                if let picture { PicturedPage(picture: picture, width: width, headroom: 1 - part) }
-            }
-            .frame(width: width, height: height)
-            .clipShape(.rect(cornerRadius: PinkhaRadius.page * (1 - part), style: .continuous))
-            .position(x: between(from.midX, to.midX), y: between(from.midY, to.midY))
     }
 }

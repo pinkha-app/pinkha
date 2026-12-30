@@ -10,11 +10,13 @@ extension FocusedValues {
     @Entry var composer: Composer?
     /// False on a vault, where Rust refuses the classic library's imports.
     @Entry var offersClassicLibraryTools: Bool?
+    @Entry var showsRecentsTab: Bool?
 }
 
 struct PinkhaCommands: Commands {
     @FocusedValue(\.composer) private var composer
     @FocusedValue(\.offersClassicLibraryTools) private var offersClassicLibraryTools
+    @FocusedValue(\.showsRecentsTab) private var showsRecentsTab
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
@@ -69,7 +71,7 @@ struct PinkhaCommands: Commands {
                 .disabled(size.isDefault)
         }
         CommandMenu("Go") {
-            ForEach(Section.allCases, id: \.self) { section in
+            ForEach(Section.shown(withRecents: showsRecentsTab ?? true), id: \.self) { section in
                 Button(section.title) { composer?.selectedTab = section.tab }
                     .keyboardShortcut(section.key)
             }
@@ -81,7 +83,11 @@ struct PinkhaCommands: Commands {
 
     /// The five sections, in the sidebar's order: ⌘1 is the top one.
     enum Section: CaseIterable {
-        case library, books, recents, inbox, search
+        case library, recents, books, inbox, search
+
+        static func shown(withRecents: Bool) -> [Section] {
+            allCases.filter { withRecents || $0 != .recents }
+        }
 
         var tab: Composer.TabKind {
             switch self {
@@ -116,8 +122,8 @@ struct PinkhaCommands: Commands {
         var key: KeyEquivalent {
             switch self {
             case .library: "1"
-            case .books: "2"
-            case .recents: "3"
+            case .recents: "2"
+            case .books: "3"
             case .inbox: "4"
             case .search: "5"
             }

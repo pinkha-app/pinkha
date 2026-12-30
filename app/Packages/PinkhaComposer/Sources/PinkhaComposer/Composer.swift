@@ -2,10 +2,9 @@ import SwiftUI
 
 // ── Composer state ────────────────────────────────────────────────────────────
 
-/// Owns the presentation state for the global create bubble — sheets,
-/// alerts and the create mode picker. Lives at the `ContentView` level so
-/// the bubble inside `tabViewBottomAccessory` can drive create / trash /
-/// import flows regardless of which tab is currently selected.
+/// Owns the presentation state of creation — sheets, alerts and the create
+/// mode. Lives at the `ContentView` level so any screen, and the Mac's
+/// menus, can start a creation or an import.
 ///
 /// Lives in its own package so feature modules (LeafFeature,
 /// BookFeature, LibraryFeature) can depend on it without depending on
@@ -29,10 +28,6 @@ public final class Composer {
     /// Whether the Duplicates view (copies left by old Notion re-imports,
     /// PRO-236) is on screen.
     public var showingDuplicates = false
-    /// Whether the Safari-tab-style "All leaves" full-screen
-    /// switcher is on screen — opened from the overflow menu in the
-    /// bottom accessory.
-    public var showingAllLeaves = false
     /// Whether the Notion import sheet is on screen.
     public var showingNotionImport = false
     /// Whether the Bear import sheet is on screen.
@@ -41,10 +36,8 @@ public final class Composer {
     public var showingCraftTextBundleImport = false
     /// Whether the Craft combined import sheet is on screen.
     public var showingCraftCombinedImport = false
-    /// First-step Delete All confirmation alert.
+    /// Delete All, from the Mac's menu: its confirmation.
     public var showingDeleteAllConfirm = false
-    /// Second-step Delete All confirmation alert.
-    public var showingDeleteAllConfirm2 = false
     /// Title draft for the create leaf sheet.
     public var newTitle = ""
     /// Name draft for the new-shelf alert.
@@ -70,13 +63,13 @@ public final class Composer {
     /// list. Only set for `.root` / `.shelf` contexts — the
     /// `.leaf` context routes through `pendingChildPage` instead.
     public var pendingOpenLeaf: String? = nil
+    /// A card of Recents becoming the leaf itself, in the Library: it takes
+    /// the place of whatever was open there, without a push. The Library
+    /// clears it once done.
+    public var pendingLanding: String? = nil
 
-    /// NotificationCenter signal — when the switcher dismisses with
-    /// zero open tabs, posts this so the active `NavigationStack`
-    /// pops to root. Going through `NotificationCenter` instead of an
-    /// observation-driven counter sidesteps the SwiftUI binding
-    /// propagation quirks we hit (`.onChange` not firing reliably
-    /// while a fullScreenCover is dismissing).
+    /// Pops the Library to its home. A notification rather than a counter:
+    /// `.onChange` did not fire reliably from another screen.
     public static let popHomeNotification = Notification.Name("pinkha.popHomeRequest")
 
     /// Posted by the LeafView breadcrumb when the user taps an
@@ -95,8 +88,7 @@ public final class Composer {
 
     /// Currently-selected pinkha tab. Bound to the root `TabView`
     /// `selection:` so we can programmatically switch tabs from
-    /// anywhere (e.g. the switcher's ✓ button forcing a return to
-    /// the Library after closing all open leaves).
+    /// anywhere.
     public var selectedTab: TabKind = .leaves
 
     /// The Mac's sidebar, ours rather than the system's (#636): folded by
@@ -107,32 +99,25 @@ public final class Composer {
     // `NavigationStack(path: $model.path)` is buggy in iOS — it doesn't
     // visibly pop when the binding is mutated, while `@State` does.
 
-    /// Bump this to force-recreate `LibraryView` via `.id(leavesHomeKey)`.
-    /// Used by the switcher's ✓ button to nuke a stuck NavStack
-    /// (Apple SwiftUI bug : path mutation from outside doesn't always
-    /// visibly pop even when the binding fires). Recreating the view
-    /// instantiates fresh `@State` → path starts at `[]` → home shown.
-    public var leavesHomeKey: Int = 0
-
     public init() {}
 
     /// The five pinkha tabs. `rawValue` is stable for `Codable` use if
     /// we ever persist the last-selected tab; the enum itself is
     /// `Hashable` so it works as a `TabView` selection binding.
     public enum TabKind: String, Hashable, Codable {
-        case leaves, books, recents, inbox, search
+        case leaves, recents, books, inbox, search
     }
 
     public enum CreateMode { case leaf, book }
 
-    /// Anchor for context-aware creation — the bubble inherits the
+    /// Anchor for context-aware creation — a `+` inherits the
     /// "where am I?" from the foreground view so a new leaf created
     /// while looking at shelf "K" lands inside "K", not at root.
     ///
     /// `.book(id:)` means "the user is inside a Book table view".
     /// A new leaf in this context becomes a row of that book (via
     /// `createLeafInBook`). New books/shelves fall back to root —
-    /// the bubble greys them out in PRO-57 to make this honest.
+    /// the menus grey them out to make this honest.
     public enum CreationContext: Equatable {
         case root
         case shelf(id: String)

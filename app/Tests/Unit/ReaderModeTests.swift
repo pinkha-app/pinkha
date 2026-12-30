@@ -153,7 +153,7 @@ struct AppSettingsReaderTests {
             "pinkha.settings.readerLongPressEnabled",
             "pinkha.settings.readerLongPressFingerCount",
             "pinkha.settings.readerHidesStatusBar",
-            "pinkha.settings.hidesAccessoryOutsideLibraryRoot",
+            "pinkha.settings.locksLeafWhileReading",
             "pinkha.settings.locksLeafOnLeaving",
             "pinkha.settings.readsLockedLeavesInFullText",
         ]
@@ -203,30 +203,28 @@ struct AppSettingsReaderTests {
         #expect(s.readerHidesStatusBar == false)
     }
 
-    // MARK: - PRO-60 : auto-hide accessory outside library root.
+    // MARK: - #649 : lock while reading.
 
-    @Test func default_accessory_auto_hide_is_off() {
+    @Test func lock_while_reading_is_off_by_default() {
         clearReaderKeys()
         let s = AppSettings()
-        // OFF by default — the bubble stays visible everywhere ; the
-        // toggle is opt-in for users who want a quieter chrome.
-        #expect(s.hidesAccessoryOutsideLibraryRoot == false)
+        #expect(s.locksLeafWhileReading == false)
     }
 
-    @Test func accessory_auto_hide_round_trips() {
+    @Test func lock_while_reading_round_trips() {
         clearReaderKeys()
         let s = AppSettings()
-        s.hidesAccessoryOutsideLibraryRoot = true
+        s.locksLeafWhileReading = true
         let s2 = AppSettings()
-        #expect(s2.hidesAccessoryOutsideLibraryRoot == true)
+        #expect(s2.locksLeafWhileReading == true)
     }
 
-    @Test func reset_to_defaults_restores_accessory_auto_hide() {
+    @Test func reset_to_defaults_turns_lock_while_reading_off() {
         clearReaderKeys()
         let s = AppSettings()
-        s.hidesAccessoryOutsideLibraryRoot = true
+        s.locksLeafWhileReading = true
         s.resetToDefaults()
-        #expect(s.hidesAccessoryOutsideLibraryRoot == false)
+        #expect(s.locksLeafWhileReading == false)
     }
 
     // MARK: - #532 : locked leaves.

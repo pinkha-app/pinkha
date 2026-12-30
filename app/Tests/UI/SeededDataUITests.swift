@@ -42,9 +42,9 @@ final class SeededDataUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.element(matching: predicate).waitForExistence(timeout: 5))
     }
 
-    func testFabRemainsVisibleOnHome() {
+    func testThePlusIsOnHome() {
         let app = launchWithSeed()
-        let fab = app.buttons["createLeafFAB"]
+        let fab = app.buttons["create-menu"]
         XCTAssertTrue(fab.waitForExistence(timeout: 3))
         XCTAssertTrue(fab.isHittable)
     }

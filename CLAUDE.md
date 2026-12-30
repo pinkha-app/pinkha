@@ -63,7 +63,7 @@ cd crates/chaqaq && cargo publish
 
 ## Architecture (Clean Architecture côté Rust + multi-target SwiftPM côté Swift)
 
-Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 6 packages SwiftPM (11 targets).
+Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 7 packages SwiftPM (12 targets).
 
 ### Vue d'ensemble
 
@@ -79,7 +79,7 @@ pinkha/
 └── app/                     Application iOS SwiftUI
     ├── project.yml          Config xcodegen
     ├── Pinkha.xcodeproj/    Généré
-    ├── Packages/            6 packages SwiftPM (11 targets) (cf. section dédiée)
+    ├── Packages/            7 packages SwiftPM (12 targets) (cf. section dédiée)
     └── Sources/
         ├── App/             Composition root uniquement (PinkhaApp, ContentView, AppDelegate, SplashView, Composer+QuickActions)
         ├── Assets.xcassets
@@ -140,11 +140,11 @@ src/
 
 Règle de dépendance : `infrastructure` → `application` → `domain`. Le domaine ne sait rien du stockage.
 
-### Swift — `app/Packages/` (6 packages SwiftPM (11 targets))
+### Swift — `app/Packages/` (7 packages SwiftPM (12 targets))
 
-L'application iOS est éclatée en **6 packages SwiftPM (11 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
+L'application iOS est éclatée en **7 packages SwiftPM (12 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
 
-#### Packages plateforme (5)
+#### Packages plateforme (6)
 
 ```
 PinkhaFFI                   wrappe pinkha.xcframework (binaryTarget) + miroirs Codable des types Rust
@@ -156,7 +156,7 @@ PinkhaCore                  utilitaires cross-cutting (dépend PinkhaFFI)
   ├─ AppSettings.swift              @Observable @MainActor (accent, appearance, recentCount, hapticsEnabled, theme, rotationLock)
   ├─ PinkhaStore.swift              @Observable @MainActor — owner du PinkhaApi + ListItems + recents
   ├─ WorkspaceItem.swift            enum Leaf | Book (nom conservé pour éviter le conflit SwiftUI.LibraryItem)
-  ├─ SettingsView.swift             sheet préférences app-wide
+  ├─ SettingsView.swift             liste des réglages par sujet + outils de la bibliothèque ; pages dans SettingsPages.swift et RecentsSettingsPage.swift
   ├─ Resilience.swift               tryCatch(into:), errorAlert, PinkhaError userMessage/isRecoverable
   ├─ Keychain.swift                 wrapper kSecAttrAccessibleWhenUnlockedThisDeviceOnly (tokens Notion)
   ├─ Observability.swift            wrapper Sentry (start/capture/captureAsEvent)
@@ -164,7 +164,7 @@ PinkhaCore                  utilitaires cross-cutting (dépend PinkhaFFI)
   ├─ CoversDirectory.swift          CoverImageStorage (FS helpers pour images de cover)
   ├─ ISO8601DateFormatter+FullRfc.swift   formatter RFC 3339 partagé (round-trip Rust ↔ Swift)
   ├─ Vault/                         mode vault (phase 2, opt-in, Réglages › Avancé) : CoordinatedVaultFiles (trait étranger VaultFiles sous NSFileCoordinator), VaultRegistry (vaults.json, bookmarks, index/caches hors du vault), VaultOpener, LibraryBackend, écrans « accès perdu » — cf. utilities/docs/PHASE-2-VAULT-APP.md
-  └─ UIKit/                         bridges UIKit : SafariSwitcher, UIKitContextMenu, TabSnapshotCache, GlobalKeyboardDismissPan
+  └─ UIKit/                         bridges UIKit : UIKitContextMenu, GlobalKeyboardDismissPan
 
 PinkhaDesignSystem          composants UI réutilisables (dépend PinkhaCore + PinkhaFFI)
   ├─ SectionHeader.swift            label uppercase semibold avec kerning
@@ -187,6 +187,13 @@ PinkhaRichText              éditeur chaqaq-backed (dépend PinkhaCore + DesignS
 PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
   ├─ Composer.swift                  @Observable @MainActor (sheets, createMode, CreationContext, Notification.Name, TabKind, PendingChildPage)
   └─ StandaloneStyle.swift           type partagé Leaf/Library (cover, icon, theme, publishedAt, customCoverData)
+
+PinkhaClayPot               le pot de l'icône en 3D (aucune dépendance Pinkha — PinkhaCore, où vit SettingsView, dépend de lui)
+  ├─ PotProfile / PotMesh            profil en coupe tourné autour de l'axe : vraie paroi, vraie lèvre, occlusion calculée
+  ├─ PotClayShader / PotClay         couleur, relief, rugosité cuits sur le GPU au chargement (aucune image embarquée)
+  ├─ PotStudio                       RealityKit `RealityRenderer` : lumière fixe, caméra fixe, une image à la demande
+  ├─ PotMotion                       doigt, inertie, retour en place — logique pure, testée
+  └─ PotSurface / ClayPotView / ClayPotScreen   la couche Metal et les vues ; aucune image demandée quand rien ne bouge
 ```
 
 #### Package features (PinkhaFeatures, 6 targets)
@@ -207,10 +214,10 @@ PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← 
   │
   ├─ LibraryFeature         ← LeafFeature + BookFeature
   │   ├─ LibraryView, LibraryView+Sort, LibraryRow, LibraryEmptyState
-  │   ├─ RecentStrip, AllLeavesSwitcher
+  │   ├─ RecentStrip
   │   ├─ ShelfView, ShelvesSectionView, ShelfRow
   │   ├─ CompostView (anciennement TrashView, struct gardée TrashView pour l'instant)
-  │   ├─ InboxView, CreateBubble, CreateLeafSheet
+  │   ├─ InboxView, CreateLeafSheet (le menu « + » est `CreationMenu`, dans PinkhaComposer)
   │   └─ PinkhaStore+Composer.swift   overloads createNote(in:Composer.CreationContext, style:StandaloneStyle), createNoteInBook, applyStandaloneStyle
   │
   ├─ ImportFeature          ← (indépendant — aucune dep feature)
@@ -404,10 +411,12 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
 **ContentView** (`app/Sources/App/`) :
-- 5 onglets iOS 26 `TabView` + `Tab` : Library | Books | Recents | Inbox | Search.
+- 5 onglets iOS 26 `TabView` + `Tab` : Library | Recents | Books | Inbox | Search. Récents se coupe dans les réglages.
+- La barre d'onglets ne se replie jamais, et rien n'est posé au-dessus d'elle (décision du 2026-12-30). On crée par le « + » en haut.
+- Une feuille ouverte depuis Récents s'ouvre dans l'onglet Library : `composer.pendingLanding`, sous l'animation de `CardOpeningStage`.
 - Délègue le rendu à `LibraryView`, `BooksHomeView`, `InboxView`, `SearchView` (chacun dans son feature target).
 - Owner de `Composer`, `AppSettings`, `TabManager`, `PinkhaStore` via `@State`/`@StateObject`.
-- Hoste les sheets globaux (create, import, all-leaves switcher, trash, settings, attach-to-book).
+- Hoste les sheets globaux (create, import, trash, settings, attach-to-book).
 
 **LeafView + LeafViewModel** (`LeafFeature/Editor/`) :
 - `EditableBlock : Identifiable, Equatable` — modèle en mémoire : `id`, `content: BlockContentFfi`, `spans: [InlineTextFfi]`, `done: Bool`, `color/backgroundColor/textDirection`.
@@ -505,6 +514,18 @@ fixe une taille pour un lancement sans l'écrire (captures).
     redessine elle-même ;
   - les boutons à icône de la barre ne gardent que l'icône, quel que soit le
     style de libellé.
+
+### Le pot d'argile : RealityKit, et le logo sort des mêmes sources (#652)
+
+SceneKit est déprécié sur toutes les plateformes depuis la 26.0 : le pot est en
+RealityKit. `RealityRenderer` plutôt que `RealityView`, parce qu'il ne dessine
+que lorsqu'on le lui demande — un pot immobile ou caché ne coûte rien — et
+qu'il sait dessiner hors écran sur le Mac.
+
+`utilities/scripts/render-clay-pot.sh logo|icon|sheet` compile donc les sources
+de l'app pour en tirer un PNG transparent, une icône candidate comparée à
+l'actuelle, ou huit vues. Il n'écrit **jamais** dans `app/Pinkha.icon` : l'icône
+part chez les testeurs, la changer est une décision de l'auteur.
 
 ### Polices du lecteur
 
@@ -1139,9 +1160,8 @@ mégaoctets.
 > façon fiable l'environnement de la vue qui la présente ; sans cette ligne le
 > bouton d'export reste grisé et la liste des instantanés vide, silencieusement.
 >
-> La sauvegarde vit dans le menu « … » de la Library, entre « Import from… »
-> et « Compost » (choix de l'auteur, 2026-12-01) — plus dans les Réglages.
-> Le menu est ancré en bas : l'ordre du code se lit de bas en haut.
+> La sauvegarde vit dans Réglages → Bibliothèque, avec l'import, le compost et
+> les doublons (choix de l'auteur, 2026-12-30 : le menu « … » n'existe plus).
 
 **Pourquoi cette fonctionnalité existe.** Le 2026-09-02, la base d'un appareil
 réel s'est retrouvée vide du jour au lendemain : fichier de 4 Ko, zéro ligne,
@@ -1240,7 +1260,7 @@ réutilise jamais un fichier existant — sinon annuler dans la même seconde
 
 `inspect_snapshot(path)` ouvre un instantané **en lecture seule** (pas de
 `-wal` qui irait se synchroniser dans iCloud) et rend ses compteurs :
-la vue Backup (`BackupView`, menu « … » de la Library) affiche « Empty » sur les instantanés vides et ne
+la vue Backup (`BackupView`, Réglages → Bibliothèque) affiche « Empty » sur les instantanés vides et ne
 les laisse pas restaurer. Les fichiers iCloud passent par une lecture
 coordonnée (`SnapshotCatalog.withLocalFile`), qui télécharge un fantôme
 avant de le lire.
@@ -1682,7 +1702,7 @@ jamais le sien mélangé à l'autre :
   lit chaque fichier sous coordination, d'où `BackgroundAssertion`
   (`beginBackgroundTask`) autour de lui dans `ContentView`.
 - **Sauvegarde** (`VaultBackupView` + `VaultBackupModel`, `PinkhaCore/Vault/`) :
-  l'entrée « Backup » du menu « … » reste visible en mode vault et ouvre
+  l'entrée « Backup » des réglages reste visible en mode vault et ouvre
   cette vue (injection explicite `.environment(store)`, comme `BackupView`).
   Liste des instantanés, plus récent d'abord, avec leurs chiffres ; « Empty »
   et les instantanés sans octets ne se restaurent pas. « Restore missing
@@ -1944,7 +1964,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
 - **XCFramework** : `pinkha.xcframework` compilé (ios-arm64, ios-arm64-simulator, macos-arm64)
 - **Projet Xcode** : `app/Pinkha.xcodeproj` généré par xcodegen
 - **UI SwiftUI** :
-  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Books | Recents | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
+  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Recents | Books | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
   - **Notes** : salutation dynamique, strip horizontale "Récents" (5 derniers docs, cards Apple Music style), liste complète avec swipe-to-delete, FAB `square.and.pencil`
   - **Bases** : placeholder (backend Notion complet côté Rust, UI à venir)
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel
@@ -1960,7 +1980,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Undo/redo unifié (1000 niveaux) : pill bas-gauche + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
   - Perf : persist SQLite différé au flush burst, cache spans par bloc, cache état boutons undo
 - **CI** : GitHub Actions `cargo test` sur push/PR vers app-store/beta-test/dev (`macos-15`). Swift job suspendu en attendant Xcode 26 sur les runners
-- **Architecture modulaire Swift** : 6 packages SwiftPM (11 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
+- **Architecture modulaire Swift** : 7 packages SwiftPM (12 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
 - **Vocabulaire métier "Library/Leaf/Book/Shelf/Compost"** appliqué à tout le code (Rust + Swift + SQLite tables + i18n EN/FR + docs). Cf. `utilities/docs/VOCABULARY.md`.
 - **Sécurité repo** : branches protégées (PR obligatoire, force-push bloqué, suppression bloquée, Rust CI requise), Secret Scanning + Push Protection, Dependabot Alerts + Security Updates, Dependabot config mensuelle pour Cargo + Actions, job CI `cargo-audit --deny warnings` (scan CVE à chaque PR)
 - **Stockage secrets** : `Keychain.swift` (wrapper minimal `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, jamais synchronisé iCloud) pour les tokens d'API. Token Notion persisté après import réussi seulement. OAuth2 client secret JAMAIS embarqué dans le binaire iOS — `NotionOAuth2.tokenProxyUrl` pointe vers un backend proxy qui détient le secret.

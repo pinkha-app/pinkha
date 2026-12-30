@@ -35,13 +35,14 @@ pub use ffi::{
     PagePreviewFfi, PinkhaApi, PinkhaError, PreviewAssetFfi, PublicationFfi, PublishError,
     PublishErrorCode, PublishImageCleaner, PublishKeychain, PublishOutcomeFfi, Publisher,
     ReadingPlaceFfi, RecentCardFfi, RecentChangeFfi, RecentGroupFfi, RecentOrderFfi, RecentPageFfi,
-    RecentReadingFfi, RecentsFfi, RepublishReportFfi, ResolvedPlaceFfi, RestoreOutcomeFfi,
-    ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi, TableEditFfi, TagFfi, TagRangeFfi,
-    VaultDownload, VaultEntryKind, VaultFiles, VaultIoError, VaultLaunchAssessmentFfi,
-    VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead, VaultRestoreOutcomeFfi,
-    VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, callout_shown_as, content_markdown,
-    edit_table, evaluate_vault_launch, formula_from_typed, formula_is_readable, fresh_pdf_name,
-    leaf_link, link_to_heading, pdf_title, spoken_formula, table_from_header, tags_in_text,
+    RecentReadingFfi, RecentsExpiryFfi, RecentsFfi, RepublishReportFfi, ResolvedPlaceFfi,
+    RestoreOutcomeFfi, ShelfMetaFfi, StoredPublication, SuperSearchResultsFfi, TableEditFfi,
+    TagFfi, TagRangeFfi, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
+    VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRead,
+    VaultRestoreOutcomeFfi, VaultSnapshotCensusFfi, VaultStat, VaultWalkEntry, callout_shown_as,
+    content_markdown, edit_table, evaluate_vault_launch, formula_from_typed, formula_is_readable,
+    fresh_pdf_name, leaf_link, link_to_heading, pdf_title, spoken_formula, table_from_header,
+    tags_in_text,
 };
 
 uniffi::include_scaffolding!("pinkha");

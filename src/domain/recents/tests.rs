@@ -703,3 +703,106 @@ fn a_place_above_the_first_block_needs_no_block() {
     let found = place(0.3).resolve(&[]).expect("place");
     assert_eq!((found.block_id, found.shift), (None, 0.3));
 }
+
+// ── Closing by themselves ────────────────────────────────────────────────
+
+fn instant(second: u32) -> DateTime<Utc> {
+    at(second).parse().expect("instant")
+}
+
+fn seconds(count: i64) -> TimeDelta {
+    TimeDelta::seconds(count)
+}
+
+#[test]
+fn cards_opened_before_an_instant_close_and_the_pinned_one_stays() {
+    // Opened at 0, 20 and 10.
+    let Three {
+        mut recents,
+        cards: [a, b, c],
+        ..
+    } = three();
+    recents.set_pinned(a, true);
+    assert!(recents.expire(RecentsExpiry::OpenedBefore(instant(20)), None, instant(30)));
+    assert_eq!(ids(recents.current()), vec![a, b]);
+    assert!(
+        !ids(recents.current()).contains(&c),
+        "opened at 10, before 20"
+    );
+    assert!(!recents.expire(RecentsExpiry::OpenedBefore(instant(20)), None, instant(30)));
+}
+
+#[test]
+fn each_card_closes_after_its_own_delay() {
+    let Three {
+        mut recents,
+        cards: [_, b, c],
+        ..
+    } = three();
+    recents.expire(RecentsExpiry::EachIdle(seconds(15)), None, instant(24));
+    assert_eq!(ids(recents.current()), vec![b, c]);
+}
+
+#[test]
+fn together_after_the_last_opening_waits_for_the_last_one() {
+    let mut recents = three().recents;
+    let expiry = RecentsExpiry::AllIdle(seconds(15));
+    assert!(!recents.expire(expiry, None, instant(34)), "20 + 15 = 35");
+    assert!(recents.expire(expiry, None, instant(35)));
+    assert!(recents.current().cards.is_empty());
+}
+
+#[test]
+fn together_after_the_first_opening_takes_the_later_ones_too() {
+    let mut recents = three().recents;
+    let expiry = RecentsExpiry::AllAged(seconds(22));
+    assert!(!recents.expire(expiry, None, instant(21)));
+    assert!(recents.expire(expiry, None, instant(22)));
+    assert!(recents.current().cards.is_empty());
+}
+
+#[test]
+fn the_leaf_being_read_keeps_its_card() {
+    let Three {
+        mut recents,
+        leaves: [first, ..],
+        cards: [a, ..],
+    } = three();
+    let late = instant(59);
+    assert!(
+        !recents
+            .clone()
+            .expire(RecentsExpiry::AllIdle(seconds(1)), Some(first), late),
+        "someone is reading: nothing is idle"
+    );
+    recents.expire(RecentsExpiry::EachIdle(seconds(1)), Some(first), late);
+    assert_eq!(ids(recents.current()), vec![a]);
+    assert_eq!(recents.current().active_card_id, Some(a));
+}
+
+#[test]
+fn cards_close_in_every_group_and_an_unreadable_date_closes_nothing() {
+    let (mut recents, _, study, _) = three_groups();
+    let unreadable = RecentCard::restored(
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        "yesterday".into(),
+        false,
+        vec![],
+    );
+    let kept = unreadable.id;
+    let at = recents
+        .groups
+        .iter()
+        .position(|g| g.id == study)
+        .expect("study");
+    recents.groups[at].cards.push(unreadable);
+    recents.expire(
+        RecentsExpiry::EachIdle(TimeDelta::zero()),
+        None,
+        instant(59),
+    );
+    let left: Vec<Uuid> = recents.cards().map(|card| card.id).collect();
+    assert_eq!(left, vec![kept]);
+    assert_eq!(group(&recents, study).active_card_id, Some(kept));
+}
