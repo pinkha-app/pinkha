@@ -1,5 +1,6 @@
-import SwiftUI
+import PinkhaClayPot
 import PinkhaFFI
+import SwiftUI
 
 /// What acts on the library as a whole, listed in Settings.
 public enum LibraryTool: String, Identifiable, Sendable {
@@ -103,6 +104,14 @@ public struct SettingsView: View {
             if toolScreen != nil { library }
             Section {
                 row("Reset settings", systemImage: "arrow.counterclockwise") { confirmingReset = true }
+            }
+            Section {
+                NavigationLink {
+                    ClayPotScreen()
+                } label: {
+                    Label("The clay pot", systemImage: "rotate.3d")
+                }
+                .accessibilityIdentifier("settings-clay-pot")
             }
             #if DEBUG
             // Compiled out of release builds. Verbatim strings keep it out

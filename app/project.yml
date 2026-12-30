@@ -28,6 +28,8 @@ packages:
     from: "8.49.0"
   PinkhaFFI:
     path: Packages/PinkhaFFI
+  PinkhaClayPot:
+    path: Packages/PinkhaClayPot
   PinkhaCore:
     path: Packages/PinkhaCore
   PinkhaDesignSystem:
@@ -147,6 +149,8 @@ targets:
     dependencies:
       - package: PinkhaFFI
         product: PinkhaFFI
+      - package: PinkhaClayPot
+        product: PinkhaClayPot
       - package: PinkhaCore
         product: PinkhaCore
       - package: PinkhaDesignSystem

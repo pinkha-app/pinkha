@@ -63,7 +63,7 @@ cd crates/chaqaq && cargo publish
 
 ## Architecture (Clean Architecture côté Rust + multi-target SwiftPM côté Swift)
 
-Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 6 packages SwiftPM (11 targets).
+Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 7 packages SwiftPM (12 targets).
 
 ### Vue d'ensemble
 
@@ -79,7 +79,7 @@ pinkha/
 └── app/                     Application iOS SwiftUI
     ├── project.yml          Config xcodegen
     ├── Pinkha.xcodeproj/    Généré
-    ├── Packages/            6 packages SwiftPM (11 targets) (cf. section dédiée)
+    ├── Packages/            7 packages SwiftPM (12 targets) (cf. section dédiée)
     └── Sources/
         ├── App/             Composition root uniquement (PinkhaApp, ContentView, AppDelegate, SplashView, Composer+QuickActions)
         ├── Assets.xcassets
@@ -140,11 +140,11 @@ src/
 
 Règle de dépendance : `infrastructure` → `application` → `domain`. Le domaine ne sait rien du stockage.
 
-### Swift — `app/Packages/` (6 packages SwiftPM (11 targets))
+### Swift — `app/Packages/` (7 packages SwiftPM (12 targets))
 
-L'application iOS est éclatée en **6 packages SwiftPM (11 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
+L'application iOS est éclatée en **7 packages SwiftPM (12 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
 
-#### Packages plateforme (5)
+#### Packages plateforme (6)
 
 ```
 PinkhaFFI                   wrappe pinkha.xcframework (binaryTarget) + miroirs Codable des types Rust
@@ -187,6 +187,13 @@ PinkhaRichText              éditeur chaqaq-backed (dépend PinkhaCore + DesignS
 PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
   ├─ Composer.swift                  @Observable @MainActor (sheets, createMode, CreationContext, Notification.Name, TabKind, PendingChildPage)
   └─ StandaloneStyle.swift           type partagé Leaf/Library (cover, icon, theme, publishedAt, customCoverData)
+
+PinkhaClayPot               le pot de l'icône en 3D (aucune dépendance Pinkha — PinkhaCore, où vit SettingsView, dépend de lui)
+  ├─ PotProfile / PotMesh            profil en coupe tourné autour de l'axe : vraie paroi, vraie lèvre, occlusion calculée
+  ├─ PotClayShader / PotClay         couleur, relief, rugosité cuits sur le GPU au chargement (aucune image embarquée)
+  ├─ PotStudio                       RealityKit `RealityRenderer` : lumière fixe, caméra fixe, une image à la demande
+  ├─ PotMotion                       doigt, inertie, retour en place — logique pure, testée
+  └─ PotSurface / ClayPotView / ClayPotScreen   la couche Metal et les vues ; aucune image demandée quand rien ne bouge
 ```
 
 #### Package features (PinkhaFeatures, 6 targets)
@@ -507,6 +514,18 @@ fixe une taille pour un lancement sans l'écrire (captures).
     redessine elle-même ;
   - les boutons à icône de la barre ne gardent que l'icône, quel que soit le
     style de libellé.
+
+### Le pot d'argile : RealityKit, et le logo sort des mêmes sources (#652)
+
+SceneKit est déprécié sur toutes les plateformes depuis la 26.0 : le pot est en
+RealityKit. `RealityRenderer` plutôt que `RealityView`, parce qu'il ne dessine
+que lorsqu'on le lui demande — un pot immobile ou caché ne coûte rien — et
+qu'il sait dessiner hors écran sur le Mac.
+
+`utilities/scripts/render-clay-pot.sh logo|icon|sheet` compile donc les sources
+de l'app pour en tirer un PNG transparent, une icône candidate comparée à
+l'actuelle, ou huit vues. Il n'écrit **jamais** dans `app/Pinkha.icon` : l'icône
+part chez les testeurs, la changer est une décision de l'auteur.
 
 ### Polices du lecteur
 
@@ -1961,7 +1980,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Undo/redo unifié (1000 niveaux) : pill bas-gauche + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
   - Perf : persist SQLite différé au flush burst, cache spans par bloc, cache état boutons undo
 - **CI** : GitHub Actions `cargo test` sur push/PR vers app-store/beta-test/dev (`macos-15`). Swift job suspendu en attendant Xcode 26 sur les runners
-- **Architecture modulaire Swift** : 6 packages SwiftPM (11 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
+- **Architecture modulaire Swift** : 7 packages SwiftPM (12 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
 - **Vocabulaire métier "Library/Leaf/Book/Shelf/Compost"** appliqué à tout le code (Rust + Swift + SQLite tables + i18n EN/FR + docs). Cf. `utilities/docs/VOCABULARY.md`.
 - **Sécurité repo** : branches protégées (PR obligatoire, force-push bloqué, suppression bloquée, Rust CI requise), Secret Scanning + Push Protection, Dependabot Alerts + Security Updates, Dependabot config mensuelle pour Cargo + Actions, job CI `cargo-audit --deny warnings` (scan CVE à chaque PR)
 - **Stockage secrets** : `Keychain.swift` (wrapper minimal `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, jamais synchronisé iCloud) pour les tokens d'API. Token Notion persisté après import réussi seulement. OAuth2 client secret JAMAIS embarqué dans le binaire iOS — `NotionOAuth2.tokenProxyUrl` pointe vers un backend proxy qui détient le secret.
