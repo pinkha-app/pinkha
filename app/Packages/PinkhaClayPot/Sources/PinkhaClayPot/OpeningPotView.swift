@@ -42,12 +42,16 @@ public struct OpeningPotView: View {
         .allowsHitTesting(false)
         .task {
             guard moves, !reduceMotion else { return showStill() }
-            studio = try? await PotStudio(textureSide: Self.textureSide)
-            if studio == nil { showStill() }
+            let made = try? await PotStudio(textureSide: Self.textureSide)
+            guard stage == .dark else { return }
+            guard let made else { return showStill() }
+            studio = made
         }
         .task {
             try? await Task.sleep(for: Self.longestDark)
-            if stage == .dark { showStill() }
+            // A pot that is made goes to the end of its dawn: the still would
+            // cut it as it begins.
+            if studio == nil { showStill() }
         }
     }
 
