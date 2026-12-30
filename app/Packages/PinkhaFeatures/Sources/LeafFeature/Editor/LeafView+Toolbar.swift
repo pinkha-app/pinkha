@@ -126,7 +126,7 @@ public extension LeafView {
         ) {
             Haptic.toggle()
             let newLocked = !vm.locked
-            withAnimation(.easeInOut(duration: 0.15)) {
+            withAnimation(ReaderMode.motion) {
                 // Apply UI side-effects of locking *before* the save
                 // round-trip — they only depend on `newLocked` and would
                 // race the observation re-render otherwise.
@@ -227,7 +227,7 @@ public extension LeafView {
                 settingsThemeLabel: settings.theme.labelString,
                 availableThemes: AppSettings.Theme.allCases.map { ($0.rawValue, $0.labelString) },
                 accentPalette: BlockColorOption.palette,
-                onToggleLock: { vm.saveLocked(!vm.locked) },
+                onToggleLock: { withAnimation(ReaderMode.motion) { vm.saveLocked(!vm.locked) } },
                 onTogglePin: {
                     store.setLeafPinned(leafId: vm.leafId, pinned: !isPinned)
                 },

@@ -876,7 +876,7 @@ private struct TextRowView: View {
     public var body: some View {
         let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
-                       placeholder: String(localized: "Text…"),
+                       placeholder: String(localized: "Write here…"),
                        baseFont: typography.resolvedFont(theme: theme, size: size),
                        extraAttrs: typography.attributedAttributes(baseFontSize: size).nilIfEmpty,
                        cb: cb)
