@@ -59,6 +59,55 @@ public struct ShelfView: View {
     private var subShelfSortKey: LibraryView.ShelfSortKey {
         LibraryView.ShelfSortKey(rawValue: subShelfSortKeyRaw) ?? .manual
     }
+    /// How this shelf's leaves are sorted and grouped: the Library's « All »
+    /// menu, kept per shelf. A shelf nobody has sorted yet follows the
+    /// Library's choice.
+    @State private var leafSortKey: LibraryView.SortKey = .updatedAt
+    @State private var leafSortAscending = false
+    @State private var leafGroupBy: LibraryView.GroupBy = .none
+    private var leafSortDefaultsKey: String { "shelf.leaves.sortKey.\(shelf.id)" }
+    private var leafSortAscDefaultsKey: String { "shelf.leaves.sortAsc.\(shelf.id)" }
+    private var leafGroupByDefaultsKey: String { "shelf.leaves.groupBy.\(shelf.id)" }
+    private func loadLeafSort() {
+        let defaults = UserDefaults.standard
+        let library = (key: defaults.string(forKey: "leaves.sortKey"),
+                       ascending: defaults.bool(forKey: "leaves.sortAsc"),
+                       groupBy: defaults.string(forKey: "leaves.groupBy"))
+        leafSortKey = (defaults.string(forKey: leafSortDefaultsKey) ?? library.key)
+            .flatMap(LibraryView.SortKey.init(rawValue:)) ?? .updatedAt
+        leafSortAscending = defaults.object(forKey: leafSortAscDefaultsKey) == nil
+            ? library.ascending
+            : defaults.bool(forKey: leafSortAscDefaultsKey)
+        leafGroupBy = (defaults.string(forKey: leafGroupByDefaultsKey) ?? library.groupBy)
+            .flatMap(LibraryView.GroupBy.init(rawValue:)) ?? .none
+    }
+    private var leafSortBindings: (key: Binding<LibraryView.SortKey>,
+                                   ascending: Binding<Bool>,
+                                   groupBy: Binding<LibraryView.GroupBy>) {
+        let defaults = UserDefaults.standard
+        return (
+            Binding(get: { leafSortKey }, set: {
+                leafSortKey = $0
+                defaults.set($0.rawValue, forKey: leafSortDefaultsKey)
+            }),
+            Binding(get: { leafSortAscending }, set: {
+                leafSortAscending = $0
+                defaults.set($0, forKey: leafSortAscDefaultsKey)
+            }),
+            Binding(get: { leafGroupBy }, set: {
+                leafGroupBy = $0
+                defaults.set($0.rawValue, forKey: leafGroupByDefaultsKey)
+            })
+        )
+    }
+    private func leafGroups(_ docs: [LeafMetaFfi]) -> [LibraryView.ItemGroup] {
+        let sorted = LibraryOrdering.sorted(docs.map(WorkspaceItem.leaf), by: leafSortKey,
+                                            ascending: leafSortAscending, api: store.api,
+                                            recentlyViewed: tabManager.recentlyViewed)
+        return LibraryOrdering.grouped(sorted, by: leafGroupBy, ascending: leafSortAscending,
+                                       recentlyViewed: tabManager.recentlyViewed)
+    }
+
     private func loadSubShelfSortKey() {
         if let saved = UserDefaults.standard.string(forKey: subShelfSortDefaultsKey) {
             subShelfSortKeyRaw = saved
@@ -139,42 +188,27 @@ public struct ShelfView: View {
             }
 
             // ── Leaves ─────────────────────────────────────────────────
-            Section {
-                if docs.isEmpty {
+            if docs.isEmpty {
+                Section {
                     Text("No leaves in this shelf yet.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 24)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                } else if store.api != nil {
-                    ForEach(docs, id: \.id) { doc in
-                        NavigationLink(value: LibraryRoute.leaf(doc.id)) {
-                            LibraryRow(item: .leaf(doc), store: store)
+                } header: {
+                    SectionHeader(title: "Leaves")
+                }
+            } else if store.api != nil {
+                ForEach(leafGroups(docs)) { group in
+                    Section {
+                        ForEach(group.items) { item in
+                            if case .leaf(let doc) = item { leafRow(doc) }
                         }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                store.delete(id: doc.id)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            .tint(.red)
-                        }
-                        .leafContextMenu(
-                            doc: doc,
-                            store: store,
-                            onRename: {
-                                shelfLeafRenameDraft = doc.titlePlain
-                                shelfLeafRenaming = doc
-                            },
-                            onAttachToBook: {
-                                shelfLeafAttachId = doc.id
-                            }
-                        )
+                    } header: {
+                        SectionHeader(title: group.title.map { LocalizedStringKey($0) } ?? "Leaves")
                     }
                 }
-            } header: {
-                SectionHeader(title: "Leaves")
             }
         }
         .listStyle(.insetGrouped)
@@ -198,6 +232,7 @@ public struct ShelfView: View {
                 }
             } else {
                 if !docs.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) { leafSortMenu }
                     ToolbarItem(placement: .topBarTrailing) { SelectionModeButton(selection: $selection) }
                 }
                 ToolbarItem(placement: .topBarTrailing) { shelfMenu }
@@ -206,6 +241,7 @@ public struct ShelfView: View {
         .onAppear {
             composer.currentContext = .shelf(id: shelf.id)
             loadSubShelfSortKey()
+            loadLeafSort()
         }
         .onDisappear {
             // Same guard as LeafView.onDisappear : SwiftUI may
@@ -270,6 +306,46 @@ public struct ShelfView: View {
                 showingEmojiPicker = false
             }
         }
+    }
+
+    private func leafRow(_ doc: LeafMetaFfi) -> some View {
+        NavigationLink(value: LibraryRoute.leaf(doc.id)) {
+            LibraryRow(item: .leaf(doc),
+                       displayDateIso: LibraryOrdering.displayDate(of: .leaf(doc), sortedBy: leafSortKey),
+                       store: store)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                store.delete(id: doc.id)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            .tint(.red)
+        }
+        .leafContextMenu(
+            doc: doc,
+            store: store,
+            onRename: {
+                shelfLeafRenameDraft = doc.titlePlain
+                shelfLeafRenaming = doc
+            },
+            onAttachToBook: {
+                shelfLeafAttachId = doc.id
+            }
+        )
+    }
+
+    /// The Library's sort menu, for this shelf's leaves.
+    private var leafSortMenu: some View {
+        let bindings = leafSortBindings
+        return Menu {
+            LibrarySortMenuSections(sortKey: bindings.key, ascending: bindings.ascending,
+                                    groupBy: bindings.groupBy, accent: settings.accentColor)
+        } label: {
+            LibrarySortMenuLabel(groupBy: leafGroupBy)
+        }
+        .tint(.primary)
+        .accessibilityLabel("Sort and group")
     }
 
     /// The selection goes first: a list refuses an update whose selection still
