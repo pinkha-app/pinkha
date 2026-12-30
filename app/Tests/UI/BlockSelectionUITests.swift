@@ -130,7 +130,7 @@ final class BlockSelectionUITests: XCTestCase {
         let app = openLeaf()
         enterSelection(app)
         let start = block("Vegetables", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
         start.press(forDuration: 0.8, thenDragTo: edge, withVelocity: .slow, thenHoldForDuration: 3)
         sleep(1)
         attach("after-autoscroll")

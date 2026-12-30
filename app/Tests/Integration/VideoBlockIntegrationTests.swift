@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 @testable import PinkhaCore
 import PinkhaFFI
+import PinkhaRichText
 import Testing
 import UIKit
 import UniformTypeIdentifiers
@@ -46,6 +47,21 @@ struct VideoBlockIntegrationTests {
         #expect(poster.size == CGSize(width: 640, height: 360))
         #expect(abs(poster.seconds - 4) < 0.2)
         #expect(poster.image != nil)
+    }
+
+    @Test func aCopiedVideoIsGivenAsAFile() async throws {
+        await vm.addVideo(try await UITestVideoSeed.write(named: "Copied.mov"), afterId: nil)
+        let (_, url) = try addedVideo(vm)
+        defer { try? FileManager.default.removeItem(at: url) }
+        vm.copyBlock(id: try #require(vm.blocks.last?.id), to: .general)
+        let pasted = try #require(BlocksPasteboard.take(.movie))
+        #expect(pasted.data == nil, "a video is not read in memory")
+        await vm.pasteFile(pasted, afterId: nil)
+        try #require(vm.blocks.count == 2, "\(vm.errorMessage ?? "no error said")")
+        let (_, copy) = try addedVideo(vm)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        #expect(copy != url)
+        #expect(FileManager.default.contentsEqual(atPath: copy.path, andPath: url.path))
     }
 
     @Test func whereAVideoWasTakenIsLeftOut() async throws {

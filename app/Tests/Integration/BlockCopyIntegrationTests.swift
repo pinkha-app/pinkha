@@ -54,7 +54,7 @@ struct BlockCopyIntegrationTests {
     }
 
     private func wait(until done: () -> Bool) async throws {
-        for _ in 0..<400 where !done() { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(50)) }
     }
 
     @Test func aBlockIsPastedWithItsStylesAndChildrenIntoAnotherLeaf() throws {
@@ -106,6 +106,27 @@ struct BlockCopyIntegrationTests {
         let url = try #require(ImageStorage.url(for: pasted.file))
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(PDFDocument(url: url)?.pageCount == 1)
+    }
+
+    @Test func aPictureOfAnotherAppBecomesABlock() async throws {
+        let vm = try leaf([block(.text(text("Above")))])
+        pasteboard.setData(png, forPasteboardType: UTType.png.identifier)
+        #expect(vm.pasteFromBoard(pasteboard, at: vm.blocks[0].id))
+        try await wait { vm.blocks.count == 2 }
+        try #require(vm.blocks.count == 2, "\(vm.errorMessage ?? "no error said")")
+        guard case .image(let file, _, _) = vm.blocks[1].content else { Issue.record("no picture"); return }
+        if let url = ImageStorage.url(for: file) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    @Test func aPastedFileKeepsItsNameOnce() throws {
+        for name in ["Report", "Report.pdf", "Report.PDF", "../Report"] {
+            let file = try BorrowedFile(writing: pdf, name: name, type: .pdf)
+            defer { file.discard() }
+            #expect(file.url.lastPathComponent == "Report.pdf")
+        }
+        let unnamed = try BorrowedFile(writing: png, name: nil, type: .png)
+        defer { unnamed.discard() }
+        #expect(unnamed.url.lastPathComponent == "Pasted.png")
     }
 
     @Test func plainTextIsLeftToTheTextView() throws {

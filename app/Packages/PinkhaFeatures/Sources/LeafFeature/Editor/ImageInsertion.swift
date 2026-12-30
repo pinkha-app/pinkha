@@ -56,9 +56,6 @@ public struct PickedImage: Sendable {
     }
 }
 
-/// A file of the pasteboard, and what it is.
-typealias PastedFile = (item: NSItemProvider, type: UTType)
-
 extension View {
     /// Shows the source chooser when `isPresented` turns true, then the
     /// matching picker, and calls `onPicked` with the original bytes.
@@ -121,7 +118,7 @@ private struct PastePDFButton: View {
     var body: some View {
         if BlocksPasteboard.file(of: .pdf) != nil {
             Button("Paste PDF", systemImage: "doc.on.clipboard") {
-                if let item = BlocksPasteboard.file(of: .pdf) { onPasted((item, .pdf)) }
+                if let file = BlocksPasteboard.take(.pdf) { onPasted(file) }
             }
         }
     }
@@ -178,7 +175,7 @@ private struct ImageInsertionModifier: ViewModifier {
         case .files:  showingFiles = true
         case .camera: showingCamera = true
         case .paste:
-            if let item = BlocksPasteboard.file(of: .image) { onPasted((item, .image)) }
+            if let file = BlocksPasteboard.take(.image) { onPasted(file) }
         }
     }
 

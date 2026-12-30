@@ -57,7 +57,7 @@ private struct VideoInsertionModifier: ViewModifier {
                         Button("Choose File", systemImage: "folder") { showingFiles = true }
                         if BlocksPasteboard.file(of: .movie) != nil {
                             Button("Paste Video", systemImage: "doc.on.clipboard") {
-                                if let item = BlocksPasteboard.file(of: .movie) { onPasted((item, .movie)) }
+                                if let file = BlocksPasteboard.take(.movie) { onPasted(file) }
                             }
                         }
                         Button("Cancel", role: .cancel) {}

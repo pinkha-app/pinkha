@@ -12,13 +12,27 @@ import UniformTypeIdentifiers
 struct BorrowedFile: Sendable {
     let url: URL
 
-    /// Moves or copies `source`, never through memory.
+    /// Copies `source`, never through memory.
     init(copying source: URL) throws {
+        url = try Self.folder().appendingPathComponent(source.lastPathComponent)
+        try FileManager.default.copyItem(at: source, to: url)
+    }
+
+    init(writing data: Data, name: String?, type: UTType) throws {
+        let name = ((name ?? "") as NSString).lastPathComponent
+        let base = URL(fileURLWithPath: name.isEmpty ? "Pasted" : name)
+        let fileExtension = type.preferredFilenameExtension ?? base.pathExtension
+        let stem = base.pathExtension.lowercased() == fileExtension.lowercased()
+            ? base.deletingPathExtension().lastPathComponent : base.lastPathComponent
+        url = try Self.folder().appendingPathComponent(stem).appendingPathExtension(fileExtension)
+        try data.write(to: url)
+    }
+
+    private static func folder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("borrowed-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        url = folder.appendingPathComponent(source.lastPathComponent)
-        try FileManager.default.copyItem(at: source, to: url)
+        return folder
     }
 
     func discard() {
@@ -26,9 +40,12 @@ struct BorrowedFile: Sendable {
     }
 
     /// On the main actor, where the pasteboard's items live: they are not Sendable.
-    @MainActor static func load(_ item: NSItemProvider, as type: UTType) async throws -> BorrowedFile {
-        try await withCheckedThrowingContinuation { done in
-            item.loadFileRepresentation(forTypeIdentifier: type.identifier) { @Sendable source, error in
+    @MainActor static func load(_ pasted: PastedFile) async throws -> BorrowedFile {
+        if let data = pasted.data {
+            return try BorrowedFile(writing: data, name: pasted.item.suggestedName, type: pasted.exactType)
+        }
+        return try await withCheckedThrowingContinuation { done in
+            pasted.item.loadFileRepresentation(forTypeIdentifier: pasted.type.identifier) { @Sendable source, error in
                 guard let source else {
                     return done.resume(throwing: error ?? CocoaError(.fileReadUnknown))
                 }
@@ -86,18 +103,18 @@ extension LeafViewModel {
     func pasteFromBoard(_ pasteboard: UIPasteboard, at id: String) -> Bool {
         if let data = pasteboard.data(forPasteboardType: BlocksPasteboard.type),
            pasteCopiedBlocks(String(decoding: data, as: UTF8.self), at: id) { return true }
-        guard let (item, type) = BlocksPasteboard.file(in: pasteboard) else { return false }
-        Task { await pasteFile(item, type: type, afterId: id) }
+        guard let file = BlocksPasteboard.take(from: pasteboard) else { return false }
+        Task { await pasteFile(file, afterId: id) }
         return true
     }
 
-    func pasteFile(_ item: NSItemProvider, type: UTType, afterId: String?) async {
+    func pasteFile(_ pasted: PastedFile, afterId: String?) async {
         do {
-            let file = try await BorrowedFile.load(item, as: type)
+            let file = try await BorrowedFile.load(pasted)
             defer { file.discard() }
-            if type == .pdf {
+            if pasted.type == .pdf {
                 await addPDF(file.url, afterId: afterId)
-            } else if type == .movie {
+            } else if pasted.type == .movie {
                 await addVideo(file.url, afterId: afterId)
             } else {
                 let data = try await Task.detached { try Data(contentsOf: file.url) }.value

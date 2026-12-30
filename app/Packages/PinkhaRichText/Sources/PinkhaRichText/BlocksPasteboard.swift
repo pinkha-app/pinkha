@@ -14,14 +14,20 @@ public enum BlocksPasteboard {
         pasteboard.contains(pasteboardTypes: [type])
     }
 
-    /// The file to paste. `nil` when there is text beside it: a picture copied
+    /// The kind of file to paste. `nil` when there is text beside it: a picture copied
     /// with its paragraph is pasted as text.
-    public static func file(in pasteboard: UIPasteboard = .general) -> (item: NSItemProvider, type: UTType)? {
+    static func fileType(in pasteboard: UIPasteboard = .general) -> UTType? {
         guard !pasteboard.hasStrings else { return nil }
-        for type in fileTypes {
-            if let item = file(of: type, in: pasteboard) { return (item, type) }
-        }
-        return nil
+        return fileTypes.first { file(of: $0, in: pasteboard) != nil }
+    }
+
+    /// Reads the file to paste, for a paste that was asked for.
+    public static func take(_ type: UTType? = nil, from pasteboard: UIPasteboard = .general) -> PastedFile? {
+        guard let type = type ?? fileType(in: pasteboard), let item = file(of: type, in: pasteboard) else { return nil }
+        let exact = item.registeredTypeIdentifiers.compactMap { UTType($0) }.first { $0.conforms(to: type) } ?? type
+        // A video is too big for memory: only its item gives it as a file.
+        let data = type == .movie ? nil : pasteboard.data(forPasteboardType: exact.identifier)
+        return PastedFile(item: item, type: type, exactType: exact, data: data)
     }
 
     public static func file(of type: UTType, in pasteboard: UIPasteboard = .general) -> NSItemProvider? {
@@ -30,6 +36,17 @@ public enum BlocksPasteboard {
 
     /// Whether Paste has something for a block of text.
     static func holdsBlocksOrFile(_ pasteboard: UIPasteboard = .general) -> Bool {
-        holdsBlocks(pasteboard) || file(in: pasteboard) != nil
+        holdsBlocks(pasteboard) || fileType(in: pasteboard) != nil
     }
+}
+
+/// A file read from the pasteboard, to become a block.
+public struct PastedFile {
+    public let item: NSItemProvider
+    /// One of `BlocksPasteboard.fileTypes`.
+    public let type: UTType
+    public let exactType: UTType
+    /// Read at once: an item can refuse to load what another app wrote as
+    /// plain data ("Cannot load representation").
+    public let data: Data?
 }

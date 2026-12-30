@@ -1,3 +1,4 @@
+import PinkhaRichText
 import SwiftUI
 import PinkhaCore
 import PinkhaFFI
@@ -65,7 +66,7 @@ struct BlockInsertionChoosers: ViewModifier {
 
     private func paste(_ file: PastedFile) {
         let afterId = insertion.afterId
-        Task { await vm.pasteFile(file.item, type: file.type, afterId: afterId) }
+        Task { await vm.pasteFile(file, afterId: afterId) }
     }
 
     private func report(_ message: String) { vm.errorMessage = message }

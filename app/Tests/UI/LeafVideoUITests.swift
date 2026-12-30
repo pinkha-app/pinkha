@@ -54,6 +54,11 @@ final class LeafVideoUITests: XCTestCase {
         let new = app.staticTexts.byLabel("New block")
         for _ in 0..<8 where !(new.exists && new.isHittable) { app.swipeUp() }
         attach("video-missing-large-text")
+        // A swipe can put the caret in a block, and the button moves.
+        let hide = app.buttons["Hide Keyboard"].firstMatch
+        if hide.waitForExistence(timeout: 2) { hide.tap() }
+        Thread.sleep(forTimeInterval: 1)
+        for _ in 0..<4 where !new.isHittable { app.swipeUp() }
         new.tap()
         XCTAssertTrue(app.staticTexts.byLabel("Add a block").waitForExistence(timeout: 5))
         let video = app.buttons["pick-video"]
