@@ -1479,6 +1479,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func columnAggregateBookJson(bookId: String, propertyId: String, aggregateJson: String) throws  -> String
     
     /**
+     * How many rows fill a column, and its total, span or count per option.
+     */
+    func columnSummary(bookId: String, propertyId: String) throws  -> ColumnSummaryFfi
+    
+    /**
      * Creates a new book and returns its UUID.
      */
     func createBook(title: String) throws  -> String
@@ -2679,6 +2684,20 @@ open func columnAggregateBookJson(bookId: String, propertyId: String, aggregateJ
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(propertyId),
         FfiConverterString.lower(aggregateJson),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * How many rows fill a column, and its total, span or count per option.
+     */
+open func columnSummary(bookId: String, propertyId: String)throws  -> ColumnSummaryFfi  {
+    return try  FfiConverterTypeColumnSummaryFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_column_summary(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(propertyId),uniffiCallStatus
     )
 })
 }
@@ -7327,6 +7346,96 @@ public func FfiConverterTypeCleanImage_lower(_ value: CleanImage) -> RustBuffer 
 
 
 /**
+ * What one column of a book holds. Fields that do not apply to the
+ * column's kind are null, and `options` is empty.
+ */
+public struct ColumnSummaryFfi: Equatable, Hashable {
+    public var rows: UInt32
+    public var filled: UInt32?
+    public var sum: Double?
+    public var average: Double?
+    public var minimum: Double?
+    public var maximum: Double?
+    public var earliest: String?
+    public var latest: String?
+    public var checked: UInt32?
+    public var options: [OptionCountFfi]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rows: UInt32, filled: UInt32?, sum: Double?, average: Double?, minimum: Double?, maximum: Double?, earliest: String?, latest: String?, checked: UInt32?, options: [OptionCountFfi]) {
+        self.rows = rows
+        self.filled = filled
+        self.sum = sum
+        self.average = average
+        self.minimum = minimum
+        self.maximum = maximum
+        self.earliest = earliest
+        self.latest = latest
+        self.checked = checked
+        self.options = options
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ColumnSummaryFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColumnSummaryFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColumnSummaryFfi {
+        return
+            try ColumnSummaryFfi(
+                rows: FfiConverterUInt32.read(from: &buf), 
+                filled: FfiConverterOptionUInt32.read(from: &buf), 
+                sum: FfiConverterOptionDouble.read(from: &buf), 
+                average: FfiConverterOptionDouble.read(from: &buf), 
+                minimum: FfiConverterOptionDouble.read(from: &buf), 
+                maximum: FfiConverterOptionDouble.read(from: &buf), 
+                earliest: FfiConverterOptionString.read(from: &buf), 
+                latest: FfiConverterOptionString.read(from: &buf), 
+                checked: FfiConverterOptionUInt32.read(from: &buf), 
+                options: FfiConverterSequenceTypeOptionCountFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ColumnSummaryFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.rows, into: &buf)
+        FfiConverterOptionUInt32.write(value.filled, into: &buf)
+        FfiConverterOptionDouble.write(value.sum, into: &buf)
+        FfiConverterOptionDouble.write(value.average, into: &buf)
+        FfiConverterOptionDouble.write(value.minimum, into: &buf)
+        FfiConverterOptionDouble.write(value.maximum, into: &buf)
+        FfiConverterOptionString.write(value.earliest, into: &buf)
+        FfiConverterOptionString.write(value.latest, into: &buf)
+        FfiConverterOptionUInt32.write(value.checked, into: &buf)
+        FfiConverterSequenceTypeOptionCountFfi.write(value.options, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnSummaryFfi_lift(_ buf: RustBuffer) throws -> ColumnSummaryFfi {
+    return try FfiConverterTypeColumnSummaryFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnSummaryFfi_lower(_ value: ColumnSummaryFfi) -> RustBuffer {
+    return FfiConverterTypeColumnSummaryFfi.lower(value)
+}
+
+
+/**
  * What `seed_demo_library` created that the screenshots open.
  */
 public struct DemoLibraryFfi: Equatable, Hashable {
@@ -9117,6 +9226,60 @@ public func FfiConverterTypeNotionPageSummaryFfi_lift(_ buf: RustBuffer) throws 
 #endif
 public func FfiConverterTypeNotionPageSummaryFfi_lower(_ value: NotionPageSummaryFfi) -> RustBuffer {
     return FfiConverterTypeNotionPageSummaryFfi.lower(value)
+}
+
+
+public struct OptionCountFfi: Equatable, Hashable {
+    public var name: String
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, count: UInt32) {
+        self.name = name
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OptionCountFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOptionCountFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OptionCountFfi {
+        return
+            try OptionCountFfi(
+                name: FfiConverterString.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OptionCountFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOptionCountFfi_lift(_ buf: RustBuffer) throws -> OptionCountFfi {
+    return try FfiConverterTypeOptionCountFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOptionCountFfi_lower(_ value: OptionCountFfi) -> RustBuffer {
+    return FfiConverterTypeOptionCountFfi.lower(value)
 }
 
 
@@ -13052,6 +13215,30 @@ fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -13909,6 +14096,31 @@ fileprivate struct FfiConverterSequenceTypeNotionPageSummaryFfi: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOptionCountFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [OptionCountFfi]
+
+    public static func write(_ value: [OptionCountFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOptionCountFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OptionCountFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OptionCountFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOptionCountFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePreviewAssetFfi: FfiConverterRustBuffer {
     typealias SwiftType = [PreviewAssetFfi]
 
@@ -14465,6 +14677,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_column_aggregate_book_json() != 5376) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_column_summary() != 42395) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_create_book() != 5578) {
