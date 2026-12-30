@@ -478,6 +478,7 @@ private struct ContentSheets: ViewModifier {
                     toolScreen: { AnyView(toolScreen($0)) })
                     .environment(store)
                     .environment(settings)
+                    .pinkhaMacPageSheet()
             }
             // From the Mac's menus; Settings opens the same screens itself, a
             // sheet being unable to come up under another.

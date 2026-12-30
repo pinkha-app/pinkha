@@ -169,3 +169,17 @@ extension View {
         }
     }
 }
+
+extension View {
+    /// The Mac's default sheet is a small card of one size, whatever the
+    /// window: too small for a screen with a preview. The iPhone and the iPad
+    /// keep theirs.
+    @ViewBuilder
+    public func pinkhaMacPageSheet() -> some View {
+        #if targetEnvironment(macCatalyst)
+        presentationSizing(.page)
+        #else
+        self
+        #endif
+    }
+}
