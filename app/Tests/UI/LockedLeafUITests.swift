@@ -17,6 +17,8 @@ final class LockedLeafUITests: XCTestCase {
             "-pinkha.settings.bookPageTurn", "slide",
             "-pinkha.settings.locksLeafOnLeaving", lockOnLeaving ? "YES" : "NO",
             "-pinkha.settings.readsLockedLeavesInFullText", fullText ? "YES" : "NO",
+            // A leaf that keeps its card in Recents is not left yet.
+            "-pinkha.settings.showsRecentsTab", "NO",
         ]
         app.launch()
         return app

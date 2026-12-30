@@ -1124,6 +1124,10 @@ Invariants :
 - **Sur une feuille ouverte, les rangées mangeaient le retour**, même parti du
   bord : `_UISwipeActionPanGestureRecognizer` commence 70 ms après celui du
   système et l'annule. `BackSwipeEdge` le fait attendre sur 44 pt.
+- **Le retour système refuse aussi un geste vif, ou qui monte un peu**, même
+  sur une feuille verrouillée (mesuré : 2 500 pt/s, pente −0,4). S'il n'est
+  pas parti, `BackSwipeEdge` revient au lever
+  du doigt. Au-delà de 30° environ, c'est un défilement.
 - La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
   où son thème résolu est connu.
 - Ouverte depuis la Library, la leaf arrive par la transition **zoom** : le

@@ -109,6 +109,8 @@ struct PageCurlCrossingTests {
         var dx: CGFloat = 0
         override func translation(in view: UIView?) -> CGPoint { CGPoint(x: dx, y: 0) }
         override func velocity(in view: UIView?) -> CGPoint { CGPoint(x: dx, y: 0) }
+        /// From the edge the page is pulled by.
+        override func location(in view: UIView?) -> CGPoint { CGPoint(x: (dx < 0 ? 320 : 0) + dx, y: 240) }
     }
 
     @MainActor

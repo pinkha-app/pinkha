@@ -785,7 +785,7 @@ public struct LeafView: View {
         // 0-sized) so its hosting VC's `viewWillDisappear` fires
         // exactly when the editor is still on screen for the final
         // frame.
-        .background(BackSwipeEdge().frame(width: 0, height: 0))
+        .background(BackSwipeEdge(isReadOnly: vm.locked) { dismiss() }.frame(width: 0, height: 0))
         .background(ReadingPlaceHost(
             vm: vm, session: readingSession, glimpse: glimpse,
             opensElsewhere: scrollToBlockId != nil,

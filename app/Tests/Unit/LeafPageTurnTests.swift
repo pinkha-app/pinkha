@@ -120,6 +120,13 @@ struct PageSlideGeometryTests {
         #expect(PageEdge.isHorizontal(dx: -40, dy: 5))
     }
 
+    @Test func goingBackTakesAQuarterOfThePageOrAFlick() {
+        #expect(BackSwipeEdge.goesBack(dx: 101, predictedDx: 101, width: 400))
+        #expect(!BackSwipeEdge.goesBack(dx: 60, predictedDx: 90, width: 400))
+        #expect(BackSwipeEdge.goesBack(dx: 60, predictedDx: 700, width: 400))
+        #expect(!BackSwipeEdge.goesBack(dx: -10, predictedDx: 700, width: 400), "the finger came back")
+    }
+
     @MainActor
     @Test func whereASwipeStartsDecidesWhatItTurns() {
         let page = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))

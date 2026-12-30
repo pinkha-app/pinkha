@@ -12,6 +12,7 @@ final class LeafNavigationUITests: XCTestCase {
     private func launch(_ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-clean", "-pinkha.settings.bookPageTurn", "slide",
+                               "-pinkha.settings.readerLongPressFingerCount", "2",
                                "-pinkha.settings.locksLeafOnLeaving", "NO",
                                "-pinkha.settings.readsLockedLeavesInFullText", "NO"] + arguments
         app.launch()
@@ -22,7 +23,9 @@ final class LeafNavigationUITests: XCTestCase {
         let row = app.staticTexts.byLabel(title).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "\(title) is not on screen")
         row.tap()
-        XCTAssertTrue(app.buttons["Lock"].firstMatch.waitForExistence(timeout: 8))
+        // No lock in the bar when it opens in full text.
+        XCTAssertTrue(app.navigationBars.buttons["BackButton"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Select"].waitForNonExistence(timeout: 5))
     }
 
     /// Locked first: on an open leaf, a press also puts the caret down.
@@ -36,12 +39,12 @@ final class LeafNavigationUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
-    private func swipe(_ app: XCUIApplication, from start: Double, to end: Double) {
+    private func swipe(_ app: XCUIApplication, from start: Double, to end: Double, velocity: XCUIGestureVelocity = 900) {
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5)).press(
             forDuration: 0.02,
             thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)),
-            withVelocity: 900, thenHoldForDuration: 0)
+            withVelocity: velocity, thenHoldForDuration: 0)
     }
 
     private func title(_ text: String, _ app: XCUIApplication) -> XCUIElement {
@@ -104,10 +107,10 @@ final class LeafNavigationUITests: XCTestCase {
     /// further in than the way back.
     func testTheEdgeOfAnOpenLeafGoesBack() {
         let app = launch("--ui-test-nested-leaves")
-        for start in [0.01, 0.09] {
+        for (start, velocity) in [(0.01, 900), (0.09, 900), (0.01, 2500)] as [(Double, XCUIGestureVelocity)] {
             open("Outer Leaf", in: app)
-            swipe(app, from: start, to: 0.85)
-            XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5), "from \(start)")
+            swipe(app, from: start, to: 0.85, velocity: velocity)
+            XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5), "from \(start) at \(velocity)")
             XCTAssertTrue(app.buttons["Lock"].firstMatch.waitForNonExistence(timeout: 5))
         }
         open("Outer Leaf", in: app)

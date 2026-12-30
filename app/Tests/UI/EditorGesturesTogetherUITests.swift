@@ -124,7 +124,7 @@ final class EditorGesturesTogetherUITests: XCTestCase {
     /// neither can the selection.
     func testALeafLockedInTheBackgroundLeavesSelectionMode() {
         let app = launch("--ui-test-data", "--ui-test-every-block",
-                         "-pinkha.settings.locksLeafOnLeaving", "YES", opening: "Seeded Leaf 1")
+                         "-pinkha.settings.locksLeafOnLeaving", "YES", "-pinkha.settings.showsRecentsTab", "NO", opening: "Seeded Leaf 1")
         XCTAssertTrue(text("Fruit", in: app).waitForExistence(timeout: 10))
         sleep(1)
         enterSelection(app)
@@ -140,7 +140,7 @@ final class EditorGesturesTogetherUITests: XCTestCase {
 
     func testCrossingIntoTheNextBookLocksOnlyTheLeafLeftBehind() {
         let app = launch("--ui-test-chained-books", "--ui-test-linked-books",
-                         "-pinkha.settings.locksLeafOnLeaving", "YES", opening: "One End")
+                         "-pinkha.settings.locksLeafOnLeaving", "YES", "-pinkha.settings.showsRecentsTab", "NO", opening: "One End")
         let lock = app.buttons["Lock"].firstMatch, unlock = app.buttons["Unlock"].firstMatch
         XCTAssertTrue(lock.waitForExistence(timeout: 8))
         turn(app, forward: true)
@@ -180,7 +180,7 @@ final class EditorGesturesTogetherUITests: XCTestCase {
     /// Looking at a picture full screen covers the leaf without leaving it.
     func testLookingAtAPictureDoesNotLockTheLeaf() {
         let app = launch("--ui-test-data", "--ui-test-insert-heic",
-                         "-pinkha.settings.locksLeafOnLeaving", "YES", opening: "Seeded Leaf 1")
+                         "-pinkha.settings.locksLeafOnLeaving", "YES", "-pinkha.settings.showsRecentsTab", "NO", opening: "Seeded Leaf 1")
         XCTAssertTrue(picture(in: app).waitForExistence(timeout: 15))
         picture(in: app).tap()
         let close = app.buttons["Close"].firstMatch
