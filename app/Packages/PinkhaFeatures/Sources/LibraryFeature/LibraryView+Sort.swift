@@ -26,10 +26,6 @@ public extension LibraryView {
     /// Returns `store.items` sorted by the active `sortKey`/`sortAscending`,
     /// filtered by the optional "hide books" toggle.
     var sortedItems: [WorkspaceItem] {
-        let openedAt: [String: Int] = Dictionary(
-            uniqueKeysWithValues: tabManager.recentlyViewed.enumerated()
-                .map { ($1, $0) })
-        let asc = sortAscending
         let base: [WorkspaceItem]
         if hideBooks {
             base = store.items.filter {
@@ -39,37 +35,9 @@ public extension LibraryView {
         } else {
             base = store.items
         }
-        // Name and dates: Rust orders them, with the Books tab's rule —
-        // instants for dates (a bare day starts at the reader's midnight)
-        // and one tie-breaker for equal keys: creation instant, manual
-        // order, id, in the sort's direction (#526). The Swift comparator
-        // this replaces answered `!naturalOrder` for equal keys, so a
-        // descending sort put same-day items in no stable order at all.
-        let rustKey: BookSortKeyFfi?
-        switch sortKey {
-        case .name:        rustKey = .name
-        case .createdAt:   rustKey = .created
-        case .updatedAt:   rustKey = .updated
-        case .publishedAt: rustKey = .published
-        case .lastOpened:  rustKey = nil
-        }
-        if let rustKey {
-            guard let api = store.api,
-                  let ids = try? api.orderLibraryItems(
-                      items: base.map(\.orderItem), key: rustKey, ascending: asc)
-            else { return base }
-            let byId = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return ids.compactMap { byId[$0] }
-        }
-        // Last opened is an in-memory MRU list, not data: presentation.
-        // Lower MRU index = more recently opened; ascending means "oldest
-        // opened first". Never-opened items (.max) sink to the end, and
-        // ties keep their id order so the list never flickers.
-        return base.sorted { a, b in
-            let (oa, ob) = (openedAt[a.id] ?? .max, openedAt[b.id] ?? .max)
-            if oa != ob { return asc ? oa > ob : oa < ob }
-            return a.id < b.id
-        }
+        return LibraryOrdering.sorted(base, by: sortKey, ascending: sortAscending,
+                                      api: store.api,
+                                      recentlyViewed: tabManager.recentlyViewed)
     }
 
     // ── Grouping ──────────────────────────────────────────────────────────
@@ -78,90 +46,8 @@ public extension LibraryView {
     /// `groupBy`. With `.none` returns a single header-less group so
     /// the List rendering path is uniform.
     var groupedItems: [ItemGroup] {
-        let items = sortedItems
-        switch groupBy {
-        case .none:
-            return [ItemGroup(id: "all", title: nil, items: items)]
-        case .name:
-            let buckets = Dictionary(grouping: items) { item -> String in
-                let first = item.titlePlain.trimmingCharacters(in: .whitespaces).first
-                guard let c = first else { return "#" }
-                return c.isLetter ? String(c).uppercased() : "#"
-            }
-            // Ascending = A → Z, descending = Z → A. The sort
-            // direction the user picks for items also drives the
-            // header order so the screen reads consistently.
-            let keys = buckets.keys.sorted(by: sortAscending ? (<) : (>))
-            return keys.map { key in
-                ItemGroup(id: key, title: key, items: buckets[key] ?? [])
-            }
-        case .createdAt, .updatedAt, .publishedAt, .lastOpened:
-            let groups = Self.bucketByDate(
-                items,
-                key: groupBy,
-                openedAt: Dictionary(
-                    uniqueKeysWithValues: tabManager.recentlyViewed
-                        .enumerated().map { ($1, $0) }))
-            // Ascending = chronological (Older → Today), descending
-            // = recency-first (Today → Older). The natural bucket
-            // order is recency-first, so we just reverse for
-            // ascending.
-            return sortAscending ? groups.reversed() : groups
-        }
-    }
-
-    /// Buckets items into Today / Yesterday / This week / This month /
-    /// Older, preserving the order they arrive in (= `sortedItems`).
-    /// Empty buckets are dropped so headers don't show "0 items".
-    private static func bucketByDate(_ items: [WorkspaceItem],
-                                     key: GroupBy,
-                                     openedAt: [String: Int]) -> [ItemGroup] {
-        let now = Date()
-        let cal = Calendar.current
-
-        func dateFor(_ item: WorkspaceItem) -> Date? {
-            switch key {
-            case .createdAt:   return parsePinkhaDate(item.createdAt)
-            case .updatedAt:   return parsePinkhaDate(item.updatedAt)
-            case .publishedAt: return parsePinkhaDate(item.publishedAt)
-            case .lastOpened:
-                // Map the MRU index back to a synthetic "recency rank";
-                // we don't have wall-clock timestamps for opens, so all
-                // recently-viewed items go into Today and the rest into
-                // Older.
-                if openedAt[item.id] != nil { return now }
-                return Date.distantPast
-            default: return nil
-            }
-        }
-
-        var today: [WorkspaceItem] = []
-        var yesterday: [WorkspaceItem] = []
-        var thisWeek: [WorkspaceItem] = []
-        var thisMonth: [WorkspaceItem] = []
-        var older: [WorkspaceItem] = []
-
-        for item in items {
-            guard let date = dateFor(item) else { older.append(item); continue }
-            if cal.isDateInToday(date) { today.append(item) }
-            else if cal.isDateInYesterday(date) { yesterday.append(item) }
-            else if let weekAgo = cal.date(byAdding: .day, value: -7, to: now),
-                    date > weekAgo { thisWeek.append(item) }
-            else if let monthAgo = cal.date(byAdding: .day, value: -30, to: now),
-                    date > monthAgo { thisMonth.append(item) }
-            else { older.append(item) }
-        }
-
-        let groups: [(String, [WorkspaceItem])] = [
-            ("Today",      today),
-            ("Yesterday",  yesterday),
-            ("This week",  thisWeek),
-            ("This month", thisMonth),
-            ("Older",      older),
-        ]
-        return groups.compactMap { (title, items) in
-            items.isEmpty ? nil : ItemGroup(id: title, title: title, items: items)
-        }
+        LibraryOrdering.grouped(sortedItems, by: groupBy, ascending: sortAscending,
+                                recentlyViewed: tabManager.recentlyViewed)
     }
 
     /// ISO date string to show under each row's title — follows the
@@ -169,12 +55,7 @@ public extension LibraryView {
     /// by. `lastOpened` and `name` have no natural per-row timestamp,
     /// so they fall back to `updatedAt` (= "last touched").
     func displayDate(for item: WorkspaceItem) -> String {
-        switch sortKey {
-        case .createdAt:   return item.createdAt
-        case .updatedAt:   return item.updatedAt
-        case .publishedAt: return item.publishedAt
-        case .name, .lastOpened: return item.updatedAt
-        }
+        LibraryOrdering.displayDate(of: item, sortedBy: sortKey)
     }
 
     // ── Row + Section rendering ───────────────────────────────────────────
@@ -256,29 +137,11 @@ extension LibraryView {
     @ViewBuilder
     var sortMenuButton: some View {
         Menu {
-            // iOS 26 swallows the `Section(_)` header when the body
-            // contains an inline `Picker` — the rows render but the
-            // title vanishes. We keep the Mail.app vocabulary by
-            // emitting explicit `Button` rows ourselves and toggling
-            // a leading checkmark on the active option. The
-            // `Section("…")` wrapper still groups the rows visually
-            // and the title survives because the body is plain
-            // Buttons (no Picker).
-            SortMenuSections(
-                key: Binding(get: { sortKey }, set: { sortKeyRaw = $0.rawValue }),
+            LibrarySortMenuSections(
+                sortKey: Binding(get: { sortKey }, set: { sortKeyRaw = $0.rawValue }),
                 ascending: $sortAscending,
-                showsOrder: true,
+                groupBy: Binding(get: { groupBy }, set: { groupByRaw = $0.rawValue }),
                 accent: settings.accentColor)
-            Section("Group by") {
-                ForEach(GroupBy.allCases) { key in
-                    Button { groupByRaw = key.rawValue } label: {
-                        pickerOption(
-                            label: key.label,
-                            systemImage: key.systemImage,
-                            isSelected: groupBy == key)
-                    }
-                }
-            }
             Section("Show") {
                 // `Toggle` inside a Menu renders as a tappable row with a
                 // checkmark — same vocabulary as the SortKey / GroupBy
@@ -297,12 +160,7 @@ extension LibraryView {
                 }
             }
         } label: {
-            // Filled glyph signals "grouping is active" — a passive
-            // hint that the list isn't a flat sort. Falls back to the
-            // outline when groupBy is `.none`.
-            Image(systemName: groupBy == .none
-                  ? "line.3.horizontal.decrease.circle"
-                  : "line.3.horizontal.decrease.circle.fill")
+            LibrarySortMenuLabel(groupBy: groupBy)
         }
         // Neutral chrome — the sort icon shouldn't pick up the
         // TabView's accent color (per the .tint(.primary) convention
