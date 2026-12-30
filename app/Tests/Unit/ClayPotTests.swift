@@ -106,3 +106,25 @@ struct ClayPotMotionTests {
         #expect(motion.isHome && !motion.isMoving)
     }
 }
+
+@Suite("Clay pot — out of the dark")
+struct ClayPotDawnTests {
+    @Test func beginsInTheDarkAndEndsInTheUsualLight() {
+        let dark = PotDawn(at: 0)
+        #expect(dark.ray == 0 && dark.room == 0)
+        let lit = PotDawn(at: 1)
+        #expect(lit.ray == 0 && lit.room == 1)
+    }
+
+    @Test func theRayGoesFromTheLeftToTheRightAcrossTheFront() {
+        #expect(PotDawn(at: 0.15).rayDirection.x < 0)
+        #expect(PotDawn(at: 0.48).rayDirection.z > 0.8)
+        #expect(PotDawn(at: 0.8).rayDirection.x > 0)
+    }
+
+    @Test func theRoomNeverDarkensAgain() {
+        let rooms = stride(from: Float(0), through: 1, by: 0.05).map { PotDawn(at: $0).room }
+        #expect(rooms == rooms.sorted())
+        #expect(PotDawn(at: 0.3).room == 0, "the ray comes first, alone")
+    }
+}

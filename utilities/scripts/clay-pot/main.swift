@@ -128,11 +128,20 @@ func logo(like model: CGImage) async throws -> CGImage {
     return try picture(context)
 }
 
+/// The pot as `OpeningPotView` draws it in full light, smoothed.
+@MainActor
+func still(side: Int) async throws -> CGImage {
+    let large = try await render(try await PotStudio(textureSide: 6144), .init(), width: side * 4, height: side * 4)
+    let context = try canvas(width: side, height: side)
+    context.draw(large, in: CGRect(x: 0, y: 0, width: side, height: side))
+    return try picture(context)
+}
+
 /// Pictures in rows, 1000 points each and more, on a dark ground.
-func comparison(_ rows: [[CGImage]], cell: Int = 1200, gap: Int = 80) throws -> CGImage {
+func comparison(_ rows: [[CGImage]], cell: Int = 1200, gap: Int = 80, ground: CGFloat = 0.075) throws -> CGImage {
     let columns = rows.map(\.count).max() ?? 0
     let context = try canvas(width: columns * (cell + gap) + gap, height: rows.count * (cell + gap) + gap)
-    context.setFillColor(CGColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1))
+    context.setFillColor(CGColor(red: ground, green: ground, blue: ground, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
     for (row, images) in rows.enumerated() {
         for (column, image) in images.enumerated() {
@@ -150,6 +159,16 @@ let arguments = CommandLine.arguments
 switch arguments.dropFirst().first {
 case "logo" where arguments.count == 4:
     try save(await logo(like: load(arguments[2])), to: URL(fileURLWithPath: arguments[3]))
+case "still" where arguments.count == 4:
+    guard let side = Int(arguments[2]) else { throw Failure("not a size: \(arguments[2])") }
+    try save(await still(side: side), to: URL(fileURLWithPath: arguments[3]))
+case "dawn" where arguments.count == 3:
+    let studio = try await PotStudio(textureSide: 1024)
+    let steps = (0..<12).map { Float($0) / 11 }
+    var images: [CGImage] = []
+    for step in steps { images.append(try await render(studio, .init(dawn: step), width: 900, height: 900)) }
+    let rows = stride(from: 0, to: images.count, by: 4).map { Array(images[$0..<$0 + 4]) }
+    try save(comparison(rows, cell: 600, gap: 10, ground: 0), to: URL(fileURLWithPath: arguments[2]))
 case "sheet" where arguments.count == 3:
     let folder = URL(fileURLWithPath: arguments[2])
     let studio = try await PotStudio(textureSide: 2048)
@@ -162,6 +181,6 @@ case "compare" where arguments.count > 4:
     let rows = stride(from: 0, to: images.count, by: 2).map { Array(images[$0..<min($0 + 2, images.count)]) }
     try save(comparison(rows), to: URL(fileURLWithPath: arguments[2]))
 default:
-    print("usage: render logo <model.png> <out.png> | sheet <folder> | compare <out.png> <pictures…>")
+    print("usage: render logo <model.png> <out.png> | still <side> <out.png> | dawn <out.png> | sheet <folder> | compare <out.png> <pictures…>")
     exit(2)
 }

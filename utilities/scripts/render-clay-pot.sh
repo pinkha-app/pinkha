@@ -4,6 +4,8 @@
 # sources the app uses.
 #
 #   render-clay-pot.sh logo  <file.png>   transparent, at the size of bol.png
+#   render-clay-pot.sh still <file.png>   what the splash shows with Reduce Motion
+#   render-clay-pot.sh dawn  <file.png>   the opening of the app, in twelve images
 #   render-clay-pot.sh icon  <folder>     a candidate icon next to the current one
 #   render-clay-pot.sh sheet <folder>     the pot from eight sides
 #
@@ -17,7 +19,7 @@ icon="$root/app/Pinkha.icon"
 sources="$root/app/Packages/PinkhaClayPot/Sources/PinkhaClayPot"
 
 if [ $# -ne 2 ]; then
-  sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 what="$1"
@@ -27,7 +29,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/clay-pot.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos15.0 \
-  "$sources"/Pot{Profile,Mesh,ClayShader,Clay,Studio,Motion}.swift \
+  "$sources"/Pot{Profile,Mesh,ClayShader,Clay,Studio,Motion,Dawn}.swift \
   "$root/utilities/scripts/clay-pot/main.swift" -o "$work/render"
 
 export_icon() {  # <document.icon> <Default|Dark> <file.png>
@@ -40,6 +42,15 @@ case "$what" in
   logo)
     mkdir -p "$(dirname "$out")"
     "$work/render" logo "$icon/Assets/bol.png" "$out"
+    ;;
+  still)
+    mkdir -p "$(dirname "$out")"
+    # 220 points, at three pixels each: `SplashView`.
+    "$work/render" still 660 "$out"
+    ;;
+  dawn)
+    mkdir -p "$(dirname "$out")"
+    "$work/render" dawn "$out"
     ;;
   sheet)
     mkdir -p "$out"

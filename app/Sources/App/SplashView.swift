@@ -1,53 +1,37 @@
 import SwiftUI
+import PinkhaClayPot
+import PinkhaCore
 
-/// First-impression splash shown on cold launch. Mirrors Deblock.app's
-/// pattern: the logo fades + scales in over the system background while
-/// the rest of the app finishes wiring itself up, then dissolves into
-/// the real content. The system-coloured background matches the
-/// default `UILaunchScreen` so the iOS-rendered launch image flows
-/// straight into this view with no flash.
+/// What a cold launch shows first: the dark, and a ray of light that goes over
+/// the clay pot from left to right and brings it out. The splash then
+/// dissolves into the app. It is dark in light mode too, like the
+/// `UILaunchScreen` before it (`LaunchNight`): the ray needs the night.
 struct SplashView: View {
-    /// Two-stage entrance — first the logo materialises (fade + slight
-    /// scale-up), then on dismiss it scales up a touch more while the
-    /// whole splash fades away. The combined motion reads as the logo
-    /// "opening up into the app" rather than disappearing.
-    @State private var logoVisible = false
-    /// Set by the parent via the parent's `withAnimation` block — used
-    /// here to slightly enlarge the logo just before dissolve so the
-    /// outgoing motion feels continuous with the fade-out.
+    /// The size `render-clay-pot.sh still` draws for.
+    private static let side: CGFloat = 220
+
+    /// Set by the parent in its own animation: the pot grows a little as the
+    /// whole splash fades, which reads as opening rather than as a cut.
     var isDismissing: Bool
+    var whenLit: () -> Void
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground)
+            Color("LaunchNight")
                 .ignoresSafeArea()
-            Image("LaunchLogo")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 160, height: 160)
-                .scaleEffect(scale)
-                .opacity(logoVisible ? 1 : 0)
-                // Sits in the upper third of the screen rather than
-                // dead-centred — feels closer to Deblock's framing and
-                // leaves headroom for the dissolve into the app's
-                // top-aligned navigation title.
-								.offset(y: -15)
+            OpeningPotView(still: Image("LaunchPot"), moves: SplashTest.movesPot, whenLit: whenLit)
+                .frame(width: Self.side, height: Self.side)
+                .scaleEffect(isDismissing ? 1.08 : 1)
+                .offset(y: -15)
                 .accessibilityHidden(true)
         }
-        .onAppear {
-            // Slow-in over 700 ms — Deblock-pace, enough for the eye
-            // to register the logo before anything else happens.
-            withAnimation(.easeOut(duration: 0.7)) {
-                logoVisible = true
-            }
-        }
     }
+}
 
-    /// Combined scale curve: 0.85 (pre-appear) → 1.0 (presented) →
-    /// 1.08 (dissolving). The final overshoot is what makes the exit
-    /// feel intentional instead of a hard cut.
-    private var scale: CGFloat {
-        if isDismissing { return 1.08 }
-        return logoVisible ? 1.0 : 0.85
-    }
+/// A test launches the app dozens of times and never looks at the splash: the
+/// pot does not move there, unless `--ui-test-splash` asks for it.
+@MainActor
+enum SplashTest {
+    private static let isLookedAt = ProcessInfo.processInfo.arguments.contains("--ui-test-splash")
+    static let movesPot = isLookedAt ? true : !PinkhaStore.isEphemeralRun
 }

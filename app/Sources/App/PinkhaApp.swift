@@ -58,7 +58,7 @@ struct PinkhaApp: App {
                     // the system's default untouched.
                     .pinkhaMacDefaultFont()
                 if showingSplash {
-                    SplashView(isDismissing: dismissingSplash)
+                    SplashView(isDismissing: dismissingSplash, whenLit: dismissSplash)
                         // Slow fade-out so the logo doesn't vanish —
                         // it lingers as ContentView starts surfacing.
                         .transition(
@@ -86,18 +86,18 @@ struct PinkhaApp: App {
                 // for sheets too short for `.scrollDismissesKeyboard`
                 // to engage on its own.
                 GlobalKeyboardDismissPan.shared.installIfNeeded()
-                // Beat 1 (0.0–0.7s): logo fades + scales in.
-                // Beat 2 (0.7–1.5s): hold — gives the eye time to land.
-                // Beat 3 (1.5–2.2s): scale-up + fade-out into the app.
-                try? await Task.sleep(for: .seconds(1.5))
-                withAnimation(.easeIn(duration: 0.7)) {
-                    dismissingSplash = true
-                }
-                withAnimation(.easeInOut(duration: 0.7)) {
-                    showingSplash = false
-                }
+                // The splash leaves by itself (`whenLit`). Should the pot
+                // never be drawn, the app must open all the same.
+                try? await Task.sleep(for: .seconds(5))
+                dismissSplash()
             }
         }
         .commands { PinkhaCommands() }
+    }
+
+    private func dismissSplash() {
+        guard !dismissingSplash else { return }
+        withAnimation(.easeIn(duration: 0.7)) { dismissingSplash = true }
+        withAnimation(.easeInOut(duration: 0.7)) { showingSplash = false }
     }
 }
