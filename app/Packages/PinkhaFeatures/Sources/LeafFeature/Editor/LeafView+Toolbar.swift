@@ -129,6 +129,12 @@ public extension LeafView {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.lock] = $0 }
         }
+        if !barGatherer.isGathered { controlsBesideLock }
+    }
+
+    /// What gathers into the lock when the page scrolls down.
+    @ToolbarContentBuilder
+    private var controlsBesideLock: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button {
                 Haptic.toggle()
@@ -409,7 +415,7 @@ public extension LeafView {
         // hid it visually but kept the expensive blur layer alive on
         // every scroll frame. Now the entire view tree only exists
         // when it has something to show.
-        if !titleInNavBar {
+        if !titleInNavBar || barGatherer.isGathered {
             EmptyView()
         } else {
             titleBubbleContent

@@ -48,6 +48,7 @@ public struct LeafView: View {
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
     @State var titleInNavBar = false
+    @State var barGatherer = BarGatherer()
     /// What the bar's buttons leave of the page's width is the title's.
     @State var pageWidth: CGFloat?
     @State var barButtonWidths: [BarButton: CGFloat] = [:]
@@ -241,7 +242,10 @@ public struct LeafView: View {
                 }
             }
 
-            SteadyScrollEdges(controlsShare: readerMode.isActive ? 0 : 1).ignoresSafeArea()
+            SteadyScrollEdges(
+                controlsShare: readerMode.isActive ? 0 : 1,
+                topBarShare: barGatherer.isGathered ? 0 : 1
+            ).ignoresSafeArea()
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
@@ -632,6 +636,11 @@ public struct LeafView: View {
 
     private var offersNewBlock: Bool { !vm.locked && !readerMode.isActive && !isSelecting }
 
+    private struct ScrolledTo: Equatable {
+        let offset: CGFloat
+        let end: CGFloat
+    }
+
     /// About three lines of body text.
     private static let roomUnderCaret: CGFloat = 72
 
@@ -642,9 +651,14 @@ public struct LeafView: View {
         // `contentMargins`, and a scroll of our own would fight UIKit's.
         .safeAreaPadding(.bottom, keyboardVisible ? Self.roomUnderCaret : 0)
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
-        .onScrollGeometryChange(for: CGFloat.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top
-        } action: { _, offset in
+        .onScrollGeometryChange(for: ScrolledTo.self) { geo in
+            ScrolledTo(
+                offset: geo.contentOffset.y + geo.contentInsets.top,
+                end: geo.contentSize.height + geo.contentInsets.bottom + geo.contentInsets.top
+                    - geo.containerSize.height)
+        } action: { _, place in
+            let offset = place.offset
+            if !readerMode.isActive, !isSelecting { barGatherer.scrolled(to: offset, end: place.end) }
             // `onScrollGeometryChange` fires every frame while the
             // user drags. Unconditionally calling `withAnimation`
             // opens a SwiftUI transaction even when the bool flag
@@ -715,13 +729,22 @@ public struct LeafView: View {
         // of the layout, so the text moves, the blur they cast on both edges
         // goes with them, and nothing can animate it.
         .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
+        // Its glass belongs to the whole bar: fading the button leaves an empty
+        // disc. This turns off the system's back swipes while the bar is
+        // gathered, and `BackSwipeEdge` answers in their place.
+        .navigationBarBackButtonHidden(barGatherer.isGathered)
         // iOS 27 opt-in: the nav bar auto-minimises when the user scrolls
         // down through a long doc (Safari-style) and restores when they
         // reverse direction. iOS 26 falls back to the fixed nav bar (no-op).
+        // On iPhone the leaf gathers its bar itself, to keep the lock
+        // (`BarGathering`): the system cannot spare one item.
         // Never taken off, not even in reader mode: that rebuilt the list
         // and sent the reader back to the top of the leaf. The bar stays open
         // there: it holds the way out.
-        .modifier(LeafNavBarMinimizationModifier(staysExpanded: isSelecting || readerMode.isActive))
+        .modifier(LeafNavBarMinimizationModifier(
+            staysExpanded: BarGatherer.isOffered || isSelecting || readerMode.isActive))
+        .onChange(of: readerMode.isActive || isSelecting) { barGatherer.spread() }
+        .onChange(of: reduceMotion, initial: true) { barGatherer.reducesMotion = reduceMotion }
         // Dims the home indicator while reading.
         .persistentSystemOverlays(readerMode.isActive ? .hidden : .automatic)
         // Per-doc accent overrides the global setting for the whole
@@ -804,7 +827,10 @@ public struct LeafView: View {
             onLeaving: photograph
         ).frame(width: 0, height: 0))
         .background(LeafScreenshotHost(vm: vm).frame(width: 0, height: 0))
-        .onScrollPhaseChange { _, phase in if phase == .idle { readingPause.note() } }
+        .onScrollPhaseChange { _, phase in
+            barGatherer.isFingerDriven = phase == .interacting || phase == .decelerating
+            if phase == .idle { readingPause.note() }
+        }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in
             // Breadcrumb tapped an ancestor. We need to clear

@@ -584,7 +584,40 @@ certains écrans, dont les listes à en-têtes de section collants.
   Son test `aSheetDoesNotInheritItFromTheRoot` échouera le jour où iOS
   propagera le style aux feuilles : les copies par feuille pourront partir.
 
+### Au défilement, la barre d'une feuille se rassemble en son cadenas (#666, #670)
+
+Sur iPhone, défiler vers le bas ne laisse en haut que le cadenas, ouvert ou
+fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
+(2026-12-30) : verrouiller sans devoir d'abord remonter.
+
+| pièce | rôle |
+|---|---|
+| `BarGathering` | la règle, pure et testée : 6 pt vers le bas, 20 vers le haut, le haut de la feuille déploie toujours |
+| `BarGatherer` | la suit sans redessiner la feuille : SwiftUI ne voit que `isGathered`, et seulement quand il change |
+| `documentToolbar` | retire les éléments **voisins** du cadenas ; le système fait fondre la pastille de verre en lui |
+| `navigationBarBackButtonHidden` | retire le bouton retour, tant que la barre est rassemblée |
+| `SteadyScrollEdges.topBand` | remonte le flou de 54 pt, dans la même animation |
+
+- La minimisation du **système** ne sait pas épargner un élément (vérifié dans
+  le SDK 27.3) : sur iPhone la barre reste donc en `.never`. iPad et Mac gardent
+  celle du système.
+- **Rien ne bouge dans la mise en page** : ni hauteur de barre, ni zone sûre, ni
+  marge. La boucle décrite juste dessous n'a rien à se mettre sous la dent.
+- Seul un défilement mené par le **doigt** (élan compris) rassemble : UIKit
+  défile aussi pour montrer le curseur, et une recherche pour montrer un bloc.
+- Le rebond du bas ne compte pas comme une remontée.
+- Avec VoiceOver, la barre reste déployée. En plein texte et pendant une
+  sélection aussi.
+- Masquer le bouton retour coupe les gestes de retour **du système** ;
+  `BackSwipeEdge` (#651) y répond alors, sans que la page suive le doigt. Le
+  fondre par son opacité ne marche pas : le verre de toute la barre est un seul
+  calque, et il reste un disque vide (opacité, `isHidden` et échelle du calque
+  essayées).
+
 ### Minimisation de la barre de navigation : figer la zone sûre
+
+*Sur iPhone la barre d'une feuille ne se minimise plus (section précédente) ;
+ceci vaut pour l'iPad, et explique pourquoi le modificateur reste.*
 
 `LeafNavBarMinimizationModifier` applique
 `.toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)`. Il **doit**
@@ -993,7 +1026,9 @@ courbe lue à l'envers. La pilule d'annulation et le crayon font le même geste.
 **Le flou du haut est là tout le temps** (`SteadyScrollEdges`), feuille ordinaire
 comprise. Il suivait la barre : 156 pt sous la barre ouverte, 102 une fois
 qu'elle s'est rétractée. Une `UIScrollEdgeElementContainerInteraction` se tient à
-la place de la barre ouverte et ne part jamais. Il lui faut le cadre de la barre
+la place de la barre ouverte et ne part jamais. Quand la barre se rassemble en son
+cadenas, elle **glisse** de 54 pt vers le haut (156 → 102), image par image, et
+redescend avec les contrôles ; en plein texte elle reste haute. Il lui faut le cadre de la barre
 **et du verre** à plus de 0,01 d'opacité : une étiquette, une image ou un bouton
 ne suffisent pas (douze configurations mesurées). Elle ne touche aucun inset.
 
