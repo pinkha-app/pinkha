@@ -90,6 +90,45 @@ fn the_library_works_through_the_foreign_trait() {
 }
 
 #[test]
+fn a_bold_book_description_survives_the_vault() {
+    let vault = Vault::open();
+    let book = vault.api.create_book("Lectures".into()).expect("book");
+    let runs = r#"[{"content":"Read ","styles":[]},{"content":"slowly","styles":["Bold"]}]"#;
+    vault
+        .api
+        .update_book_description_json(book.clone(), runs.into())
+        .expect("description");
+
+    let base = vault
+        .files()
+        .files()
+        .into_iter()
+        .find(|(path, _)| path.ends_with(".base"))
+        .map(|(_, text)| text)
+        .expect("the book has its .base file");
+    assert!(base.contains("Read **slowly**"), "{base}");
+
+    // A second library opened on the same files reads the styles back.
+    let cache = std::env::temp_dir().join(format!("pinkha-ffi-cache-{}", Uuid::new_v4()));
+    let reopened = PinkhaApi::open_vault(
+        vault.host.clone(),
+        ":memory:".to_string(),
+        cache.to_string_lossy().into_owned(),
+    )
+    .expect("reopen");
+    let json = reopened.get_book_json(book).expect("book");
+    let _ = std::fs::remove_dir_all(&cache);
+    let read: serde_json::Value = serde_json::from_str(&json).expect("json");
+    assert_eq!(
+        read["description"],
+        serde_json::json!([
+            {"content": "Read ", "styles": []},
+            {"content": "slowly", "styles": ["Bold"]}
+        ])
+    );
+}
+
+#[test]
 fn an_edit_made_elsewhere_reaches_the_app_and_its_editor() {
     let vault = Vault::open();
     let api = &vault.api;

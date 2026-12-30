@@ -1331,6 +1331,11 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void update_book_description(string id, string description);
 
+    /// Replaces the book's description with the editor's runs, styles and
+    /// all (`[InlineText]` as JSON; `[]` clears it).
+    [Throws=PinkhaError]
+    void update_book_description_json(string id, string description_json);
+
     /// Flips the book's read-only flag.
     [Throws=PinkhaError]
     void update_book_locked(string id, boolean locked);

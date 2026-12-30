@@ -1968,6 +1968,52 @@ fn delete_cascade_unknown_book_fails() {
 // ── Locked book guards ───────────────────────────────────────────────────
 
 #[test]
+fn a_book_description_keeps_its_styles() {
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    let runs = json!([
+        {"content": "Read ", "styles": []},
+        {"content": "slowly", "styles": ["Bold", {"Color": "red"}]},
+        {"content": " — *not* a list", "styles": []}
+    ]);
+    a.update_book_description_json(db.clone(), runs.to_string())
+        .unwrap();
+    let book: serde_json::Value =
+        serde_json::from_str(&a.get_book_json(db.clone()).unwrap()).unwrap();
+    assert_eq!(book["description"], runs);
+
+    a.update_book_description_json(db.clone(), "[]".to_string())
+        .unwrap();
+    let book: serde_json::Value = serde_json::from_str(&a.get_book_json(db).unwrap()).unwrap();
+    assert_eq!(book["description"], json!([]));
+}
+
+#[test]
+fn a_description_written_as_plain_text_still_reads_back() {
+    // Every description saved before the rich editor went through the
+    // plain-text entry point; the editor now reads them as runs.
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    a.update_book_description(db.clone(), "An old description".to_string())
+        .unwrap();
+    let book: serde_json::Value = serde_json::from_str(&a.get_book_json(db).unwrap()).unwrap();
+    assert_eq!(
+        book["description"],
+        json!([{"content": "An old description", "styles": []}])
+    );
+}
+
+#[test]
+fn a_description_that_is_not_runs_is_refused() {
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    let err = a
+        .update_book_description_json(db, "\"plain\"".to_string())
+        .unwrap_err();
+    assert!(matches!(err, PinkhaError::InvalidOperation { .. }));
+}
+
+#[test]
 fn locked_book_rejects_title_and_description_edits() {
     let a = api();
     let db = a.create_book("Sealed".to_string()).unwrap();

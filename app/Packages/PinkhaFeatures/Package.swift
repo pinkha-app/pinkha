@@ -53,6 +53,7 @@ let package = Package(
                 .product(name: "PinkhaFFI",          package: "PinkhaFFI"),
                 .product(name: "PinkhaCore",         package: "PinkhaCore"),
                 .product(name: "PinkhaDesignSystem", package: "PinkhaDesignSystem"),
+                .product(name: "PinkhaRichText",     package: "PinkhaRichText"),
                 .product(name: "PinkhaComposer",     package: "PinkhaComposer")
             ],
             path: "Sources/BookFeature"
