@@ -42,7 +42,8 @@ struct VideoRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
-        .task(id: LoadKey(file: file, width: columnWidth)) { await load() }
+        .task(id: LoadKey(file: file, width: columnWidth,
+                          arrivals: VaultAssets.arrivals.generation)) { await load() }
     }
 
     private var cover: some View {
@@ -89,8 +90,14 @@ struct VideoRowView: View {
 
     private var missing: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("Video not found on this device", systemImage: "video.slash")
-                .font(.pinkha(.body).weight(.semibold))
+            Group {
+                if VaultAssets.arrivals.waiting {
+                    Label("In iCloud, not downloaded yet", systemImage: "icloud.and.arrow.down")
+                } else {
+                    Label("Video not found on this device", systemImage: "video.slash")
+                }
+            }
+            .font(.pinkha(.body).weight(.semibold))
             Text(videoTitle(file: file)).font(.pinkha(.subheadline))
         }
         .foregroundStyle(.primary)
@@ -104,6 +111,8 @@ struct VideoRowView: View {
     private struct LoadKey: Equatable {
         let file: String
         let width: CGFloat
+        /// Files reached the device (#659): a missing one may be there now.
+        let arrivals: Int
     }
 
     private func load() async {

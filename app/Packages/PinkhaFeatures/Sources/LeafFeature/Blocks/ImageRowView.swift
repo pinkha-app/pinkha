@@ -42,7 +42,8 @@ struct ImageRowView: View {
             if captionRequested || !block.spans.isEmpty { caption }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
-        .task(id: LoadKey(file: file, pixels: decodedPixels)) { await load() }
+        .task(id: LoadKey(file: file, pixels: decodedPixels,
+                          arrivals: VaultAssets.arrivals.generation)) { await load() }
         .onAppear(perform: showCaptionIfFocusIsComing)
         .onChange(of: autoFocusId) { showCaptionIfFocusIsComing() }
         .fullScreenCover(isPresented: $showingViewer) {
@@ -97,7 +98,12 @@ struct ImageRowView: View {
             .overlay { if let draggedWidth { sizeBadge(draggedWidth) } }
             .overlay(alignment: .trailing) { if canResize { resizeHandle(sizing) } }
         } else {
-            Label("Image not found on this device", systemImage: "photo.badge.exclamationmark")
+            if VaultAssets.arrivals.waiting {
+                Label("In iCloud, not downloaded yet", systemImage: "icloud.and.arrow.down")
+                    .accessibilityIdentifier("image-waiting")
+            } else {
+                Label("Image not found on this device", systemImage: "photo.badge.exclamationmark")
+            }
                 .font(.pinkha(.footnote))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 80)
@@ -237,6 +243,8 @@ struct ImageRowView: View {
     private struct LoadKey: Equatable {
         let file: String
         let pixels: Int
+        /// Files reached the device (#659): a missing one may be there now.
+        let arrivals: Int
     }
 }
 

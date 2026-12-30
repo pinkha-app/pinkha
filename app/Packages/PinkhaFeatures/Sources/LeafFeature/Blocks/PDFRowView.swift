@@ -43,12 +43,17 @@ struct PDFRowView: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "PDF, \(pdf.title)"))
-        .accessibilityValue(isMissing ? Text("File not found") : pageCount)
+        .accessibilityValue(isMissing ? missingText : pageCount)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("pdf-block")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
-        .task(id: LoadKey(pdf: pdf, width: columnWidth, isDark: isDark)) { await load() }
+        .task(id: LoadKey(pdf: pdf, width: columnWidth, isDark: isDark,
+                          arrivals: VaultAssets.arrivals.generation)) { await load() }
         .fullScreenCover(isPresented: $isReading) { PDFReader(pdf: pdf) }
+    }
+
+    private var missingText: Text {
+        VaultAssets.arrivals.waiting ? Text("In iCloud, not downloaded yet") : Text("File not found")
     }
 
     private var caption: some View {
@@ -61,7 +66,7 @@ struct PDFRowView: View {
                     .font(.pinkha(.body).weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
-                (isMissing ? Text("File not found") : pageCount)
+                (isMissing ? missingText : pageCount)
                     .font(.pinkha(.subheadline))
                     .foregroundStyle(.primary)
             }
@@ -78,6 +83,8 @@ struct PDFRowView: View {
         let pdf: PDFFfi
         let width: CGFloat
         let isDark: Bool
+        /// Files reached the device (#659): a missing one may be there now.
+        let arrivals: Int
     }
 
     private func load() async {

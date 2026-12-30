@@ -39,6 +39,7 @@ public enum VideoStorage {
         } else {
             try FileManager.default.copyItem(at: source, to: target)
         }
+        VaultAssets.share(name, at: target)
         return name
     }
 

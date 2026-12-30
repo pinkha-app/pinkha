@@ -1727,6 +1727,31 @@ dans `crates/publish-api`, serveur dans `server/api`.
   n'écrit jamais dans le vrai trousseau synchronisé. « Dépublier » doit rester
   visible sans défiler au cran `.medium` (vérifié par le test UI).
 
+### Images, PDF et vidéos suivent le vault (#659)
+
+En mode vault, les fichiers vivent à deux endroits : les dossiers plats de
+l'appareil (`Pinkha/Covers`, `Pinkha/Images`), que toutes les vues lisent, et
+`_assets/` du vault, que porte iCloud. Le Rust fait le travail
+(`share_asset`, `catch_up_assets`, `fetch_missing_assets`,
+`asset_device_name`) ; `VaultAssets` (PinkhaCore) dit seulement quand.
+
+- **Partage** : chaque `save` d'`ImageStorage`, `VideoStorage` et
+  `CoverImageStorage` appelle `VaultAssets.share` — un seul point, pas un
+  par site d'appel.
+- **Rattrapage** à chaque ouverture et retour dans l'app, dérivé des
+  références de l'index (version 16 : il retient les fichiers de chaque
+  feuille) : une liste de `_assets/`, aucune marque « fait ». Couvre ce
+  qu'aucun `save` n'a vu (imports, `.pinkha`, couvertures restaurées).
+- **Arrivée** : `fetch_missing_assets` en une passe ; tant qu'iCloud
+  télécharge, nouvelles passes espacées (5 s → 320 s, ~10 min) puis plus
+  rien jusqu'au retour dans l'app. Les rangées relisent quand
+  `VaultAssets.arrivals.generation` bouge, et affichent « In iCloud, not
+  downloaded yet » au lieu d'un spinner.
+- **Jamais rien d'effacé ni de remplacé** dans `_assets/` : même nom, autre
+  contenu → les deux restent, compté vers Sentry sans nom de fichier.
+- Une image nommée par un chemin du vault (`Dossier/photo.png`, Obsidian) est
+  rangée à plat sous `vault-<fnv64>-photo.png` ; `..`, `/…`, `\` refusés.
+
 ### Relevé au lancement (`LaunchCensus`)
 
 À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**
