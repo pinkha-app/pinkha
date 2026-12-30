@@ -139,13 +139,14 @@ public struct SettingsView: View {
             // a vault (PHASE-2-VAULT-APP § 6.2).
             if !store.isVaultMode { imports }
             link(.libraryInFiles)
-            Button { tool = .trash } label: { dangerLabel("Compost", systemImage: "trash") }
+            row("Compost", systemImage: "trash") { tool = .trash }
                 .accessibilityIdentifier("settings-compost")
         }
         if !store.items.isEmpty {
             Section {
                 Button(role: .destructive) { confirmingDeleteAll = true } label: {
-                    dangerLabel("Delete all", systemImage: "trash.slash")
+                    // The list's own tint would otherwise colour the icon.
+                    Label { Text("Delete all") } icon: { Image(systemName: "trash.slash").foregroundStyle(.red) }
                 }
                 .tint(.red)
             }
@@ -173,11 +174,6 @@ public struct SettingsView: View {
     private func link(_ page: SettingsPage) -> some View {
         NavigationLink(value: page) { Label(page.title, systemImage: page.systemImage) }
             .accessibilityIdentifier("settings-\(page.rawValue)")
-    }
-
-    /// The list's own tint would otherwise colour the icon.
-    private func dangerLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
-        Label { Text(title) } icon: { Image(systemName: systemImage).foregroundStyle(.red) }
     }
 
     private func row(
