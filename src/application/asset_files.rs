@@ -13,9 +13,20 @@ pub struct BlockFiles {
     /// Bare names (`<uuid>.png`): files of `_assets/`, and of the device's
     /// own folder of pictures.
     pub names: BTreeSet<String>,
-    /// Blocks naming a path of the vault (`Folder/photo.png`, from
-    /// Obsidian): the vault holds that file where it is, nothing to copy.
-    pub paths: u32,
+    /// Paths of the vault (`Folder/photo.png`, from Obsidian): the vault
+    /// holds those files where they are, nothing to copy in — but a device
+    /// still fetches them, under [`device_name`].
+    pub paths: BTreeSet<String>,
+    /// How many blocks name a path or nothing, repeats included: what the
+    /// migration notes.
+    pub path_blocks: u32,
+}
+
+impl BlockFiles {
+    /// Every file named, bare or by path: what the vault index keeps.
+    pub fn all(self) -> Vec<String> {
+        self.names.into_iter().chain(self.paths).collect()
+    }
 }
 
 pub fn block_files(blocks: &[Block]) -> BlockFiles {
@@ -31,7 +42,10 @@ fn collect(blocks: &[Block], found: &mut BlockFiles) {
         | BlockContent::Video { file, .. } = &block.content
         {
             if file.contains('/') || file.is_empty() {
-                found.paths += 1;
+                found.path_blocks += 1;
+                if !file.is_empty() {
+                    found.paths.insert(file.clone());
+                }
             } else {
                 found.names.insert(file.clone());
             }
@@ -93,7 +107,11 @@ mod tests {
             found.names.into_iter().collect::<Vec<_>>(),
             vec!["a.png".to_string(), "b.jpg".to_string()]
         );
-        assert_eq!(found.paths, 2);
+        assert_eq!(found.path_blocks, 2);
+        assert_eq!(
+            found.paths.into_iter().collect::<Vec<_>>(),
+            vec!["Folder/photo.png".to_string()]
+        );
     }
 
     #[test]

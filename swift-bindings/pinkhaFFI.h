@@ -798,6 +798,11 @@ uint32_t uniffi_pinkha_fn_method_pinkhaapi_export_vault_snapshot(uint64_t ptr, R
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_fetch_asset(uint64_t ptr, RustBuffer file, RustBuffer destination_path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_fetch_missing_assets(uint64_t ptr, RustBuffer covers_dir, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FIND_DUPLICATES
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FIND_DUPLICATES
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_find_duplicates(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -2501,6 +2506,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_vault_snapshot(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_ASSET
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_ASSET
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_fetch_asset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_fetch_missing_assets(void
     
 );
 #endif

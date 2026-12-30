@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 
 use crate::application::asset_files;
 use crate::infrastructure::migration::pictures::PictureFolders;
-use crate::infrastructure::vault::store::{AssetCatchUp, AssetFetch, AssetWrite};
+use crate::infrastructure::vault::store::{
+    AssetArrivals, AssetCatchUp, AssetFetch, AssetWrite, DeviceFolders,
+};
 
 use super::validation::validate_string;
 use super::{Backend, PinkhaApi, PinkhaError};
@@ -53,6 +55,25 @@ impl From<AssetCatchUp> for AssetCatchUpFfi {
             already_there: report.already_there,
             different: report.different,
             missing_here: report.missing_here,
+        }
+    }
+}
+
+/// What bringing the device every file it lacks did, counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AssetArrivalsFfi {
+    pub fetched: u32,
+    /// iCloud is downloading them: call again later.
+    pub on_their_way: u32,
+    pub missing: u32,
+}
+
+impl From<AssetArrivals> for AssetArrivalsFfi {
+    fn from(report: AssetArrivals) -> Self {
+        Self {
+            fetched: report.fetched,
+            on_their_way: report.on_their_way,
+            missing: report.missing,
         }
     }
 }
@@ -125,5 +146,25 @@ impl PinkhaApi {
             images: PathBuf::from(images_dir),
         };
         Ok(store.catch_up_assets(&device)?.into())
+    }
+
+    /// Copies to the device, in `covers_dir` or `images_dir` under each
+    /// file's device name, every file the library names that the device
+    /// lacks. Call it again, spaced out, while some are on their way.
+    pub fn fetch_missing_assets(
+        &self,
+        covers_dir: String,
+        images_dir: String,
+    ) -> Result<AssetArrivalsFfi, PinkhaError> {
+        validate_string(&covers_dir, "covers_dir")?;
+        validate_string(&images_dir, "images_dir")?;
+        let Backend::Vault { store } = &self.backend else {
+            return Ok(AssetArrivalsFfi::default());
+        };
+        let device = DeviceFolders {
+            covers: Path::new(&covers_dir),
+            images: Path::new(&images_dir),
+        };
+        Ok(store.fetch_missing_assets(device)?.into())
     }
 }

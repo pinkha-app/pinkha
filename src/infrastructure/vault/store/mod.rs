@@ -63,7 +63,7 @@ use crate::domain::{pdf, video};
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
-pub use assets::{AssetCatchUp, AssetFetch};
+pub use assets::{AssetArrivals, AssetCatchUp, AssetFetch, DeviceFolders};
 pub use backup::{CaptureState, CapturedFile, ItemKind, RestoreReport};
 pub use fs::{
     DirEntry, Download, EntryKind, FileStat, Fingerprint, MemoryFileSystem, ReadOutcome,

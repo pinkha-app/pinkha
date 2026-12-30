@@ -97,8 +97,9 @@ pub struct LeafRecord {
     /// The tags of the text and of the `tags` property.
     #[serde(default)]
     pub tags: Vec<String>,
-    /// The bare names its pictures, PDFs and videos give (`<uuid>.png`):
-    /// files of `_assets/`. What a catch-up checks is there (#659).
+    /// The files its pictures, PDFs and videos name: bare names
+    /// (`<uuid>.png`, files of `_assets/`) and paths of the vault
+    /// (`Folder/photo.png`). What a catch-up and a fetch look for (#659).
     #[serde(default)]
     pub files: Vec<String>,
     /// A row's values by column id (the Title column excepted).

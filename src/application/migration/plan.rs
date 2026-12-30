@@ -732,6 +732,6 @@ fn collect_assets(out: &mut Plan, is_asset_name: &dyn Fn(&str) -> bool) {
 
 fn images(blocks: &[Block], assets: &mut BTreeSet<(AssetKind, String)>, paths: &mut u32) {
     let found = crate::application::asset_files::block_files(blocks);
-    *paths += found.paths;
+    *paths += found.path_blocks;
     assets.extend(found.names.into_iter().map(|name| (AssetKind::Image, name)));
 }

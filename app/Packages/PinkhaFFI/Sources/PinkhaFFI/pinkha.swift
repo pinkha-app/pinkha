@@ -1636,6 +1636,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func fetchAsset(file: String, destinationPath: String) throws  -> AssetFetchFfi
     
     /**
+     * Copies to the device (`covers_dir`, `images_dir`, under each file's
+     * device name) every file the library names that it lacks (#659).
+     * Call again, spaced out, while some are on their way.
+     */
+    func fetchMissingAssets(coversDir: String, imagesDir: String) throws  -> AssetArrivalsFfi
+    
+    /**
      * Copies left by old Notion re-imports, by title and content (PRO-236).
      */
     func findDuplicates() throws  -> DuplicateReportFfi
@@ -3151,6 +3158,22 @@ open func fetchAsset(file: String, destinationPath: String)throws  -> AssetFetch
             self.uniffiCloneHandle(),
         FfiConverterString.lower(file),
         FfiConverterString.lower(destinationPath),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Copies to the device (`covers_dir`, `images_dir`, under each file's
+     * device name) every file the library names that it lacks (#659).
+     * Call again, spaced out, while some are on their way.
+     */
+open func fetchMissingAssets(coversDir: String, imagesDir: String)throws  -> AssetArrivalsFfi  {
+    return try  FfiConverterTypeAssetArrivalsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_fetch_missing_assets(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(coversDir),
+        FfiConverterString.lower(imagesDir),uniffiCallStatus
     )
 })
 }
@@ -6965,6 +6988,67 @@ public func FfiConverterTypeVaultFiles_lower(_ value: VaultFiles) -> UInt64 {
 }
 
 
+
+
+/**
+ * What bringing the device every file it lacks did, counted (#659).
+ */
+public struct AssetArrivalsFfi: Equatable, Hashable {
+    public var fetched: UInt32
+    public var onTheirWay: UInt32
+    public var missing: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fetched: UInt32, onTheirWay: UInt32, missing: UInt32) {
+        self.fetched = fetched
+        self.onTheirWay = onTheirWay
+        self.missing = missing
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AssetArrivalsFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAssetArrivalsFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AssetArrivalsFfi {
+        return
+            try AssetArrivalsFfi(
+                fetched: FfiConverterUInt32.read(from: &buf), 
+                onTheirWay: FfiConverterUInt32.read(from: &buf), 
+                missing: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AssetArrivalsFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.fetched, into: &buf)
+        FfiConverterUInt32.write(value.onTheirWay, into: &buf)
+        FfiConverterUInt32.write(value.missing, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetArrivalsFfi_lift(_ buf: RustBuffer) throws -> AssetArrivalsFfi {
+    return try FfiConverterTypeAssetArrivalsFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetArrivalsFfi_lower(_ value: AssetArrivalsFfi) -> RustBuffer {
+    return FfiConverterTypeAssetArrivalsFfi.lower(value)
+}
 
 
 /**
@@ -15477,6 +15561,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_fetch_asset() != 59215) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_fetch_missing_assets() != 4080) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates() != 54987) {

@@ -9,9 +9,10 @@
 //!
 //! - **share**: a file the device just made is copied in
 //!   ([`MarkdownVaultStore::copy_asset`]);
-//! - **fetch**: a file the device lacks is copied out
-//!   ([`MarkdownVaultStore::fetch_asset`]), asking iCloud for it first when
-//!   it is not downloaded;
+//! - **fetch**: what the device lacks is copied out, one file
+//!   ([`MarkdownVaultStore::fetch_asset`]) or all those the library names
+//!   ([`MarkdownVaultStore::fetch_missing_assets`]), asking iCloud first for
+//!   a file it has not downloaded;
 //! - **catch up**: every file the library names and `_assets/` lacks is
 //!   copied in from the device, at each opening
 //!   ([`MarkdownVaultStore::catch_up_assets`]) — the files a share missed (the
@@ -21,8 +22,9 @@
 
 use std::collections::BTreeSet;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use crate::application::asset_files::device_name;
 use crate::application::error::PinkhaError;
 use crate::application::migration::{AssetKind, AssetSource};
 use crate::infrastructure::vault::leaf_format::{ASSETS_DIR, is_asset_name};
@@ -57,6 +59,36 @@ pub struct AssetCatchUp {
     pub different: u32,
     /// Named by the library, but neither in `_assets/` nor on this device.
     pub missing_here: u32,
+}
+
+/// What bringing the device every file it lacks did, counted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AssetArrivals {
+    /// Copied to the device.
+    pub fetched: u32,
+    /// iCloud is downloading them: bring them again later.
+    pub on_their_way: u32,
+    /// Not in the vault (yet).
+    pub missing: u32,
+}
+
+/// The device's two folders, flat: covers and icons in one, pictures, PDFs
+/// and videos in the other.
+#[derive(Debug, Clone, Copy)]
+pub struct DeviceFolders<'a> {
+    pub covers: &'a Path,
+    pub images: &'a Path,
+}
+
+impl DeviceFolders<'_> {
+    /// Where the device keeps `file`, under its device name.
+    fn place(&self, kind: AssetKind, file: &str) -> PathBuf {
+        let folder = match kind {
+            AssetKind::Cover => self.covers,
+            AssetKind::Image => self.images,
+        };
+        folder.join(device_name(file))
+    }
 }
 
 /// The path in the vault of a file a leaf names: a bare name (`<uuid>.png`)
@@ -133,7 +165,11 @@ impl Vault<'_> {
             Err(error) => return Err(error.into()),
         };
         let mut report = AssetCatchUp::default();
-        for (kind, name) in referenced {
+        // A path of the vault is already where the leaf names it.
+        let bare = referenced
+            .into_iter()
+            .filter(|(_, name)| !name.contains('/'));
+        for (kind, name) in bare {
             if present.contains(&name) {
                 report.already_there += 1;
                 continue;
@@ -146,6 +182,22 @@ impl Vault<'_> {
                 AssetWrite::Written => report.copied += 1,
                 AssetWrite::AlreadyThere => report.already_there += 1,
                 AssetWrite::Different => report.different += 1,
+            }
+        }
+        Ok(report)
+    }
+
+    fn fetch_missing_assets(&self, device: DeviceFolders) -> Result<AssetArrivals, PinkhaError> {
+        let mut report = AssetArrivals::default();
+        for (kind, file) in self.referenced_assets()? {
+            let place = device.place(kind, &file);
+            if place.try_exists()? {
+                continue;
+            }
+            match self.fetch_asset(&file, &place)? {
+                AssetFetch::Fetched => report.fetched += 1,
+                AssetFetch::OnItsWay => report.on_their_way += 1,
+                AssetFetch::Missing => report.missing += 1,
             }
         }
         Ok(report)
@@ -165,5 +217,16 @@ impl MarkdownVaultStore {
     /// names, one listing of `_assets/` what is there.
     pub fn catch_up_assets(&self, device: &dyn AssetSource) -> Result<AssetCatchUp, PinkhaError> {
         self.with(|v| v.catch_up_assets(device))
+    }
+
+    /// Copies to the device every file the library names that the device
+    /// lacks — from `_assets/`, or from its path in the vault — asking
+    /// iCloud for those it has not downloaded. Run it again while some are
+    /// on their way.
+    pub fn fetch_missing_assets(
+        &self,
+        device: DeviceFolders,
+    ) -> Result<AssetArrivals, PinkhaError> {
+        self.with(|v| v.fetch_missing_assets(device))
     }
 }

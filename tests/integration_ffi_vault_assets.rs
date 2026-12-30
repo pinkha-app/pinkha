@@ -310,3 +310,67 @@ fn a_classic_library_has_nothing_to_keep_in_step() {
     assert_eq!(report, pinkha::AssetCatchUpFfi::default());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_other_device_brings_every_file_it_lacks_in_one_pass() {
+    let host = shared_vault();
+    let phone = Device::open(&host);
+    let leaf = phone.api.create_leaf("Trip".into()).expect("leaf");
+    for block in ["rose.png", "Trips/photo.png", "far.png", "lost.png"] {
+        phone
+            .api
+            .add_block(leaf.clone(), picture_block(block))
+            .expect("picture");
+    }
+    phone
+        .api
+        .update_leaf_cover(leaf.clone(), Some("sky.jpg".into()))
+        .expect("cover");
+    let files = host.inner();
+    files
+        .write_atomic("_assets/rose.png", "rose")
+        .expect("seed");
+    files.write_atomic("_assets/sky.jpg", "sky").expect("seed");
+    files
+        .write_atomic("Trips/photo.png", "from obsidian")
+        .expect("seed");
+    files.write_atomic("_assets/far.png", "far").expect("seed");
+    files.set_download("_assets/far.png", Download::NotDownloaded);
+
+    let mac = Device::open(&host);
+    let bring = || {
+        mac.api
+            .fetch_missing_assets(
+                mac.covers().to_string_lossy().into_owned(),
+                mac.images().to_string_lossy().into_owned(),
+            )
+            .expect("fetch missing")
+    };
+    let first = bring();
+    assert_eq!(
+        (first.fetched, first.on_their_way, first.missing),
+        (3, 1, 1),
+        "rose, sky and the vault path arrive; far is downloading; lost is nowhere"
+    );
+    assert_eq!(
+        std::fs::read(mac.images().join("rose.png")).expect("rose"),
+        b"rose"
+    );
+    assert_eq!(
+        std::fs::read(mac.covers().join("sky.jpg")).expect("sky"),
+        b"sky"
+    );
+    let device_name = asset_device_name("Trips/photo.png".into());
+    assert_eq!(
+        std::fs::read(mac.images().join(device_name)).expect("photo"),
+        b"from obsidian"
+    );
+
+    files.set_download("_assets/far.png", Download::Local);
+    let second = bring();
+    assert_eq!(
+        (second.fetched, second.on_their_way, second.missing),
+        (1, 0, 1),
+        "only what was still missing is looked for"
+    );
+}

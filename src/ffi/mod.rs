@@ -43,7 +43,9 @@ mod vault_backup;
 pub mod vault_files;
 mod verses;
 
-pub use assets::{AssetCatchUpFfi, AssetFetchFfi, AssetShareFfi, asset_device_name};
+pub use assets::{
+    AssetArrivalsFfi, AssetCatchUpFfi, AssetFetchFfi, AssetShareFfi, asset_device_name,
+};
 pub use block_selection::{
     BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi, CopiedBlocksFfi,
 };
