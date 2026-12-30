@@ -105,7 +105,7 @@ final class PageCurlSession: NSObject, UIPageViewControllerDataSource, UIPageVie
 
     func accepts(_ touch: UITouch) -> Bool {
         guard let host, !isTurning, actions.isEnabled() else { return false }
-        return PageEdge.accepts(touch, in: host, hasPreviousPage: actions.hasNeighbour(false))
+        return PageEdge.accepts(touch, in: host, actions: actions)
     }
 
     func shouldWait(_ other: UIGestureRecognizer) -> Bool {
@@ -126,7 +126,9 @@ final class PageCurlSession: NSObject, UIPageViewControllerDataSource, UIPageVie
         let dy = translation.x != 0 ? translation.y : velocity.y
         guard PageEdge.isHorizontal(dx: dx, dy: dy) else { return false }
         let forward = dx < 0
-        guard actions.hasNeighbour(forward), let photo = PageEdge.snapshot(of: host) else { return false }
+        let start = pan.location(in: host).x - translation.x
+        guard PageEdge.turns(forward: forward, from: start, in: host, actions: actions),
+              actions.hasNeighbour(forward), let photo = PageEdge.snapshot(of: host) else { return false }
 
         self.forward = forward
         currentPage.image = photo

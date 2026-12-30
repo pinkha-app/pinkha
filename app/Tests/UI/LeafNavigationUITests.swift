@@ -100,6 +100,40 @@ final class LeafNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5), "the middle of a page does not go back")
     }
 
+    /// The rows of an open leaf answer a right swipe too: theirs starts
+    /// further in than the way back.
+    func testTheEdgeOfAnOpenLeafGoesBack() {
+        let app = launch("--ui-test-nested-leaves")
+        for start in [0.01, 0.09] {
+            open("Outer Leaf", in: app)
+            swipe(app, from: start, to: 0.85)
+            XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5), "from \(start)")
+            XCTAssertTrue(app.buttons["Lock"].firstMatch.waitForNonExistence(timeout: 5))
+        }
+        open("Outer Leaf", in: app)
+        app.staticTexts.byLabel(innerTitle).firstMatch.tap()
+        XCTAssertTrue(title(innerTitle, app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.6)
+        swipe(app, from: 0.01, to: 0.85)
+        assertOuterLeaf(app, "the edge swipe on an open leaf")
+
+        Thread.sleep(forTimeInterval: 0.6)
+        swipe(app, from: 0.4, to: 0.62)
+        XCTAssertTrue(app.buttons["Indent"].waitForExistence(timeout: 3), "the rows lost their own swipe")
+    }
+
+    /// Nothing else answers a left swipe on a locked page.
+    func testALockedPageTurnsFromItsMiddle() {
+        let app = launch("--ui-test-book")
+        open("Page One", in: app)
+        app.buttons["Lock"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 4))
+        swipe(app, from: 0.6, to: 0.05)
+        XCTAssertTrue(title("Page Two", app).waitForExistence(timeout: 5))
+        swipe(app, from: 0.6, to: 0.05)
+        XCTAssertFalse(title("Page Three", app).waitForExistence(timeout: 2), "an open page turned under its rows")
+    }
+
     func testALongTitleStaysClearOfTheButtonsAndLeadsToTheTop() {
         for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryXXL", "UICTContentSizeCategoryAccessibilityL"] {
             for name in [looseTitle, innerTitle] {

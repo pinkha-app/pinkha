@@ -244,6 +244,7 @@ public struct LeafPager: View {
     private var edgeActions: PageEdgeActions {
         PageEdgeActions(
             isEnabled: { pagingActive && !inTransition && live != nil },
+            isReadOnly: { live?.locked ?? false },
             hasNeighbour: { forward in neighbour(forward: forward) != nil },
             slideChanged: { dx in advance(dx: dx) },
             slideEnded: { dx, predicted in finish(dx: dx, predictedDx: predicted) },

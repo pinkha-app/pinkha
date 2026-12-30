@@ -1109,11 +1109,21 @@ Invariants :
   l'a thémée.
 - Le geste vit en UIKit sur la vue hôte et fait **attendre** les actions de
   balayage des rangées (Indent / Outdent / Delete) — jamais le défilement de
-  la liste. Une seule règle pour le bord gauche (#649) : il
-  tourne vers la page d'avant tant qu'il y en a une, et quitte le Book sur la
-  première. Le geste de retour système n'est donc coupé que s'il y a une page
-  avant. Parti de plus loin que le bord, un glissement vers la droite revient
-  toujours en arrière.
+  la liste.
+- **D'où part un glissement, et ce qu'il fait** (#649, #651), écrit dans
+  `PageEdge` :
+
+  | départ | vers la droite | vers la gauche |
+  |---|---|---|
+  | bord gauche (44 pt) | page d'avant ; retour s'il n'y en a pas | — |
+  | milieu, feuille verrouillée | retour | page d'après |
+  | milieu, feuille ouverte | Indent | Outdent / Delete |
+  | bord droit (24 pt) | — | page d'après |
+
+  Le geste de retour système n'est coupé que s'il y a une page avant.
+- **Sur une feuille ouverte, les rangées mangeaient le retour**, même parti du
+  bord : `_UISwipeActionPanGestureRecognizer` commence 70 ms après celui du
+  système et l'annule. `BackSwipeEdge` le fait attendre sur 44 pt.
 - La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
   où son thème résolu est connu.
 - Ouverte depuis la Library, la leaf arrive par la transition **zoom** : le
