@@ -49,6 +49,28 @@ final class BlockPickerUITests: XCTestCase {
         }
     }
 
+    func testAnEmptyBlockInvitesToWrite() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let newBlock = app.staticTexts.byLabel("Nouveau bloc")
+        XCTAssertTrue(newBlock.waitForExistence(timeout: 8))
+        newBlock.tap()
+        XCTAssertTrue(pickerRow(app, "Texte"))
+        app.staticTexts.byLabel("Texte").tap()
+        // The invitation leaves as soon as the caret is there.
+        let hideKeyboard = app.buttons["Masquer le clavier"].firstMatch
+        XCTAssertTrue(hideKeyboard.waitForExistence(timeout: 8))
+        hideKeyboard.tap()
+        let empty = app.textViews.matching(NSPredicate(format: "value == %@", "Écrivez ici…")).firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "empty-block"; shot.lifetime = .keepAlways; add(shot)
+    }
+
     /// A picture never takes the caret: the block last written in used to
     /// decide where the button under the last block added.
     func testNewBlockGoesUnderAPictureAtTheEnd() {

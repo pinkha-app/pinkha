@@ -85,7 +85,7 @@ struct LockWhileReadingModifier: ViewModifier {
             }
             .task(id: wait) {
                 guard let wait, await page.stayedQuiet(for: .milliseconds(wait.delay), in: vm) else { return }
-                withAnimation(.easeInOut(duration: 0.15)) { vm.lockWhileReading() }
+                withAnimation(ReaderMode.motion) { vm.lockWhileReading() }
             }
     }
 
@@ -97,12 +97,17 @@ struct LockWhileReadingModifier: ViewModifier {
     /// `ReaderMode.exit`), then the caret goes where the finger pointed.
     private func write(in text: UITextView, at offset: Int) {
         if readerMode.isActive { readerMode.exit() }
-        vm.unlockAfterReading()
-        vm.staysOpen = false
+        withAnimation(ReaderMode.motion) { vm.unlockAfterReading() }
+        // Until the writing begins: the first keyboard can take longer to come
+        // than the delay, and the leaf would lock again under the finger.
+        vm.staysOpen = true
         Task { @MainActor in
             // SwiftUI makes the text editable in the update that follows.
             for _ in 0..<30 where !text.isEditable { try? await Task.sleep(for: .milliseconds(16)) }
-            guard text.becomeFirstResponder() else { return }
+            guard text.becomeFirstResponder() else {
+                vm.staysOpen = false
+                return
+            }
             text.selectedRange = NSRange(location: min(offset, text.text.utf16.count), length: 0)
         }
     }

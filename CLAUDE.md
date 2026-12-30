@@ -977,11 +977,20 @@ Ce qui est établi et ce qui ne l'est pas :
   plein texte et pose le curseur sous le doigt ; le verrou que le lecteur a posé
   lui-même l'ignore. Ouvert par le cadenas ou les lunettes, il ne se referme pas
   avant qu'on ait écrit ou quitté la feuille (`staysOpen`).
+  Après le double tap, elle reste ouverte jusqu'au début de la frappe : le
+  premier clavier peut venir plus tard que le délai.
   Les rangées verrouillées ne reçoivent aucun toucher : le double tap vit sur la
   vue hôte, qui retrouve le texte sous le point.
 - Le feuilletage en *curl* monte la page suivante dès le début du geste.
   `PageGlimpse` dit qu'elle n'est qu'entrevue : rien ne se verrouille ni ne passe
   en plein texte tant que la page n'est pas tournée.
+
+**L'en-tête d'une feuille verrouillée se referme** (#687) : la place des boutons
+de couverture et d'icône revient au texte, qui monte avec le verrou. Tout ce qui
+change `vm.locked` sous les yeux du lecteur le fait dans
+`withAnimation(ReaderMode.motion)`, sinon la page saute. Plus bas dans la
+feuille, l'en-tête hors de l'écran ne déplace pas les mots qu'on lit
+(`testTheTextStaysPutWhileTheLockClosesAndOpensFurtherDown`).
 
 ### Mode lecture : les barres s'effacent sur place, elles ne partent pas (#568)
 

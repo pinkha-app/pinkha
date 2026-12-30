@@ -5626,23 +5626,6 @@
         }
       }
     },
-    "Text…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Texte…"
-          }
-        }
-      }
-    },
     "The copy you kept in each group stays where it is. The others can be restored from the Compost.": {
       "extractionState": "manual",
       "localizations": {
@@ -13679,6 +13662,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cochée"
+          }
+        }
+      }
+    },
+    "Write here…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write here…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écrivez ici…"
           }
         }
       }

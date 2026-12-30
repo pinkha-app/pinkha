@@ -204,13 +204,36 @@ final class LockedLeafUITests: XCTestCase {
         }
     }
 
-    /// The whole of what the setting does: the lock closes, full text comes,
-    /// then both go in one gesture.
-    func testTheTextStaysPutWhileTheLockClosesAndOpens() {
+    /// The cover and icon buttons leave with the lock, and their room with
+    /// them: the text rises, all of it alike, and comes back down after.
+    func testTheTextTakesTheRoomOfTheHeaderButtonsWhileLocked() {
+        for leaf in ["Long Leaf", "Long Covered Leaf"] {
+            let app = launchLongLeaves(fullText: false)
+            open(leaf, in: app)
+            XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+            let before = paragraphPositions(app)
+            keep("\(leaf)-open")
+            lock(app).tap()
+            XCTAssertTrue(unlock(app).waitForExistence(timeout: 4))
+            let rises = Set(before.compactMap { text, y in paragraphPositions(app)[text].map { (y - $0).rounded() } })
+            keep("\(leaf)-locked")
+            XCTAssertEqual(rises.count, 1, "\(leaf): the paragraphs moved apart \(rises)")
+            XCTAssertGreaterThan(rises.first ?? 0, 15, "\(leaf): the room stayed")
+            unlock(app).tap()
+            XCTAssertTrue(lock(app).waitForExistence(timeout: 4))
+            assertSamePositions(before, paragraphPositions(app), "\(leaf), unlocked")
+        }
+    }
+
+    /// Further down, nobody sees the header: the words being read stay.
+    func testTheTextStaysPutWhileTheLockClosesAndOpensFurtherDown() {
         for leaf in ["Long Leaf", "Long Covered Leaf"] {
             let app = launchLongLeaves()
             open(leaf, in: app)
             XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
+            for _ in 0..<2 { app.swipeUp() }
+            drag(app, from: 0.4, to: 0.5)
+            XCTAssertTrue(lock(app).waitForExistence(timeout: 4))
             let before = paragraphPositions(app)
             lock(app).tap()
             XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
