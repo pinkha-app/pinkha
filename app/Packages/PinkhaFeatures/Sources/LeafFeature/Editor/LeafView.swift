@@ -58,6 +58,8 @@ public struct LeafView: View {
     @State var selectedBlocks: Set<String> = []
     /// Selected blocks the last action could not apply to.
     @State var skippedBlockCount = 0
+    /// How many the last action copied: nothing else on screen shows it.
+    @State var copiedBlockCount = 0
     /// The block held by the finger, and all those that move with it.
     @State var draggedBlock: String?
     @State var carriedBlocks: Set<String> = []

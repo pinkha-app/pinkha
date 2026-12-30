@@ -153,6 +153,6 @@ extension RichTextEditorCoordinator {
     /// Le cache est rafraîchi par `pasteboardChanged`, sur la notification
     /// du presse-papiers et au retour au premier plan.
     func updatePasteButton() {
-        setSymbolActive(btnPaste, active: cachedPasteboardHasStrings, name: "doc.on.clipboard")
+        setSymbolActive(btnPaste, active: cachedPasteboardHasContent, name: "doc.on.clipboard")
     }
 }

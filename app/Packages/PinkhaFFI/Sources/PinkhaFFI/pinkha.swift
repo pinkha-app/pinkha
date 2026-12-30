@@ -1482,6 +1482,9 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * How many rows fill a column, and its total, span or count per option.
      */
     func columnSummary(bookId: String, propertyId: String) throws  -> ColumnSummaryFfi
+     * The selected blocks, for the pasteboard. The leaf does not change.
+     */
+    func copyBlocks(leafId: String, blockIds: [String]) throws  -> CopiedBlocksFfi
     
     /**
      * Creates a new book and returns its UUID.
@@ -1966,6 +1969,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * block is already at the root.
      */
     func outdentBlock(leafId: String, blockId: String) throws 
+    
+    /**
+     * Pastes the `blocks_json` of `copy_blocks` at `block_id`: in its place
+     * when it is an empty line, below it otherwise.
+     */
+    func pasteCopiedBlocks(leafId: String, blockId: String, blocksJson: String) throws  -> BlockSelectionOutcomeFfi
     
     /**
      * Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
@@ -2710,6 +2719,15 @@ open func columnSummary(bookId: String, propertyId: String)throws  -> ColumnSumm
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(propertyId),uniffiCallStatus
+     * The selected blocks, for the pasteboard. The leaf does not change.
+     */
+open func copyBlocks(leafId: String, blockIds: [String])throws  -> CopiedBlocksFfi  {
+    return try  FfiConverterTypeCopiedBlocksFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_copy_blocks(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterSequenceString.lower(blockIds),uniffiCallStatus
     )
 })
 }
@@ -3964,6 +3982,22 @@ open func outdentBlock(leafId: String, blockId: String)throws   {try rustCallWit
         FfiConverterString.lower(blockId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Pastes the `blocks_json` of `copy_blocks` at `block_id`: in its place
+     * when it is an empty line, below it otherwise.
+     */
+open func pasteCopiedBlocks(leafId: String, blockId: String, blocksJson: String)throws  -> BlockSelectionOutcomeFfi  {
+    return try  FfiConverterTypeBlockSelectionOutcomeFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_paste_copied_blocks(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(blockId),
+        FfiConverterString.lower(blocksJson),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -7415,6 +7449,20 @@ public struct ColumnSummaryFfi: Equatable, Hashable {
         self.latest = latest
         self.checked = checked
         self.options = options
+ * Copied blocks: `blocks_json` for Pinkha, `text` (Markdown) for the other
+ * apps, `file` when a picture or a PDF is all there is.
+ */
+public struct CopiedBlocksFfi: Equatable, Hashable {
+    public var blocksJson: String
+    public var text: String
+    public var file: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(blocksJson: String, text: String, file: String?) {
+        self.blocksJson = blocksJson
+        self.text = text
+        self.file = file
     }
 
     
@@ -7424,6 +7472,7 @@ public struct ColumnSummaryFfi: Equatable, Hashable {
 
 #if compiler(>=6)
 extension ColumnSummaryFfi: Sendable {}
+extension CopiedBlocksFfi: Sendable {}
 #endif
 
 #if swift(>=5.8)
@@ -7457,6 +7506,20 @@ public struct FfiConverterTypeColumnSummaryFfi: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.latest, into: &buf)
         FfiConverterOptionUInt32.write(value.checked, into: &buf)
         FfiConverterSequenceTypeOptionCountFfi.write(value.options, into: &buf)
+public struct FfiConverterTypeCopiedBlocksFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CopiedBlocksFfi {
+        return
+            try CopiedBlocksFfi(
+                blocksJson: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                file: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CopiedBlocksFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.blocksJson, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterOptionString.write(value.file, into: &buf)
     }
 }
 
@@ -7466,6 +7529,8 @@ public struct FfiConverterTypeColumnSummaryFfi: FfiConverterRustBuffer {
 #endif
 public func FfiConverterTypeColumnSummaryFfi_lift(_ buf: RustBuffer) throws -> ColumnSummaryFfi {
     return try FfiConverterTypeColumnSummaryFfi.lift(buf)
+public func FfiConverterTypeCopiedBlocksFfi_lift(_ buf: RustBuffer) throws -> CopiedBlocksFfi {
+    return try FfiConverterTypeCopiedBlocksFfi.lift(buf)
 }
 
 #if swift(>=5.8)
@@ -7473,6 +7538,8 @@ public func FfiConverterTypeColumnSummaryFfi_lift(_ buf: RustBuffer) throws -> C
 #endif
 public func FfiConverterTypeColumnSummaryFfi_lower(_ value: ColumnSummaryFfi) -> RustBuffer {
     return FfiConverterTypeColumnSummaryFfi.lower(value)
+public func FfiConverterTypeCopiedBlocksFfi_lower(_ value: CopiedBlocksFfi) -> RustBuffer {
+    return FfiConverterTypeCopiedBlocksFfi.lower(value)
 }
 
 
@@ -14817,6 +14884,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_column_summary() != 42395) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_copy_blocks() != 6205) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_create_book() != 5578) {
@@ -15087,6 +15155,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_outdent_block() != 58366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_paste_copied_blocks() != 7494) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_paste_markdown() != 63042) {

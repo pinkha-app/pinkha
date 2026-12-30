@@ -6,9 +6,10 @@
 //! new one and undoes the whole edit by giving the old one to
 //! [`restore_blocks`].
 
+use super::share::{blocks_to_text, title_in};
 use crate::application::error::PinkhaError;
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
+use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText, is_web_address};
 use crate::domain::math;
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -164,6 +165,59 @@ pub fn paste_blocks(
     } else {
         Err(PinkhaError::NotFound(at))
     }
+}
+
+/// Blocks taken from a leaf, for this app and for the others.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CopiedBlocks {
+    /// As they are, nesting included.
+    pub blocks: Vec<Block>,
+    /// The same in Markdown, without what only the author reads.
+    pub text: String,
+    /// The file a lone picture or PDF is: another app wants it, not its name.
+    pub file: Option<String>,
+}
+
+/// Copies the selected blocks. Like [`BlockSelectionAction::Duplicate`], a
+/// selected block whose parent is not selected comes up to its place.
+pub fn copy_blocks(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    block_ids: &[Uuid],
+) -> Result<CopiedBlocks, PinkhaError> {
+    let selection: HashSet<Uuid> = block_ids.iter().copied().collect();
+    let leaf = uow.leaves().load(leaf_id)?;
+    let blocks = prune(leaf.blocks, &|id| selection.contains(&id));
+    let text = blocks_to_text(blocks.clone(), &|id| title_in(uow, id));
+    let file = match blocks.as_slice() {
+        [only] if only.children.is_empty() => local_file(&only.content),
+        _ => None,
+    };
+    Ok(CopiedBlocks { blocks, text, file })
+}
+
+fn local_file(content: &BlockContent) -> Option<String> {
+    match content {
+        BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } => {
+            (!is_web_address(file)).then(|| file.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Puts copied blocks below `at`, as [`paste_blocks`] does. They are new
+/// blocks: the ones they were copied from may still be there.
+pub fn paste_copied_blocks(
+    uow: &dyn UnitOfWork,
+    leaf_id: Uuid,
+    at: Uuid,
+    copied: Vec<Block>,
+) -> Result<BlockSelectionOutcome, PinkhaError> {
+    let fresh = copied
+        .into_iter()
+        .map(|block| with_fresh_ids(block, &mut Tally::default()))
+        .collect();
+    paste_blocks(uow, leaf_id, at, fresh)
 }
 
 /// Gives `pasted` back when `at` is nowhere in the tree.

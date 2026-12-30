@@ -139,7 +139,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// (notification), et quand l'app revient au premier plan — une copie
     /// faite dans une autre app pendant qu'on était en arrière-plan
     /// n'émet pas de notification.
-    private var pasteboardHasStrings = UIPasteboard.general.hasStrings
+    private var pasteboardHasContent = RichTextEditorCoordinator.somethingToPaste()
 
     init(parent: RichTextEditor) {
         self.parent = parent
@@ -159,13 +159,17 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     @objc func pasteboardChanged() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.pasteboardHasStrings = UIPasteboard.general.hasStrings
+            self.pasteboardHasContent = Self.somethingToPaste()
             self.updatePasteButton()
         }
     }
 
+    private static func somethingToPaste() -> Bool {
+        UIPasteboard.general.hasStrings || BlocksPasteboard.holdsBlocksOrFile()
+    }
+
     /// Lecture sans traverser la frontière de processus.
-    var cachedPasteboardHasStrings: Bool { pasteboardHasStrings }
+    var cachedPasteboardHasContent: Bool { pasteboardHasContent }
 
     func placeholder() -> NSAttributedString {
         guard parent.isEnabled else { return NSAttributedString(string: "") }

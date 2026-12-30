@@ -42,7 +42,9 @@ mod vault_backup;
 pub mod vault_files;
 mod verses;
 
-pub use block_selection::{BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi};
+pub use block_selection::{
+    BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi, CopiedBlocksFfi,
+};
 pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;

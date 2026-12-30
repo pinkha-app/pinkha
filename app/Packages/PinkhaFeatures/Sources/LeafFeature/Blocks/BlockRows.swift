@@ -86,6 +86,10 @@ public struct BlockCallbacks {
     public var onToggleFold: (() -> Void)? = nil
     /// A paste in the block. `true` when it became blocks of its own.
     public var onPasteText: ((String) -> Bool)? = nil
+    /// The same, before its text: blocks of Pinkha, a picture, a PDF.
+    public var onPasteBlocks: ((UIPasteboard) -> Bool)? = nil
+    /// Puts the block, and what is nested in it, on the pasteboard.
+    public var onCopy: (() -> Void)? = nil
     /// The block last written in: a table shows its tools there only.
     public var isActive = false
     /// For a row that keeps receiving touches on a locked leaf.
@@ -209,6 +213,7 @@ public struct BlockTextEditor: View {
             isCode: isCode,
             isProse: isCode && !block.content.isCode,
             onPasteText: convertible ? cb.onPasteText : nil,
+            onPasteBlocks: convertible && !isCode ? cb.onPasteBlocks : nil,
             onOpenFootnote: cb.onOpenFootnote,
             onTypeFootnoteMark: isCode ? nil : cb.onTypeFootnoteMark,
             onEditFormula: isCode ? nil : cb.onEditFormula,
@@ -488,6 +493,15 @@ public struct BlockRowView: View {
                     Text("Duplicate")
                 } icon: {
                     Image(uiImage: Self.neutralIcon("plus.square.on.square"))
+                }
+            }
+        }
+        if let onCopy = cb.onCopy {
+            Button(action: onCopy) {
+                Label {
+                    Text("Copy")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("doc.on.doc"))
                 }
             }
         }

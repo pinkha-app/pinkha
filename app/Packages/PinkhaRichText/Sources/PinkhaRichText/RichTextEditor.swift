@@ -75,6 +75,8 @@ public struct RichTextEditor: UIViewRepresentable {
     /// Offered what is pasted, before the text view takes it. `true` when it
     /// became blocks of its own.
     var onPasteText: ((String) -> Bool)? = nil
+    /// Offered the pasteboard before its text: blocks, a picture, a PDF.
+    var onPasteBlocks: ((UIPasteboard) -> Bool)? = nil
     /// A tap on the mark of a footnote, by its label.
     var onOpenFootnote: ((String) -> Void)? = nil
     /// A mark was just typed. `nil` where a note cannot be marked (a title).
@@ -186,6 +188,7 @@ public struct RichTextEditor: UIViewRepresentable {
         onReturn: (() -> Void)? = nil,
         alignment: NSTextAlignment? = nil,
         onPasteText: ((String) -> Bool)? = nil,
+        onPasteBlocks: ((UIPasteboard) -> Bool)? = nil,
         onOpenFootnote: ((String) -> Void)? = nil,
         onTypeFootnoteMark: ((String) -> Void)? = nil,
         onEditFormula: ((FormulaEdit) -> Void)? = nil,
@@ -233,6 +236,7 @@ public struct RichTextEditor: UIViewRepresentable {
         self.onReturn = onReturn
         self.alignment = alignment
         self.onPasteText = onPasteText
+        self.onPasteBlocks = onPasteBlocks
         self.onOpenFootnote = onOpenFootnote
         self.onTypeFootnoteMark = onTypeFootnoteMark
         self.onEditFormula = onEditFormula
@@ -292,6 +296,8 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.onNavigatePrevious  = { [weak coord] in coord?.parent.onNavigatePrevious?() }
         tv.onNavigateNext      = { [weak coord] in coord?.parent.onNavigateNext?() }
         tv.onPasteText = { [weak coord] in coord?.parent.onPasteText?($0) ?? false }
+        tv.onPasteBlocks = { [weak coord] in coord?.parent.onPasteBlocks?($0) ?? false }
+        tv.takesBlocks = { [weak coord] in coord?.parent.onPasteBlocks != nil }
         tv.runsToCopy = { [weak coord] in coord?.spans(of: $0) ?? [] }
         tv.onPasteRuns = { [weak coord] in coord?.pasteRuns($0) ?? false }
         tv.onTab = { [weak coord] in coord?.parent.onReturn?() != nil }

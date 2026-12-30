@@ -630,6 +630,9 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_column_aggregate_book_json(uint64_t
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_COLUMN_SUMMARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_COLUMN_SUMMARY
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_column_summary(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_COPY_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_COPY_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_copy_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_ids, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CREATE_BOOK
@@ -1080,6 +1083,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_order_library_items(uint64_t ptr, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_OUTDENT_BLOCK
 void uniffi_pinkha_fn_method_pinkhaapi_outdent_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PASTE_COPIED_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PASTE_COPIED_BLOCKS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_paste_copied_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer blocks_json, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PASTE_MARKDOWN
@@ -2232,6 +2240,9 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_column_aggregate_book_json(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COLUMN_SUMMARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COLUMN_SUMMARY
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_column_summary(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COPY_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_COPY_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_copy_blocks(void
     
 );
 #endif
@@ -2772,6 +2783,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_order_library_items(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_OUTDENT_BLOCK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_outdent_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PASTE_COPIED_BLOCKS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PASTE_COPIED_BLOCKS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_paste_copied_blocks(void
     
 );
 #endif

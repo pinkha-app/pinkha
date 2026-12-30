@@ -453,6 +453,14 @@ dictionary BlockSelectionOutcomeFfi {
     string previous_blocks_json;
 };
 
+/// Copied blocks: `blocks_json` for Pinkha, `text` (Markdown) for the other
+/// apps, `file` when a picture or a PDF is all there is.
+dictionary CopiedBlocksFfi {
+    string blocks_json;
+    string text;
+    string? file;
+};
+
 /// What `seed_demo_library` created that the screenshots open.
 dictionary DemoLibraryFfi {
     string showcase_leaf_id;
@@ -1088,6 +1096,15 @@ interface PinkhaApi {
     /// Puts back the `previous_blocks_json` of an outcome: undo, then redo.
     [Throws=PinkhaError]
     BlockSelectionOutcomeFfi restore_blocks(string leaf_id, string blocks_json);
+
+    /// The selected blocks, for the pasteboard. The leaf does not change.
+    [Throws=PinkhaError]
+    CopiedBlocksFfi copy_blocks(string leaf_id, sequence<string> block_ids);
+
+    /// Pastes the `blocks_json` of `copy_blocks` at `block_id`: in its place
+    /// when it is an empty line, below it otherwise.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi paste_copied_blocks(string leaf_id, string block_id, string blocks_json);
 
     /// Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
     /// its place when it is an empty line, below it otherwise. Null when the

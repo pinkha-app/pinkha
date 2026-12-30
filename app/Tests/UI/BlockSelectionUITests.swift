@@ -172,6 +172,41 @@ final class BlockSelectionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Undo"].firstMatch.isEnabled, "one step per action")
     }
 
+    func testCopiedBlocksArePastedUnderAnotherOne() {
+        let app = openLeaf()
+        enterSelection(app)
+        tap("Fruit", in: app)
+        app.buttons["Copy"].firstMatch.tap()
+        let copied = app.staticTexts["selection-copied"]
+        XCTAssertTrue(copied.waitForExistence(timeout: 3))
+        XCTAssertEqual(copied.label, "4 blocks copied")
+        attach("copied")
+        app.buttons["Done"].firstMatch.tap()
+        sleep(1)
+
+        tap("Vegetables", in: app)
+        sleep(1)
+        app.buttons["Paste"].firstMatch.tap()
+        sleep(2)
+        attach("pasted")
+        XCTAssertEqual(app.textViews.matching(NSPredicate(format: "value == 'Fruit'")).count, 2)
+        XCTAssertEqual(app.textViews.matching(NSPredicate(format: "value == 'Granny Smith'")).count, 2)
+    }
+
+    func testTheMenuOfABlockCopiesIt() {
+        let app = openLeaf()
+        block("Vegetables", in: app).press(forDuration: 1)
+        let copy = app.buttons["Copy"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        attach("block-menu")
+        copy.tap()
+        tap("Fruit", in: app)
+        sleep(1)
+        app.buttons["Paste"].firstMatch.tap()
+        sleep(2)
+        XCTAssertEqual(app.textViews.matching(NSPredicate(format: "value == 'Vegetables'")).count, 2)
+    }
+
     func testBlocksThatCannotChangeTypeAreCountedAndKept() {
         let app = openLeaf()
         enterSelection(app)

@@ -488,7 +488,8 @@ public extension LeafView {
         if isSelecting && !readerMode.isActive {
             BlockSelectionBar(selectedCount: selectedBlocks.count,
                               skippedCount: skippedBlockCount,
-                              onAction: applyToSelection)
+                              copiedCount: copiedBlockCount,
+                              onAction: applyToSelection, onCopy: copySelection)
                 // Out of the way of the finger: a drop needs the list under it.
                 .opacity(draggedBlock == nil ? 1 : 0)
                 .allowsHitTesting(draggedBlock == nil)
