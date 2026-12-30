@@ -1,18 +1,19 @@
 import SwiftUI
 import PinkhaCore
 
-/// Notion-style toolbar pinned above the book body. Five action
+/// Notion-style toolbar pinned above the book body. Four action
 /// surfaces, left-to-right :
 /// 1. **View picker** — dropdown listing every named view (the active
 ///    one is shown ; tap = switch). Also lets the user create / rename
 ///    / delete views.
 /// 2. **Search** — toggles an inline search field. Filters entries
 ///    case-insensitively as the user types.
-/// 3. **Filter** — opens a sheet to add / remove per-property filters
-///    on the active view.
-/// 4. **Sliders** — opens a sheet to reorder / hide properties.
-/// 5. **Add** — split button : tap the "+" creates a blank entry, tap
+/// 3. **Sort** and **Filter** — the active view's order and filters.
+/// 4. **Add** — split button : tap the "+" creates a blank entry, tap
 ///    the chevron opens the quick-add menu (presets, future feature).
+///
+/// The book's settings — its columns, its date grouping — are in the « … »
+/// menu at the top of the page (`BookOptionsMenu`).
 public struct BookToolbarView: View {
     @Bindable var vm: BookViewModel
     @Binding var searchVisible: Bool
@@ -25,8 +26,6 @@ public struct BookToolbarView: View {
     @Environment(AppSettings.self) private var settings
 
     @State private var showFilterSheet = false
-    @State private var showPropertiesSheet = false
-    @State private var showDateGroupingSheet = false
 
     public var body: some View {
         VStack(spacing: 8) {
@@ -48,14 +47,6 @@ public struct BookToolbarView: View {
         }
         .sheet(isPresented: $showFilterSheet) {
             BookFilterSheet(vm: vm)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showPropertiesSheet) {
-            BookPropertiesSheet(vm: vm)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showDateGroupingSheet) {
-            BookDateGroupingSheet(vm: vm)
                 .presentationDetents([.medium, .large])
         }
     }
@@ -126,7 +117,7 @@ public struct BookToolbarView: View {
         }
     }
 
-    // ── Action cluster (search / filter / properties) ────────────────────────
+    // ── Action cluster (search / sort / filter) ──────────────────────────────
 
     private var actionButtons: some View {
         HStack(spacing: 4) {
@@ -143,21 +134,6 @@ public struct BookToolbarView: View {
                        active: !vm.filters.isEmpty,
                        accessibility: "Filters") {
                 showFilterSheet = true
-            }
-            // Date grouping — distinct from the existing groupBy menu
-            // (which targets Select / Checkbox columns). Mirrors the
-            // sort menu's accent-when-active pattern so the user can
-            // spot a configured grouping without opening the sheet.
-            iconButton(systemImage: "calendar",
-                       active: vm.dateGrouping != nil,
-                       accessibility: "Group by date",
-                       activeColor: settings.accentColor) {
-                showDateGroupingSheet = true
-            }
-            iconButton(systemImage: "slider.horizontal.3",
-                       active: false,
-                       accessibility: "Properties") {
-                showPropertiesSheet = true
             }
         }
     }
