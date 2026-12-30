@@ -13,8 +13,13 @@ struct ColumnInfoView: View {
     var body: some View {
         List {
             Section {
+                // Not a `Label`: inside `LabeledContent` the list measured
+                // it as a row several times its height at default text sizes.
                 LabeledContent("Kind") {
-                    Label(property.propertyType.kindName, systemImage: property.propertyType.icon)
+                    HStack(spacing: 6) {
+                        Image(systemName: property.propertyType.icon)
+                        Text(property.propertyType.kindName)
+                    }
                 }
             }
             if let summary {

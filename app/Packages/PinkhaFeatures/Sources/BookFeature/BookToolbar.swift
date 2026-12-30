@@ -37,6 +37,10 @@ public struct BookToolbarView: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 8)
+            // Past this size the view's name shrank to "…" and the icons
+            // touched. The bar stops growing where the system's bars do,
+            // like Recents' (`largestTextInBars`).
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
             if searchVisible {
                 searchField
