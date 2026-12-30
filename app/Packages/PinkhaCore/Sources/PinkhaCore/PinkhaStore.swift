@@ -584,6 +584,12 @@ public final class PinkhaStore {
                 let arrivals = VaultAssets.arrivals
                 switch outcome {
                 case .success(let pass):
+                    let failed = pass.arrivals.failed + (pass.catchUp?.failed ?? 0)
+                    if failed > 0 {
+                        // Passed over, not fatal: the others went on, and
+                        // the next pass tries these again. Counted, never named.
+                        VaultRegistry.log.error("vault assets: \(failed, privacy: .public) file(s) could not be copied")
+                    }
                     if pass.arrivals.fetched > 0 { arrivals.generation &+= 1 }
                     arrivals.waiting = pass.arrivals.onTheirWay > 0
                 case .failure(let error):

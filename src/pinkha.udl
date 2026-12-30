@@ -311,6 +311,7 @@ dictionary AssetArrivalsFfi {
     u32 on_their_way;
     u32 missing;
     u32 deferred;
+    u32 failed;
 };
 
 /// What a catch-up of `_assets/` did, counted — never a file name (#659).
@@ -319,6 +320,7 @@ dictionary AssetCatchUpFfi {
     u32 already_there;
     u32 different;
     u32 missing_here;
+    u32 failed;
 };
 
 dictionary VaultLaunchRecordFfi {

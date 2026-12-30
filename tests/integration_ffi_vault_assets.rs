@@ -3,11 +3,19 @@
 //! vault folder; each has its own folders of covers and pictures, as an
 //! iPhone and a Mac do.
 
+use std::collections::BTreeSet;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, SystemTime};
 
 use pinkha::ffi::LocalVaultFiles;
-use pinkha::infrastructure::vault::store::{Download, MemoryFileSystem, VaultFileSystem};
+use pinkha::infrastructure::vault::store::fs::TrashOutcome;
+use pinkha::infrastructure::vault::store::{
+    DirEntry, Download, FileStat, Fingerprint, MemoryFileSystem, ReadOutcome, VaultFileSystem,
+    WalkEntry,
+};
 use pinkha::{AssetFetchFfi, AssetShareFfi, PinkhaApi, asset_device_name};
 use uuid::Uuid;
 
@@ -18,7 +26,9 @@ struct Device {
 }
 
 impl Device {
-    fn open(host: &Arc<LocalVaultFiles<MemoryFileSystem>>) -> Self {
+    fn open<F: VaultFileSystem + std::fmt::Debug + 'static>(
+        host: &Arc<LocalVaultFiles<F>>,
+    ) -> Self {
         let root = std::env::temp_dir().join(format!("pinkha-assets-{}", Uuid::new_v4()));
         std::fs::create_dir_all(root.join("Covers")).expect("covers");
         std::fs::create_dir_all(root.join("Images")).expect("images");
@@ -54,6 +64,14 @@ impl Device {
                 self.images().to_string_lossy().into_owned(),
             )
             .expect("catch up")
+    }
+
+    fn bring(&self) -> Result<pinkha::AssetArrivalsFfi, pinkha::PinkhaError> {
+        self.api.fetch_missing_assets(
+            self.covers().to_string_lossy().into_owned(),
+            self.images().to_string_lossy().into_owned(),
+            LIMIT,
+        )
     }
 }
 
@@ -407,5 +425,248 @@ fn the_other_device_brings_its_pictures_in_one_pass_and_leaves_heavy_files_to_th
         (second.fetched, second.on_their_way, second.missing),
         (1, 0, 1),
         "only what was still missing is looked for"
+    );
+}
+
+/// The shared vault's files, with a hand on them: the next copy waits until
+/// the test lets it go, some files cannot be copied, the whole vault can
+/// become unreachable.
+#[derive(Debug, Default)]
+struct Held {
+    files: MemoryFileSystem,
+    gate: Mutex<Option<Gate>>,
+    broken: Mutex<BTreeSet<String>>,
+    unreachable: AtomicBool,
+}
+
+#[derive(Debug)]
+struct Gate {
+    entered: mpsc::Sender<()>,
+    release: mpsc::Receiver<()>,
+}
+
+impl Held {
+    /// Holds the next copy, in or out: the first channel says it started,
+    /// the second lets it finish.
+    fn hold_next_copy(&self) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+        let (entered, started) = mpsc::channel();
+        let (go, release) = mpsc::channel();
+        *self.gate.lock().expect("gate") = Some(Gate { entered, release });
+        (started, go)
+    }
+
+    fn break_file(&self, path: &str) {
+        self.broken.lock().expect("broken").insert(path.to_string());
+    }
+
+    fn copying(&self, path: &str) -> io::Result<()> {
+        if self.broken.lock().expect("broken").contains(path) {
+            return Err(io::Error::other("unreadable"));
+        }
+        let gate = self.gate.lock().expect("gate").take();
+        if let Some(gate) = gate {
+            let _ = gate.entered.send(());
+            let _ = gate.release.recv();
+        }
+        Ok(())
+    }
+}
+
+impl VaultFileSystem for Held {
+    fn read_bytes(&self, path: &str) -> io::Result<Vec<u8>> {
+        self.files.read_bytes(path)
+    }
+    fn read_many(&self, paths: &[String]) -> io::Result<Vec<ReadOutcome>> {
+        self.files.read_many(paths)
+    }
+    fn write_atomic_if(
+        &self,
+        path: &str,
+        contents: &[u8],
+        expected: Option<&Fingerprint>,
+    ) -> io::Result<()> {
+        self.files.write_atomic_if(path, contents, expected)
+    }
+    fn copy_in(&self, source: &Path, path: &str) -> io::Result<()> {
+        self.copying(path)?;
+        self.files.copy_in(source, path)
+    }
+    fn copy_out(&self, path: &str, destination: &Path) -> io::Result<()> {
+        self.copying(path)?;
+        self.files.copy_out(path, destination)
+    }
+    fn create_dir_all(&self, path: &str) -> io::Result<()> {
+        self.files.create_dir_all(path)
+    }
+    fn list(&self, dir: &str) -> io::Result<Vec<DirEntry>> {
+        if self.unreachable.load(Ordering::SeqCst) {
+            return Err(io::Error::other("the vault's folder cannot be reached"));
+        }
+        self.files.list(dir)
+    }
+    fn stat(&self, path: &str) -> io::Result<Option<FileStat>> {
+        self.files.stat(path)
+    }
+    fn modified(&self, path: &str) -> io::Result<Option<SystemTime>> {
+        self.files.modified(path)
+    }
+    fn walk(&self, dir: &str) -> io::Result<Vec<WalkEntry>> {
+        self.files.walk(dir)
+    }
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.files.rename(from, to)
+    }
+    fn move_to_trash(&self, path: &str) -> io::Result<TrashOutcome> {
+        self.files.move_to_trash(path)
+    }
+    fn remove_empty_dir(&self, path: &str) -> io::Result<()> {
+        self.files.remove_empty_dir(path)
+    }
+}
+
+fn held_vault() -> Arc<LocalVaultFiles<Held>> {
+    Arc::new(LocalVaultFiles::new(Held::default()))
+}
+
+/// Runs `pass` while the vault holds its first copy, and asks the library
+/// for its leaves meanwhile, from another thread: the answer must come
+/// before the copy is let go.
+fn library_answers_during<T: Send>(
+    host: &LocalVaultFiles<Held>,
+    device: &Device,
+    pass: impl FnOnce() -> T + Send,
+) -> T {
+    let (started, go) = host.inner().hold_next_copy();
+    std::thread::scope(|scope| {
+        let pass = scope.spawn(pass);
+        started
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the copy started");
+        let (answer, answered) = mpsc::channel();
+        let api = &device.api;
+        scope.spawn(move || {
+            let _ = answer.send(api.list_leaves().map(|leaves| leaves.len()));
+        });
+        let answer = answered.recv_timeout(Duration::from_secs(5));
+        go.send(()).expect("let the copy go");
+        assert!(
+            matches!(answer, Ok(Ok(1))),
+            "the library waited for the copy: {answer:?}"
+        );
+        pass.join().expect("pass")
+    })
+}
+
+#[test]
+fn the_library_answers_while_a_picture_is_copied_to_the_device() {
+    let host = held_vault();
+    let phone = Device::open(&host);
+    let leaf = phone.api.create_leaf("Trip".into()).expect("leaf");
+    phone
+        .api
+        .add_block(leaf, picture_block("rose.png"))
+        .expect("picture");
+    host.inner()
+        .files
+        .write_atomic("_assets/rose.png", "rose")
+        .expect("seed");
+
+    let mac = Device::open(&host);
+    let arrivals = library_answers_during(&host, &mac, || mac.bring().expect("bring"));
+    assert_eq!(arrivals.fetched, 1);
+
+    let video = mac.images().join("trip.mov");
+    host.inner()
+        .files
+        .write_atomic("_assets/trip.mov", "a video")
+        .expect("seed");
+    let fetch = library_answers_during(&host, &mac, || {
+        mac.api
+            .fetch_asset("trip.mov".into(), video.to_string_lossy().into_owned())
+            .expect("fetch")
+    });
+    assert_eq!(fetch, AssetFetchFfi::Fetched);
+}
+
+#[test]
+fn the_library_answers_while_a_picture_is_shared_into_the_vault() {
+    let host = held_vault();
+    let phone = Device::open(&host);
+    let leaf = phone.api.create_leaf("Trip".into()).expect("leaf");
+    phone.keep(&phone.images(), "late.png", b"late picture");
+    phone
+        .api
+        .add_block(leaf, picture_block("late.png"))
+        .expect("picture");
+
+    let report = library_answers_during(&host, &phone, || phone.catch_up());
+    assert_eq!(report.copied, 1);
+
+    let source = phone.keep(&phone.images(), "new.png", b"just taken");
+    let share = library_answers_during(&host, &phone, || {
+        phone
+            .api
+            .share_asset("new.png".into(), source)
+            .expect("share")
+    });
+    assert_eq!(share, AssetShareFfi::Written);
+}
+
+#[test]
+fn a_file_that_cannot_be_copied_holds_back_none_of_the_others() {
+    let host = held_vault();
+    let phone = Device::open(&host);
+    let leaf = phone.api.create_leaf("Trip".into()).expect("leaf");
+    for name in ["a.png", "b.png", "c.png"] {
+        phone.keep(&phone.images(), name, name.as_bytes());
+        phone
+            .api
+            .add_block(leaf.clone(), picture_block(name))
+            .expect("picture");
+    }
+    host.inner().break_file("_assets/b.png");
+
+    let caught_up = phone.catch_up();
+    assert_eq!((caught_up.copied, caught_up.failed), (2, 1));
+    assert!(
+        host.inner()
+            .files
+            .read_bytes("_assets/c.png")
+            .ok()
+            .is_some()
+    );
+
+    // Another device: b is in the vault now, but cannot be read.
+    host.inner()
+        .files
+        .write_atomic("_assets/b.png", "b")
+        .expect("seed");
+    let mac = Device::open(&host);
+    let arrivals = mac.bring().expect("bring");
+    assert_eq!((arrivals.fetched, arrivals.failed), (2, 1));
+    assert!(mac.images().join("a.png").exists());
+    assert!(mac.images().join("c.png").exists());
+    assert!(!mac.images().join("b.png").exists());
+}
+
+#[test]
+fn a_vault_that_cannot_be_reached_stops_the_pass() {
+    let host = held_vault();
+    let phone = Device::open(&host);
+    let leaf = phone.api.create_leaf("Trip".into()).expect("leaf");
+    phone
+        .api
+        .add_block(leaf, picture_block("rose.png"))
+        .expect("picture");
+    host.inner().unreachable.store(true, Ordering::SeqCst);
+    assert!(phone.bring().is_err());
+    assert!(
+        phone
+            .api
+            .catch_up_assets(
+                phone.covers().to_string_lossy().into_owned(),
+                phone.images().to_string_lossy().into_owned(),
+            )
+            .is_err()
     );
 }

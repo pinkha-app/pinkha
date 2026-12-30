@@ -8,7 +8,6 @@
 //! file, and none of removing one.
 
 use std::collections::HashMap;
-use std::path::Path;
 
 use uuid::Uuid;
 
@@ -61,7 +60,7 @@ pub struct Inventory {
     pub rows_in_compost: Vec<Leaf>,
 }
 
-fn asset_path(name: &str) -> Result<String, PinkhaError> {
+pub(super) fn asset_path(name: &str) -> Result<String, PinkhaError> {
     if name.is_empty() || name.contains('/') || name.starts_with('.') {
         return Err(PinkhaError::InvalidOperation(
             "an asset is a bare file name".to_string(),
@@ -264,22 +263,6 @@ impl Vault<'_> {
         Ok(AssetWrite::Written)
     }
 
-    /// The file is compared by its size: reading back a whole video that
-    /// iCloud may have to download would cost more than it proves.
-    pub(super) fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetWrite, PinkhaError> {
-        let path = asset_path(name)?;
-        if let Some(there) = self.fs.stat(&path)? {
-            let size = std::fs::metadata(source)?.len();
-            return Ok(if there.size == Some(size) {
-                AssetWrite::AlreadyThere
-            } else {
-                AssetWrite::Different
-            });
-        }
-        self.fs.copy_in(source, &path)?;
-        Ok(AssetWrite::Written)
-    }
-
     /// A leaf, live or in the compost, as the app would read it.
     fn load_any_leaf(&self, id: Uuid) -> Result<(Leaf, Place), PinkhaError> {
         let record = self.index.leaf(id)?.ok_or(PinkhaError::NotFound(id))?;
@@ -430,11 +413,6 @@ impl MarkdownVaultStore {
     /// are `Different` and stay.
     pub fn import_asset(&self, name: &str, bytes: &[u8]) -> Result<AssetWrite, PinkhaError> {
         self.with(|v| v.import_asset(name, bytes))
-    }
-
-    /// [`Self::import_asset`] for a file too big to be held in memory.
-    pub fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetWrite, PinkhaError> {
-        self.with(|v| v.copy_asset(name, source))
     }
 
     /// The bytes of a picture a leaf names, as the vault stores it: a bare

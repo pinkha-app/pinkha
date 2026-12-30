@@ -46,6 +46,8 @@ pub struct AssetCatchUpFfi {
     pub already_there: u32,
     pub different: u32,
     pub missing_here: u32,
+    /// Could not be copied: passed over, tried again at the next opening.
+    pub failed: u32,
 }
 
 impl From<AssetCatchUp> for AssetCatchUpFfi {
@@ -55,6 +57,7 @@ impl From<AssetCatchUp> for AssetCatchUpFfi {
             already_there: report.already_there,
             different: report.different,
             missing_here: report.missing_here,
+            failed: report.failed,
         }
     }
 }
@@ -68,6 +71,8 @@ pub struct AssetArrivalsFfi {
     pub missing: u32,
     /// Videos and files over the limit, left for their row.
     pub deferred: u32,
+    /// Could not be copied: passed over, tried again at the next pass.
+    pub failed: u32,
 }
 
 impl From<AssetArrivals> for AssetArrivalsFfi {
@@ -77,6 +82,7 @@ impl From<AssetArrivals> for AssetArrivalsFfi {
             on_their_way: report.on_their_way,
             missing: report.missing,
             deferred: report.deferred,
+            failed: report.failed,
         }
     }
 }

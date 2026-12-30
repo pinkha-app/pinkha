@@ -1748,15 +1748,27 @@ l'appareil (`Pinkha/Covers`, `Pinkha/Images`), que toutes les vues lisent, et
   puis plus rien jusqu'au retour dans l'app. Les **vidéos et fichiers plus
   gros** ne viennent que quand leur rangée s'affiche (`VaultAssets.bring`,
   dans la `.task` de la rangée : la quitter arrête les essais) — jamais
-  téléchargés ni dupliqués sans être vus. En réseau limité (Économiseur de
-  données, partage de connexion), la rangée attend un toucher (« Download
-  from iCloud »). Les rangées relisent quand
+  téléchargés ni dupliqués sans être vus. En réseau limité (tout cellulaire
+  — `isExpensive` —, partage de connexion, Économiseur de données), la
+  rangée attend un toucher (« Download from iCloud »). Le moniteur réseau
+  démarre à l'ouverture du vault ; tant qu'il n'a pas répondu (borne
+  d'1 s), le réseau compte comme limité. Les rangées relisent quand
   `VaultAssets.arrivals.generation` bouge, et affichent « In iCloud, not
   downloaded yet » au lieu d'un spinner (`MissingFile.swift`).
 - **Jamais rien d'effacé ni de remplacé** dans `_assets/` : même nom, autre
   contenu → les deux restent, compté vers Sentry sans nom de fichier.
 - Une image nommée par un chemin du vault (`Dossier/photo.png`, Obsidian) est
   rangée à plat sous `vault-<fnv64>-photo.png` ; `..`, `/…`, `\` refusés.
+- **Aucune copie sous le verrou de l'index.** Seule la liste des noms se lit
+  sous `MarkdownVaultStore::with` ; hachage et copie coordonnée se font
+  après, sur le système de fichiers nu. `_assets/` à la racine n'est jamais
+  indexé : il n'y a pas de « touches » à noter. Tenu sous le verrou, le
+  premier passage après une conversion (des centaines de fichiers, une
+  vidéo) gelait tous les appels du fil principal — testé par un système de
+  fichiers dont la copie attend (`library_answers_during`).
+- **Un fichier en erreur n'arrête pas la passe** : compté dans `failed`,
+  journalisé par Swift, réessayé au passage suivant. Seul un vault
+  injoignable (liste de `_assets/` refusée) arrête tout.
 
 ### Relevé au lancement (`LaunchCensus`)
 

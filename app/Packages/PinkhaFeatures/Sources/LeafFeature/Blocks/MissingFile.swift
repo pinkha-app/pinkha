@@ -22,7 +22,7 @@ extension View {
                             state: Binding<MissingFileState>) -> some View {
         task(id: MissingFileKey(file: file, isMissing: isMissing, requested: requested)) {
             guard isMissing else { return }
-            if VaultAssets.networkIsLimited && !requested {
+            if !requested, await VaultAssets.networkIsLimited() {
                 state.wrappedValue = VaultAssets.isOpen ? .tapToDownload : .notFound
                 return
             }

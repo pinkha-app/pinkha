@@ -30,6 +30,9 @@ public enum VaultAssets {
 
     static func attach(_ api: PinkhaApi?) {
         library.withLock { $0 = api }
+        // Started with the vault, so that the first row shown already knows
+        // what network it is on.
+        if api != nil { network.start() }
     }
 
     /// A vault library is open: a missing file may be fetched from it.
@@ -61,7 +64,7 @@ public enum VaultAssets {
     static func pass(_ api: PinkhaApi, catchUp: Bool) throws -> Pass {
         let covers = try CoverImageStorage.directory().path
         let images = try ImageStorage.directory().path
-        var report = Pass(catchUp: nil, arrivals: AssetArrivalsFfi(fetched: 0, onTheirWay: 0, missing: 0, deferred: 0))
+        var report = Pass(catchUp: nil, arrivals: AssetArrivalsFfi(fetched: 0, onTheirWay: 0, missing: 0, deferred: 0, failed: 0))
         if catchUp {
             let caught = try api.catchUpAssets(coversDir: covers, imagesDir: images)
             if caught.different > 0 { reportDifferent(caught.different) }
@@ -114,17 +117,34 @@ public enum VaultAssets {
         }
     }
 
-    /// Cellular with Low Data Mode, or a personal hotspot: a row then waits
-    /// for a tap before downloading its file.
-    public static var networkIsLimited: Bool { network.isLimited }
+    /// Any cellular network (`isExpensive`), a personal hotspot, or Low
+    /// Data Mode (`isConstrained`): a row then waits for a tap before
+    /// downloading its file. Until the system has said which network this
+    /// is, it waits for it a moment, then counts the network as limited:
+    /// a heavy file never leaves unasked on a network not yet known.
+    public static func networkIsLimited() async -> Bool {
+        network.start()
+        for _ in 0..<20 {
+            if let limited = network.isLimited { return limited }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return network.isLimited ?? true
+    }
 
     private static let network = NetworkWatch()
 
     private final class NetworkWatch: Sendable {
         private let monitor = NWPathMonitor()
-        private let limited = OSAllocatedUnfairLock(initialState: false)
+        /// `nil` until the monitor's first answer.
+        private let limited = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        private let started = OSAllocatedUnfairLock(initialState: false)
 
-        init() {
+        func start() {
+            let first = started.withLock { started in
+                defer { started = true }
+                return !started
+            }
+            guard first else { return }
             let limited = self.limited
             monitor.pathUpdateHandler = { path in
                 limited.withLock { $0 = path.isConstrained || path.isExpensive }
@@ -132,7 +152,7 @@ public enum VaultAssets {
             monitor.start(queue: DispatchQueue(label: "com.gloiiire.pinkha.vault-assets.network"))
         }
 
-        var isLimited: Bool { limited.withLock { $0 } }
+        var isLimited: Bool? { limited.withLock { $0 } }
     }
 
     /// The waits between two passes while iCloud downloads: about ten
