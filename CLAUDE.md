@@ -527,13 +527,19 @@ de l'app pour en tirer un PNG transparent, une icône candidate comparée à
 l'actuelle, ou huit vues. Il n'écrit **jamais** dans `app/Pinkha.icon` : l'icône
 part chez les testeurs, la changer est une décision de l'auteur.
 
-**L'écran d'ouverture sort le pot du noir** (#664) : un rayon en fait le tour de
-gauche à droite (`PotDawn`, une fonction pure), et la lumière habituelle reste
-derrière lui. Le noir cache le temps de fabrication du pot ; pas prêt en 1,2 s,
+**L'écran d'ouverture finit comme il commence, dans le noir** (#664, #685) : un
+rayon fait le tour du pot de gauche à droite (`PotOpening`, une fonction pure et
+symétrique), la lumière habituelle monte derrière lui et repart avant lui. L'app
+sort ensuite de ce noir ; ne pas la faire apparaître sur le pot éclairé, la fin
+paraît coupée. Ce fondu vit dans `OpeningView`, pas dans `PinkhaApp` : une
+animation lancée depuis un `@State` de l'`App` n'atteint pas les vues de la
+fenêtre, et l'app apparaissait d'une image à l'autre. À vérifier au film, aucun
+test ne le voit. Le noir cache le temps de fabrication du pot ; pas prêt en 1,2 s,
 ou avec Réduire les animations, c'est une image fixe (`LaunchPot`, tirée par
-`render-clay-pot.sh still`) qui apparaît. L'écran est noir **aussi en mode
+`render-clay-pot.sh still`) qui apparaît puis
+s'efface. L'écran est noir **aussi en mode
 clair**, comme le `UILaunchScreen` qui le précède (`LaunchNight`) : sinon un
-éclair blanc. `render-clay-pot.sh dawn` dessine l'animation en douze images.
+éclair blanc. `render-clay-pot.sh opening` dessine l'animation en douze images.
 
 ### Polices du lecteur
 

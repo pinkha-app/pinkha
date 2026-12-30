@@ -17,22 +17,13 @@ struct PinkhaApp: App {
     /// `Composer` listens and triggers the matching flow.
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    /// Two-stage splash state. `showingSplash` removes the view from
-    /// the tree once dissolve completes; `dismissingSplash` is the
-    /// flag the splash itself watches to drive its outgoing scale.
-    /// Splitting the two lets the scale animation begin while the
-    /// opacity fade is still in progress, so the exit reads as one
-    /// continuous motion rather than a hard cut.
-    @State private var showingSplash = true
-    @State private var dismissingSplash = false
-
     init() {
         Observability.start()
     }
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
+            OpeningView {
                 // Note : no app-level `.tint(...)` — accent is opt-in
                 // per button. `AppSettings.accentColor` is still
                 // available to specific call sites (search spotlight
@@ -57,15 +48,6 @@ struct PinkhaApp: App {
                     // chosen size (`MacTextSize`); iPhone and iPad keep
                     // the system's default untouched.
                     .pinkhaMacDefaultFont()
-                if showingSplash {
-                    SplashView(isDismissing: dismissingSplash, whenLit: dismissSplash)
-                        // Slow fade-out so the logo doesn't vanish —
-                        // it lingers as ContentView starts surfacing.
-                        .transition(
-                            .opacity.animation(.easeInOut(duration: 0.7))
-                        )
-                        .zIndex(1)
-                }
             }
             #if DEBUG && targetEnvironment(macCatalyst)
             .task { await MacWindowSnapshot.runIfRequested() }
@@ -86,18 +68,8 @@ struct PinkhaApp: App {
                 // for sheets too short for `.scrollDismissesKeyboard`
                 // to engage on its own.
                 GlobalKeyboardDismissPan.shared.installIfNeeded()
-                // The splash leaves by itself (`whenLit`). Should the pot
-                // never be drawn, the app must open all the same.
-                try? await Task.sleep(for: .seconds(5))
-                dismissSplash()
             }
         }
         .commands { PinkhaCommands() }
-    }
-
-    private func dismissSplash() {
-        guard !dismissingSplash else { return }
-        withAnimation(.easeIn(duration: 0.7)) { dismissingSplash = true }
-        withAnimation(.easeInOut(duration: 0.7)) { showingSplash = false }
     }
 }

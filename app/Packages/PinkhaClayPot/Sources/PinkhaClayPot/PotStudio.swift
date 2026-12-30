@@ -11,8 +11,7 @@ final class PotStudio {
     struct Pose: Equatable, Sendable {
         var orientation = PotMotion.home
         var zoom: Float = 1
-        /// How far `PotDawn` is: 1 is the pot in full light.
-        var dawn: Float = 1
+        var light = PotOpening.fullLight
         /// Width of the picture divided by its height.
         var aspect: Float = 1
     }
@@ -59,7 +58,7 @@ final class PotStudio {
     func draw(_ pose: Pose, into texture: MTLTexture,
               whenDone: @escaping @Sendable () -> Void) throws {
         pot.orientation = pose.orientation
-        light(PotDawn(at: pose.dawn))
+        light(pose.light)
         // The field of view is vertical: on a tall screen the width decides.
         let half = tan(Self.fieldOfView / 2 * .pi / 180) / min(pose.aspect, 1) / pose.zoom
         camera.camera.fieldOfViewInDegrees = atan(half) * 2 * 180 / .pi
@@ -70,12 +69,12 @@ final class PotStudio {
                                      onComplete: { _ in whenDone() })
     }
 
-    private func light(_ dawn: PotDawn) {
-        ray.isEnabled = dawn.ray > 0
-        ray.light.intensity = PotLight.ray * dawn.ray
-        ray.look(at: .zero, from: dawn.rayDirection * 6, relativeTo: nil)
-        sun.light.intensity = PotLight.sun * dawn.room
-        renderer.lighting.intensityExponent = PotLight.exposure + log2(max(dawn.room, 1e-5))
+    private func light(_ light: PotOpening) {
+        ray.isEnabled = light.ray > 0
+        ray.light.intensity = PotLight.ray * light.ray
+        ray.look(at: .zero, from: light.rayDirection * 6, relativeTo: nil)
+        sun.light.intensity = PotLight.sun * light.room
+        renderer.lighting.intensityExponent = PotLight.exposure + log2(max(light.room, 1e-5))
     }
 
     /// The low sun of the icon, from the upper left. It alone casts shadows:
