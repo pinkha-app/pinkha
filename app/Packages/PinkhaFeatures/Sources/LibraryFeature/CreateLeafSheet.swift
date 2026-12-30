@@ -60,6 +60,9 @@ public struct CreateLeafSheet: View {
     ) -> Void
     public let onCancel: () -> Void
 
+    /// Passed on to the emoji picker: on the Mac, a sheet opened by a sheet
+    /// of the root does not inherit it. Optional: a host may have none.
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @FocusState private var focused: Bool
     @State private var attachToBook: Bool = false
     @State private var pickedBookId: String? = nil
@@ -184,6 +187,7 @@ public struct CreateLeafSheet: View {
                 recentIcons = saveRecentEmoji(emoji)
                 Haptic.tap()
             }
+            .environment(settings)
         }
         .pinkhaSoftScrollEdges()
     }
