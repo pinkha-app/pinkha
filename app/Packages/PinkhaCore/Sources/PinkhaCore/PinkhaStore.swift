@@ -96,6 +96,14 @@ public final class PinkhaStore {
     /// screenshots always run on the classic library.
     public func connect(backend: LibraryBackend = .classic) {
         guard api == nil, vaultStatus != .opening else { return }
+        if UITestLatePictureSeed.isOn {
+            do {
+                let seeded = try UITestLatePictureSeed.prepare()
+                vaultOpener = seeded.opener
+                openVault(key: seeded.key)
+                return
+            } catch { errorMessage = "\(error)" }
+        }
         if case .vault(let key) = backend, !Self.isEphemeralRun {
             openVault(key: key)
             return
@@ -109,6 +117,9 @@ public final class PinkhaStore {
     /// classic database is closed, never touched.
     public func disconnect() {
         connectionID &+= 1
+        stopAssetPasses()
+        VaultAssets.attach(nil)
+        VaultAssets.arrivals.waiting = false
         vaultWatcher?.changes.setHandler(nil)
         vaultWatcher?.pause()
         vaultWatcher = nil
@@ -161,6 +172,8 @@ public final class PinkhaStore {
                 launchVerdict = LaunchCensus.recordVault(api: api, key: key)
                 load()
                 startWatching(watcher)
+                VaultAssets.attach(api)
+                keepAssetsInStep(catchUp: true)
             case .unreachable(let record, let failure):
                 vaultStatus = .unreachable(record: record, failure: failure)
                 launchVerdict = LaunchCensus.recordVaultUnreachable(key: key, reason: "\(failure)")
@@ -538,10 +551,62 @@ public final class PinkhaStore {
         if isActive {
             let wasActive = watcher.isActive
             watcher.resume()
-            if !wasActive { refreshVault(.everything) }
+            if !wasActive {
+                refreshVault(.everything)
+                keepAssetsInStep(catchUp: true)
+            }
         } else {
             watcher.pause()
+            stopAssetPasses()
         }
+    }
+
+    @ObservationIgnored private var assetPasses: Task<Void, Never>?
+
+    /// Shares what `_assets/` lacks (`catchUp`) and brings what the device
+    /// lacks, off the main thread; while iCloud still downloads some files,
+    /// passes again after each of `VaultAssets.retryDelays`. A new call
+    /// replaces the running one: there is never more than one.
+    public func keepAssetsInStep(catchUp: Bool) {
+        guard let api, api.isVault() else { return }
+        assetPasses?.cancel()
+        let connection = connectionID
+        assetPasses = Task {
+            var delays = VaultAssets.retryDelays[...]
+            var catchUp = catchUp
+            while true {
+                let firstCatchUp = catchUp
+                let outcome = await Task.detached(priority: .utility) {
+                    Result { try VaultAssets.pass(api, catchUp: firstCatchUp) }
+                }.value
+                catchUp = false
+                guard !Task.isCancelled, connection == connectionID else { return }
+                let arrivals = VaultAssets.arrivals
+                switch outcome {
+                case .success(let pass):
+                    let failed = pass.arrivals.failed + (pass.catchUp?.failed ?? 0)
+                    if failed > 0 {
+                        // Passed over, not fatal: the others went on, and
+                        // the next pass tries these again. Counted, never named.
+                        VaultRegistry.log.error("vault assets: \(failed, privacy: .public) file(s) could not be copied")
+                    }
+                    if pass.arrivals.fetched > 0 { arrivals.generation &+= 1 }
+                    arrivals.waiting = pass.arrivals.onTheirWay > 0
+                case .failure(let error):
+                    // The next return to the app passes again.
+                    VaultRegistry.log.error("vault assets pass failed: \(String(describing: error), privacy: .public)")
+                    return
+                }
+                guard arrivals.waiting, let delay = delays.popFirst() else { return }
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+            }
+        }
+    }
+
+    private func stopAssetPasses() {
+        assetPasses?.cancel()
+        assetPasses = nil
     }
 
     /// Catches the index up with the files, off the main thread, one
@@ -564,6 +629,8 @@ public final class PinkhaStore {
             switch outcome {
             case .success(let ids):
                 if !ids.isEmpty || batch == .everything { load() }
+                // Another device's leaves may name files this one lacks.
+                if !ids.isEmpty { keepAssetsInStep(catchUp: false) }
                 if !ids.isEmpty {
                     vaultChange = VaultChange(generation: (vaultChange?.generation ?? 0) &+ 1, leafIds: Set(ids))
                 }

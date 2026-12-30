@@ -18,6 +18,7 @@
 //!   Keychain behind foreign traits)
 //! - [`vault_backup`] — a vault's snapshots, restore and launch census
 
+mod assets;
 mod block_selection;
 mod book_chain;
 mod books;
@@ -42,6 +43,9 @@ mod vault_backup;
 pub mod vault_files;
 mod verses;
 
+pub use assets::{
+    AssetArrivalsFfi, AssetCatchUpFfi, AssetFetchFfi, AssetShareFfi, asset_device_name,
+};
 pub use block_selection::{
     BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi, CopiedBlocksFfi,
 };

@@ -336,14 +336,14 @@ typedef void (*UniffiCallbackInterfaceVaultFilesMethod0)(uint64_t, RustBuffer, R
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD1
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD1
-typedef void (*UniffiCallbackInterfaceVaultFilesMethod1)(uint64_t, RustBuffer, void* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceVaultFilesMethod1)(uint64_t, RustBuffer, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD2
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD2
-typedef void (*UniffiCallbackInterfaceVaultFilesMethod2)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceVaultFilesMethod2)(uint64_t, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -371,21 +371,21 @@ typedef void (*UniffiCallbackInterfaceVaultFilesMethod5)(uint64_t, RustBuffer, R
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD6
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD6
-typedef void (*UniffiCallbackInterfaceVaultFilesMethod6)(uint64_t, RustBuffer, void* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceVaultFilesMethod6)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD7
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD7
-typedef void (*UniffiCallbackInterfaceVaultFilesMethod7)(uint64_t, RustBuffer, RustBuffer, void* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceVaultFilesMethod7)(uint64_t, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD8
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD8
-typedef void (*UniffiCallbackInterfaceVaultFilesMethod8)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceVaultFilesMethod8)(uint64_t, RustBuffer, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -399,7 +399,14 @@ typedef void (*UniffiCallbackInterfaceVaultFilesMethod9)(uint64_t, RustBuffer, R
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD10
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD10
-typedef void (*UniffiCallbackInterfaceVaultFilesMethod10)(uint64_t, RustBuffer, RustBuffer, RustBuffer, void* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceVaultFilesMethod10)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD11
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VAULT_FILES_METHOD11
+typedef void (*UniffiCallbackInterfaceVaultFilesMethod11)(uint64_t, RustBuffer, RustBuffer, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -462,16 +469,17 @@ typedef struct UniffiVTableCallbackInterfaceVaultFiles {
     UniffiCallbackInterfaceFree _Nonnull uniffiFree;
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceVaultFilesMethod0 _Nonnull copyIn;
-    UniffiCallbackInterfaceVaultFilesMethod1 _Nonnull createDirAll;
-    UniffiCallbackInterfaceVaultFilesMethod2 _Nonnull list;
-    UniffiCallbackInterfaceVaultFilesMethod3 _Nonnull moveToTrash;
-    UniffiCallbackInterfaceVaultFilesMethod4 _Nonnull read;
-    UniffiCallbackInterfaceVaultFilesMethod5 _Nonnull readMany;
-    UniffiCallbackInterfaceVaultFilesMethod6 _Nonnull removeEmptyDir;
-    UniffiCallbackInterfaceVaultFilesMethod7 _Nonnull rename;
-    UniffiCallbackInterfaceVaultFilesMethod8 _Nonnull stat;
-    UniffiCallbackInterfaceVaultFilesMethod9 _Nonnull walk;
-    UniffiCallbackInterfaceVaultFilesMethod10 _Nonnull writeAtomic;
+    UniffiCallbackInterfaceVaultFilesMethod1 _Nonnull copyOut;
+    UniffiCallbackInterfaceVaultFilesMethod2 _Nonnull createDirAll;
+    UniffiCallbackInterfaceVaultFilesMethod3 _Nonnull list;
+    UniffiCallbackInterfaceVaultFilesMethod4 _Nonnull moveToTrash;
+    UniffiCallbackInterfaceVaultFilesMethod5 _Nonnull read;
+    UniffiCallbackInterfaceVaultFilesMethod6 _Nonnull readMany;
+    UniffiCallbackInterfaceVaultFilesMethod7 _Nonnull removeEmptyDir;
+    UniffiCallbackInterfaceVaultFilesMethod8 _Nonnull rename;
+    UniffiCallbackInterfaceVaultFilesMethod9 _Nonnull stat;
+    UniffiCallbackInterfaceVaultFilesMethod10 _Nonnull walk;
+    UniffiCallbackInterfaceVaultFilesMethod11 _Nonnull writeAtomic;
 } UniffiVTableCallbackInterfaceVaultFiles;
 
 #endif
@@ -623,6 +631,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_books_of_leaf(uint64_t ptr, RustBuf
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CANCEL_IMPORT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CANCEL_IMPORT
 void uniffi_pinkha_fn_method_pinkhaapi_cancel_import(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CATCH_UP_ASSETS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CATCH_UP_ASSETS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_catch_up_assets(uint64_t ptr, RustBuffer covers_dir, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_CHANGE_RECENTS
@@ -778,6 +791,16 @@ uint64_t uniffi_pinkha_fn_method_pinkhaapi_export_vault(uint64_t ptr, RustBuffer
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_export_vault_snapshot(uint64_t ptr, RustBuffer path, RustBuffer dest_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_ASSET
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_ASSET
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_fetch_asset(uint64_t ptr, RustBuffer file, RustBuffer destination_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_fetch_missing_assets(uint64_t ptr, RustBuffer covers_dir, RustBuffer images_dir, uint64_t max_bytes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FIND_DUPLICATES
@@ -1380,6 +1403,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_set_view_date_sort(uint64_t ptr, RustBuff
 void uniffi_pinkha_fn_method_pinkhaapi_set_view_sort(uint64_t ptr, RustBuffer book_id, RustBuffer view_id, RustBuffer property_id, int8_t ascending, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SHARE_ASSET
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SHARE_ASSET
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_share_asset(uint64_t ptr, RustBuffer name, RustBuffer source_path, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_snapshot_library(uint64_t ptr, RustBuffer dir, uint32_t keep, RustCallStatus *_Nonnull out_status
@@ -1690,6 +1718,11 @@ void uniffi_pinkha_fn_init_callback_vtable_vaultfiles(const UniffiVTableCallback
 void uniffi_pinkha_fn_method_vaultfiles_copy_in(uint64_t ptr, RustBuffer source, RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_COPY_OUT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_COPY_OUT
+void uniffi_pinkha_fn_method_vaultfiles_copy_out(uint64_t ptr, RustBuffer path, RustBuffer destination, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_CREATE_DIR_ALL
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_CREATE_DIR_ALL
 void uniffi_pinkha_fn_method_vaultfiles_create_dir_all(uint64_t ptr, RustBuffer path, RustCallStatus *_Nonnull out_status
@@ -1738,6 +1771,11 @@ RustBuffer uniffi_pinkha_fn_method_vaultfiles_walk(uint64_t ptr, RustBuffer dir,
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_WRITE_ATOMIC
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_VAULTFILES_WRITE_ATOMIC
 void uniffi_pinkha_fn_method_vaultfiles_write_atomic(uint64_t ptr, RustBuffer path, RustBuffer contents, RustBuffer expected_fingerprint, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_ASSET_DEVICE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_ASSET_DEVICE_NAME
+RustBuffer uniffi_pinkha_fn_func_asset_device_name(RustBuffer file, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_CALLOUT_SHOWN_AS
@@ -2075,6 +2113,12 @@ void ffi_pinkha_rust_future_free_void(uint64_t handle
 void ffi_pinkha_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_ASSET_DEVICE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_ASSET_DEVICE_NAME
+uint16_t uniffi_pinkha_checksum_func_asset_device_name(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_CALLOUT_SHOWN_AS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_CALLOUT_SHOWN_AS
 uint16_t uniffi_pinkha_checksum_func_callout_shown_as(void
@@ -2267,6 +2311,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_cancel_import(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CATCH_UP_ASSETS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CATCH_UP_ASSETS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_catch_up_assets(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CHANGE_RECENTS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_CHANGE_RECENTS
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_change_recents(void
@@ -2450,6 +2500,18 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_vault(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPORT_VAULT_SNAPSHOT
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_export_vault_snapshot(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_ASSET
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_ASSET
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_fetch_asset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_fetch_missing_assets(void
     
 );
 #endif
@@ -3173,6 +3235,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_view_sort(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SHARE_ASSET
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SHARE_ASSET
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_share_asset(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SNAPSHOT_LIBRARY
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_snapshot_library(void
@@ -3470,6 +3538,12 @@ uint16_t uniffi_pinkha_checksum_method_publisher_unpublish(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_VAULTFILES_COPY_IN
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_VAULTFILES_COPY_IN
 uint16_t uniffi_pinkha_checksum_method_vaultfiles_copy_in(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_VAULTFILES_COPY_OUT
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_VAULTFILES_COPY_OUT
+uint16_t uniffi_pinkha_checksum_method_vaultfiles_copy_out(void
     
 );
 #endif

@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Download from iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télécharger depuis iCloud"
+          }
+        }
+      }
+    },
     "The clay pot": {
       "extractionState": "manual",
       "localizations": {

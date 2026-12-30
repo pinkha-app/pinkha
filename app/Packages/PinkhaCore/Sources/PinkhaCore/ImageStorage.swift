@@ -24,16 +24,22 @@ public enum ImageStorage {
         return dir
     }
 
+    /// Where the device keeps `file`. A picture named by a path of the
+    /// vault (`Folder/photo.png`, from Obsidian) is kept flat under its
+    /// device name, chosen by Rust so two folders never collide (#659).
     public static func url(for file: String) -> URL? {
-        guard isValidName(file) else { return nil }
-        return try? directory().appendingPathComponent(file)
+        let local = file.contains("/") ? assetDeviceName(file: file) : file
+        guard isValidName(local) else { return nil }
+        return try? directory().appendingPathComponent(local)
     }
 
     /// Writes the bytes as given under a fresh name and returns that name.
     @discardableResult
     public static func save(_ data: Data, fileExtension: String) throws -> String {
         let name = UUID().uuidString.lowercased() + "." + sanitized(fileExtension)
-        try data.write(to: try directory().appendingPathComponent(name), options: .atomic)
+        let target = try directory().appendingPathComponent(name)
+        try data.write(to: target, options: .atomic)
+        VaultAssets.share(name, at: target)
         return name
     }
 
@@ -41,7 +47,9 @@ public enum ImageStorage {
     /// the one it came with.
     public static func savePDF(from source: URL) throws -> String {
         let name = freshPdfName(original: source.lastPathComponent)
-        try FileManager.default.copyItem(at: source, to: try directory().appendingPathComponent(name))
+        let target = try directory().appendingPathComponent(name)
+        try FileManager.default.copyItem(at: source, to: target)
+        VaultAssets.share(name, at: target)
         return name
     }
 

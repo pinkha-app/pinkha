@@ -28,7 +28,9 @@ public enum CoverImageStorage {
     public static func save(_ data: Data, baseName: String, fileExtension: String) throws -> String {
         let prepared = try VaultImageEncoder.prepare(data, fileExtension: fileExtension)
         let name = baseName.replacingOccurrences(of: "/", with: "-") + "." + prepared.fileExtension
-        try prepared.data.write(to: try directory().appendingPathComponent(name), options: .atomic)
+        let target = try directory().appendingPathComponent(name)
+        try prepared.data.write(to: target, options: .atomic)
+        VaultAssets.share(name, at: target)
         return name
     }
 }

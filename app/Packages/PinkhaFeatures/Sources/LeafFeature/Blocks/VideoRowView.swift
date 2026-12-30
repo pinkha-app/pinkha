@@ -13,6 +13,8 @@ struct VideoRowView: View {
     @State private var columnWidth: CGFloat = 0
     @State private var poster: VideoPoster?
     @State private var isMissing = false
+    @State private var missingState = MissingFileState.notFound
+    @State private var downloadRequested = false
     @State private var isPlaying = false
 
     /// Where the row starts, before the file has said its size.
@@ -42,7 +44,9 @@ struct VideoRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
-        .task(id: LoadKey(file: file, width: columnWidth)) { await load() }
+        .task(id: LoadKey(file: file, width: columnWidth,
+                          arrivals: VaultAssets.arrivals.generation)) { await load() }
+        .fetchesMissingFile(file, isMissing: isMissing, requested: downloadRequested, state: $missingState)
     }
 
     private var cover: some View {
@@ -89,7 +93,8 @@ struct VideoRowView: View {
 
     private var missing: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("Video not found on this device", systemImage: "video.slash")
+            MissingFileLabel(state: missingState, notFound: "Video not found on this device",
+                             notFoundIcon: "video.slash") { downloadRequested = true }
                 .font(.pinkha(.body).weight(.semibold))
             Text(videoTitle(file: file)).font(.pinkha(.subheadline))
         }
@@ -104,6 +109,8 @@ struct VideoRowView: View {
     private struct LoadKey: Equatable {
         let file: String
         let width: CGFloat
+        /// Files reached the device (#659): a missing one may be there now.
+        let arrivals: Int
     }
 
     private func load() async {

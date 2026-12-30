@@ -16,6 +16,9 @@ public struct CoverImageView: View {
     public let cover: String?
 
     public var body: some View {
+        // Read so the cover is drawn again when files reach the device: one
+        // that was missing may be there now (#659).
+        let _ = VaultAssets.arrivals.generation
         Group {
             if let id = cover, !id.isEmpty {
                 content(for: id)

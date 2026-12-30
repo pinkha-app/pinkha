@@ -34,6 +34,7 @@
 //! [`BookRepository`]: crate::application::book_repository::BookRepository
 //! [`ShelfRepository`]: crate::application::shelf_repository::ShelfRepository
 
+mod assets;
 pub mod backup;
 mod books;
 pub mod fs;
@@ -62,6 +63,7 @@ use crate::domain::{pdf, video};
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
+pub use assets::{AssetArrivals, AssetCatchUp, AssetFetch, DeviceFolders};
 pub use backup::{CaptureState, CapturedFile, ItemKind, RestoreReport};
 pub use fs::{
     DirEntry, Download, EntryKind, FileStat, Fingerprint, MemoryFileSystem, ReadOutcome,
