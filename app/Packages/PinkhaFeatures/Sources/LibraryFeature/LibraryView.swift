@@ -9,9 +9,7 @@ import BookFeature
 // ── Tab 1: Library (unified) ──────────────────────────────────────────
 
 /// Home screen for the Library tab — shows leaves and books in a unified list.
-/// All creation / import / trash actions live in the global CreateBubble
-/// hosted by `ContentView.tabViewBottomAccessory`, so this view focuses on
-/// presenting the library content. Sibling files in this shelf own the
+/// Creating is the `+` of its bar; imports, trash and backup are in Settings. Sibling files in this shelf own the
 /// recent strip (`RecentStrip.swift`) and the list row (`LibraryRow.swift`).
 public struct LibraryView: View {
     public init(store: PinkhaStore) {
@@ -299,6 +297,9 @@ public struct LibraryView: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
+            if !selection.isActive { CreationMenu() }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             if selection.isActive {
                 DeleteSelectionButton(selection: selection) { showingBulkDeleteConfirm = true }
             } else {
@@ -470,11 +471,21 @@ public struct LibraryView: View {
                 composer.pendingOpenLeaf = nil
             }
         }
+        // Not the wait above: no sheet is leaving, and a card is already
+        // growing over what happens here.
+        .onChange(of: composer.pendingLanding) { _, leafId in
+            guard let leafId else { return }
+            var unseen = Transaction()
+            unseen.disablesAnimations = true
+            withTransaction(unseen) {
+                if path.last != .leaf(leafId) { path = [.leaf(leafId)] }
+            }
+            composer.pendingLanding = nil
+        }
         .onChange(of: validPathKey) { _, _ in pruneStalePath() }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popHomeNotification)) { _ in
-            // Switcher's ✓ button posted this after dismissing with
-            // zero tabs left. Direct @State mutation actually pops the
+            // Recents asks for the home. Direct @State mutation actually pops the
             // NavigationStack (a $model.path binding wouldn't).
             path.removeAll()
         }
@@ -488,14 +499,13 @@ public struct LibraryView: View {
             path = Array(path.prefix(idx + 1))
         }
         .onChange(of: path) { oldPath, newPath in
-            // Mark every newly-pushed leaf as "open" in the switcher.
+            // Mark every newly-pushed leaf as open.
             // We do it here (in response to an explicit path change),
             // NOT inside the NavigationLink destination — that closure
             // is re-evaluated every time SwiftUI re-renders the body,
-            // which would re-add tabs the user just closed via the
-            // switcher. Shelves don't have a tab representation, so
+            // which would re-add leaves just closed. Shelves don't have a tab representation, so
             // we skip them.
-            if newPath.count > oldPath.count, let api = store.api {
+            if let api = store.api {
                 for route in newPath where !oldPath.contains(route) {
                     if case .leaf(let leafId) = route {
                         tabManager.markOpened(leafId: leafId, api: api)
@@ -757,7 +767,7 @@ public struct LibraryView: View {
 
     /// Drops any leaf or shelf on the nav stack that's either been
     /// deleted from the store (bulk Delete All / Empty Trash) or
-    /// removed from the open-tabs list (switcher's "Close all tabs").
+    /// closed from Recents.
     /// Without this the user stays on a destination for an entity they
     /// just declared gone — leaves render as a blank "Untitled" because
     /// the VM's `load` has nothing to fetch ; shelves throw the

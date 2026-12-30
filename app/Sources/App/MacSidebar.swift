@@ -10,6 +10,7 @@ import PinkhaCore
 struct MacSidebar: View {
     @Bindable var composer: Composer
     let hasInboxNotification: Bool
+    @Environment(AppSettings.self) private var settings
 
     private typealias Section = PinkhaCommands.Section
 
@@ -17,7 +18,7 @@ struct MacSidebar: View {
         VStack(alignment: .leading, spacing: MacTextSize.metric(2)) {
             foldButton
                 .padding(.bottom, MacTextSize.metric(10))
-            ForEach(Section.allCases, id: \.self) { section in
+            ForEach(Section.shown(withRecents: settings.showsRecentsTab), id: \.self) { section in
                 row(section)
             }
             Spacer(minLength: 0)

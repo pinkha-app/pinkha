@@ -114,6 +114,7 @@ public struct LeafView: View {
     @State var showingAttachToBookSheet = false
     /// Publishing to the web. Optional: previews and tests that build a
     /// `LeafView` without it simply get no Publish entry.
+    @Environment(RecentsModel.self) var recents: RecentsModel?
     @Environment(PublishCenter.self) var publishing: PublishCenter?
     @State var showingPublishSheet = false
     /// PRO-62 : "Themes & settings" sheet (text size + theme grid +
@@ -787,7 +788,6 @@ public struct LeafView: View {
         // 0-sized) so its hosting VC's `viewWillDisappear` fires
         // exactly when the editor is still on screen for the final
         // frame.
-        .background(LeafSnapshotHook(leafId: vm.leafId).frame(width: 0, height: 0))
         .background(ReadingPlaceHost(
             vm: vm, session: readingSession, glimpse: glimpse,
             opensElsewhere: scrollToBlockId != nil,

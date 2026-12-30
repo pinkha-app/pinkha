@@ -59,7 +59,52 @@ final class RecentsUITests: XCTestCase {
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
 
+    private func tab(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.tabBars.buttons[name].firstMatch
+    }
+
+    private func waitUntilSelected(_ element: XCUIElement) -> Bool {
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: element)
+        return XCTWaiter().wait(for: [selected], timeout: 5) == .completed
+    }
+
     // MARK: - Opening
+
+    func testTheGroupsAreAtTheBottomOnArrival() {
+        let app = openRecents()
+        let bar = groupSwitcher(app)
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        XCTAssertTrue(bar.isHittable)
+        XCTAssertLessThan(bar.frame.maxY, app.tabBars.firstMatch.frame.minY + 1)
+    }
+
+    func testTheTabCanBeTurnedOff() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "-pinkha.settings.showsRecentsTab", "NO",
+                               "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launch()
+        XCTAssertTrue(tab("Bibliothèque", in: app).waitForExistence(timeout: 20))
+        XCTAssertFalse(tab("Récents", in: app).exists)
+    }
+
+    /// Creating a group used to throw the names off their capsule.
+    func testTheCapsuleKeepsItsNamesAfterItsTap() {
+        let app = openRecents()
+        groupSwitcher(app).tap()
+        let newGroup = app.buttons["Nouveau groupe vide"]
+        XCTAssertTrue(newGroup.waitForExistence(timeout: 5))
+        sleep(1)
+        newGroup.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.textFields.firstMatch.typeText("Essai")
+        alert.buttons["Créer"].tap()
+        sleep(1)
+        app.swipeDown(velocity: .fast)
+        sleep(2)
+        keep("capsule-after-a-new-group")
+        XCTAssertEqual(groupSwitcher(app).value as? String, "Essai")
+    }
 
     func testTheGridShowsTheOpenLeaves() {
         let app = openRecents()
@@ -71,11 +116,14 @@ final class RecentsUITests: XCTestCase {
         let app = openRecents()
         let title = cards(app).element(boundBy: 1).label
         middle(of: cards(app).element(boundBy: 1)).tap()
-        XCTAssertTrue(app.buttons["tab-search-button"].waitForNonExistence(timeout: 6), "the card did not open")
+        let library = tab("Bibliothèque", in: app)
+        XCTAssertTrue(library.waitForExistence(timeout: 6))
+        XCTAssertTrue(waitUntilSelected(library), "the leaf opens in the Library")
         sleep(1)
         keep("opened")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["create-menu"].isHittable, "the Library shows its home, not the leaf")
+        tab("Récents", in: app).tap()
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 6), "the cards are gone")
         sleep(1)
         let active = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'"))
         XCTAssertEqual(active.firstMatch.label, title, "the leaf just read is not the one being read")

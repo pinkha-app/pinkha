@@ -8,7 +8,7 @@ public struct LibraryEmptyState: View {
         ContentUnavailableView(
             "No leaves",
             systemImage: "document",
-            description: Text("Tap Leaf below to take your first one.")
+            description: Text("Tap + to take your first leaf.")
         )
     }
 }

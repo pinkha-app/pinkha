@@ -4,7 +4,7 @@ import PinkhaCore
 
 extension Composer.CreationContext {
     /// A book lands at the root or beside a shelf's leaves; inside a leaf or
-    /// a book it has no place. One rule for the bubble and the Mac toolbar.
+    /// a book it has no place. One rule for `CreationMenu` and the Mac toolbar.
     public var acceptsNewBook: Bool {
         switch self {
         case .root, .shelf: true
@@ -18,8 +18,7 @@ extension Composer.CreationContext {
 
 extension View {
     /// The Mac's creation buttons — leaf, book, shelf, and the library menu —
-    /// in the toolbar, where the iPhone and iPad have the bubble at the
-    /// bottom (Gloire's choice, 2026-12-24). Does nothing elsewhere.
+    /// in the toolbar, where the iPhone and iPad have `CreationMenu` (Gloire's choice, 2026-12-24). Does nothing elsewhere.
     ///
     /// Each screen that can be on top carries it: a toolbar belongs to the
     /// page that is showing, it is not inherited from the stack's root.
@@ -42,7 +41,7 @@ private struct MacCreationToolbar: ViewModifier {
     }
 }
 
-/// Same actions and rules as the bubble's, through the `Composer`: the
+/// Same actions and rules as `CreationMenu`, through the `Composer`: the
 /// sheets they open are hosted once, by the app.
 private struct CreationButtons: View {
     @Environment(Composer.self) private var composer
@@ -72,14 +71,9 @@ private struct CreationButtons: View {
             .help(Text(help))
     }
 
-    /// The bubble's « … » menu, read top to bottom: on the Mac a toolbar menu
-    /// opens downwards, so the bubble's bottom-up order is reversed here.
+    /// What Settings lists under « Library », within reach on the Mac.
     private var moreMenu: some View {
         Menu {
-            Button { composer.showingAllLeaves = true } label: {
-                Label("All leaves", systemImage: "document.on.document")
-            }
-            Divider()
             if !store.isVaultMode {
                 Menu {
                     Button { composer.showingNotionImport = true } label: {
@@ -124,7 +118,7 @@ private struct CreationButtons: View {
             // a leaf's own « ··· » menu, « More » said nothing of which is which.
             ToolbarWord("Library")
         }
-        .help(Text("All leaves, import, backup, compost"))
+        .help(Text("Import, backup, compost"))
     }
 }
 

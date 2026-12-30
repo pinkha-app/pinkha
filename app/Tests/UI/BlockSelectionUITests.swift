@@ -19,8 +19,7 @@ final class BlockSelectionUITests: XCTestCase {
                                // Left by another test, these move the rows
                                // and the edge the list scrolls from.
                                "-pinkha.settings.theme", "original",
-                               "-pinkha.settings.defaultReaderSettings", "none",
-                               "-pinkha.settings.hidesAccessoryOutsideLibraryRoot", "NO"]
+                               "-pinkha.settings.defaultReaderSettings", "none"]
         app.launch()
         let row = app.staticTexts.byLabel("Seeded Leaf 1")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "seeded leaf never appeared")

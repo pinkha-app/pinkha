@@ -200,6 +200,7 @@ public struct ShelfView: View {
                 if !docs.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) { SelectionModeButton(selection: $selection) }
                 }
+                ToolbarItem(placement: .topBarTrailing) { CreationMenu() }
                 ToolbarItem(placement: .topBarTrailing) { shelfMenu }
             }
         }

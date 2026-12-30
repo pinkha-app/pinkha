@@ -74,24 +74,4 @@ final class SearchTabUITests: XCTestCase {
         closeSearchButton(app).tap()
         XCTAssertTrue(books.waitForExistence(timeout: 5))
     }
-
-    /// The detached bubble sits next to the create accessory. This is the
-    /// regression canary for that neighbourhood: `LeafView+Toolbar` hard-codes
-    /// offsets off `tabViewBottomAccessoryPlacement`, so a layout shift here
-    /// moves the leaf editor's toolbar too.
-    func testCreateBubbleSurvivesASearchRoundTrip() {
-        let app = XCUIApplication()
-        app.launchArguments += ["--ui-test-data"]
-        app.launch()
-
-        let fab = app.buttons["createLeafFAB"]
-        XCTAssertTrue(fab.waitForExistence(timeout: 8))
-
-        searchTab(app).tap()
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
-        closeSearchButton(app).tap()
-
-        XCTAssertTrue(fab.waitForExistence(timeout: 5))
-        XCTAssertTrue(fab.isHittable, "create bubble no longer tappable")
-    }
 }

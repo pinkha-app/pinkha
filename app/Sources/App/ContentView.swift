@@ -10,12 +10,11 @@ import BookFeature
 import LibraryFeature
 import ImportFeature
 
-// ── Root view: 4-tab layout ──────────────────────────────────────────────────
+// ── Root view ──────────────────────────────────────────────────
 
-/// Root view — four tabs: Leafs, Books, Inbox, Search. The create
-/// bubble lives in the TabView's bottom accessory so it docks alongside
-/// the auto-positioned search bubble at the same vertical level as the
-/// tab bar (iOS 26 multi-bubble layout, à la Photos / Music).
+/// Root view: Library, Recents, Books, Inbox and Search. Creating is each
+/// screen's own `+` (`CreationMenu`); what acts on the library as a whole is
+/// in Settings.
 struct ContentView: View {
     @State private var store = PinkhaStore()
     @State private var composer = Composer()
@@ -32,17 +31,6 @@ struct ContentView: View {
     /// value without spinning up its own brightness observer.
     @State private var ambientLight = AmbientLight()
     @Environment(AppSettings.self) private var settings
-    /// Live device color scheme (post AppSettings window override).
-    /// Used as the fallback when no leaf is forcing a scheme via
-    /// `readerMode.activeLeafColorScheme` — keeps the accessory bar
-    /// matched to the global appearance instead of hard-coding light.
-    @Environment(\.colorScheme) private var systemColorScheme
-
-    /// Tracks crossing of the swipe-up haptic threshold so we fire
-    /// the "ready to commit" tap exactly once per drag, not on every
-    /// pixel past the line.
-    @State private var swipeUpHapticFired = false
-
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -95,10 +83,6 @@ struct ContentView: View {
             // A new library, a new tree: nothing pushed in one library (a
             // leaf, a shelf) survives into the other, whose ids differ.
             .id(store.connectionID)
-            // iOS 26 tab-bar morphing : the tab bar collapses when the user
-            // scrolls down so the content gets more breathing room, and
-            // reappears on scroll-up.
-            .tabBarMinimizeBehavior(.onScrollDown)
             // What actually detaches Search into its own bubble. iOS 27
             // reserves that "prominent" treatment — UITabBarController.h:
             // "…a UISearchTab that could become prominent (when
@@ -194,13 +178,9 @@ struct ContentView: View {
                 guard store.isVaultMode, case .libraryVanished(let previous) = verdict else { return }
                 vanishedSince = previous
             }
-            // When a leaf is open with a Books-style theme override
-            // (e.g. dark "Tranquille" while the app is in light mode),
-            // mirror its effective `ColorScheme` onto the entire
-            // TabView so the bottom-accessory bar (CreateBubble) and
-            // the tab bar's own glass chrome render with matching
-            // icon colors. Nil = no leaf is forcing a scheme right
-            // now ; the tab bar follows the global appearance.
+            // A leaf whose theme forces a scheme (dark « Tranquille » in a
+            // light app) takes the tab bar's glass with it. Nil: no leaf
+            // forces one, and the bar follows the app.
             .preferredColorScheme(readerMode.activeLeafColorScheme)
             // Inject the Composer so deep navigation destinations
             // (ShelfView, LeafView) can flip the creation context
@@ -210,66 +190,16 @@ struct ContentView: View {
             .environment(tabManager)
             .environment(recents)
             .environment(cardPictures)
-            .onChange(of: store.loadGeneration, initial: true) { recents.reload(from: store.api) }
+            .modifier(RecentsUpkeep(
+                recents: recents, composer: composer, store: store, settings: settings, tabManager: tabManager))
             .environment(store)
             .environment(publishing)
             // What the menu bar acts on (`PinkhaCommands`).
             .focusedSceneValue(\.composer, composer)
+            .focusedSceneValue(\.showsRecentsTab, settings.showsRecentsTab)
             .focusedSceneValue(\.offersClassicLibraryTools, !store.isVaultMode)
             // Reservations an interrupted publish left without content.
             .task { publishing.sweepAbandonedReservations() }
-            .simultaneousGesture(swipeUpGesture)
-            // Create bubble : single glass accessory hosting the four primary
-            // entry points — new leaf, new book, new shelf and an
-            // overflow menu (trash + imports). Stays visible across all tabs
-            // so creation is always one tap away, à la Apple Music mini-player.
-            // Fades with the tab bar in reader mode (`ReaderChromeFade`) and,
-            // per PRO-60, is absent when the user is not at the library root. Toggleable in Settings →
-            // Create bubble.
-            //
-            // **Use the official `isEnabled:` overload, NOT a custom helper.**
-            // SwiftUI ships two overloads of `tabViewBottomAccessory` —
-            // one without `isEnabled` and one with — both at the same type
-            // signature. The `isEnabled` overload collapses the slot
-            // properly without rebuilding the TabView subtree. A previous
-            // custom `tabViewBottomAccessory(when:)` helper that swapped
-            // between `self.tabViewBottomAccessory{...}` and bare `self`
-            // landed in SwiftUI's `_ConditionalContent` which treats the
-            // branch swap as a view replacement — that tore down the
-            // inner NavigationStack mid-push and dropped the user back
-            // on the home view after every tap.
-            .tabViewBottomAccessory(isEnabled: shouldShowAccessory) {
-                CreateBubble(
-                    onNewLeaf: { composer.openNewLeaf() },
-                    onNewBook: { composer.openNewBook() },
-                    onNewShelf: { composer.openNewShelf() },
-                    onShowTrash: { composer.showingTrash = true },
-                    onShowBackup: { composer.showingBackup = true },
-                    onShowDuplicates: { composer.showingDuplicates = true },
-                    onDeleteAll: { composer.showingDeleteAllConfirm = true },
-                    hasItemsForDeleteAll: !store.items.isEmpty,
-                    onImportNotion: { composer.showingNotionImport = true },
-                    onImportBear: { composer.showingBearImport = true },
-                    onImportCraftTextBundle: { composer.showingCraftTextBundleImport = true },
-                    onImportCraftCombined: { composer.showingCraftCombinedImport = true },
-                    onShowAllLeaves: { openSwitcher() },
-                    showsClassicLibraryTools: !store.isVaultMode
-                )
-                // `.tabViewBottomAccessory` hosts its content in a
-                // UIKit-bridged container that doesn't pick up the
-                // TabView's outer `.preferredColorScheme` (preference
-                // values bubble UP the tree ; the hosting wrapper
-                // doesn't republish them downward into the closure).
-                //
-                // The reliable fix per Apple's docs is to write
-                // `\.colorScheme` directly into the environment of
-                // the accessory subtree — that overrides SwiftUI's
-                // `Color.primary` / `.secondary` resolution down here
-                // without depending on preference propagation.
-                .environment(\.colorScheme,
-                             readerMode.activeLeafColorScheme
-                                ?? systemColorScheme)
-            }
             .modifier(ContentSheets(composer: composer, store: store, settings: settings, tabManager: tabManager))
             .modifier(ContentAlerts(composer: composer, store: store))
             .onAppear {
@@ -428,20 +358,6 @@ struct ContentView: View {
         backend.vaultKey.map { "vault.\($0)" }
     }
 
-    /// Whether the CreateBubble should render in the current context.
-    /// Returns false when the user has the "Hide outside Library root"
-    /// setting on (default) AND is anywhere deeper than the library
-    /// home (inside a shelf / leaf / book). Always true when the user
-    /// has opted out.
-    private var shouldShowAccessory: Bool {
-        // The Mac has these buttons in its toolbar (`macCreationToolbar`).
-        guard UIDevice.current.userInterfaceIdiom != .mac else { return false }
-        // The group bar is there, and its `+`.
-        guard composer.selectedTab != .recents else { return false }
-        guard settings.hidesAccessoryOutsideLibraryRoot else { return true }
-        return composer.currentContext == .root
-    }
-
     // ── Root tabs ────────────────────────────────────────────────────────
 
     /// The five tabs. Extracted so the SwiftUI type-checker doesn't
@@ -460,21 +376,17 @@ struct ContentView: View {
             Tab("Library", systemImage: "books.vertical.fill",
                 value: Composer.TabKind.leaves) {
                 LibraryView(store: store)
-                    // Bumping `leavesHomeKey` from outside (the
-                    // switcher's ✓ when all tabs are closed)
-                    // force-recreates this view with fresh @State —
-                    // the only reliable way to pop a NavigationStack
-                    // whose path mutation didn't take (SwiftUI bug).
-                    .id(composer.leavesHomeKey)
                     .modifier(TabBarHiddenOnMac())
+            }
+            if settings.showsRecentsTab {
+                Tab("Recents", systemImage: "square.on.square", value: Composer.TabKind.recents) {
+                    RecentsView()
+                        .modifier(TabBarHiddenOnMac())
+                }
             }
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
                 BooksHomeView(store: store, openOnAppear: screenshotBookId)
-                    .modifier(TabBarHiddenOnMac())
-            }
-            Tab("Recents", systemImage: "square.on.square", value: Composer.TabKind.recents) {
-                RecentsView()
                     .modifier(TabBarHiddenOnMac())
             }
             Tab("Inbox",
@@ -490,86 +402,6 @@ struct ContentView: View {
         }
     }
 
-    // ── Swipe-up to open switcher ────────────────────────────────────────
-
-    /// Y-coordinate threshold (from the bottom of the screen) above
-    /// which a swipe starts being eligible for the "open switcher"
-    /// gesture. The tab bar + accessory sit in roughly the bottom
-    /// 130 pt on a typical iPhone.
-    private static let swipeUpStartBand: CGFloat = 140
-    /// Upward translation past this distance (pt) commits the open.
-    private static let swipeUpCommitDistance: CGFloat = 70
-    /// Vertical-to-horizontal ratio that disqualifies a swipe as
-    /// "mostly vertical". Smaller = stricter.
-    private static let swipeUpDirectionRatio: CGFloat = 1.4
-
-    /// Swipe-up from the tab bar opens the "All leaves" switcher
-    /// (Safari pattern : the bottom toolbar zone is the canonical
-    /// entry into the tab grid). `simultaneousGesture` lets it coexist
-    /// with tab taps (no movement = tab tap fires; movement = our
-    /// drag fires).
-    private var swipeUpGesture: some Gesture {
-        DragGesture(minimumDistance: 20, coordinateSpace: .global)
-            .onChanged(swipeUpProgress)
-            .onEnded(commitSwipeUpIfReady)
-    }
-
-    /// True if `value` is a candidate swipe-up : started near the
-    /// bottom of the screen, moving up, and the motion is dominantly
-    /// vertical. Doesn't require past-threshold — that's the commit.
-    private func isCandidateSwipeUp(_ value: DragGesture.Value) -> Bool {
-        // The cards are already what the switcher shows, and a finger near
-        // the bottom there scrolls them or carries one.
-        guard composer.selectedTab != .recents else { return false }
-        // A mouse drag is no swipe; the Mac opens the switcher from its menu.
-        guard UIDevice.current.userInterfaceIdiom != .mac else { return false }
-        // `UIScreen.main` is deprecated since iOS 16 — read the active
-        // window scene's screen instead. Falls back to 0 (gesture never
-        // qualifies) if no scene is foreground, which is the safer
-        // default than acting on a guessed height.
-        let screenH = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })?
-            .screen.bounds.height ?? 0
-        let startedNearBottom = value.startLocation.y > screenH - Self.swipeUpStartBand
-        let upward = value.translation.height < 0
-        let mostlyVertical = abs(value.translation.height)
-            > abs(value.translation.width) * Self.swipeUpDirectionRatio
-        return startedNearBottom && upward && mostlyVertical
-    }
-
-    /// Tracks the in-flight drag — fires a single anticipation haptic
-    /// when the user crosses the commit threshold so they feel "yes,
-    /// release here will open the switcher" before they let go.
-    private func swipeUpProgress(_ value: DragGesture.Value) {
-        guard isCandidateSwipeUp(value) else {
-            swipeUpHapticFired = false
-            return
-        }
-        let crossed = value.translation.height < -Self.swipeUpCommitDistance
-        if crossed && !swipeUpHapticFired {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            swipeUpHapticFired = true
-        }
-    }
-
-    /// On release, commit the open if the swipe was a candidate and
-    /// crossed the threshold. Resets the haptic flag either way.
-    private func commitSwipeUpIfReady(_ value: DragGesture.Value) {
-        defer { swipeUpHapticFired = false }
-        guard isCandidateSwipeUp(value) else { return }
-        if value.translation.height < -Self.swipeUpCommitDistance {
-            openSwitcher()
-        }
-    }
-
-    /// Centralised "open the switcher" path. Card thumbnails come from
-    /// `LeafSnapshotHook`'s `viewWillDisappear` capture, not from
-    /// a live grab — re-opening a doc just shows its top, which is
-    /// what the user prefers over a half-restored scroll mid-page.
-    private func openSwitcher() {
-        composer.showingAllLeaves = true
-    }
 }
 
 // ── Wide screens ─────────────────────────────────────────────────────────────
@@ -577,7 +409,7 @@ struct ContentView: View {
 /// The tab bar becomes a sidebar on an iPad and on the Mac, and folds back
 /// into a tab bar when an iPad window narrows. The iPhone keeps its tab bar
 /// exactly as it was: the style is not even applied there, so its detached
-/// search bubble and bottom accessory cannot change.
+/// search bubble cannot change.
 ///
 /// The idiom never changes while the app runs, so the branch below is taken
 /// once and never swapped — swapping it would rebuild the whole tab tree.
@@ -619,11 +451,10 @@ private struct TabBarHiddenOnMac: ViewModifier {
 
 // ── Sheet stack ──────────────────────────────────────────────────────────────
 
-/// Bundles every modal presentation (create-doc sheet, trash, full-screen
-/// switcher, import sheets) into one modifier. Extracted from `body` for the
+/// Bundles every modal presentation (create-doc sheet, trash, import sheets) into one modifier. Extracted from `body` for the
 /// same reason as `ContentAlerts` — without it the SwiftUI type checker hits
 /// the "unable to type-check in reasonable time" wall when chained on top of
-/// the alerts and the tab bar accessory.
+/// the alerts.
 private struct ContentSheets: ViewModifier {
     @Bindable var composer: Composer
     @Bindable var store: PinkhaStore
@@ -636,51 +467,20 @@ private struct ContentSheets: ViewModifier {
             // From the Library's gear and from ⌘, in any section. The store
             // is injected explicitly, as for Backup below.
             .sheet(isPresented: $composer.showingSettings) {
-                SettingsView(renderingSheet: AnyView(DefaultRenderingSheet().environment(store)))
+                SettingsView(
+                    renderingSheet: AnyView(DefaultRenderingSheet().environment(store)),
+                    toolScreen: { AnyView(toolScreen($0)) })
                     .environment(store)
             }
-            .sheet(isPresented: $composer.showingTrash) {
-                TrashView().environment(store)
-            }
-            .sheet(isPresented: $composer.showingBackup) {
-                // A vault has its own snapshots, restore and export
-                // (PHASE-2-VAULT-APP § 6.3); Rust refuses the classic ones there.
-                if store.isVaultMode {
-                    VaultBackupView().environment(store)
-                } else {
-                    BackupView().environment(store)
-                }
-            }
-            // Explicit `.environment(store)`, as for Backup: an iOS 26 sheet
-            // doesn't reliably inherit the presenter's environment.
-            .sheet(isPresented: $composer.showingDuplicates) {
-                DuplicatesView().environment(store)
-            }
-            .fullScreenCover(isPresented: $composer.showingAllLeaves) {
-                AllLeavesSwitcher(store: store) { leafId in
-                    composer.showingAllLeaves = false
-                    composer.pendingOpenLeaf = leafId
-                }
-                .environment(settings)
-                .environment(tabManager)
-                // The switcher's `+` bottom-bar action needs `composer`
-                // to trigger the create-doc sheet. `fullScreenCover`
-                // doesn't always propagate env objects to its content
-                // root in iOS 26 — explicit injection is required.
-                .environment(composer)
-            }
-            .sheet(isPresented: $composer.showingNotionImport) {
-                NotionImportView(api: store.api) { store.load() }
-            }
-            .sheet(isPresented: $composer.showingBearImport) {
-                BearImportView(api: store.api) { store.load() }
-            }
-            .sheet(isPresented: $composer.showingCraftTextBundleImport) {
-                CraftTextBundleImportView(api: store.api) { store.load() }
-            }
-            .sheet(isPresented: $composer.showingCraftCombinedImport) {
-                CraftCombinedImportView(api: store.api) { store.load() }
-            }
+            // From the Mac's menus; Settings opens the same screens itself, a
+            // sheet being unable to come up under another.
+            .sheet(isPresented: $composer.showingTrash) { toolScreen(.trash) }
+            .sheet(isPresented: $composer.showingBackup) { toolScreen(.backup) }
+            .sheet(isPresented: $composer.showingDuplicates) { toolScreen(.duplicates) }
+            .sheet(isPresented: $composer.showingNotionImport) { toolScreen(.notion) }
+            .sheet(isPresented: $composer.showingBearImport) { toolScreen(.bear) }
+            .sheet(isPresented: $composer.showingCraftTextBundleImport) { toolScreen(.craftTextBundle) }
+            .sheet(isPresented: $composer.showingCraftCombinedImport) { toolScreen(.craftCombined) }
             // Belt-and-braces refresh : the import sheets each call
             // store.load() when the user taps Done, but they can also be
             // dismissed by a swipe-down or Cancel — paths where the
@@ -699,6 +499,28 @@ private struct ContentSheets: ViewModifier {
             .onChange(of: composer.showingCraftCombinedImport) { _, isShowing in
                 if !isShowing { store.load() }
             }
+    }
+
+    /// The store is injected explicitly: an iOS 26 sheet does not reliably
+    /// inherit the environment of the view that presents it.
+    @ViewBuilder
+    private func toolScreen(_ tool: LibraryTool) -> some View {
+        switch tool {
+        case .trash: TrashView().environment(store)
+        case .backup:
+            // A vault has its own snapshots, restore and export
+            // (PHASE-2-VAULT-APP § 6.3); Rust refuses the classic ones there.
+            if store.isVaultMode {
+                VaultBackupView().environment(store)
+            } else {
+                BackupView().environment(store)
+            }
+        case .duplicates: DuplicatesView().environment(store)
+        case .notion: NotionImportView(api: store.api) { store.load() }
+        case .bear: BearImportView(api: store.api) { store.load() }
+        case .craftTextBundle: CraftTextBundleImportView(api: store.api) { store.load() }
+        case .craftCombined: CraftCombinedImportView(api: store.api) { store.load() }
+        }
     }
 
     /// The create-doc sheet body. The closures live inside the modifier so
@@ -784,10 +606,68 @@ private struct ContentSheets: ViewModifier {
     }
 }
 
+// ── Recents ──────────────────────────────────────────────────────────────────
+
+/// Keeps the cards true to the library and to the reader's settings: read
+/// again with each load, closed when their time has come, and their leaves
+/// locked as they go.
+private struct RecentsUpkeep: ViewModifier {
+    let recents: RecentsModel
+    let composer: Composer
+    let store: PinkhaStore
+    let settings: AppSettings
+    let tabManager: TabManager
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Short enough for a delay of a few seconds, which the wheel allows.
+    private static let interval: Duration = .seconds(5)
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: store.loadGeneration, initial: true) {
+                recents.reload(from: store.api)
+                expire()
+            }
+            .onChange(of: settings.recentsClosing) { expire() }
+            .task(id: ticks) {
+                while ticks, !Task.isCancelled {
+                    expire()
+                    try? await Task.sleep(for: Self.interval)
+                }
+            }
+            .onAppear { recents.onLeavesClosed = closeEditors }
+            .onChange(of: settings.showsRecentsTab) { _, isShown in
+                if !isShown, composer.selectedTab == .recents { composer.selectedTab = .leaves }
+            }
+    }
+
+    private var ticks: Bool { scenePhase == .active && settings.recentsClosing.mode != .never }
+
+    private var openLeaf: String? {
+        if case .leaf(let id) = composer.currentContext { id } else { nil }
+    }
+
+    private func expire() {
+        guard let rule = settings.recentsClosing.rule() else { return }
+        recents.expire(rule, reading: openLeaf)
+    }
+
+    /// A leaf stays open as long as it has a card, and « Lock a leaf when
+    /// leaving it » waits until then.
+    private func closeEditors(of closed: Set<String>) {
+        let locking = settings.locksLeafOnLeaving && settings.showsRecentsTab
+        Task { @MainActor in
+            for leaf in closed where leaf != openLeaf {
+                tabManager.cardClosed(leafId: leaf, locking: locking, api: store.api)
+                await Task.yield()
+            }
+        }
+    }
+}
+
 // ── Alert stack ──────────────────────────────────────────────────────────────
 
-/// Bundles the three top-level alerts (new shelf, delete-all step 1,
-/// delete-all step 2) into a single modifier so the SwiftUI type-checker
+/// Bundles the top-level alerts (new shelf, delete all) into a single modifier so the SwiftUI type-checker
 /// can chew through `body` — inlining the alerts on top of every `.sheet`
 /// / `.fullScreenCover` already stacked there blew the "unable to
 /// type-check in reasonable time" budget.
@@ -808,28 +688,7 @@ private struct ContentAlerts: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) { composer.newShelfName = "" }
             }
-            .alert("Delete all \(store.items.count) leaves?",
-                   isPresented: $composer.showingDeleteAllConfirm) {
-                Button("Delete All", role: .destructive) {
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(300))
-                        composer.showingDeleteAllConfirm2 = true
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This will remove all your leaves.")
-            }
-            .alert("Are you sure?", isPresented: $composer.showingDeleteAllConfirm2) {
-                Button("Yes, delete everything", role: .destructive) {
-                    store.deleteAll()
-                    store.deleteAllBooks()
-                    store.deleteAllShelves()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This cannot be undone.")
-            }
+            .deleteAllConfirmation(isPresented: $composer.showingDeleteAllConfirm, store: store)
     }
 }
 
@@ -839,7 +698,7 @@ private struct ContentAlerts: ViewModifier {
 /// Single root preview that mirrors `PinkhaApp.body` — wraps the
 /// whole app so the Xcode Canvas can iterate on it without a full
 /// build/install round-trip. Leaf that the iOS 26 `TabView` chrome
-/// (tab bar + bottom accessory) and any layout that depends on it
+/// (tab bar) and any layout that depends on it
 /// still need a simulator/device to render properly; the Canvas is
 /// best for in-view edits (typography, spacing inside content, etc.).
 #Preview {
