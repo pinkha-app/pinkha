@@ -22,6 +22,8 @@ public struct BookView: View {
     @Environment(Composer.self) private var composer
     @Environment(PinkhaStore.self) private var store
     @State private var searchVisible = false
+    @State private var showPropertiesSheet = false
+    @State private var showDateGroupingSheet = false
     @State private var isOnScreen = false
 
     public init(bookId: String, api: PinkhaApi, onDisappear: (() -> Void)? = nil) {
@@ -85,6 +87,19 @@ public struct BookView: View {
                     vm.toggleLock()
                 }
             }
+            ToolbarItem(placement: .primaryAction) {
+                BookOptionsMenu(vm: vm,
+                                onShowProperties: { showPropertiesSheet = true },
+                                onShowDateGrouping: { showDateGroupingSheet = true })
+            }
+        }
+        .sheet(isPresented: $showPropertiesSheet) {
+            BookPropertiesSheet(vm: vm)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showDateGroupingSheet) {
+            BookDateGroupingSheet(vm: vm)
+                .presentationDetents([.medium, .large])
         }
         .onAppear {
             isOnScreen = true

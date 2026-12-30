@@ -4165,6 +4165,50 @@
         }
       }
     },
+    "Properties…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Propriétés…"
+          }
+        }
+      }
+    },
+    "Group by date": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grouper par date"
+          }
+        }
+      }
+    },
+    "Group by date…": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grouper par date…"
+          }
+        }
+      }
+    },
+    "Book options": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options du livre"
+          }
+        }
+      }
+    },
     "Publish date": {
       "extractionState": "stale",
       "localizations": {
