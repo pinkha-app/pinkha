@@ -469,14 +469,15 @@ private struct ContentSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $composer.showingCreateLeaf) { createDocSheet }
-            // From the Library's gear and from ⌘, in any section. The store
-            // is injected explicitly, as for Backup below.
+            .sheet(isPresented: $composer.showingCreateLeaf) { createDocSheet.environment(settings) }
+            // From the Library's gear and from ⌘, in any section. What it
+            // reads is injected explicitly, as for Backup below.
             .sheet(isPresented: $composer.showingSettings) {
                 SettingsView(
                     renderingSheet: AnyView(DefaultRenderingSheet().environment(store)),
                     toolScreen: { AnyView(toolScreen($0)) })
                     .environment(store)
+                    .environment(settings)
             }
             // From the Mac's menus; Settings opens the same screens itself, a
             // sheet being unable to come up under another.
@@ -507,10 +508,15 @@ private struct ContentSheets: ViewModifier {
             }
     }
 
-    /// The store is injected explicitly: an iOS 26 sheet does not reliably
-    /// inherit the environment of the view that presents it.
-    @ViewBuilder
+    /// Store and settings are injected explicitly: an iOS 26 sheet does not
+    /// reliably inherit the environment of the view that presents it, and a
+    /// view that reads a missing one stops the app (⌘, on the Mac did).
     private func toolScreen(_ tool: LibraryTool) -> some View {
+        toolContent(tool).environment(settings)
+    }
+
+    @ViewBuilder
+    private func toolContent(_ tool: LibraryTool) -> some View {
         switch tool {
         case .trash: TrashView().environment(store)
         case .backup:
