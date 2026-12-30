@@ -243,7 +243,7 @@ app/Sources/
 │   ├── PinkhaApp.swift              @main — bootstrap @Observable Composer/AppSettings/TabManager/PinkhaStore
 │   ├── AppDelegate.swift            @UIApplicationDelegateAdaptor, drainage Quick Actions
 │   ├── ContentView.swift            TabView 5 onglets : Library | Books | Recents | Inbox | Search ; orchestre les sheets et alertes globales
-│   ├── SplashView.swift             écran d'ouverture (fade-in du logo)
+│   ├── SplashView.swift             écran d'ouverture (le pot 3D sort du noir)
 │   └── Composer+QuickActions.swift  extension qui lit AppDelegate.pendingShortcutType (app-side car AppDelegate ne peut pas vivre en package)
 ├── Assets.xcassets
 ├── Info.plist + InfoPlist.xcstrings
@@ -526,6 +526,14 @@ qu'il sait dessiner hors écran sur le Mac.
 de l'app pour en tirer un PNG transparent, une icône candidate comparée à
 l'actuelle, ou huit vues. Il n'écrit **jamais** dans `app/Pinkha.icon` : l'icône
 part chez les testeurs, la changer est une décision de l'auteur.
+
+**L'écran d'ouverture sort le pot du noir** (#664) : un rayon en fait le tour de
+gauche à droite (`PotDawn`, une fonction pure), et la lumière habituelle reste
+derrière lui. Le noir cache le temps de fabrication du pot ; pas prêt en 1,2 s,
+ou avec Réduire les animations, c'est une image fixe (`LaunchPot`, tirée par
+`render-clay-pot.sh still`) qui apparaît. L'écran est noir **aussi en mode
+clair**, comme le `UILaunchScreen` qui le précède (`LaunchNight`) : sinon un
+éclair blanc. `render-clay-pot.sh dawn` dessine l'animation en douze images.
 
 ### Polices du lecteur
 

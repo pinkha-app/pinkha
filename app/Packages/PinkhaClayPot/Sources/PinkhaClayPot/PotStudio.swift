@@ -11,6 +11,8 @@ final class PotStudio {
     struct Pose: Equatable, Sendable {
         var orientation = PotMotion.home
         var zoom: Float = 1
+        /// How far `PotDawn` is: 1 is the pot in full light.
+        var dawn: Float = 1
         /// Width of the picture divided by its height.
         var aspect: Float = 1
     }
@@ -18,27 +20,33 @@ final class PotStudio {
     private let renderer: RealityRenderer
     private let pot: ModelEntity
     private let camera = PerspectiveCamera()
+    private let sun = PotStudio.window()
+    private let ray = DirectionalLight()
 
     static let fieldOfView: Float = 24
     static let distance: Float = 6.2
 
     init(textureSide: Int) async throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw PotError.noGPU }
-        let (mesh, clay) = try await Task.detached(priority: .userInitiated) {
+        let (mesh, clay, surroundings) = try await Task.detached(priority: .userInitiated) {
             let profile = PotProfile()
             return (PotMesh(profile: profile),
-                    try PotClay.bake(profile: profile, side: textureSide, device: device))
+                    try PotClay.bake(profile: profile, side: textureSide, device: device),
+                    try PotLight.surroundings())
         }.value
         try Task.checkCancellation()
         pot = ModelEntity(mesh: try mesh.resource(), materials: [try await clay.material()])
 
         renderer = try RealityRenderer()
         renderer.entities.append(pot)
-        renderer.entities.append(Self.window())
+        renderer.entities.append(sun)
+        ray.light.color = .init(red: 1, green: 0.90, blue: 0.76, alpha: 1)
+        ray.isEnabled = false
+        renderer.entities.append(ray)
         renderer.entities.append(camera)
         renderer.activeCamera = camera
         renderer.lighting.resource = try await EnvironmentResource(
-            equirectangular: try PotLight.surroundings())
+            equirectangular: surroundings)
         renderer.lighting.intensityExponent = PotLight.exposure
         renderer.cameraSettings.colorBackground = .color(CGColor(red: 0, green: 0, blue: 0, alpha: 0))
         renderer.cameraSettings.antialiasing = .multisample4X
@@ -51,6 +59,7 @@ final class PotStudio {
     func draw(_ pose: Pose, into texture: MTLTexture,
               whenDone: @escaping @Sendable () -> Void) throws {
         pot.orientation = pose.orientation
+        light(PotDawn(at: pose.dawn))
         // The field of view is vertical: on a tall screen the width decides.
         let half = tan(Self.fieldOfView / 2 * .pi / 180) / min(pose.aspect, 1) / pose.zoom
         camera.camera.fieldOfViewInDegrees = atan(half) * 2 * 180 / .pi
@@ -59,6 +68,14 @@ final class PotStudio {
         let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
         try renderer.updateAndRender(deltaTime: 0, cameraOutput: output,
                                      onComplete: { _ in whenDone() })
+    }
+
+    private func light(_ dawn: PotDawn) {
+        ray.isEnabled = dawn.ray > 0
+        ray.light.intensity = PotLight.ray * dawn.ray
+        ray.look(at: .zero, from: dawn.rayDirection * 6, relativeTo: nil)
+        sun.light.intensity = PotLight.sun * dawn.room
+        renderer.lighting.intensityExponent = PotLight.exposure + log2(max(dawn.room, 1e-5))
     }
 
     /// The low sun of the icon, from the upper left. It alone casts shadows:
@@ -75,6 +92,7 @@ final class PotStudio {
 
 enum PotLight {
     static let sun: Float = 2150
+    static let ray: Float = 5200
     static let exposure: Float = -0.45
 
     private struct Lamp {

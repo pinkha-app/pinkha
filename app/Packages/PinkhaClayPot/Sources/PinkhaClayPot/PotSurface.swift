@@ -26,6 +26,16 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
     private var imagesDue = 0
     private var panAnchor = CGPoint.zero
 
+    private struct Dawn {
+        /// Nil while the pot waits in the dark.
+        var share: Float?
+        let whenItBegins: () -> Void
+        let whenLit: () -> Void
+    }
+    private var dawn: Dawn?
+    /// The first images are drawn before every texture is ready.
+    private static let imagesInTheDark = 5
+
     override class var layerClass: AnyClass { CAMetalLayer.self }
     private var metalLayer: CAMetalLayer? { layer as? CAMetalLayer }
 
@@ -47,6 +57,12 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
 
     func present(_ studio: PotStudio) {
         self.studio = studio
+        askForImage()
+    }
+
+    /// Keeps the pot in the dark until it can be drawn whole, then lights it.
+    func waitForDawn(whenItBegins: @escaping () -> Void, whenLit: @escaping () -> Void) {
+        dawn = Dawn(whenItBegins: whenItBegins, whenLit: whenLit)
         askForImage()
     }
 
@@ -77,7 +93,7 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func refresh() {
-        let needed = isShown && window != nil && studio != nil && (motion.isMoving || imagesDue > 0)
+        let needed = isShown && window != nil && studio != nil && (motion.isMoving || dawn != nil || imagesDue > 0)
         guard needed != isDrawing else { return }
         if needed {
             let clock = CADisplayLink(target: Tick(self), selector: #selector(Tick.fire))
@@ -102,8 +118,26 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
 
     private func advance(by seconds: CFTimeInterval) {
         motion.advance(by: Float(min(seconds, 0.1)))
+        advanceDawn(by: Float(min(seconds, 0.05)))
         draw()
         refresh()
+    }
+
+    private func advanceDawn(by seconds: Float) {
+        guard let dawn else { return }
+        guard let share = dawn.share else {
+            guard drawnImages >= Self.imagesInTheDark else { return }
+            self.dawn?.share = 0
+            return dawn.whenItBegins()
+        }
+        let next = share + seconds / PotDawn.duration
+        guard next >= 1 else {
+            self.dawn?.share = next
+            return
+        }
+        self.dawn = nil
+        imagesDue = 2
+        dawn.whenLit()
     }
 
     private func draw() {
@@ -111,6 +145,7 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
               metalLayer.drawableSize.width > 1, metalLayer.drawableSize.height > 1,
               let drawable = metalLayer.nextDrawable() else { return }
         let pose = PotStudio.Pose(orientation: motion.orientation, zoom: motion.zoom,
+                                  dawn: dawn.map { $0.share ?? 0 } ?? 1,
                                   aspect: Float(metalLayer.drawableSize.width / metalLayer.drawableSize.height))
         imagesInFlight += 1
         let finished = DrawableBox(drawable: drawable)

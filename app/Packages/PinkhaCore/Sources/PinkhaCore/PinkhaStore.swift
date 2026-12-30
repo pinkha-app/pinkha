@@ -131,7 +131,7 @@ public final class PinkhaStore {
         loadGeneration &+= 1
     }
 
-    private static var isEphemeralRun: Bool {
+    public static var isEphemeralRun: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--ui-test-data") || args.contains("--ui-test-clean")
             || args.contains("--store-screenshots") || args.contains("--ui-test-books")
