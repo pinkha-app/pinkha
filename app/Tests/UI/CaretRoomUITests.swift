@@ -15,7 +15,7 @@ final class CaretRoomUITests: XCTestCase {
         let row = app.staticTexts.byLabel("Long Leaf")
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         row.tap()
-        XCTAssertTrue(app.buttons["Add block"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["leaf-arrow.uturn.backward"].waitForExistence(timeout: 10))
         app.swipeUp()
 
         for height in [0.74, 0.62] {

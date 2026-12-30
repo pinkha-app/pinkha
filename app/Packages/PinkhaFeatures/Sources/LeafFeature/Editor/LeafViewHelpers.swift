@@ -49,7 +49,7 @@ public struct AddBlockButton: View {
 // A single glass capsule background for both icons — same as the lock/reorder pill
 // in the nav bar: one glass capsule, each icon independently tappable.
 
-/// Glass capsule pill with undo and redo buttons. Shown at the bottom-left when the keyboard is hidden.
+/// Glass capsule pill with undo and redo buttons. Shown at the bottom right when the keyboard is hidden.
 public struct UndoRedoPill: View {
     let canUndo: Bool
     let canRedo: Bool
@@ -58,15 +58,17 @@ public struct UndoRedoPill: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            iconButton(icon: "arrow.uturn.backward", enabled: canUndo, action: onUndo)
-            iconButton(icon: "arrow.uturn.forward",  enabled: canRedo, action: onRedo)
+            iconButton("Undo", icon: "arrow.uturn.backward", enabled: canUndo, action: onUndo)
+            iconButton("Redo", icon: "arrow.uturn.forward", enabled: canRedo, action: onRedo)
         }
         .glassEffect(.regular.interactive(), in: .capsule)
         .sensoryFeedback(.impact(flexibility: .soft), trigger: canUndo)
         .sensoryFeedback(.impact(flexibility: .soft), trigger: canRedo)
     }
 
-    private func iconButton(icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func iconButton(
+        _ name: LocalizedStringKey, icon: String, enabled: Bool, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.pinkha(.body).weight(.semibold))
@@ -76,6 +78,8 @@ public struct UndoRedoPill: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+        .accessibilityLabel(name)
+        .accessibilityIdentifier("leaf-\(icon)")
     }
 }
 

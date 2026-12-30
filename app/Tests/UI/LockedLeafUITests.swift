@@ -108,7 +108,7 @@ final class LockedLeafUITests: XCTestCase {
         exitFullText(app).tap()
         XCTAssertTrue(lock(app).waitForExistence(timeout: 4), "leaving full text did not unlock")
         XCTAssertFalse(exitFullText(app).waitForExistence(timeout: 1.5), "full text came back by itself")
-        XCTAssertTrue(app.buttons["Add block"].waitForExistence(timeout: 4), "unlocking did not bring the editor back")
+        XCTAssertTrue(app.buttons["leaf-arrow.uturn.backward"].waitForExistence(timeout: 4), "unlocking did not bring the editor back")
         keep("unlocked")
     }
 

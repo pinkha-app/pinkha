@@ -201,7 +201,7 @@ PinkhaClayPot               le pot de l'icône en 3D (aucune dépendance Pinkha 
 ```
 PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← {LibraryFeature, SearchFeature, ImportFeature} ; LeafFeature ← RecentsFeature
   ├─ LeafFeature            éditeur de leaf
-  │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, ExpandingBlockFAB
+  │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, LeafReadingLock
   │   ├─ Blocks/BlockRows, BlockRowsExtra, EmbedRowView, EmbedMetadata
   │   ├─ Sheets/BindLeafToBookSheet, LeafPublishDateSheet
   │   ├─ Paging/OpenedLeaf (seule porte d'entrée), LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
@@ -429,7 +429,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 
 **Undo / redo unifié** :
 - `UndoManager` natif, `levelsOfUndo = 1000` (aligné sur la capacité du back Rust).
-- 2 UI synchronisées : pill glass en bas-gauche (clavier fermé) + boutons dans la toolbar clavier (clavier ouvert).
+- 2 UI synchronisées : pill glass en bas à droite (clavier fermé) + boutons dans la toolbar clavier (clavier ouvert).
 - `canUndoProvider`/`canRedoProvider` = closures live qui lisent `vm.canUndo`/`vm.canRedo` → toujours frais à chaque `updateUIView` / `textViewDidChange` / `didChangeSelection`.
 - `vm.canUndo = undoMgr.canUndo || !blockBurstAnchor.isEmpty` — le bouton s'allume aussi quand un burst de typing est pending.
 - Toutes les ops VM enregistrent leur inverse : add/delete/move block, toggle todo, change icon, convert content, save title, save cover, frappe.
@@ -2030,7 +2030,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Menu `/` : change le type du bloc, filtré à la frappe (français et anglais, sans accents)
   - Enter → nouveau bloc, Shift+Enter / Return toolbar → saut de ligne dans le bloc, drag & drop, swipe-to-delete, dismiss clavier par swipe
   - Focus automatique sur le bloc créé OU réinséré via undo
-  - Undo/redo unifié (1000 niveaux) : pill bas-gauche + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
+  - Undo/redo unifié (1000 niveaux) : pill en bas à droite + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
   - Perf : persist SQLite différé au flush burst, cache spans par bloc, cache état boutons undo
 - **CI** : GitHub Actions `cargo test` sur push/PR vers app-store/beta-test/dev (`macos-15`). Swift job suspendu en attendant Xcode 26 sur les runners
 - **Architecture modulaire Swift** : 7 packages SwiftPM (12 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).

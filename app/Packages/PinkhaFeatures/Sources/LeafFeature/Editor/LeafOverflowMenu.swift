@@ -9,7 +9,7 @@ import PinkhaCore
 //   no onPresent/onDismiss callback in the iOS 26 swiftinterface).
 // • We need that lifecycle because iOS 26 dims any menu popover that
 //   opens over visible `.glassEffect()` surfaces — confirmed by bisect
-//   on 2026-06-26. Our floating overlays (FAB + UndoRedoPill) are glass
+//   on 2026-06-26. Our floating overlays (UndoRedoPill) are glass
 //   and trigger the dim. We hide them while the popover is on screen,
 //   restore once it's gone. Apple Notes uses the same UIKit-menu path
 //   (cf. class-dump of `ICNoteEditorActionMenu` from iOS 26.5 MobileNotes).

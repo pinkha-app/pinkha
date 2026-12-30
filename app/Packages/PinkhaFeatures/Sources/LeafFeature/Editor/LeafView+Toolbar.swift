@@ -156,7 +156,7 @@ public extension LeafView {
         // Combined with `.menuActionTriggered` for dismiss-on-select
         // and an 8 s fallback timer for tap-outside dismissal, we
         // flip `isOverflowMenuOpen` precisely enough to hide the
-        // FAB + UndoRedoPill while the popover is on screen — making
+        // UndoRedoPill while the popover is on screen — making
         // the menu render bright.
         // A published leaf says so, quietly: a secondary globe that opens
         // the Publish sheet.
@@ -443,19 +443,6 @@ public extension LeafView {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                    } else {
-                        // Ancestor — tap pops the NavStack to it.
-                        Button {
-                            NotificationCenter.default.post(
-                                name: Composer.popToDocNotification,
-                                object: nil,
-                                userInfo: ["leafId": meta.id])
-                        } label: {
-                            titleText
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .buttonStyle(.plain)
                     }
                     .buttonStyle(.plain)
                     Image(systemName: "chevron.right")
@@ -479,10 +466,15 @@ public extension LeafView {
                     Text(vm.title)
                 }
             }
-            .padding(.horizontal, 16)
+            .font(.pinkha(.subheadline).weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(.primary)
             .frame(minHeight: 36)
             .contentShape(Rectangle().inset(by: -12))
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Goes back to the top of the leaf")
+        .accessibilityIdentifier("leaf-bar-title")
     }
 
     private var floatingButtonTransition: AnyTransition {
@@ -491,9 +483,9 @@ public extension LeafView {
 
     @ViewBuilder
     var overlayButtons: some View {
-        // Reader mode hides every chrome surface — the floating block
-        // FAB and the undo/redo pill are interactive controls, so they
-        // belong in the "hidden" set. Re-enter via the multi-finger
+        // Reader mode hides every chrome surface — the undo/redo
+        // pill is an interactive control, so it
+        // belongs in the "hidden" set. Re-enter via the multi-finger
         // long-press or the root-level eyeglasses.slash button.
         //
         // **`!isOverflowMenuOpen` guard (PRO-61 workaround)** : iOS 26
@@ -501,9 +493,9 @@ public extension LeafView {
         // visible underneath them — the "glass-on-glass" stacking the
         // system avoids defensively. Wrapping the overlays in a
         // `GlassEffectContainer` didn't fix it (verified by bisect on
-        // 2026-06-26). The cleanest workaround is to hide the FAB +
+        // 2026-06-26). The cleanest workaround is to hide the
         // UndoRedoPill while the overflow popover is on screen, which
-        // is exactly when the dim would happen. The overlays restore
+        // is exactly when the dim would happen. The pill comes back
         // immediately on dismissal — short-lived flicker is invisible.
         if isSelecting && !readerMode.isActive {
             BlockSelectionBar(selectedCount: selectedBlocks.count,
@@ -514,29 +506,15 @@ public extension LeafView {
                 .opacity(draggedBlock == nil ? 1 : 0)
                 .allowsHitTesting(draggedBlock == nil)
                 .frame(maxWidth: .infinity)
-                .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
+                .padding(.bottom, 8)
                 .transition(.opacity)
         }
         if !readerMode.isActive && !isOverflowMenuOpen {
             if !vm.locked && editMode == .inactive && !keyboardVisible {
-                ExpandingBlockFAB(
-                    isExpanded: $blockFABExpanded,
-                    onSelect: { type in insertBlock(type) },
-                    onOpenFullPicker: { showingBlockPicker = true }
-                )
-                .padding(.trailing, 24)
-                .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                .transition(floatingButtonTransition)
-            }
-            // UndoRedoPill steps aside while the right FAB is morphed
-            // into its expanded capsule, so the two floating chunks
-            // don't visually fight for space.
-            if !vm.locked && editMode == .inactive && !keyboardVisible && !blockFABExpanded {
                 UndoRedoPill(canUndo: vm.canUndo, canRedo: vm.canRedo,
                              onUndo: { vm.undo() }, onRedo: { vm.redo() })
-                    .padding(.leading, 24)
-                    .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, 24)
+                    .padding(.bottom, 8)
                     .transition(floatingButtonTransition)
             }
         }
