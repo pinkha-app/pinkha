@@ -180,10 +180,16 @@ public extension LeafViewModel {
     /// too, not only on disk.
     func saveLocked(_ newLocked: Bool) {
         guard locked != newLocked else { return }
+        if isLockedByReading {
+            unlockAfterReading()
+            staysOpen = !locked
+            return
+        }
         let oldLocked = locked
         do {
             try api.updateLeafLocked(id: leafId, locked: newLocked)
             locked = newLocked
+            staysOpen = !newLocked
             undoMgr.registerUndo(withTarget: self) { vm in vm.saveLocked(oldLocked) }
         } catch { report(error) }
     }
@@ -193,10 +199,10 @@ public extension LeafViewModel {
     ///
     /// What was typed is written first, and the lock waits if it could not
     /// be: a refused save must be met by an editor the user can still act
-    /// in. A leaf already locked is not written again. Not an undo step —
+    /// in. A leaf its reader locked is not written again. Not an undo step —
     /// nobody did it, and ↩︎ should bring back the last edit, not the lock.
     func lockOnLeaving() {
-        guard !locked else { return }
+        guard !locked || isLockedByReading else { return }
         flushAllBursts()
         saveTitle()
         guard conflict == nil, errorMessage == nil else { return }

@@ -245,6 +245,8 @@ public struct LeafView: View {
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
+        .modifier(LockWhileReadingModifier(
+            vm: vm, glimpse: glimpse, isBusy: isSelecting || isOverflowMenuOpen || keyboardVisible))
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { pageStart = $0 }
         .environment(\.leafPaper, leafPaper)
         .sheet(item: $editedFormula) { FormulaSheet(edit: $0) }

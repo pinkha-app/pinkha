@@ -20,6 +20,12 @@ public final class LeafViewModel {
     /// Read-only lock. Mirrors `Leaf.locked` from Rust. Imports default
     /// to `true`; the toolbar toggles via `saveLocked(_:)`.
     var locked: Bool = false
+    /// `locked` because the leaf was being read, not because its reader asked
+    /// (« Lock a leaf while reading it »).
+    var isLockedByReading = false
+    /// The reader opened the lock themselves: reading does not close it again
+    /// until something has been written, or the leaf left.
+    var staysOpen = false
     /// Per-leaf accent color name (e.g. `"red"`). `nil` falls back
     /// to the global accent from `AppSettings`. Mirrors
     /// `Leaf.accent_color` from Rust; sync via `saveAccentColor`.
