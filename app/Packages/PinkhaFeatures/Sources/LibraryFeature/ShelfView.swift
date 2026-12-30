@@ -620,7 +620,7 @@ public struct ShelvesSectionView: View {
                 // Value-based push so the shelf lands in the parent
                 // `LibraryView`'s `path` — mandatory for the
                 // swipe-back fix.
-                NavigationLink(value: LibraryRoute.shelf(shelf.id)) {
+                RouteLink(route: .shelf(shelf.id)) {
                     ShelfRow(store: store, shelf: shelf) { target in
                         onDeleteRequest(target)
                     }

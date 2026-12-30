@@ -21,6 +21,8 @@ public struct RecentStrip: View {
     /// `NavigationLink + .contextMenu` rows inside a horizontal
     /// `ScrollView` only register the long-press on the first row.
     let onOpenLeaf: (String) -> Void
+    /// Set beside the pages (`RouteLink`); `nil` pushes the book.
+    var onOpenBook: ((String) -> Void)? = nil
     var onRenameLeaf: ((LeafMetaFfi) -> Void)? = nil
     var onDeleteLeaf: ((LeafMetaFfi) -> Void)? = nil
     /// Optional handler for "Add to a book" — when nil the menu
@@ -65,13 +67,19 @@ public struct RecentStrip: View {
                             .matchedTransitionSource(id: doc.id, in: zoomNamespace)
                             .id(doc.id)
                         case .book(let db):
-                            NavigationLink(destination:
-                                BookView(bookId: db.id, api: api,
-                                             onDisappear: onDisappear)
-                                    .navigationTransition(
-                                        .zoom(sourceID: db.id, in: zoomNamespace))
-                            ) {
-                                RecentCard(item: item)
+                            Group {
+                                if let onOpenBook {
+                                    Button { onOpenBook(db.id) } label: { RecentCard(item: item) }
+                                } else {
+                                    NavigationLink(destination:
+                                        BookView(bookId: db.id, api: api,
+                                                     onDisappear: onDisappear)
+                                            .navigationTransition(
+                                                .zoom(sourceID: db.id, in: zoomNamespace))
+                                    ) {
+                                        RecentCard(item: item)
+                                    }
+                                }
                             }
                             .buttonStyle(.plain)
                             // Pair with the destination's
