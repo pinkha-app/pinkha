@@ -65,8 +65,8 @@ final class SettingsUITests: XCTestCase {
         reach(custom, in: app)
         custom.tap()
         XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
-        app.swipeUp()
         sleep(1)
+        XCTAssertTrue(app.pickerWheels.firstMatch.isHittable, "the wheels are out of sight")
         XCTAssertEqual(app.pickerWheels.count, 3)
         keep("recents-wheels")
     }

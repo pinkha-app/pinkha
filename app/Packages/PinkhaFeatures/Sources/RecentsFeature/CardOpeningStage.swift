@@ -45,7 +45,10 @@ final class CardOpeningStage {
             page.layoutIfNeeded()
             grid.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
             shade.alpha = 0.4
-        } completion: { _ in
+        }
+        // Counted from the touch: UIKit declares a spring over long after it
+        // has stopped moving, and the page would stand still meanwhile.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth) {
             // The grid goes first: the page dissolves into the leaf, not into
             // the grid it left.
             grid.removeFromSuperview()

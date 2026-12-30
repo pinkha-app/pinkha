@@ -89,6 +89,15 @@ final class RecentsUITests: XCTestCase {
 
     /// Creating a group used to throw the names off their capsule.
     func testTheCapsuleKeepsItsNamesAfterItsTap() {
+        nameANewGroup("Essai")
+    }
+
+    /// Its lens would cover the two buttons.
+    func testALongNameStaysBetweenTheButtons() {
+        nameANewGroup("Un nom de groupe vraiment beaucoup trop long")
+    }
+
+    private func nameANewGroup(_ name: String) {
         let app = openRecents()
         groupSwitcher(app).tap()
         let newGroup = app.buttons["Nouveau groupe vide"]
@@ -97,13 +106,13 @@ final class RecentsUITests: XCTestCase {
         newGroup.tap()
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
-        alert.textFields.firstMatch.typeText("Essai")
+        alert.textFields.firstMatch.typeText(name)
         alert.buttons["Créer"].tap()
         sleep(1)
         app.swipeDown(velocity: .fast)
         sleep(2)
-        keep("capsule-after-a-new-group")
-        XCTAssertEqual(groupSwitcher(app).value as? String, "Essai")
+        keep("capsule-\(name.prefix(6))")
+        XCTAssertEqual(groupSwitcher(app).value as? String, name)
     }
 
     func testTheGridShowsTheOpenLeaves() {

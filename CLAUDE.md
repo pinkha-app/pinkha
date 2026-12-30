@@ -156,7 +156,7 @@ PinkhaCore                  utilitaires cross-cutting (dépend PinkhaFFI)
   ├─ AppSettings.swift              @Observable @MainActor (accent, appearance, recentCount, hapticsEnabled, theme, rotationLock)
   ├─ PinkhaStore.swift              @Observable @MainActor — owner du PinkhaApi + ListItems + recents
   ├─ WorkspaceItem.swift            enum Leaf | Book (nom conservé pour éviter le conflit SwiftUI.LibraryItem)
-  ├─ SettingsView.swift             sheet préférences app-wide
+  ├─ SettingsView.swift             liste des réglages par sujet + outils de la bibliothèque ; pages dans SettingsPages.swift et RecentsSettingsPage.swift
   ├─ Resilience.swift               tryCatch(into:), errorAlert, PinkhaError userMessage/isRecoverable
   ├─ Keychain.swift                 wrapper kSecAttrAccessibleWhenUnlockedThisDeviceOnly (tokens Notion)
   ├─ Observability.swift            wrapper Sentry (start/capture/captureAsEvent)
@@ -164,7 +164,7 @@ PinkhaCore                  utilitaires cross-cutting (dépend PinkhaFFI)
   ├─ CoversDirectory.swift          CoverImageStorage (FS helpers pour images de cover)
   ├─ ISO8601DateFormatter+FullRfc.swift   formatter RFC 3339 partagé (round-trip Rust ↔ Swift)
   ├─ Vault/                         mode vault (phase 2, opt-in, Réglages › Avancé) : CoordinatedVaultFiles (trait étranger VaultFiles sous NSFileCoordinator), VaultRegistry (vaults.json, bookmarks, index/caches hors du vault), VaultOpener, LibraryBackend, écrans « accès perdu » — cf. utilities/docs/PHASE-2-VAULT-APP.md
-  └─ UIKit/                         bridges UIKit : SafariSwitcher, UIKitContextMenu, TabSnapshotCache, GlobalKeyboardDismissPan
+  └─ UIKit/                         bridges UIKit : UIKitContextMenu, GlobalKeyboardDismissPan
 
 PinkhaDesignSystem          composants UI réutilisables (dépend PinkhaCore + PinkhaFFI)
   ├─ SectionHeader.swift            label uppercase semibold avec kerning
@@ -207,10 +207,10 @@ PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← 
   │
   ├─ LibraryFeature         ← LeafFeature + BookFeature
   │   ├─ LibraryView, LibraryView+Sort, LibraryRow, LibraryEmptyState
-  │   ├─ RecentStrip, AllLeavesSwitcher
+  │   ├─ RecentStrip
   │   ├─ ShelfView, ShelvesSectionView, ShelfRow
   │   ├─ CompostView (anciennement TrashView, struct gardée TrashView pour l'instant)
-  │   ├─ InboxView, CreateBubble, CreateLeafSheet
+  │   ├─ InboxView, CreateLeafSheet (le menu « + » est `CreationMenu`, dans PinkhaComposer)
   │   └─ PinkhaStore+Composer.swift   overloads createNote(in:Composer.CreationContext, style:StandaloneStyle), createNoteInBook, applyStandaloneStyle
   │
   ├─ ImportFeature          ← (indépendant — aucune dep feature)
@@ -404,10 +404,12 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
 **ContentView** (`app/Sources/App/`) :
-- 5 onglets iOS 26 `TabView` + `Tab` : Library | Books | Recents | Inbox | Search.
+- 5 onglets iOS 26 `TabView` + `Tab` : Library | Recents | Books | Inbox | Search. Récents se coupe dans les réglages.
+- La barre d'onglets ne se replie jamais, et rien n'est posé au-dessus d'elle (décision du 2026-12-30). On crée par le « + » en haut.
+- Une feuille ouverte depuis Récents s'ouvre dans l'onglet Library : `composer.pendingLanding`, sous l'animation de `CardOpeningStage`.
 - Délègue le rendu à `LibraryView`, `BooksHomeView`, `InboxView`, `SearchView` (chacun dans son feature target).
 - Owner de `Composer`, `AppSettings`, `TabManager`, `PinkhaStore` via `@State`/`@StateObject`.
-- Hoste les sheets globaux (create, import, all-leaves switcher, trash, settings, attach-to-book).
+- Hoste les sheets globaux (create, import, trash, settings, attach-to-book).
 
 **LeafView + LeafViewModel** (`LeafFeature/Editor/`) :
 - `EditableBlock : Identifiable, Equatable` — modèle en mémoire : `id`, `content: BlockContentFfi`, `spans: [InlineTextFfi]`, `done: Bool`, `color/backgroundColor/textDirection`.
@@ -1139,9 +1141,8 @@ mégaoctets.
 > façon fiable l'environnement de la vue qui la présente ; sans cette ligne le
 > bouton d'export reste grisé et la liste des instantanés vide, silencieusement.
 >
-> La sauvegarde vit dans le menu « … » de la Library, entre « Import from… »
-> et « Compost » (choix de l'auteur, 2026-12-01) — plus dans les Réglages.
-> Le menu est ancré en bas : l'ordre du code se lit de bas en haut.
+> La sauvegarde vit dans Réglages → Bibliothèque, avec l'import, le compost et
+> les doublons (choix de l'auteur, 2026-12-30 : le menu « … » n'existe plus).
 
 **Pourquoi cette fonctionnalité existe.** Le 2026-09-02, la base d'un appareil
 réel s'est retrouvée vide du jour au lendemain : fichier de 4 Ko, zéro ligne,
@@ -1240,7 +1241,7 @@ réutilise jamais un fichier existant — sinon annuler dans la même seconde
 
 `inspect_snapshot(path)` ouvre un instantané **en lecture seule** (pas de
 `-wal` qui irait se synchroniser dans iCloud) et rend ses compteurs :
-la vue Backup (`BackupView`, menu « … » de la Library) affiche « Empty » sur les instantanés vides et ne
+la vue Backup (`BackupView`, Réglages → Bibliothèque) affiche « Empty » sur les instantanés vides et ne
 les laisse pas restaurer. Les fichiers iCloud passent par une lecture
 coordonnée (`SnapshotCatalog.withLocalFile`), qui télécharge un fantôme
 avant de le lire.
@@ -1682,7 +1683,7 @@ jamais le sien mélangé à l'autre :
   lit chaque fichier sous coordination, d'où `BackgroundAssertion`
   (`beginBackgroundTask`) autour de lui dans `ContentView`.
 - **Sauvegarde** (`VaultBackupView` + `VaultBackupModel`, `PinkhaCore/Vault/`) :
-  l'entrée « Backup » du menu « … » reste visible en mode vault et ouvre
+  l'entrée « Backup » des réglages reste visible en mode vault et ouvre
   cette vue (injection explicite `.environment(store)`, comme `BackupView`).
   Liste des instantanés, plus récent d'abord, avec leurs chiffres ; « Empty »
   et les instantanés sans octets ne se restaurent pas. « Restore missing
@@ -1944,7 +1945,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
 - **XCFramework** : `pinkha.xcframework` compilé (ios-arm64, ios-arm64-simulator, macos-arm64)
 - **Projet Xcode** : `app/Pinkha.xcodeproj` généré par xcodegen
 - **UI SwiftUI** :
-  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Books | Recents | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
+  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Recents | Books | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
   - **Notes** : salutation dynamique, strip horizontale "Récents" (5 derniers docs, cards Apple Music style), liste complète avec swipe-to-delete, FAB `square.and.pencil`
   - **Bases** : placeholder (backend Notion complet côté Rust, UI à venir)
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel

@@ -15,7 +15,7 @@ final class EditorGesturesTogetherUITests: XCTestCase {
         app.launch()
         let row = app.staticTexts.byLabel(title)
         XCTAssertTrue(row.waitForExistence(timeout: 20), "\(title) never appeared")
-        // Clear of the create bubble, which takes the tap on a row behind it.
+        // Clear of the tab bar, which takes the tap on a row behind it.
         for _ in 0..<4 where row.frame.maxY > app.frame.height * 0.75 { app.swipeUp() }
         row.tap()
         XCTAssertTrue(text(title, in: app).waitForExistence(timeout: 10), "\(title) did not open")

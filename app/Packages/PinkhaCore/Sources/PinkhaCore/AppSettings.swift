@@ -789,7 +789,7 @@ public final class AppSettings {
 
     /// Whether the multi-finger long-press gesture toggles reader mode.
     /// Default on — power users who find the gesture intrusive can flip
-    /// it off; the eyeglasses entry in the CreateBubble's overflow menu
+    /// it off; the eyeglasses entry in the page's menu
     /// and the floating exit button stay available either way.
     public var readerLongPressEnabled: Bool {
         didSet {

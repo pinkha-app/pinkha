@@ -105,6 +105,7 @@ private struct DelayPage: View {
     }
 
     private static let custom = 0
+    private static let wheels = "wheels"
 
     private var choice: Binding<Int> {
         Binding {
@@ -121,6 +122,7 @@ private struct DelayPage: View {
     }
 
     var body: some View {
+        ScrollViewReader { page in
         Form {
             Section {
                 Picker("After", selection: choice) {
@@ -133,8 +135,14 @@ private struct DelayPage: View {
                 .labelsHidden()
             }
             if isCustom {
-                Section { DelayWheels(seconds: $seconds) }
+                Section { DelayWheels(seconds: $seconds).id(Self.wheels) }
             }
+        }
+        // The wheels open under « Custom », the last row: below the screen.
+        .onChange(of: isCustom) { _, isCustom in
+            guard isCustom else { return }
+            Task { @MainActor in withAnimation { page.scrollTo(Self.wheels, anchor: .bottom) } }
+        }
         }
         .navigationTitle("Close after")
         .navigationBarTitleDisplayMode(.inline)

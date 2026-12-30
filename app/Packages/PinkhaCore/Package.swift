@@ -3,8 +3,8 @@ import PackageDescription
 
 // PinkhaCore — first slice of the cross-cutting utilities split out of
 // the app target: Keychain, Sentry-backed Observability, Haptic, and
-// UIKit↔SwiftUI bridges (SafariSwitcher, UIKitContextMenu,
-// TabSnapshotCache, GlobalKeyboardDismissPan). AppSettings, Resilience,
+// UIKit↔SwiftUI bridges (UIKitContextMenu,
+// GlobalKeyboardDismissPan). AppSettings, Resilience,
 // and PinkhaStore stay in the app target until their dependencies on
 // feature-layer types are untangled in a follow-up slice.
 let package = Package(

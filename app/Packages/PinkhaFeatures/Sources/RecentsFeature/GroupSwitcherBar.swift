@@ -75,7 +75,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     private static var lift: CGFloat { GroupSwitcherMetrics.lift }
     private static var minimumLensWidth: CGFloat { GroupSwitcherMetrics.minimumLensWidth }
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
-    @State private var widths: [String: CGFloat] = [:]
+    /// The names' own widths, before any is cut short.
+    @State private var fullWidths: [String: CGFloat] = [:]
+    private var widths: [String: CGFloat] { fullWidths.mapValues { min($0, longestName) } }
     @State private var trackWidth: CGFloat = 0
     /// The group the finger started from: the row is measured from it while
     /// the current one changes under the lens.
@@ -200,23 +202,41 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     private var labelGap: CGFloat { spacing.xxl }
 
+    /// A longer name is cut short: its lens would cover the two buttons.
+    private var longestName: CGFloat {
+        guard barWidth > 0 else { return .infinity }
+        return max(Self.barHeight, maxCapsuleWidth - 2 * spacing.l)
+    }
+
     private func labelStyle(isCurrent: Bool, isInLens: Bool) -> AnyShapeStyle {
         if isLensShown { return isInLens ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
         return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
+    }
+
+    private func name(of group: RecentGroupFfi) -> some View {
+        Text(verbatim: group.title)
+            .font(.system(size: min(nameSize, 28), weight: .semibold))
+            .lineLimit(1)
     }
 
     private func labels(measured: Bool) -> some View {
         HStack(spacing: labelGap) {
             ForEach(recents.groups, id: \.id) { group in
                 let isCurrent = group.id == recents.current.id
-                Text(verbatim: group.title)
-                    .font(.system(size: min(nameSize, 28), weight: .semibold))
+                let isTooLong = (fullWidths[group.id] ?? 0) > longestName
+                name(of: group)
                     .foregroundStyle(labelStyle(isCurrent: isCurrent, isInLens: !measured))
-                    .lineLimit(1)
+                    .frame(width: isTooLong ? longestName : nil)
                     .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                        guard measured, widths[group.id] != width else { return }
-                        widths[group.id] = width
+                    .background {
+                        if measured {
+                            name(of: group)
+                                .fixedSize()
+                                .hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                                    fullWidths[group.id] = width
+                                }
+                        }
                     }
             }
         }

@@ -124,8 +124,8 @@ final class BlockSelectionUITests: XCTestCase {
         XCTAssertEqual(Array(moved.suffix(2)), ["Vegetables", "A detail"])
     }
 
-    /// Held just above the create bubble, the list scrolls under the finger.
-    /// Over the bubble the finger has left the list, and the drop is refused.
+    /// Held just above the tab bar, the list scrolls under the finger.
+    /// Over the bar the finger has left the list, and the drop is refused.
     func testTheListScrollsWhileABlockIsHeldAtTheEdge() {
         let app = openLeaf()
         enterSelection(app)
