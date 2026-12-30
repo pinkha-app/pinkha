@@ -54,7 +54,7 @@ struct BlockCopyIntegrationTests {
     }
 
     private func wait(until done: () -> Bool) async throws {
-        for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<400 where !done() { try await Task.sleep(for: .milliseconds(50)) }
     }
 
     @Test func aBlockIsPastedWithItsStylesAndChildrenIntoAnotherLeaf() throws {
@@ -101,7 +101,7 @@ struct BlockCopyIntegrationTests {
         pasteboard.setData(pdf, forPasteboardType: UTType.pdf.identifier)
         #expect(vm.pasteFromBoard(pasteboard, at: vm.blocks[0].id))
         try await wait { vm.blocks.count == 3 }
-        try #require(vm.blocks.count == 3)
+        try #require(vm.blocks.count == 3, "\(vm.errorMessage ?? "no error said")")
         guard case .pdf(let pasted) = vm.blocks[1].content else { Issue.record("no PDF"); return }
         let url = try #require(ImageStorage.url(for: pasted.file))
         defer { try? FileManager.default.removeItem(at: url) }

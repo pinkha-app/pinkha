@@ -60,6 +60,11 @@ struct BlockInsertionChoosers: ViewModifier {
                 set: { if !$0, insertion.chooser == chooser { insertion.chooser = nil } })
     }
 
+    private func paste(_ file: PastedFile) {
+        let afterId = insertion.afterId
+        Task { await vm.pasteFile(file.item, type: file.type, afterId: afterId) }
+    }
+
     private func report(_ message: String) { vm.errorMessage = message }
 
     func body(content: Content) -> some View {
@@ -67,11 +72,11 @@ struct BlockInsertionChoosers: ViewModifier {
             .imageInsertion(isPresented: shows(.image), onPicked: { picked in
                 let afterId = insertion.afterId
                 Task { await vm.addImage(picked, afterId: afterId) }
-            }, onError: report)
+            }, onPasted: paste, onError: report)
             .pdfInsertion(isPresented: shows(.pdf), onPicked: { source in
                 let afterId = insertion.afterId
                 Task { await vm.addPDF(source, afterId: afterId) }
-            }, onError: report)
+            }, onPasted: paste, onError: report)
             .sheet(isPresented: $isChoosingKind, onDismiss: { insertion.isAtEnd = false }) {
                 BlockPickerSheet(onSelect: onKind)
             }
