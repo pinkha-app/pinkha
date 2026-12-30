@@ -5,6 +5,7 @@
 #
 #   render-clay-pot.sh logo  <file.png>   transparent, at the size of bol.png
 #   render-clay-pot.sh still <file.png>   what the splash shows with Reduce Motion
+#   render-clay-pot.sh glyph <file.png>   the pot as an icon, at the size of an emoji
 #   render-clay-pot.sh dawn  <file.png>   the opening of the app, in twelve images
 #   render-clay-pot.sh icon  <folder>     a candidate icon next to the current one
 #   render-clay-pot.sh sheet <folder>     the pot from eight sides
@@ -19,7 +20,7 @@ icon="$root/app/Pinkha.icon"
 sources="$root/app/Packages/PinkhaClayPot/Sources/PinkhaClayPot"
 
 if [ $# -ne 2 ]; then
-  sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 what="$1"
@@ -47,6 +48,11 @@ case "$what" in
     mkdir -p "$(dirname "$out")"
     # 220 points, at three pixels each: `SplashView`.
     "$work/render" still 660 "$out"
+    ;;
+  glyph)
+    mkdir -p "$(dirname "$out")"
+    # The page icon is the largest, about 70 points at three pixels each.
+    "$work/render" glyph 240 "$out"
     ;;
   dawn)
     mkdir -p "$(dirname "$out")"

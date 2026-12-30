@@ -139,13 +139,13 @@ public struct SettingsView: View {
             // a vault (PHASE-2-VAULT-APP § 6.2).
             if !store.isVaultMode { imports }
             link(.libraryInFiles)
-            row("Compost", systemImage: "trash") { tool = .trash }
+            Button { tool = .trash } label: { dangerLabel("Compost", systemImage: "trash") }
                 .accessibilityIdentifier("settings-compost")
         }
         if !store.items.isEmpty {
             Section {
                 Button(role: .destructive) { confirmingDeleteAll = true } label: {
-                    Label("Delete all", systemImage: "trash.slash")
+                    dangerLabel("Delete all", systemImage: "trash.slash")
                 }
                 .tint(.red)
             }
@@ -154,12 +154,14 @@ public struct SettingsView: View {
 
     private var imports: some View {
         Menu {
-            Button("Notion", systemImage: "arrow.down.doc") { tool = .notion }
-            Menu("Craft", systemImage: "paintpalette") {
+            Button { tool = .notion } label: { Label("Notion", image: "import.notion") }
+            Menu {
                 Button("TextBundle", systemImage: "doc.zipper") { tool = .craftTextBundle }
                 Button("TextBundle + Realm", systemImage: "arrow.triangle.merge") { tool = .craftCombined }
+            } label: {
+                Label("Craft", image: "import.craft")
             }
-            Button("Bear", systemImage: "pencil.and.list.clipboard") { tool = .bear }
+            Button { tool = .bear } label: { Label("Bear", image: "import.bear") }
         } label: {
             Label("Import from…", systemImage: "square.and.arrow.down")
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,6 +173,11 @@ public struct SettingsView: View {
     private func link(_ page: SettingsPage) -> some View {
         NavigationLink(value: page) { Label(page.title, systemImage: page.systemImage) }
             .accessibilityIdentifier("settings-\(page.rawValue)")
+    }
+
+    /// The list's own tint would otherwise colour the icon.
+    private func dangerLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        Label { Text(title) } icon: { Image(systemName: systemImage).foregroundStyle(.red) }
     }
 
     private func row(

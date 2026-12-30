@@ -19,6 +19,13 @@ struct IconKindTests {
         #expect(IconKind.parse("sf:book.closed.fill") == .symbol("book.closed.fill"))
     }
 
+    @Test("the clay pot is its own kind, and looks like a symbol to everyone else")
+    func pot() {
+        #expect(IconKind.parse(IconKind.storedPot) == .pot)
+        #expect(IconKind.storedPot.hasPrefix(IconKind.symbolPrefix))
+        #expect(UIImage(named: "PotIcon") != nil)
+    }
+
     @Test("nil, empty and blank mean no icon")
     func none() {
         #expect(IconKind.parse(nil) == .none)

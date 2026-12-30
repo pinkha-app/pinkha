@@ -1,5 +1,6 @@
 import SwiftUI
 import PinkhaCore
+import PinkhaDesignSystem
 
 // ── Recent emoji persistence ──────────────────────────────────────────────────
 
@@ -72,7 +73,7 @@ public struct EmojiPickerSheet: View {
                         section(title: "Recents", handle: "icon-recent",
                                 cells: recents.map { GridCell(icon: $0, family: IconCatalog.toneFamily(of: $0)) })
                     }
-                    let sections = IconCatalog.filter(kind == .emoji ? IconCatalog.emoji : IconCatalog.symbols,
+                    let sections = IconCatalog.filter(IconCatalog.own + (kind == .emoji ? IconCatalog.emoji : IconCatalog.symbols),
                                                       query: query)
                     if sections.isEmpty {
                         ContentUnavailableView.search(text: query)
@@ -243,7 +244,8 @@ private struct IconGridCell: View {
         .onChange(of: tonesOpen) { _, open in
             if !open { swallowNextTap = false }
         }
-        .accessibilityLabel(cell.icon.hasPrefix(IconCatalog.symbolPrefix)
+        .accessibilityLabel(cell.icon == IconKind.storedPot ? Text("Clay pot")
+                            : cell.icon.hasPrefix(IconCatalog.symbolPrefix)
                             ? Text(String(cell.icon.dropFirst(IconCatalog.symbolPrefix.count)))
                             : Text(cell.icon))
         .accessibilityIdentifier("\(handle)-\(cell.family?.value ?? cell.icon)")
@@ -304,7 +306,9 @@ private struct PickerCell: View {
     var emojiSize: CGFloat = 30
 
     var body: some View {
-        if icon.hasPrefix(IconCatalog.symbolPrefix) {
+        if icon == IconKind.storedPot {
+            IconView(icon: icon, size: emojiSize)
+        } else if icon.hasPrefix(IconCatalog.symbolPrefix) {
             Image(systemName: String(icon.dropFirst(IconCatalog.symbolPrefix.count)))
                 .font(.system(size: emojiSize * 0.75))
                 .symbolRenderingMode(.hierarchical)

@@ -36,6 +36,13 @@ final class SettingsUITests: XCTestCase {
         let compost = app.buttons["settings-compost"]
         reach(compost, in: app)
         keep("settings-library")
+        app.buttons["settings-import"].tap()
+        XCTAssertTrue(app.buttons["Bear"].waitForExistence(timeout: 5))
+        keep("settings-import")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(app.buttons["Bear"].waitForNonExistence(timeout: 5))
+        app.swipeUp()
+        keep("settings-danger")
         compost.tap()
         XCTAssertTrue(app.navigationBars["Compost"].waitForExistence(timeout: 5))
     }
