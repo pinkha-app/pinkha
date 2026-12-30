@@ -537,6 +537,7 @@ son `id`.
 | `Embed { url }` | **O5** | |
 | `Image { file, caption, width }` | **O6** | |
 | `Pdf { file, page, height }` | `![[_assets/nom.pdf#page=3&height=400]]` | § 25.9 |
+| `Video { file, width }` | `![[_assets/nom.mp4]]`, `![[_assets/nom.mp4\|480]]` | § 25.9 |
 | `Verse { reference, passage }` | **O4** | |
 | `Comment { text }` | `%%` … `%%`, chacun sur sa ligne | § 25.6 |
 | *(inconnu)* | bloc brut | § 6.8 |
@@ -2743,7 +2744,13 @@ défaut.
 - Un nom qu'aucun wikilien ne peut tenir (`|`, `[`, `#`…) passe par le marqueur
   `<!-- pinkha:pdf file="…" -->`.
 
+**Une vidéo** (#649) est `Video { file, width }` : un fichier `.mp4`, `.mov` ou
+`.m4v`, nommé comme un PDF, et large comme une image (`|240`, `|480`, `|n`).
+Un nom qu'aucun wikilien ne peut tenir passe par `<!-- pinkha:video … -->`.
+Une version de Pinkha qui ne connaît pas ce bloc garde sa ligne telle quelle.
+
 **Hors du vault.** Une page publiée ouvre ses propres liens à leur endroit ;
 l'intégration d'un passage y est un lien vers la page de sa feuille, si elle est
-publiée, et rien sinon ; un PDF y est son nom. Un fichier `.pinkha` emporte les
-PDF ; le texte partagé les nomme.
+publiée, et rien sinon ; un PDF ou une vidéo y est son nom. Un fichier `.pinkha`
+emporte les PDF, et les vidéos tant qu'il reste sous 256 Mo ; le texte partagé
+les nomme.

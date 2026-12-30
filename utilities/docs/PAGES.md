@@ -221,7 +221,8 @@ Le corps de la page, lui, ne pose d'`id` que là où **ses propres liens**
 mènent (`place-1`, `place-2`…) : jamais les mots d'un titre, qui viennent de
 l'auteur. Un passage intégré d'une autre feuille est un lien vers la page de
 celle-ci, sans son texte ; d'une feuille non publiée, il ne reste rien, pas même
-son nom. Un PDF est publié comme son nom : le fichier ne part pas.
+son nom. Un PDF ou une vidéo est publié comme son nom : le fichier ne
+part pas.
 
 ## 8. Contraste
 

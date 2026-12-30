@@ -20,6 +20,7 @@ use crate::domain::math;
 use crate::domain::place::percent_decode;
 use crate::domain::task;
 use crate::domain::verse::SITE_PASSAGE_ROOT;
+use crate::domain::video::is_video;
 
 use super::block_write::{CHILDREN_CLOSE, VERSE_LINK_TEXT, is_autolink};
 use super::ids::{block_id_for_path, block_id_for_reference, is_block_reference};
@@ -797,6 +798,10 @@ impl Scanner<'_> {
                 Some(content) => content,
                 None => return Node::raw(lines, i, i),
             },
+            "video" => match video_marker(&marker) {
+                Some(content) => content,
+                None => return Node::raw(lines, i, i),
+            },
             // A marker from a later version, or one out of place: kept as is.
             _ => return Node::raw(lines, i, i),
         };
@@ -1221,7 +1226,8 @@ impl Scanner<'_> {
         if label.is_empty()
             && i == end
             && !is_web_address(&address)
-            && let Some(content) = pdf(&percent_decode(&address))
+            && let address = percent_decode(&address)
+            && let Some(content) = pdf(&address).or_else(|| video(&address, &[]))
         {
             return Some(Node::new(content, i, end));
         }
@@ -1306,6 +1312,11 @@ impl Scanner<'_> {
             node.links = links;
             return node;
         }
+        if end == i
+            && let Some(content) = video(path, &parts[1..])
+        {
+            return Node::new(content, i, i);
+        }
         if end != i || parts.len() != 1 {
             return Node::raw(lines, i, end);
         }
@@ -1365,6 +1376,37 @@ fn pdf(target: &str) -> Option<BlockContent> {
         file: file.to_string(),
         page,
         height,
+    })
+}
+
+/// `file.mp4`, or `file.mp4|300`. A moment (`#t=10`) keeps the line as source.
+fn video(path: &str, settings: &[&str]) -> Option<BlockContent> {
+    if !is_video(path) {
+        return None;
+    }
+    let width = match settings {
+        [] => ImageWidth::Full,
+        [size] => ImageWidth::from_pixels(size.trim_matches(BLANKS).parse().ok()?),
+        _ => return None,
+    };
+    let file = match path.strip_prefix(&format!("{ASSETS_DIR}/")) {
+        Some(name) if !name.contains('/') => name,
+        _ => path,
+    };
+    Some(BlockContent::Video {
+        file: file.to_string(),
+        width,
+    })
+}
+
+fn video_marker(marker: &Marker) -> Option<BlockContent> {
+    let width = match marker.attribute("width") {
+        Some(pixels) => ImageWidth::from_pixels(pixels.parse().ok()?),
+        None => ImageWidth::Full,
+    };
+    Some(BlockContent::Video {
+        file: marker.attribute("file")?.to_string(),
+        width,
     })
 }
 

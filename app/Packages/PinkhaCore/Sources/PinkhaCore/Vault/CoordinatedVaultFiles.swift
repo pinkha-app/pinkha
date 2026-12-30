@@ -279,6 +279,26 @@ public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @u
         }
     }
 
+    public func copyIn(source: String, path: String) throws {
+        let url = try resolve(path)
+        let coordinator = makeCoordinator()
+        try coordinateWrite(coordinator, url, options: [], path: path) { target in
+            let fileManager = FileManager.default
+            guard !fileManager.fileExists(atPath: target.path) else { throw VaultIoError.AlreadyExists(path: path) }
+            let folder = target.deletingLastPathComponent()
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            // A copy cut short never has the name a leaf looks for.
+            let unfinished = folder.appendingPathComponent(".pinkha-tmp-\(UUID().uuidString)")
+            do {
+                try fileManager.copyItem(at: URL(fileURLWithPath: source), to: unfinished)
+                try fileManager.moveItem(at: unfinished, to: target)
+            } catch {
+                try? fileManager.removeItem(at: unfinished)
+                throw error
+            }
+        }
+    }
+
     public func createDirAll(path: String) throws {
         let url = try resolve(path)
         let lock = path.isEmpty ? url : url.deletingLastPathComponent()

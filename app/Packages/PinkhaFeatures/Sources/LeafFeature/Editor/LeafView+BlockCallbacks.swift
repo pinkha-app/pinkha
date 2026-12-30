@@ -261,6 +261,8 @@ public extension LeafView {
             isFolded: vm.foldedCallouts.contains(block.id),
             onToggleFold: { withAnimation(.easeInOut(duration: 0.2)) { vm.toggleFold(id: block.id) } },
             onPasteText: { text in vm.pasteBlocks(text, at: block.id) },
+            onPasteBlocks: { board in vm.pasteFromBoard(board, at: block.id) },
+            onCopy: { if vm.copyBlock(id: block.id) { Haptic.success() } },
             isActive: vm.activeBlockId == block.id,
             isReadOnly: vm.locked || isSelecting,
             onSettleTyping: { spans in vm.settleTyping(id: block.id, typed: spans) },

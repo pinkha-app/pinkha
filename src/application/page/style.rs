@@ -7,7 +7,8 @@
 
 use crate::domain::leaf::ReaderSettings;
 
-use super::palette::{self, MONO_STACK, SANS_STACK, Theme};
+use super::Medium;
+use super::palette::{self, MONO_STACK, PAPER, SANS_STACK, Theme};
 
 /// A number for CSS: at most three decimals, no trailing zeros, so the same
 /// setting always writes the same bytes.
@@ -41,7 +42,7 @@ fn font_stack(theme: Theme, family: Option<&str>) -> String {
     chosen.to_string()
 }
 
-pub fn stylesheet(theme: Theme, settings: Option<&ReaderSettings>) -> String {
+pub fn stylesheet(theme: Theme, settings: Option<&ReaderSettings>, medium: Medium) -> String {
     let defaults = ReaderSettings::default();
     let s = settings.unwrap_or(&defaults);
     let custom = s.custom_layout_enabled;
@@ -76,7 +77,10 @@ pub fn stylesheet(theme: Theme, settings: Option<&ReaderSettings>) -> String {
     let strong_weight = if weight == 700 { 900 } else { 700 };
     let align = if s.justify { "justify" } else { "start" };
 
-    let [light, dark] = theme.schemes();
+    let [light, dark] = match medium {
+        Medium::Web => theme.schemes(),
+        Medium::Paper => [PAPER; 2],
+    };
     let mut css = String::new();
     css.push_str(&format!(
         ":root{{color-scheme:{};{}{}}}",
@@ -84,10 +88,12 @@ pub fn stylesheet(theme: Theme, settings: Option<&ReaderSettings>) -> String {
         light.css_variables(),
         palette::obsidian_variables()
     ));
-    css.push_str(&format!(
-        "@media (prefers-color-scheme: dark){{:root{{color-scheme:dark;{}}}}}",
-        dark.css_variables()
-    ));
+    if medium == Medium::Web {
+        css.push_str(&format!(
+            "@media (prefers-color-scheme: dark){{:root{{color-scheme:dark;{}}}}}",
+            dark.css_variables()
+        ));
+    }
     css.push_str(&format!(
         "*,*::before,*::after{{box-sizing:border-box}}\
 html{{background:var(--page);color:var(--text);-webkit-text-size-adjust:100%;text-size-adjust:100%}}\
@@ -173,8 +179,23 @@ footer{{max-width:44rem;margin:0 auto;padding:0 calc(1rem + {margin}px) 3rem;col
     for (name, _) in crate::domain::highlight::HIGHLIGHT_COLOURS {
         css.push_str(&format!("mark.m-{name}{{background:var(--m-{name})}}"));
     }
+    if medium == Medium::Paper {
+        css.push_str(ON_PAPER);
+    }
     css
 }
+
+/// Pages are cut between blocks or lines, and nothing scrolls. A picture
+/// leaves room for its caption.
+const ON_PAPER: &str = "html{-webkit-print-color-adjust:exact;print-color-adjust:exact}\
+main{max-width:none;padding:0}p,li,blockquote{orphans:2;widows:2}\
+h1,h2,h3,h4,h5,h6,.panel-title,.verse-label{break-after:avoid}\
+figure,tr,pre,hr,.callout,.formula,.subpage,.embed,.placeholder{break-inside:avoid}\
+thead{display:table-header-group}\
+.table,.formula,.diagram .frame{overflow:visible}th,td{min-width:0;overflow-wrap:anywhere}\
+figure.image img{max-height:36rem}.cover{max-height:16rem}\
+.diagram img{max-width:100%!important;max-height:38rem;width:auto}.diagram details,.verse-source{display:none}\
+.subpage{border:1px solid var(--muted);border-radius:.6em;padding:.6em 1em}";
 
 #[cfg(test)]
 mod tests {
@@ -197,13 +218,13 @@ mod tests {
             justify: true,
             ..ReaderSettings::default()
         };
-        let off = stylesheet(Theme::Original, Some(&s));
+        let off = stylesheet(Theme::Original, Some(&s), Medium::Web);
         assert!(off.contains("line-height:1.6;"));
         assert!(off.contains("--gap:0.6em"));
         assert!(off.contains("letter-spacing:0em"));
         assert!(off.contains("text-align:justify"));
         s.custom_layout_enabled = true;
-        let on = stylesheet(Theme::Original, Some(&s));
+        let on = stylesheet(Theme::Original, Some(&s), Medium::Web);
         assert!(on.contains("line-height:2.4;"));
         assert!(on.contains("--gap:1.2em"));
         assert!(on.contains("letter-spacing:0.1em"));
@@ -216,14 +237,14 @@ mod tests {
             bold: true,
             ..ReaderSettings::default()
         };
-        let css = stylesheet(Theme::Original, Some(&s));
+        let css = stylesheet(Theme::Original, Some(&s), Medium::Web);
         assert!(css.contains("font-size:1.8rem"));
         assert!(css.contains("font-weight:700"));
         let s = ReaderSettings {
             font_scale: f32::NAN,
             ..ReaderSettings::default()
         };
-        assert!(stylesheet(Theme::Original, Some(&s)).contains("font-size:1.125rem"));
+        assert!(stylesheet(Theme::Original, Some(&s), Medium::Web).contains("font-size:1.125rem"));
     }
 
     #[test]
@@ -239,7 +260,7 @@ mod tests {
     /// A callout once shared `.box` with the to-do's square, and took its size.
     #[test]
     fn no_class_is_styled_twice() {
-        let css = stylesheet(Theme::Original, None);
+        let css = stylesheet(Theme::Original, None, Medium::Web);
         for class in [".box{", ".panel{", ".callout{"] {
             let rule = |css: &str| css.matches(&format!("}}{class}")).count();
             assert_eq!(rule(&css), 1, "{class}");
@@ -249,12 +270,22 @@ mod tests {
     #[test]
     fn both_schemes_are_present_and_nothing_is_fetched() {
         for theme in Theme::ALL {
-            let css = stylesheet(theme, None);
+            let css = stylesheet(theme, None, Medium::Web);
             assert!(css.contains("@media (prefers-color-scheme: dark)"));
             assert!(!css.contains("url("));
             assert!(!css.contains("@import"));
             assert!(!css.contains("@font-face"));
             assert!(!css.contains("</"));
+        }
+    }
+
+    #[test]
+    fn paper_is_light_whatever_the_theme() {
+        for theme in Theme::ALL {
+            let css = stylesheet(theme, None, Medium::Paper);
+            assert!(!css.contains("prefers-color-scheme"));
+            assert!(css.contains(&PAPER.css_variables()));
+            assert!(css.contains("break-inside:avoid"));
         }
     }
 }

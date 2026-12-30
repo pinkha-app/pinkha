@@ -20,9 +20,9 @@ use uuid::Uuid;
 
 use super::extractors::tokio_runtime;
 use super::validation::{parse_uuid, validate_string};
-use super::{Backend, PinkhaApi};
+use super::{Backend, PinkhaApi, PinkhaError};
 use crate::application::page::{
-    self, DiagramPicture, DiagramSource, ImageSource, Language, PageContext, RenderError,
+    self, DiagramPicture, DiagramSource, ImageSource, Language, Medium, PageContext, RenderError,
     VerseCache, linked_leaves, render_page,
 };
 use crate::application::publish::{
@@ -604,6 +604,7 @@ impl LeafPages<'_> {
             language: self.language,
             site_title: None,
             limits: Limits::default(),
+            medium: Medium::Web,
         };
         let rendered = render_page(&leaf, &context);
         if let Some(refusal) = images.refusal.into_inner() {
@@ -615,6 +616,50 @@ impl LeafPages<'_> {
             page.add_asset(flow::PageAsset::new(asset.bytes, asset.kind));
         }
         Ok(page)
+    }
+}
+
+/// On paper, the page asks for its pictures itself.
+struct NoPictures;
+
+impl ImageSource for NoPictures {
+    fn image(&self, _file: &str) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+impl PinkhaApi {
+    /// The leaf as a page to print, for its writer: on light paper, with its
+    /// links to other leaves written out and its comments left out. The
+    /// address of a picture is `/picture/<file, percent-encoded>`, for the
+    /// host to answer. Waits for the diagrams: call off the main thread.
+    pub fn printable_page(
+        &self,
+        leaf_id: String,
+        language: String,
+        diagrams: Option<Arc<dyn DiagramDrawer>>,
+    ) -> Result<String, PinkhaError> {
+        validate_string(&language, "language")?;
+        let leaf = use_cases::get_leaf(&self.uow(), parse_uuid(&leaf_id)?)?;
+        let context = PageContext {
+            page_id: PREVIEW_PAGE_ID,
+            images: &NoPictures,
+            leaves: &KnownLeaves {
+                api: self,
+                published: &HashMap::new(),
+            },
+            verses: &StoredVerses,
+            diagrams: &HostDiagrams(diagrams.as_deref()),
+            language: Language::from_tag(&language),
+            site_title: None,
+            limits: Limits::default(),
+            medium: Medium::Paper,
+        };
+        render_page(&leaf, &context)
+            .map(|page| page.html)
+            .map_err(|error| PinkhaError::InvalidOperation {
+                detail: error.to_string(),
+            })
     }
 }
 

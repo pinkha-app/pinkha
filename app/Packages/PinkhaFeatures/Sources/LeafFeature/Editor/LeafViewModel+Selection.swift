@@ -59,6 +59,22 @@ public extension LeafViewModel {
         return !isProse
     }
 
+    /// Pastes what `copyBlocks` took. `false` when this version cannot read it:
+    /// the text beside it is pasted instead.
+    func pasteCopiedBlocks(_ blocksJson: String, at id: String) -> Bool {
+        var isReadable = true
+        let outcome = applyBlockEdit {
+            do {
+                return try api.pasteCopiedBlocks(leafId: leafId, blockId: id, blocksJson: blocksJson)
+            } catch PinkhaError.InvalidOperation {
+                isReadable = false
+                throw CancellationError()
+            }
+        }
+        if let last = outcome?.createdIds.last { autoFocusId = last }
+        return isReadable
+    }
+
     /// Moves one row on screen only, where a drop put it, until `moveBlocks`
     /// saves the real move.
     func placeRow(_ id: String, before target: String?) {

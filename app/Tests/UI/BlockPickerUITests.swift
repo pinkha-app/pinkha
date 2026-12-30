@@ -49,6 +49,81 @@ final class BlockPickerUITests: XCTestCase {
         }
     }
 
+    /// A picture never takes the caret: the block last written in used to
+    /// decide where the button under the last block added.
+    func testNewBlockGoesUnderAPictureAtTheEnd() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-every-block", "--ui-test-insert-heic",
+                               "-pinkha.settings.appearance", "dark"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        let first = app.textViews.matching(NSPredicate(format: "value == 'Fruit'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        // Under the keyboard, there is nothing left to swipe on.
+        app.buttons["Hide Keyboard"].firstMatch.tap()
+        sleep(1)
+        let new = app.staticTexts.byLabel("New block")
+        for _ in 0..<12 where !(new.exists && new.isHittable) { app.swipeUp() }
+        new.tap()
+        XCTAssertTrue(app.staticTexts.byLabel("Add a block").waitForExistence(timeout: 5))
+        XCTAssertTrue(pickerRow(app, "Quote"))
+        app.staticTexts.byLabel("Quote").tap()
+        sleep(2)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "new-block-under-picture"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let picture = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'image-block-'")).firstMatch
+        let focused = app.textViews.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssertTrue(focused.waitForExistence(timeout: 5), "the new block does not have the caret")
+        XCTAssertTrue(picture.exists)
+        XCTAssertGreaterThan(focused.frame.minY, picture.frame.maxY - 1)
+    }
+
+    private func openLeafSheet(_ app: XCUIApplication) -> XCUIElement {
+        let new = app.staticTexts.byLabel("New block")
+        for _ in 0..<6 where !new.isHittable { app.swipeUp() }
+        new.tap()
+        XCTAssertTrue(app.staticTexts.byLabel("Add a block").waitForExistence(timeout: 5))
+        // By its name in the code: the bar under the page has a « Leaf » too.
+        let leaf = app.buttons["pick-leaf"]
+        for _ in 0..<12 where !(leaf.exists && leaf.isHittable) { app.swipeUp(velocity: .slow) }
+        leaf.tap()
+        let field = app.textFields["leaf-insertion-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the leaf sheet did not open")
+        return field
+    }
+
+    private func attach(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    func testANewLeafAndAnExistingOneAreAddedFromThePicker() {
+        let app = openSeededDoc()
+        _ = openLeafSheet(app)
+        sleep(1)
+        attach("leaf-sheet")
+        app.buttons["leaf-insertion-create"].firstMatch.tap()
+        sleep(1)
+        attach("leaf-created")
+        XCTAssertTrue(app.staticTexts.byLabel("Untitled").waitForExistence(timeout: 5))
+
+        _ = openLeafSheet(app)
+        let existing = app.buttons.matching(identifier: "leaf-insertion-existing")
+            .matching(NSPredicate(format: "label CONTAINS 'Seeded Leaf 2'")).firstMatch
+        for _ in 0..<6 where !(existing.exists && existing.isHittable) { app.swipeUp(velocity: .slow) }
+        existing.tap()
+        sleep(1)
+        attach("leaf-picked")
+        XCTAssertTrue(app.staticTexts.byLabel("Seeded Leaf 2").waitForExistence(timeout: 5))
+    }
+
     func testPickerCancelClosesIt() {
         let app = openSeededDoc()
         app.staticTexts.byLabel("New block").tap()

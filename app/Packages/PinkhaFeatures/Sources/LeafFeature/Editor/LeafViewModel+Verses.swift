@@ -9,7 +9,7 @@ public extension LeafViewModel {
     /// `afterId`, or at the end. Undo removes it, like any new block.
     func addVerse(_ content: BlockContentFfi, afterId: String?) {
         do {
-            try insertNewBlock(content, afterId: afterId)
+            activeBlockId = try insertNewBlock(content, afterId: afterId)
         } catch { report(error) }
     }
 

@@ -113,6 +113,19 @@ impl Language {
     }
 }
 
+/// Where a page is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Medium {
+    /// By anyone, from the server: nothing private, nothing over its limits.
+    Web,
+    /// By the writer, on light paper. Pictures are named, not carried: the
+    /// host reads each when the page asks for it, at the size it is drawn.
+    Paper,
+}
+
+/// The address of a picture on paper: `/picture/<file, percent-encoded>`.
+pub const PAPER_PICTURES: &str = "/picture/";
+
 /// Everything a render needs besides the leaf.
 pub struct PageContext<'a> {
     /// The id `POST /pages` reserved: images are served under `/<id>/`, so it
@@ -127,6 +140,7 @@ pub struct PageContext<'a> {
     pub site_title: Option<&'a str>,
     /// Checked on the manifest, so the app can name the limit before asking.
     pub limits: Limits,
+    pub medium: Medium,
 }
 
 /// A ready-made [`ImageSource`] + [`LeafPages`] + [`VerseCache`], for tests
@@ -186,6 +200,7 @@ impl PageResources {
             language,
             site_title,
             limits: Limits::default(),
+            medium: Medium::Web,
         }
     }
 }

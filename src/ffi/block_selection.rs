@@ -48,7 +48,50 @@ pub struct BlockSelectionOutcomeFfi {
     pub previous_blocks_json: String,
 }
 
+/// Blocks for the pasteboard. `blocks_json` is an array of `Block`, for
+/// `paste_copied_blocks`; `text` is for the other apps, and `file` names the
+/// picture or the PDF when that is all there is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CopiedBlocksFfi {
+    pub blocks_json: String,
+    pub text: String,
+    pub file: Option<String>,
+}
+
 impl PinkhaApi {
+    /// Copies the selected blocks of a leaf, which does not change.
+    pub fn copy_blocks(
+        &self,
+        leaf_id: String,
+        block_ids: Vec<String>,
+    ) -> Result<CopiedBlocksFfi, PinkhaError> {
+        let leaf = parse_uuid(&leaf_id)?;
+        let blocks = parse_uuids(block_ids)?;
+        let copied = use_cases::copy_blocks(&self.uow(), leaf, &blocks)?;
+        Ok(CopiedBlocksFfi {
+            blocks_json: to_json(&copied.blocks)?,
+            text: copied.text,
+            file: copied.file,
+        })
+    }
+
+    /// Pastes what `copy_blocks` gave at `block_id`: in its place when it is
+    /// an empty line, below it otherwise.
+    pub fn paste_copied_blocks(
+        &self,
+        leaf_id: String,
+        block_id: String,
+        blocks_json: String,
+    ) -> Result<BlockSelectionOutcomeFfi, PinkhaError> {
+        let leaf = parse_uuid(&leaf_id)?;
+        let at = parse_uuid(&block_id)?;
+        let copied = parse_json(&blocks_json)?;
+        self.edit_leaf(leaf, |uow| {
+            use_cases::paste_copied_blocks(uow, leaf, at, copied)
+        })
+        .and_then(outcome_to_ffi)
+    }
+
     /// Applies one action to the selected blocks of a leaf. Blocks it cannot
     /// apply to keep their content and are counted in `skipped`.
     pub fn edit_blocks(

@@ -537,3 +537,99 @@ fn pasted_blocks_go_below_the_block_or_replace_an_empty_line() {
     repo.paste(empty, blocks("x"));
     assert_eq!(repo.outline(), "x");
 }
+
+// ── Copy and paste ────────────────────────────────────────────────────────────
+
+fn copy(repo: &OneLeafRepo, names: &[&str]) -> CopiedBlocks {
+    copy_blocks(
+        &MockUnitOfWork::with_leaves(repo),
+        repo.id(),
+        &repo.ids(names),
+    )
+    .unwrap()
+}
+
+fn picture(caption: Vec<InlineText>) -> Block {
+    Block::new(BlockContent::Image {
+        file: "p.jpg".into(),
+        caption,
+        width: ImageWidth::Small,
+    })
+}
+
+#[test]
+fn copied_blocks_come_back_as_they_were_with_ids_of_their_own() {
+    let mut item = Block::new(BlockContent::Todo {
+        text: text("Milk"),
+        done: true,
+    });
+    item.color = Some("red".into());
+    item.background_color = Some("blue".into());
+    item.children = vec![picture(text("Shelf"))];
+    let end = Block::new(BlockContent::Text(text("End")));
+    let repo = OneLeafRepo::with(vec![item.clone(), end.clone()]);
+
+    let copied = copy(&repo, &["Milk", "p.jpg"]);
+    assert_eq!(copied.blocks, vec![item.clone()]);
+    assert_eq!(repo.saves(), 0);
+
+    paste_copied_blocks(
+        &MockUnitOfWork::with_leaves(&repo),
+        repo.id(),
+        end.id,
+        copied.blocks,
+    )
+    .unwrap();
+    let blocks = repo.leaf().blocks;
+    assert_eq!(blocks.len(), 3);
+    let mut pasted = blocks[2].clone();
+    assert_ne!(pasted.id, item.id);
+    assert_ne!(pasted.children[0].id, item.children[0].id);
+    pasted.id = item.id;
+    pasted.children[0].id = item.children[0].id;
+    assert_eq!(pasted, item);
+}
+
+#[test]
+fn a_child_copied_alone_leaves_its_parent_behind() {
+    let mut parent = Block::new(BlockContent::BulletedListItem(text("Parent")));
+    parent.children = vec![Block::new(BlockContent::BulletedListItem(text("Child")))];
+    let repo = OneLeafRepo::with(vec![parent]);
+    assert_eq!(copy(&repo, &["Child"]).text, "- Child");
+    assert_eq!(copy(&repo, &["Parent"]).text, "- Parent");
+    assert_eq!(
+        copy(&repo, &["Parent", "Child"]).text,
+        "- Parent\n  - Child"
+    );
+}
+
+#[test]
+fn other_apps_get_markdown_without_what_only_the_author_reads() {
+    let secret = Block::new(BlockContent::Comment {
+        text: "between us".into(),
+    });
+    let repo = OneLeafRepo::with(vec![
+        Block::new(BlockContent::Heading {
+            text: text("Plan"),
+            level: 1,
+        }),
+        secret,
+        Block::new(BlockContent::NumberedListItem(text("One"))),
+        Block::new(BlockContent::NumberedListItem(text("Two"))),
+        Block::new(BlockContent::Text(text("End"))),
+    ]);
+    let ids: Vec<Uuid> = repo.leaf().blocks.iter().map(|b| b.id).collect();
+    let copied = copy_blocks(&MockUnitOfWork::with_leaves(&repo), repo.id(), &ids).unwrap();
+    assert_eq!(copied.text, "# Plan\n\n1. One\n2. Two\n\nEnd");
+    assert_eq!(copied.blocks, repo.leaf().blocks);
+}
+
+#[test]
+fn a_lone_picture_is_copied_as_its_file() {
+    let repo = OneLeafRepo::with(vec![
+        picture(text("Cat")),
+        Block::new(BlockContent::Text(text("End"))),
+    ]);
+    assert_eq!(copy(&repo, &["p.jpg"]).file.as_deref(), Some("p.jpg"));
+    assert_eq!(copy(&repo, &["p.jpg", "End"]).file, None);
+}

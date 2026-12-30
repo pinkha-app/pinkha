@@ -233,7 +233,9 @@ public struct ShelfView: View {
             } else {
                 if !docs.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) { leafSortMenu }
-                    ToolbarItem(placement: .topBarTrailing) { SelectionModeButton(selection: $selection) }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SelectionModeButton(selection: $selection, showsIconOnly: true)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) { CreationMenu() }
                 ToolbarItem(placement: .topBarTrailing) { shelfMenu }

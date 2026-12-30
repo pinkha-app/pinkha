@@ -48,11 +48,7 @@ public struct LeafView: View {
     @Environment(\.dynamicTypeSize) var textSize
     @State var readingPause = ReadingPause()
     @State var showingBlockPicker = false
-    /// The image sources dialog (Photos, camera, Files, paste).
-    @State var showingImageInsertion = false
-    @State var showingPDFInsertion = false
-    /// The passage picker for a verse of La Bible ONT.
-    @State var showingVerseInsertion = false
+    @State var insertion = BlockInsertion()
     @State var editMode: EditMode = .inactive
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
@@ -62,6 +58,8 @@ public struct LeafView: View {
     @State var selectedBlocks: Set<String> = []
     /// Selected blocks the last action could not apply to.
     @State var skippedBlockCount = 0
+    /// How many the last action copied: nothing else on screen shows it.
+    @State var copiedBlockCount = 0
     /// The block held by the finger, and all those that move with it.
     @State var draggedBlock: String?
     @State var carriedBlocks: Set<String> = []
@@ -600,7 +598,10 @@ public struct LeafView: View {
 
         blockRows
 
-        AddBlockButton { showingBlockPicker = true }
+        AddBlockButton {
+            insertion.isAtEnd = true
+            showingBlockPicker = true
+        }
             // Its row stays: it is the room under the last block, and the
             // text at the end of a leaf would move without it.
             .opacity(offersNewBlock ? 1 : 0)
@@ -795,6 +796,7 @@ public struct LeafView: View {
             pause: readingPause,
             onLeaving: photograph
         ).frame(width: 0, height: 0))
+        .background(LeafScreenshotHost(vm: vm).frame(width: 0, height: 0))
         .onScrollPhaseChange { _, phase in if phase == .idle { readingPause.note() } }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in
@@ -931,31 +933,9 @@ public struct LeafView: View {
             vm.addChildLeafBlock(childLeafId: pending.childLeafId)
             composer.pendingChildPage = nil
         }
-        .imageInsertion(
-            isPresented: $showingImageInsertion,
-            onPicked: { picked in
-                let afterId = vm.activeBlockId
-                Task { await vm.addImage(picked, afterId: afterId) }
-            },
-            onError: { vm.errorMessage = $0 }
-        )
-        .pdfInsertion(
-            isPresented: $showingPDFInsertion,
-            onPicked: { source in
-                let afterId = vm.activeBlockId
-                Task { await vm.addPDF(source, afterId: afterId) }
-            },
-            onError: { vm.errorMessage = $0 }
-        )
-        .sheet(isPresented: $showingBlockPicker) {
-            BlockPickerSheet { type in insertBlock(type) }
-        }
-        .sheet(isPresented: $showingVerseInsertion) {
-            VerseInsertionSheet(api: vm.api) { content in
-                vm.addVerse(content, afterId: vm.activeBlockId)
-            }
-            .presentationDetents([.medium, .large])
-        }
+        .modifier(BlockInsertionChoosers(
+            vm: vm, insertion: $insertion, isChoosingKind: $showingBlockPicker,
+            onKind: { insertBlock($0, atEnd: insertion.isAtEnd) }, onLeafCreated: store.load))
         // The corpus may have changed since the verses were quoted. Rust
         // fetches at most the manifest (cached five minutes) unless a book
         // actually changed.
@@ -992,6 +972,7 @@ public struct LeafView: View {
                 vm.seedPreviewParity(paragraphSpacing: UITestParitySeed.paragraphSpacing)
             }
             if UITestBlockKindsSeed.isRequested { await vm.seedEveryBlockKind() }
+            if UITestVideoSeed.isRequested { await vm.seedVideos() }
         }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(

@@ -42,7 +42,9 @@ mod vault_backup;
 pub mod vault_files;
 mod verses;
 
-pub use block_selection::{BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi};
+pub use block_selection::{
+    BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi, CopiedBlocksFfi,
+};
 pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
@@ -53,7 +55,9 @@ pub use migration::{
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
 };
-pub use places::{fresh_pdf_name, leaf_link, link_to_heading, pdf_title};
+pub use places::{
+    fresh_pdf_name, fresh_video_name, leaf_link, link_to_heading, pdf_title, video_title,
+};
 pub use publish::{
     AppAttestProvider, AttestError, CleanImage, DiagramDrawer, DiagramPictureFfi, ImageCleanError,
     KeychainError, PagePreviewFfi, PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode,

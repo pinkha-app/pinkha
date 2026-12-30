@@ -32,16 +32,16 @@ use crate::domain::leaf::{
     Block, BlockContent, InlineStyle, InlineText, Leaf, is_symbol_icon, is_web_address,
     list_numbers,
 };
-use crate::domain::pdf;
 use crate::domain::place::{LeafLink, block_id_for_reference, leaf_links};
 use crate::domain::table::{ColumnAlignment, Table};
 use crate::domain::task;
 use crate::domain::verse::{ONT_ATTRIBUTION, VersePassage, VerseReference};
+use crate::domain::{pdf, video};
 
 /// What a `.pinkha` file says it is.
 pub const BUNDLE_FORMAT: &str = "app.pinkha.leaf";
 /// The newest bundle version this build reads and writes.
-pub const BUNDLE_VERSION: u32 = 11;
+pub const BUNDLE_VERSION: u32 = 12;
 
 /// The oldest Pinkha that can read these leaves. A bundle is written at that
 /// version, not at the newest: an app that is too old says "update the app"
@@ -61,7 +61,9 @@ fn version_needed(leaves: &[Leaf]) -> u32 {
         .iter()
         .flat_map(leaf_links)
         .any(|link| link.leaf.is_some() && link.place.is_some());
-    if leads_to_a_place || holds(|content| matches!(content, BlockContent::Pdf { .. })) {
+    if holds(|content| matches!(content, BlockContent::Video { .. })) {
+        12
+    } else if leads_to_a_place || holds(|content| matches!(content, BlockContent::Pdf { .. })) {
         11
     } else if has_style(|style| *style == InlineStyle::Note) {
         10
@@ -253,20 +255,38 @@ fn remap_runs(runs: &mut [InlineText], ids: &HashMap<Uuid, Uuid>) {
 /// Every picture and PDF the bundle's leaves show, once each — what the FFI
 /// layer reads into `images` before writing the file.
 pub fn image_files(bundle: &LeafBundle) -> Vec<String> {
-    fn walk(blocks: &[Block], out: &mut Vec<String>) {
+    files(bundle, |content| match content {
+        BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } => Some(file),
+        _ => None,
+    })
+}
+
+/// The video files of the bundle, which travel apart from the others.
+pub fn video_files(bundle: &LeafBundle) -> Vec<String> {
+    files(bundle, |content| match content {
+        BlockContent::Video { file, .. } => Some(file),
+        _ => None,
+    })
+}
+
+fn files(bundle: &LeafBundle, file_of: fn(&BlockContent) -> Option<&String>) -> Vec<String> {
+    fn walk(
+        blocks: &[Block],
+        file_of: fn(&BlockContent) -> Option<&String>,
+        out: &mut Vec<String>,
+    ) {
         for block in blocks {
-            if let BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } =
-                &block.content
+            if let Some(file) = file_of(&block.content)
                 && !out.contains(file)
             {
                 out.push(file.clone());
             }
-            walk(&block.children, out);
+            walk(&block.children, file_of, out);
         }
     }
     let mut out = Vec::new();
     for leaf in &bundle.leaves {
-        walk(&leaf.blocks, &mut out);
+        walk(&leaf.blocks, file_of, &mut out);
     }
     out
 }
@@ -323,7 +343,9 @@ fn remap_blocks_with_images(
                 }]);
             }
             // Renamed on import, with the other images of the bundle.
-            BlockContent::Image { file, .. } | BlockContent::Pdf { file, .. } => {
+            BlockContent::Image { file, .. }
+            | BlockContent::Pdf { file, .. }
+            | BlockContent::Video { file, .. } => {
                 if let Some(saved) = images.get(file.as_str()) {
                     *file = saved.clone();
                 }
@@ -486,10 +508,17 @@ fn push_quoted(paragraphs: &[String], indent: &str, out: &mut Vec<String>) {
     out.push(lines.join("\n"));
 }
 
+/// What the Markdown of a block takes from around it.
+struct Surroundings<'a> {
+    title_of_leaf: &'a dyn Fn(Uuid) -> Option<String>,
+    /// 1 under a leaf's title, which is then the only `#`; 0 for blocks alone.
+    headings_below: usize,
+}
+
 fn blocks_to_markdown(
     blocks: &[Block],
     indent: &str,
-    title_of_leaf: &dyn Fn(Uuid) -> Option<String>,
+    around: &Surroundings,
     out: &mut Vec<String>,
 ) {
     // Two lists that touch are told apart by their delimiter.
@@ -516,14 +545,14 @@ fn blocks_to_markdown(
         let line = match &block.content {
             BlockContent::Text(runs) => format!("{indent}{}", runs_to_markdown(runs)),
             BlockContent::Heading { text, level } => {
-                // The leaf's title is the only `#`; its headings sit below it.
-                let hashes = "#".repeat((*level as usize + 1).clamp(2, 6));
+                let lowest = 1 + around.headings_below;
+                let hashes = "#".repeat((*level as usize + around.headings_below).clamp(lowest, 6));
                 format!("{hashes} {}", runs_to_markdown(text))
             }
             // Every line of a quote, its blocks included, carries its `>`.
             BlockContent::Callout { kind, title, .. } => {
                 let mut inside = Vec::new();
-                blocks_to_markdown(&block.children, "", title_of_leaf, &mut inside);
+                blocks_to_markdown(&block.children, "", around, &mut inside);
                 let words = match runs_to_markdown(title) {
                     words if words.trim().is_empty() => callout::default_title(kind),
                     words => words,
@@ -535,7 +564,7 @@ fn blocks_to_markdown(
             BlockContent::Quote { icon, text } => {
                 let words = runs_to_markdown(text);
                 let mut inside = Vec::new();
-                blocks_to_markdown(&block.children, "", title_of_leaf, &mut inside);
+                blocks_to_markdown(&block.children, "", around, &mut inside);
                 // An SF Symbol icon is a name only the app can draw: outside
                 // it, the callout keeps its words and drops the icon.
                 let first = match icon.as_deref() {
@@ -581,10 +610,11 @@ fn blocks_to_markdown(
             BlockContent::Divider => "---".to_string(),
             BlockContent::Leaf { id } => format!(
                 "{indent}→ {}",
-                title_of_leaf(*id).unwrap_or_else(|| "Untitled".to_string())
+                (around.title_of_leaf)(*id).unwrap_or_else(|| "Untitled".to_string())
             ),
             BlockContent::Embed { url } if LeafLink::parse(url).is_some() => continue,
             BlockContent::Pdf { file, .. } => format!("{indent}📄 {}", pdf::title(file)),
+            BlockContent::Video { file, .. } => format!("{indent}🎬 {}", video::title(file)),
             BlockContent::Embed { url } => format!("{indent}{url}"),
             BlockContent::Verse { reference, passage } => {
                 match verse_to_markdown(reference, passage.as_ref(), indent) {
@@ -600,7 +630,7 @@ fn blocks_to_markdown(
             }
         };
         out.push(line);
-        blocks_to_markdown(&block.children, &child_indent, title_of_leaf, out);
+        blocks_to_markdown(&block.children, &child_indent, around, out);
     }
 }
 
@@ -663,22 +693,66 @@ pub fn leaf_to_markdown(leaf: &Leaf, title_of_leaf: &dyn Fn(Uuid) -> Option<Stri
     if !title.trim().is_empty() {
         lines.push(format!("# {title}"));
     }
-    blocks_to_markdown(&leaf.blocks, "", title_of_leaf, &mut lines);
+    let around = Surroundings {
+        title_of_leaf,
+        headings_below: 1,
+    };
+    blocks_to_markdown(&leaf.blocks, "", &around, &mut lines);
     let mut text = lines.join("\n\n");
     text.push('\n');
     text
 }
 
+/// Blocks on their own as Markdown, for any app that is not Pinkha. The items
+/// of a list are not set apart by blank lines: this is read where it lands,
+/// a message as often as a Markdown file.
+pub(super) fn blocks_to_text(
+    blocks: Vec<Block>,
+    title_of_leaf: &dyn Fn(Uuid) -> Option<String>,
+) -> String {
+    let mut alone = Leaf::new(vec![]);
+    alone.blocks = blocks;
+    let mut lines = Vec::new();
+    let around = Surroundings {
+        title_of_leaf,
+        headings_below: 0,
+    };
+    blocks_to_markdown(&for_a_reader(&alone).blocks, "", &around, &mut lines);
+    let mut text = String::new();
+    let mut follows_an_item = false;
+    for line in lines {
+        let is_item = is_list_item(&line);
+        if !text.is_empty() {
+            text.push_str(if follows_an_item && is_item {
+                "\n"
+            } else {
+                "\n\n"
+            });
+        }
+        text.push_str(&line);
+        follows_an_item = is_item;
+    }
+    text
+}
+
+fn is_list_item(line: &str) -> bool {
+    let line = line.trim_start();
+    let after_number = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    line.starts_with("- ")
+        || (after_number.len() < line.len()
+            && (after_number.starts_with(". ") || after_number.starts_with(") ")))
+}
+
+/// The title of a leaf of the library, as another app may read it.
+pub(super) fn title_in(uow: &dyn UnitOfWork, id: Uuid) -> Option<String> {
+    let leaf = uow.leaves().load(id).ok()?;
+    Some(plain_for_a_reader(&leaf.title))
+}
+
 /// Markdown of a stored leaf, sub-page titles looked up in the library.
 pub fn export_leaf_markdown(uow: &dyn UnitOfWork, leaf_id: Uuid) -> Result<String, PinkhaError> {
     let leaf = uow.leaves().load(leaf_id)?;
-    let title_of = |id: Uuid| {
-        uow.leaves()
-            .load(id)
-            .ok()
-            .map(|l| plain_for_a_reader(&l.title))
-    };
-    Ok(leaf_to_markdown(&leaf, &title_of))
+    Ok(leaf_to_markdown(&leaf, &|id| title_in(uow, id)))
 }
 
 #[cfg(test)]

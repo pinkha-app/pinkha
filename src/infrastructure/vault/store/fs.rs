@@ -158,7 +158,25 @@ pub struct Fingerprint(String);
 
 impl Fingerprint {
     pub fn of(bytes: &[u8]) -> Self {
-        let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
+        Self::hex(ring::digest::digest(&ring::digest::SHA256, bytes))
+    }
+
+    /// The fingerprint of a file too big to be held in memory.
+    pub fn of_file(path: &Path) -> io::Result<Self> {
+        use std::io::Read;
+        let mut file = std::fs::File::open(path)?;
+        let mut context = ring::digest::Context::new(&ring::digest::SHA256);
+        let mut piece = vec![0; 1 << 20];
+        loop {
+            let read = file.read(&mut piece)?;
+            if read == 0 {
+                return Ok(Self::hex(context.finish()));
+            }
+            context.update(&piece[..read]);
+        }
+    }
+
+    fn hex(digest: ring::digest::Digest) -> Self {
         let mut hex = String::with_capacity(64);
         for byte in digest.as_ref() {
             hex.push_str(&format!("{byte:02x}"));
@@ -272,6 +290,12 @@ pub trait VaultFileSystem: Send + Sync {
     /// [`VaultFileSystem::write_atomic_if`] with no expectation.
     fn write_atomic(&self, path: &str, contents: &str) -> io::Result<()> {
         self.write_atomic_if(path, contents.as_bytes(), None)
+    }
+
+    /// Copies a file of the device to `path`, where nothing is yet. A real
+    /// folder overrides it: a video must not pass through memory.
+    fn copy_in(&self, source: &Path, path: &str) -> io::Result<()> {
+        self.write_atomic_if(path, &std::fs::read(source)?, None)
     }
 
     fn create_dir_all(&self, path: &str) -> io::Result<()>;
@@ -425,6 +449,25 @@ impl StdFileSystem {
     }
 }
 
+/// Fills a hidden file beside `target`, then gives it its name: same
+/// volume, so the rename is atomic.
+fn in_one_step(target: &Path, fill: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no parent folder"))?;
+    std::fs::create_dir_all(parent)?;
+    let name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = parent.join(format!(".{name}.pinkha-tmp-{}", Uuid::new_v4().simple()));
+    let written = fill(&temp).and_then(|()| std::fs::rename(&temp, target));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written
+}
+
 impl VaultFileSystem for StdFileSystem {
     fn read_bytes(&self, path: &str) -> io::Result<Vec<u8>> {
         std::fs::read(self.resolve(path)?)
@@ -453,26 +496,19 @@ impl VaultFileSystem for StdFileSystem {
                 .into());
             }
         }
-        let parent = target
-            .parent()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no parent folder"))?;
-        std::fs::create_dir_all(parent)?;
-        let name = target
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        // A hidden name in the same folder: same volume, so the rename is atomic.
-        let temp = parent.join(format!(".{name}.pinkha-tmp-{}", Uuid::new_v4().simple()));
-        let written = (|| {
-            let mut file = std::fs::File::create(&temp)?;
+        in_one_step(&target, |temp| {
+            let mut file = std::fs::File::create(temp)?;
             file.write_all(contents)?;
-            file.sync_all()?;
-            std::fs::rename(&temp, &target)
-        })();
-        if written.is_err() {
-            let _ = std::fs::remove_file(&temp);
+            file.sync_all()
+        })
+    }
+
+    fn copy_in(&self, source: &Path, path: &str) -> io::Result<()> {
+        let target = self.resolve(path)?;
+        if target.try_exists()? {
+            return Err(io::ErrorKind::AlreadyExists.into());
         }
-        written
+        in_one_step(&target, |temp| std::fs::copy(source, temp).map(|_| ()))
     }
 
     fn create_dir_all(&self, path: &str) -> io::Result<()> {
@@ -1101,6 +1137,27 @@ impl VaultFileSystem for MemoryFileSystem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_copied_in_once_and_never_over_another() {
+        let dir = std::env::temp_dir().join(format!("pinkha-copy-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("source.mov");
+        std::fs::write(&source, b"moving").unwrap();
+        let on_disk = StdFileSystem::new(dir.join("vault"));
+        for fs in [&on_disk as &dyn VaultFileSystem, &MemoryFileSystem::new()] {
+            fs.copy_in(&source, "_assets/a.mov").unwrap();
+            assert_eq!(fs.read_bytes("_assets/a.mov").unwrap(), b"moving");
+            assert_eq!(fs.list("_assets").unwrap().len(), 1);
+        }
+        let refused = on_disk.copy_in(&source, "_assets/a.mov").unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            Fingerprint::of_file(&source).unwrap(),
+            Fingerprint::of(b"moving")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     fn exercise(fs: &dyn VaultFileSystem) {
         fs.write_atomic("A/b.md", "one").unwrap();
