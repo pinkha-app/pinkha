@@ -70,6 +70,9 @@ struct PinkhaApp: App {
             #if DEBUG && targetEnvironment(macCatalyst)
             .task { await MacWindowSnapshot.runIfRequested() }
             #endif
+            #if DEBUG
+            .modifier(ClayPotUnderTest())
+            #endif
             .task { MacContrast.raise() }
             .task {
                 // Honour the stored appearance preference at cold

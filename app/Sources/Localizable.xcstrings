@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The clay pot": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le pot d’argile"
+          }
+        }
+      }
+    },
+    "Clay pot": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pot d’argile"
+          }
+        }
+      }
+    },
+    "Turn it with a finger, pinch to come closer, double-tap to put it back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tournez-le du doigt, pincez pour vous approcher, touchez deux fois pour le remettre en place."
+          }
+        }
+      }
+    },
+    "Swipe up or down to turn it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balayez vers le haut ou le bas pour le tourner."
+          }
+        }
+      }
+    },
+    "Look inside": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regarder à l’intérieur"
+          }
+        }
+      }
+    },
+    "Look underneath": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regarder dessous"
+          }
+        }
+      }
+    },
+    "Put it back": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le remettre en place"
+          }
+        }
+      }
+    },
+    "The pot could not be drawn": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le pot n’a pas pu être dessiné"
+          }
+        }
+      }
+    },
     "Locked leaves": {
       "extractionState": "manual",
       "localizations": {

@@ -15,6 +15,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../PinkhaFFI"),
+        .package(path: "../PinkhaClayPot"),
         .package(url: "https://github.com/getsentry/sentry-cocoa", from: "8.49.0")
     ],
     targets: [
@@ -22,6 +23,7 @@ let package = Package(
             name: "PinkhaCore",
             dependencies: [
                 .product(name: "PinkhaFFI", package: "PinkhaFFI"),
+                .product(name: "PinkhaClayPot", package: "PinkhaClayPot"),
                 .product(name: "Sentry", package: "sentry-cocoa")
             ],
             path: "Sources/PinkhaCore"
