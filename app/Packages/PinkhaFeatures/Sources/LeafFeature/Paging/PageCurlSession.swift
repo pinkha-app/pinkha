@@ -105,7 +105,7 @@ final class PageCurlSession: NSObject, UIPageViewControllerDataSource, UIPageVie
 
     func accepts(_ touch: UITouch) -> Bool {
         guard let host, !isTurning, actions.isEnabled() else { return false }
-        return PageEdge.accepts(touch, in: host)
+        return PageEdge.accepts(touch, in: host, hasPreviousPage: actions.hasNeighbour(false))
     }
 
     func shouldWait(_ other: UIGestureRecognizer) -> Bool {

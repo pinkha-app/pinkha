@@ -702,10 +702,10 @@ public struct LeafView: View {
             else if isSelecting { selectionToolbar }
             else { documentToolbar }
         }
-        .navigationBarBackButtonHidden(readerMode.isActive)
         // Reader mode : the tab bar and the create bubble fade out where they
-        // stand, and the navigation bar gives up its items but one
-        // (`readerToolbar`). Never `.toolbar(.hidden)`: it takes the bars out
+        // stand, and the navigation bar gives up its items but the way back
+        // and the way out (`readerToolbar`). Hiding the back button turned off
+        // the system's back swipes with it. Never `.toolbar(.hidden)`: it takes the bars out
         // of the layout, so the text moves, the blur they cast on both edges
         // goes with them, and nothing can animate it.
         .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))

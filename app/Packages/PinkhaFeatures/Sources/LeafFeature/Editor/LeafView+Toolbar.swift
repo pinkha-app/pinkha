@@ -211,7 +211,7 @@ public extension LeafView {
         }
     }
 
-    /// All that is left of the bar in reader mode: the way out, standing
+    /// What stands beside the back button in reader mode: the way out, standing
     /// where « … » stood. An item of the bar rather than a floating button, so
     /// the system places it, and shrinks the group into it and grows it back.
     @ToolbarContentBuilder

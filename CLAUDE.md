@@ -919,8 +919,9 @@ coup, sans animation, la zone sûre bouge et le texte avec, et le flou des bords
 disparaît. Comme aucune zone sûre ne change, la boucle du gel décrite plus haut
 n'a rien à se mettre sous la dent.
 
-- **En haut**, la barre de navigation reste et ne garde qu'un bouton,
-  `readerToolbar`, là où se tenait « … ». C'est un élément de la barre, pas un
+- **En haut**, la barre de navigation reste et ne garde que le retour et
+  `readerToolbar`, là où se tenait « … ». **Ne pas masquer le bouton retour** :
+  `navigationBarBackButtonHidden` coupe aussi les gestes de retour du système. C'est un élément de la barre, pas un
   bouton flottant : le système le place sur tout appareil, et rétrécit le groupe
   en lui puis l'en fait ressortir. Elle ne se minimise pas en plein texte :
   c'est la sortie.
@@ -1097,8 +1098,11 @@ Invariants :
   l'a thémée.
 - Le geste vit en UIKit sur la vue hôte et fait **attendre** les actions de
   balayage des rangées (Indent / Outdent / Delete) — jamais le défilement de
-  la liste. Le geste de retour système est coupé sur ces leaves (comme dans
-  ONT) ; le bouton retour reste.
+  la liste. Une seule règle pour le bord gauche (#649) : il
+  tourne vers la page d'avant tant qu'il y en a une, et quitte le Book sur la
+  première. Le geste de retour système n'est donc coupé que s'il y a une page
+  avant. Parti de plus loin que le bord, un glissement vers la droite revient
+  toujours en arrière.
 - La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
   où son thème résolu est connu.
 - Ouverte depuis la Library, la leaf arrive par la transition **zoom** : le

@@ -23,15 +23,20 @@ protocol OwnsHorizontalDrag: UIView {}
 /// land on a text view (a selection handle hanging over the margin) or on a
 /// list in edit mode (the reorder handles sit at the trailing edge) are left
 /// alone.
+///
+/// The left edge is also where the system's back swipe starts, and there is
+/// one rule for both: it turns back to the previous page while there is one,
+/// and leaves the book on the first. A right swipe that starts further in is
+/// never a page turn: it always goes back.
 enum PageEdge {
     /// The width of each band. The block rows are inset 20 pt; the extra
     /// points only reach a text view, which `accepts` turns down anyway.
     static let band: CGFloat = 24
 
     @MainActor
-    static func accepts(_ touch: UITouch, in host: UIView) -> Bool {
+    static func accepts(_ touch: UITouch, in host: UIView, hasPreviousPage: Bool) -> Bool {
         let x = touch.location(in: host).x
-        guard x <= band || x >= host.bounds.width - band else { return false }
+        guard (x <= band && hasPreviousPage) || x >= host.bounds.width - band else { return false }
         var view = touch.view
         while let current = view, current !== host {
             if current is UITextView || current is UITextField || current is OwnsHorizontalDrag { return false }
@@ -325,7 +330,7 @@ final class PageEdgeCoordinator: NSObject, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let host, actions.isEnabled() else { return false }
-        return PageEdge.accepts(touch, in: host)
+        return PageEdge.accepts(touch, in: host, hasPreviousPage: actions.hasNeighbour(false))
     }
 
     func gestureRecognizer(
@@ -339,8 +344,8 @@ final class PageEdgeCoordinator: NSObject, UIGestureRecognizerDelegate {
 
 // MARK: - The system's back swipe
 
-/// Turns off the navigation controller's back swipe while a paged leaf is on
-/// screen, and gives it back on the way out.
+/// Turns off the navigation controller's edge swipe while the leaf on screen
+/// has a previous page (see `PageEdge`), and gives it back on the way out.
 ///
 /// Ported from ONT (`sansGesteDeRetourSysteme`). ONT : « Le glissement de
 /// retour du système part du bord gauche et pousse vers la droite —
