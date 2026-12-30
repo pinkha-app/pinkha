@@ -536,6 +536,10 @@ impl Vault<'_> {
             },
             body_text: body_text(&leaf.blocks),
             tags: all_tags(&leaf.blocks, &parsed.frontmatter),
+            files: crate::application::asset_files::block_files(&leaf.blocks)
+                .names
+                .into_iter()
+                .collect(),
             row_values,
             fingerprint: fingerprint(text),
             origin_dir: None,

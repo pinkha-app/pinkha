@@ -731,17 +731,7 @@ fn collect_assets(out: &mut Plan, is_asset_name: &dyn Fn(&str) -> bool) {
 }
 
 fn images(blocks: &[Block], assets: &mut BTreeSet<(AssetKind, String)>, paths: &mut u32) {
-    for block in blocks {
-        if let BlockContent::Image { file, .. }
-        | BlockContent::Pdf { file, .. }
-        | BlockContent::Video { file, .. } = &block.content
-        {
-            if file.contains('/') || file.is_empty() {
-                *paths += 1;
-            } else {
-                assets.insert((AssetKind::Image, file.clone()));
-            }
-        }
-        images(&block.children, assets, paths);
-    }
+    let found = crate::application::asset_files::block_files(blocks);
+    *paths += found.paths;
+    assets.extend(found.names.into_iter().map(|name| (AssetKind::Image, name)));
 }

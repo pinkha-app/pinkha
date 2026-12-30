@@ -266,7 +266,7 @@ impl Vault<'_> {
 
     /// The file is compared by its size: reading back a whole video that
     /// iCloud may have to download would cost more than it proves.
-    fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetWrite, PinkhaError> {
+    pub(super) fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetWrite, PinkhaError> {
         let path = asset_path(name)?;
         if let Some(there) = self.fs.stat(&path)? {
             let size = std::fs::metadata(source)?.len();
@@ -442,16 +442,8 @@ impl MarkdownVaultStore {
     /// vault. `None` when there is nothing there — or the name tries to
     /// leave the vault (`..`, an absolute path).
     pub fn picture_bytes(&self, file: &str) -> Result<Option<Vec<u8>>, PinkhaError> {
-        let escapes = file.starts_with('/')
-            || file.contains('\\')
-            || file.split('/').any(|part| part.is_empty() || part == "..");
-        if file.is_empty() || escapes {
+        let Some(path) = super::assets::vault_path_of(file) else {
             return Ok(None);
-        }
-        let path = if file.contains('/') {
-            file.to_string()
-        } else {
-            paths::join(ASSETS_DIR, file)
         };
         self.with(|v| match v.fs.read_bytes(&path) {
             Ok(bytes) => Ok(Some(bytes)),

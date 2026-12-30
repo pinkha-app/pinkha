@@ -8,6 +8,11 @@ namespace pinkha {
     [Throws=PinkhaError]
     string? edit_table(string table_json, TableEditFfi edit);
 
+    /// The name a file a leaf names (a bare name, or a path of the vault)
+    /// has in the device's flat folder of pictures (#659). Free: needed
+    /// before any library is open.
+    string asset_device_name(string file);
+
     /// The table a line typed as `| a | b |` starts, with a blank row below
     /// its header; null for any other line.
     [Throws=PinkhaError]
@@ -294,6 +299,20 @@ dictionary VaultRestoreOutcomeFfi {
 };
 
 /// One launch of one vault, keyed by its bookmark key. Counts only.
+/// What sharing a file into a vault's `_assets/` did (#659).
+enum AssetShareFfi { "NotAVault", "Written", "AlreadyThere", "Different" };
+
+/// What fetching a file of a vault's `_assets/` to the device did (#659).
+enum AssetFetchFfi { "NotAVault", "Fetched", "OnItsWay", "Missing" };
+
+/// What a catch-up of `_assets/` did, counted — never a file name (#659).
+dictionary AssetCatchUpFfi {
+    u32 copied;
+    u32 already_there;
+    u32 different;
+    u32 missing_here;
+};
+
 dictionary VaultLaunchRecordFfi {
     string vault_key;
     boolean reachable;
@@ -624,6 +643,14 @@ interface VaultFiles {
     [Throws=VaultIoError]
     void copy_in(string source, string path);
 
+    /// Copies the vault's file at `path` to the device's `destination` (an
+    /// absolute path), creating nothing in the vault; throws `AlreadyExists`
+    /// rather than replace the destination, and `NotDownloaded` — after
+    /// asking for the download — for a placeholder. A big file never passes
+    /// through memory.
+    [Throws=VaultIoError]
+    void copy_out(string path, string destination);
+
     [Throws=VaultIoError]
     void create_dir_all(string path);
 
@@ -833,6 +860,22 @@ interface PinkhaApi {
 
     /// True when this API was opened on a vault.
     boolean is_vault();
+
+    /// Copies a file the device just wrote (`source_path`) into
+    /// `_assets/<name>`; never replaces one (#659). Off the main thread.
+    [Throws=PinkhaError]
+    AssetShareFfi share_asset(string name, string source_path);
+
+    /// Copies the vault's copy of `file` (a bare name, or a path inside the
+    /// vault) to the device's `destination_path`, where nothing is yet.
+    /// `OnItsWay` while iCloud downloads it (#659). Off the main thread.
+    [Throws=PinkhaError]
+    AssetFetchFfi fetch_asset(string file, string destination_path);
+
+    /// Copies into `_assets/` every file the library names that it lacks
+    /// and the device has (#659). For each opening; off the main thread.
+    [Throws=PinkhaError]
+    AssetCatchUpFfi catch_up_assets(string covers_dir, string images_dir);
 
     /// Catches the vault's index up with its files: the whole vault for
     /// none, else the given paths. Gives the ids of the leaves whose record

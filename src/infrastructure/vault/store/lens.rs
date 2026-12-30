@@ -197,6 +197,11 @@ impl VaultFileSystem for Lens<'_> {
         Ok(())
     }
 
+    /// A read: nothing in the vault changes, so nothing is forgotten.
+    fn copy_out(&self, path: &str, destination: &Path) -> io::Result<()> {
+        self.inner.copy_out(path, destination)
+    }
+
     fn create_dir_all(&self, path: &str) -> io::Result<()> {
         self.forget();
         self.inner.create_dir_all(path)?;

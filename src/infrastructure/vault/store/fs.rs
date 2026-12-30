@@ -298,6 +298,18 @@ pub trait VaultFileSystem: Send + Sync {
         self.write_atomic_if(path, &std::fs::read(source)?, None)
     }
 
+    /// Copies the file at `path` to a file of the device, `destination`,
+    /// where nothing is yet — never replaced. A placeholder is not read: its
+    /// download is asked for ([`VaultCondition::NotDownloaded`]). A real
+    /// folder overrides it: a video must not pass through memory.
+    fn copy_out(&self, path: &str, destination: &Path) -> io::Result<()> {
+        if destination.try_exists()? {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        let bytes = self.read_bytes(path)?;
+        in_one_step(destination, |temp| std::fs::write(temp, &bytes))
+    }
+
     fn create_dir_all(&self, path: &str) -> io::Result<()>;
 
     /// The items of a folder, in no particular order.
@@ -509,6 +521,14 @@ impl VaultFileSystem for StdFileSystem {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
         in_one_step(&target, |temp| std::fs::copy(source, temp).map(|_| ()))
+    }
+
+    fn copy_out(&self, path: &str, destination: &Path) -> io::Result<()> {
+        let source = self.resolve(path)?;
+        if destination.try_exists()? {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        in_one_step(destination, |temp| std::fs::copy(&source, temp).map(|_| ()))
     }
 
     fn create_dir_all(&self, path: &str) -> io::Result<()> {

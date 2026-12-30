@@ -35,6 +35,7 @@ use super::fs::{Download, EntryKind, FileStat};
 /// The version of the index's schema. An index of another version is
 /// rebuilt from the files at opening (PHASE-2-VAULT-APP § 7.1).
 ///
+/// 16: a leaf's pictures, PDFs and videos are indexed (#659).
 /// 12: a formula is its TeX, without its dollars.
 /// 13: a comment and a note are their text.
 /// 11: callouts are read.
@@ -48,7 +49,7 @@ use super::fs::{Download, EntryKind, FileStat};
 /// search texts indexed before hold its backticks.
 /// 3: `BookRecord.next_book_id`. An older Pinkha may have indexed a `.base`
 /// whose link another device wrote, and the file has not changed since.
-pub const INDEX_VERSION: i32 = 15;
+pub const INDEX_VERSION: i32 = 16;
 
 /// Where an item is: in the library, or in the compost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +97,10 @@ pub struct LeafRecord {
     /// The tags of the text and of the `tags` property.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The bare names its pictures, PDFs and videos give (`<uuid>.png`):
+    /// files of `_assets/`. What a catch-up checks is there (#659).
+    #[serde(default)]
+    pub files: Vec<String>,
     /// A row's values by column id (the Title column excepted).
     pub row_values: HashMap<Uuid, PropertyValue>,
     /// The file's text as last read or written, hashed: a different text on
