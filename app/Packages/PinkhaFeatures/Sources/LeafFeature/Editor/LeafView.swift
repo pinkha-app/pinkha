@@ -49,6 +49,8 @@ public struct LeafView: View {
     @State var titleFocusOffset: Int? = nil
     @State var titleInNavBar = false
     @State var barGatherer = BarGatherer()
+    /// Its height only: the bar does not report its buttons moving sideways.
+    @State var lockMiddle: CGFloat?
     /// What the bar's buttons leave of the page's width is the title's.
     @State var pageWidth: CGFloat?
     @State var barButtonWidths: [BarButton: CGFloat] = [:]
@@ -244,8 +246,10 @@ public struct LeafView: View {
 
             SteadyScrollEdges(
                 controlsShare: readerMode.isActive ? 0 : 1,
-                topBarShare: barGatherer.isGathered ? 0 : 1
+                topBarShare: barGatherer.blurShare
             ).ignoresSafeArea()
+
+            if barGatherer.isLockOnPage, let lockMiddle { lockOnPage(middle: lockMiddle) }
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
@@ -728,7 +732,9 @@ public struct LeafView: View {
         // the system's back swipes with it. Never `.toolbar(.hidden)`: it takes the bars out
         // of the layout, so the text moves, the blur they cast on both edges
         // goes with them, and nothing can animate it.
-        .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
+        .background(ReaderChromeFade(
+            isHidden: readerMode.isActive, hidesNavigationBar: barGatherer.isLockOnPage
+        ).frame(width: 0, height: 0))
         // Its glass belongs to the whole bar: fading the button leaves an empty
         // disc. This turns off the system's back swipes while the bar is
         // gathered, and `BackSwipeEdge` answers in their place.

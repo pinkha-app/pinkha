@@ -52,6 +52,12 @@ struct BarGathering: Equatable {
 @Observable
 final class BarGatherer {
     private(set) var isGathered = false
+    /// The lock stands on the page, and the bar is out of sight. Whatever the
+    /// bar holds calls for the blur of the whole bar, which can only shrink
+    /// then; and a bar left empty closes up, moving the safe area and the page.
+    private(set) var isLockOnPage = false
+    /// 1 behind the spread bar, 0 once the lock is alone.
+    private(set) var blurShare: CGFloat = 1
     @ObservationIgnored private var rule = BarGathering()
     @ObservationIgnored var isFingerDriven = false
     @ObservationIgnored var reducesMotion = false
@@ -75,8 +81,36 @@ final class BarGatherer {
 
     private func show() {
         guard rule.isGathered != isGathered else { return }
-        withAnimation(reducesMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.42, bounce: 0.18)) {
-            isGathered = rule.isGathered
+        if rule.isGathered { gather() } else { open() }
+    }
+
+    private var motion: Animation {
+        reducesMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.42, bounce: 0.18)
+    }
+
+    private func gather() {
+        withAnimation(motion, completionCriteria: .logicallyComplete) {
+            isGathered = true
+        } completion: {
+            guard self.isGathered else { return }
+            self.moveLock(toPage: true)
+            withAnimation(.easeOut(duration: 0.25)) { self.blurShare = 0 }
         }
+    }
+
+    private func open() {
+        moveLock(toPage: false)
+        withAnimation(motion) {
+            isGathered = false
+            blurShare = 1
+        }
+    }
+
+    /// From one place to the same one: nothing of it is to be seen.
+    private func moveLock(toPage: Bool) {
+        guard isLockOnPage != toPage else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { isLockOnPage = toPage }
     }
 }

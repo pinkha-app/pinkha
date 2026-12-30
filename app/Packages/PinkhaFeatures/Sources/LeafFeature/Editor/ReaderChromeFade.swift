@@ -4,6 +4,9 @@ import PinkhaCore
 
 /// Fades the tab bar and the create bubble around a leaf for reader mode, and
 /// brings them back. (The navigation bar keeps one item, `readerToolbar`.)
+/// It also takes the navigation bar out of sight while its lock stands on the
+/// page (`BarGatherer.isLockOnPage`), for the same reasons and in one step: the
+/// lock is in the same place on both.
 ///
 /// SwiftUI can only take a bar away (`.toolbar(.hidden)`): it leaves the
 /// layout at once, without animating, the safe area changes and the text with
@@ -18,11 +21,13 @@ import PinkhaCore
 /// animation shows, and it stays glass in between.
 struct ReaderChromeFade: View, @MainActor Animatable {
     let isHidden: Bool
+    let hidesNavigationBar: Bool
     /// 0 in full text, 1 with the controls, and all there is between.
     private var controlsShare: CGFloat
 
-    init(isHidden: Bool) {
+    init(isHidden: Bool, hidesNavigationBar: Bool) {
         self.isHidden = isHidden
+        self.hidesNavigationBar = hidesNavigationBar
         controlsShare = isHidden ? 0 : 1
     }
 
@@ -31,19 +36,22 @@ struct ReaderChromeFade: View, @MainActor Animatable {
         set { controlsShare = newValue }
     }
 
-    var body: some View { BarsFader(isHidden: isHidden, controlsShare: controlsShare) }
+    var body: some View {
+        BarsFader(isHidden: isHidden, hidesNavigationBar: hidesNavigationBar, controlsShare: controlsShare)
+    }
 }
 
 private struct BarsFader: UIViewControllerRepresentable {
     let isHidden: Bool
+    let hidesNavigationBar: Bool
     let controlsShare: CGFloat
 
     func makeUIViewController(context: Context) -> Fader {
-        Fader(isHidden: isHidden, controlsShare: controlsShare)
+        Fader(isHidden: isHidden, hidesNavigationBar: hidesNavigationBar, controlsShare: controlsShare)
     }
 
     func updateUIViewController(_ fader: Fader, context: Context) {
-        fader.set(isHidden: isHidden, controlsShare: controlsShare)
+        fader.set(isHidden: isHidden, hidesNavigationBar: hidesNavigationBar, controlsShare: controlsShare)
     }
 
     final class Fader: UIViewController {
@@ -57,14 +65,17 @@ private struct BarsFader: UIViewControllerRepresentable {
         private static let speakers = NSMapTable<UITabBarController, Fader>.weakToWeakObjects()
 
         private var isHidden: Bool
+        private var hidesNavigationBar: Bool
         private var controlsShare: CGFloat
         private let firstTouch = FirstTouch()
         private var isOnScreen = false
         /// Kept for the way out, when the leaf may already be detached.
         private weak var tabs: UITabBarController?
+        private weak var navigationBar: UINavigationBar?
 
-        init(isHidden: Bool, controlsShare: CGFloat) {
+        init(isHidden: Bool, hidesNavigationBar: Bool, controlsShare: CGFloat) {
             self.isHidden = isHidden
+            self.hidesNavigationBar = hidesNavigationBar
             self.controlsShare = controlsShare
             super.init(nibName: nil, bundle: nil)
         }
@@ -72,9 +83,11 @@ private struct BarsFader: UIViewControllerRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) { nil }
 
-        func set(isHidden: Bool, controlsShare: CGFloat) {
-            guard (isHidden, controlsShare) != (self.isHidden, self.controlsShare) else { return }
+        func set(isHidden: Bool, hidesNavigationBar: Bool, controlsShare: CGFloat) {
+            guard (isHidden, hidesNavigationBar, controlsShare)
+                    != (self.isHidden, self.hidesNavigationBar, self.controlsShare) else { return }
             self.isHidden = isHidden
+            self.hidesNavigationBar = hidesNavigationBar
             self.controlsShare = controlsShare
             if isOnScreen { settleBars() }
         }
@@ -83,6 +96,7 @@ private struct BarsFader: UIViewControllerRepresentable {
             super.viewWillAppear(animated)
             isOnScreen = true
             tabs = tabBarController
+            navigationBar = navigationController?.navigationBar
             if let tabs { Self.speakers.setObject(self, forKey: tabs) }
             settleBarsAlongsideTransition()
         }
@@ -109,6 +123,7 @@ private struct BarsFader: UIViewControllerRepresentable {
             guard let tabs, let screen = tabs.selectedViewController?.view else { return }
             let speaker = Self.speakers.object(forKey: tabs).flatMap { $0.isOnScreen ? $0 : nil }
             let hides = speaker?.isHidden ?? false
+            navigationBar?.alpha = speaker?.hidesNavigationBar == true ? 0 : 1
             let share = ReaderChromeMotion.barsShare(at: speaker?.controlsShare ?? 1)
             let distance = UIAccessibility.isReduceMotionEnabled ? 0 : ReaderChromeMotion.rise * (1 - share)
             firstTouch.removeFromSuperview()

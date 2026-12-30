@@ -19,6 +19,7 @@ final class BarGatheringUITests: XCTestCase {
         drag(app, from: 0.8, to: 0.2)
         XCTAssertTrue(options.waitForNonExistence(timeout: 3), "the bar did not gather")
         XCTAssertFalse(select.exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "Lock").count, 1, "the lock is there twice")
         let back = app.navigationBars.buttons["BackButton"]
         XCTAssertFalse(back.exists && back.isHittable, "the way back can still be touched")
         keep(app, "\(title) 2 gathered")
@@ -36,6 +37,9 @@ final class BarGatheringUITests: XCTestCase {
         XCTAssertTrue(select.isHittable)
         XCTAssertTrue(back.isHittable)
         keep(app, "\(title) 4 spread again")
+        // A bar that closes up moves the safe area, and the page with it: that
+        // read as a scroll down, and gathered the bar again.
+        XCTAssertTrue(options.exists, "the bar gathered again by itself")
     }
 
     func testTheSwipeBackWorksWhileGathered() { swipeBack(from: 0.002, locked: false) }

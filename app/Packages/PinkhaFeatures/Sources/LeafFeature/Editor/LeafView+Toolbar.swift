@@ -108,28 +108,51 @@ public extension LeafView {
                 .transition(.opacity.combined(with: .offset(y: 8)))
         }
         ToolbarItem(placement: .primaryAction) {
-            LockToolbarButton(
-                locked: vm.locked,
-                accent: effectiveAccentColor
-            ) {
-                Haptic.toggle()
-                let newLocked = !vm.locked
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    // Apply UI side-effects of locking *before* the save
-                    // round-trip — they only depend on `newLocked` and would
-                    // race the observation re-render otherwise.
-                    if newLocked {
-                        focusTitle = false; showingBlockPicker = false
-                        vm.stopNavigationRepeat()
-                    }
-                    // VM is the source of truth for the lock flag now —
-                    // persists to SQLite via the FFI + registers undo.
-                    vm.saveLocked(newLocked)
+            lockButton
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    barButtonWidths[.lock] = frame.width
+                    lockMiddle = frame.midY
                 }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.lock] = $0 }
         }
         if !barGatherer.isGathered { controlsBesideLock }
+    }
+
+    private var lockButton: some View {
+        LockToolbarButton(
+            locked: vm.locked,
+            accent: effectiveAccentColor
+        ) {
+            Haptic.toggle()
+            let newLocked = !vm.locked
+            withAnimation(.easeInOut(duration: 0.15)) {
+                // Apply UI side-effects of locking *before* the save
+                // round-trip — they only depend on `newLocked` and would
+                // race the observation re-render otherwise.
+                if newLocked {
+                    focusTitle = false; showingBlockPicker = false
+                    vm.stopNavigationRepeat()
+                }
+                // VM is the source of truth for the lock flag now —
+                // persists to SQLite via the FFI + registers undo.
+                vm.saveLocked(newLocked)
+            }
+        }
+    }
+
+    /// The lock of the gathered bar, where the bar had it, in the same glass.
+    func lockOnPage(middle: CGFloat) -> some View {
+        GeometryReader { page in
+            lockButton
+                .font(.system(size: 17, weight: .medium))
+                .imageScale(.large)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .glassEffect(.regular.interactive(), in: .circle)
+                .padding(.trailing, 16)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .offset(y: middle - 22 - page.frame(in: .global).minY)
+        }
+        .ignoresSafeArea(edges: .top)
     }
 
     /// What gathers into the lock when the page scrolls down.
