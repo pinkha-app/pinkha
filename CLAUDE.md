@@ -201,7 +201,7 @@ PinkhaClayPot               le pot de l'icône en 3D (aucune dépendance Pinkha 
 ```
 PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← {LibraryFeature, SearchFeature, ImportFeature} ; LeafFeature ← RecentsFeature
   ├─ LeafFeature            éditeur de leaf
-  │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, ExpandingBlockFAB
+  │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, LeafReadingLock
   │   ├─ Blocks/BlockRows, BlockRowsExtra, EmbedRowView, EmbedMetadata
   │   ├─ Sheets/BindLeafToBookSheet, LeafPublishDateSheet
   │   ├─ Paging/OpenedLeaf (seule porte d'entrée), LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
@@ -429,7 +429,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 
 **Undo / redo unifié** :
 - `UndoManager` natif, `levelsOfUndo = 1000` (aligné sur la capacité du back Rust).
-- 2 UI synchronisées : pill glass en bas-gauche (clavier fermé) + boutons dans la toolbar clavier (clavier ouvert).
+- 2 UI synchronisées : pill glass en bas à droite (clavier fermé) + boutons dans la toolbar clavier (clavier ouvert).
 - `canUndoProvider`/`canRedoProvider` = closures live qui lisent `vm.canUndo`/`vm.canRedo` → toujours frais à chaque `updateUIView` / `textViewDidChange` / `didChangeSelection`.
 - `vm.canUndo = undoMgr.canUndo || !blockBurstAnchor.isEmpty` — le bouton s'allume aussi quand un burst de typing est pending.
 - Toutes les ops VM enregistrent leur inverse : add/delete/move block, toggle todo, change icon, convert content, save title, save cover, frappe.
@@ -890,7 +890,7 @@ Ce qui est établi et ce qui ne l'est pas :
 - SwiftUI ignore les notifications de clavier fabriquées : inutile d'essayer
   d'en poster pour simuler le défaut.
 
-### Feuilles verrouillées : deux réglages, éteints par défaut (#532)
+### Feuilles verrouillées : trois réglages, éteints par défaut (#532, #649)
 
 - **Verrouiller en quittant** (`locksLeafOnLeaving`) : dès que la feuille quitte
   l'écran (retour, page tournée, autre onglet, sous-page) et au passage en
@@ -908,6 +908,17 @@ Ce qui est établi et ce qui ne l'est pas :
   et un mode lecture demandé à la main ne touche pas au cadenas. Entre deux
   pages verrouillées, `lockedLeafArrived` passe aussitôt la main à la page
   affichée : c'est elle qu'on déverrouille, jamais celle qu'on vient de quitter.
+- **Verrouiller en lisant** (`locksLeafWhileReading`, délai `readingLockDelay`) :
+  `LeafReadingLock.swift`. La feuille se verrouille quand rien n'a été écrit et
+  que ni clavier, ni feuille modale, ni menu n'a été ouvert pendant ce délai ; un
+  doigt posé retient seulement le verrou. Ce verrou **reste en mémoire**
+  (`isLockedByReading`) : lire ne change ni la date ni le fichier d'une feuille,
+  et n'entre pas dans l'annulation. Un double tap sur le texte l'ouvre, sort du
+  plein texte et pose le curseur sous le doigt ; le verrou que le lecteur a posé
+  lui-même l'ignore. Ouvert par le cadenas ou les lunettes, il ne se referme pas
+  avant qu'on ait écrit ou quitté la feuille (`staysOpen`).
+  Les rangées verrouillées ne reçoivent aucun toucher : le double tap vit sur la
+  vue hôte, qui retrouve le texte sous le point.
 - Le feuilletage en *curl* monte la page suivante dès le début du geste.
   `PageGlimpse` dit qu'elle n'est qu'entrevue : rien ne se verrouille ni ne passe
   en plein texte tant que la page n'est pas tournée.
@@ -919,8 +930,9 @@ coup, sans animation, la zone sûre bouge et le texte avec, et le flou des bords
 disparaît. Comme aucune zone sûre ne change, la boucle du gel décrite plus haut
 n'a rien à se mettre sous la dent.
 
-- **En haut**, la barre de navigation reste et ne garde qu'un bouton,
-  `readerToolbar`, là où se tenait « … ». C'est un élément de la barre, pas un
+- **En haut**, la barre de navigation reste et ne garde que le retour et
+  `readerToolbar`, là où se tenait « … ». **Ne pas masquer le bouton retour** :
+  `navigationBarBackButtonHidden` coupe aussi les gestes de retour du système. C'est un élément de la barre, pas un
   bouton flottant : le système le place sur tout appareil, et rétrécit le groupe
   en lui puis l'en fait ressortir. Elle ne se minimise pas en plein texte :
   c'est la sortie.
@@ -1097,8 +1109,25 @@ Invariants :
   l'a thémée.
 - Le geste vit en UIKit sur la vue hôte et fait **attendre** les actions de
   balayage des rangées (Indent / Outdent / Delete) — jamais le défilement de
-  la liste. Le geste de retour système est coupé sur ces leaves (comme dans
-  ONT) ; le bouton retour reste.
+  la liste.
+- **D'où part un glissement, et ce qu'il fait** (#649, #651), écrit dans
+  `PageEdge` :
+
+  | départ | vers la droite | vers la gauche |
+  |---|---|---|
+  | bord gauche (44 pt) | page d'avant ; retour s'il n'y en a pas | — |
+  | milieu, feuille verrouillée | retour | page d'après |
+  | milieu, feuille ouverte | Indent | Outdent / Delete |
+  | bord droit (24 pt) | — | page d'après |
+
+  Le geste de retour système n'est coupé que s'il y a une page avant.
+- **Sur une feuille ouverte, les rangées mangeaient le retour**, même parti du
+  bord : `_UISwipeActionPanGestureRecognizer` commence 70 ms après celui du
+  système et l'annule. `BackSwipeEdge` le fait attendre sur 44 pt.
+- **Le retour système refuse aussi un geste vif, ou qui monte un peu**, même
+  sur une feuille verrouillée (mesuré : 2 500 pt/s, pente −0,4). S'il n'est
+  pas parti, `BackSwipeEdge` revient au lever
+  du doigt. Au-delà de 30° environ, c'est un défilement.
 - La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
   où son thème résolu est connu.
 - Ouverte depuis la Library, la leaf arrive par la transition **zoom** : le
@@ -2026,7 +2055,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Menu `/` : change le type du bloc, filtré à la frappe (français et anglais, sans accents)
   - Enter → nouveau bloc, Shift+Enter / Return toolbar → saut de ligne dans le bloc, drag & drop, swipe-to-delete, dismiss clavier par swipe
   - Focus automatique sur le bloc créé OU réinséré via undo
-  - Undo/redo unifié (1000 niveaux) : pill bas-gauche + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
+  - Undo/redo unifié (1000 niveaux) : pill en bas à droite + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
   - Perf : persist SQLite différé au flush burst, cache spans par bloc, cache état boutons undo
 - **CI** : GitHub Actions `cargo test` sur push/PR vers app-store/beta-test/dev (`macos-15`). Swift job suspendu en attendant Xcode 26 sur les runners
 - **Architecture modulaire Swift** : 7 packages SwiftPM (12 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).

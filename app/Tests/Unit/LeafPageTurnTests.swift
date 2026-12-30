@@ -1,4 +1,5 @@
 import Testing
+import UIKit
 import CoreGraphics
 import PinkhaFFI
 @testable import LeafFeature
@@ -117,6 +118,30 @@ struct PageSlideGeometryTests {
         #expect(PageEdge.isHorizontal(dx: 31, dy: 20))
         #expect(PageEdge.isHorizontal(dx: 30, dy: 20) == false)
         #expect(PageEdge.isHorizontal(dx: -40, dy: 5))
+    }
+
+    @Test func goingBackTakesAQuarterOfThePageOrAFlick() {
+        #expect(BackSwipeEdge.goesBack(dx: 101, predictedDx: 101, width: 400))
+        #expect(!BackSwipeEdge.goesBack(dx: 60, predictedDx: 90, width: 400))
+        #expect(BackSwipeEdge.goesBack(dx: 60, predictedDx: 700, width: 400))
+        #expect(!BackSwipeEdge.goesBack(dx: -10, predictedDx: 700, width: 400), "the finger came back")
+    }
+
+    @MainActor
+    @Test func whereASwipeStartsDecidesWhatItTurns() {
+        let page = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        func turns(_ forward: Bool, from x: CGFloat, locked: Bool = false, previous: Bool = true) -> Bool {
+            var actions = PageEdgeActions()
+            actions.isReadOnly = { locked }
+            actions.hasNeighbour = { $0 || previous }
+            return PageEdge.turns(forward: forward, from: x, in: page, actions: actions)
+        }
+        #expect(turns(false, from: 40))
+        #expect(!turns(false, from: 40, previous: false), "the first page leaves its edge to the way back")
+        #expect(!turns(false, from: 60, locked: true), "further in, a right swipe goes back")
+        #expect(turns(true, from: 390))
+        #expect(!turns(true, from: 200), "the rows of an open leaf keep their own swipes")
+        #expect(turns(true, from: 200, locked: true))
     }
 
     @Test func flickProjectionMatchesNormalDeceleration() {

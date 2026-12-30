@@ -255,6 +255,9 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-long-leaves"), let api {
                 try Self.seedLongLeaves(api: api)
             }
+            if isUITest, args.contains("--ui-test-nested-leaves"), let api {
+                try Self.seedNestedLeaves(api: api)
+            }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
         if api != nil { load() }
@@ -312,13 +315,31 @@ public final class PinkhaStore {
         for (title, cover) in [("Long Leaf", nil), ("Long Covered Leaf", "cover.clay")] as [(String, String?)] {
             let id = try api.createLeaf(title: title)
             if let cover { try api.updateLeafCover(id: id, cover: cover) }
-            for n in 1...40 {
-                let text = "Paragraph \(n). The light moved slowly across the page while the words kept their place."
-                let json = String(decoding: try JSONEncoder().encode(
-                    BlockContentFfi.text([InlineTextFfi(content: text, styles: [])])), as: UTF8.self)
-                _ = try api.addBlock(leafId: id, blockContentJson: json)
-            }
+            try addParagraphs(to: id, api: api)
         }
+    }
+
+    /// « Outer Leaf », which opens with a block for « Inner Leaf », and « Loose
+    /// Leaf »: the last two under names longer than any navigation bar.
+    private static func seedNestedLeaves(api: PinkhaApi) throws {
+        let outer = try api.createLeaf(title: "Outer Leaf")
+        let inner = try api.createLeaf(title: "Inner Leaf, whose name is far too long for the bar of a telephone")
+        try api.updateLeafParent(leafId: inner, newParentLeafId: outer)
+        try addBlock(.leaf(id: inner), to: outer, api: api)
+        let loose = try api.createLeaf(title: "Loose Leaf, whose name is far too long for the bar of a telephone")
+        for leaf in [outer, inner, loose] { try addParagraphs(to: leaf, api: api) }
+    }
+
+    private static func addParagraphs(to leafId: String, api: PinkhaApi) throws {
+        for n in 1...40 {
+            let text = "Paragraph \(n). The light moved slowly across the page while the words kept their place."
+            try addBlock(.text([InlineTextFfi(content: text, styles: [])]), to: leafId, api: api)
+        }
+    }
+
+    private static func addBlock(_ content: BlockContentFfi, to leafId: String, api: PinkhaApi) throws {
+        _ = try api.addBlock(
+            leafId: leafId, blockContentJson: String(decoding: JSONEncoder().encode(content), as: UTF8.self))
     }
 
     /// Two books made in the app rather than imported, with no page-link

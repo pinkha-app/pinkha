@@ -7,7 +7,7 @@ import PinkhaDesignSystem
 
 // ── Leaf view ─────────────────────────────────────────────────────────────
 
-/// Full-screen leaf editor: cover + icon, title, block list, FAB, undo/redo pill.
+/// Full-screen leaf editor: cover + icon, title, block list, undo/redo pill.
 public struct LeafView: View {
     /// `@Bindable` (not `@State`) because the VM is owned by `TabManager`
     /// — LeafView is recreated on every push but the VM lives for as
@@ -34,11 +34,6 @@ public struct LeafView: View {
     /// parent-doc chain (`parentLeafId` is on the metadata, not on
     /// the active VM).
     @Environment(PinkhaStore.self) var store
-    /// Tracks whether the iOS 26 bottom accessory is rendered inline
-    /// (collapsed into the tab bar) or expanded above it. Drives the
-    /// floating-button bottom padding so the visual gap to the
-    /// accessory bar stays consistent in both modes.
-    @Environment(\.tabViewBottomAccessoryPlacement) var accessoryPlacement
     /// Pops the editor when the title-bubble menu confirms a delete.
     @Environment(\.dismiss) var dismiss
     /// Drives the flush-on-background below.
@@ -53,6 +48,9 @@ public struct LeafView: View {
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
     @State var titleInNavBar = false
+    /// What the bar's buttons leave of the page's width is the title's.
+    @State var pageWidth: CGFloat?
+    @State var barButtonWidths: [BarButton: CGFloat] = [:]
     @State var documentIcon: String?
     @State var recentEmojis: [String]
     @State var selectedBlocks: Set<String> = []
@@ -69,18 +67,13 @@ public struct LeafView: View {
     /// `LeafView` whenever this becomes non-nil — the mention link
     /// resolves to an internal navigation rather than an external URL open.
     @State var pushedLeaf: PushedLeaf? = nil
-    /// Drives the morphing block FAB on the right. When true, the
-    /// pencil button has stretched into the quick-insert capsule;
-    /// the UndoRedoPill on the left hides itself to give the morph
-    /// room to breathe.
-    @State var blockFABExpanded: Bool = false
     /// `true` while the toolbar's overflow `…` Menu popover is on
     /// screen. iOS 26 dims the popover whenever a `.glassEffect()`
-    /// overlay is visible underneath it (FAB + UndoRedoPill in our
+    /// overlay is visible underneath it (UndoRedoPill in our
     /// layout). Driven by an invisible `Color.clear` placed at the
     /// top of the Menu's content — its `onAppear` / `onDisappear`
     /// fire on present / dismiss. While `true`, `overlayButtons`
-    /// hides the FAB + UndoRedoPill so the popover renders bright.
+    /// hides the UndoRedoPill so the popover renders bright.
     @State var isOverflowMenuOpen: Bool = false
     /// Bible-Strong-style spotlight: when the doc is opened from a search
     /// hit, the matched block stays sharp while the rest of the page is
@@ -251,6 +244,9 @@ public struct LeafView: View {
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
+        .modifier(LockWhileReadingModifier(
+            vm: vm, glimpse: glimpse, isBusy: isSelecting || isOverflowMenuOpen || keyboardVisible))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .environment(\.leafPaper, leafPaper)
         .sheet(item: $editedFormula) { FormulaSheet(edit: $0) }
         .sheet(item: $openedTag) { tag in
@@ -547,7 +543,7 @@ public struct LeafView: View {
         // the "Add cover / Add icon" placeholders (when neither is
         // set) are part of the leaf layout, not interactive nav
         // chrome. Reader mode strips toolbar, tab bar, undo/redo,
-        // FAB, AddBlockButton — the document content stays.
+        // AddBlockButton — the document content stays.
         LeafDecorView(
             cover: vm.cover, icone: vm.icon, recentEmojis: recentEmojis,
             verrouille: vm.locked,
@@ -585,7 +581,7 @@ public struct LeafView: View {
 
         // DIAGNOSTIC PRO-61 bisect step 2 : re-enable the two
         // NON-glass list rows (EmptyEditorState + AddBlockButton)
-        // while keeping the FAB + UndoRedoPill glass overlays
+        // while keeping the UndoRedoPill glass overlay
         // disabled (in LeafView+Toolbar.swift overlayButtons).
         // If menu stays bright, confirms it's the glass overlays
         // that trigger the popover dim.
@@ -702,10 +698,10 @@ public struct LeafView: View {
             else if isSelecting { selectionToolbar }
             else { documentToolbar }
         }
-        .navigationBarBackButtonHidden(readerMode.isActive)
         // Reader mode : the tab bar and the create bubble fade out where they
-        // stand, and the navigation bar gives up its items but one
-        // (`readerToolbar`). Never `.toolbar(.hidden)`: it takes the bars out
+        // stand, and the navigation bar gives up its items but the way back
+        // and the way out (`readerToolbar`). Hiding the back button turned off
+        // the system's back swipes with it. Never `.toolbar(.hidden)`: it takes the bars out
         // of the layout, so the text moves, the blur they cast on both edges
         // goes with them, and nothing can animate it.
         .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
@@ -789,6 +785,7 @@ public struct LeafView: View {
         // 0-sized) so its hosting VC's `viewWillDisappear` fires
         // exactly when the editor is still on screen for the final
         // frame.
+        .background(BackSwipeEdge(isReadOnly: vm.locked) { dismiss() }.frame(width: 0, height: 0))
         .background(ReadingPlaceHost(
             vm: vm, session: readingSession, glimpse: glimpse,
             opensElsewhere: scrollToBlockId != nil,

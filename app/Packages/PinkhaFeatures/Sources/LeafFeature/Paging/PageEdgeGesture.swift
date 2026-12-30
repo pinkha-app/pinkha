@@ -8,33 +8,48 @@ import PinkhaCore
 /// A view near the edge whose own horizontal drag is never a page turn.
 protocol OwnsHorizontalDrag: UIView {}
 
-/// The page turn starts from the edges of the screen, and only there.
+/// Where a horizontal swipe turns the page, and where it goes back.
 ///
-/// A leaf is an editor. In its middle, a horizontal drag already means
+/// The left edge is also where the system's back swipe starts, and there is
+/// one rule for both: it turns back to the previous page while there is one,
+/// and leaves the book on the first. A right swipe that starts further in is
+/// never a page turn.
+///
+/// An open leaf is an editor. In its middle, a horizontal drag already means
 /// something: on a block row it reveals Indent (rightwards) or Outdent and
-/// Delete (leftwards), and inside a text view it extends a selection. ONT's
-/// reader can take a swipe anywhere because its page is read-only; ours
-/// cannot without stealing those gestures.
-///
-/// Starting "only when no text view is first responder" would not be enough:
-/// the row swipe actions work without the keyboard. The edges, on the other
-/// hand, are the rows' side insets — no glyph lives there — so a band of that
-/// width collides with nothing a reader aims at. Within the band, touches that
-/// land on a text view (a selection handle hanging over the margin) or on a
-/// list in edit mode (the reorder handles sit at the trailing edge) are left
-/// alone.
+/// Delete (leftwards), and inside the text being written it moves a
+/// selection. There the next page is asked for from the right edge only. A
+/// locked leaf has none of that, and turns to the next page from anywhere.
 enum PageEdge {
-    /// The width of each band. The block rows are inset 20 pt; the extra
-    /// points only reach a text view, which `accepts` turns down anyway.
-    static let band: CGFloat = 24
+    /// The rows' own swipes start further in: their text is inset 20 pt.
+    static let trailing: CGFloat = 24
+    /// Wider: only Indent starts there, and a thumb that means to go back
+    /// often lands short of the edge.
+    static let leading: CGFloat = 44
 
     @MainActor
-    static func accepts(_ touch: UITouch, in host: UIView) -> Bool {
+    static func accepts(_ touch: UITouch, in host: UIView, actions: PageEdgeActions) -> Bool {
         let x = touch.location(in: host).x
-        guard x <= band || x >= host.bounds.width - band else { return false }
+        let mayTurn = actions.isReadOnly() || x >= host.bounds.width - trailing
+            || (x <= leading && actions.hasNeighbour(false))
+        return mayTurn && isFree(touch, in: host)
+    }
+
+    /// The direction a swipe may take from where it started.
+    @MainActor
+    static func turns(forward: Bool, from x: CGFloat, in host: UIView, actions: PageEdgeActions) -> Bool {
+        guard forward else { return x <= leading && actions.hasNeighbour(false) }
+        return actions.isReadOnly() || x >= host.bounds.width - trailing
+    }
+
+    /// Nothing under the finger has a use of its own for a horizontal drag.
+    @MainActor
+    static func isFree(_ touch: UITouch, in host: UIView) -> Bool {
         var view = touch.view
         while let current = view, current !== host {
-            if current is UITextView || current is UITextField || current is OwnsHorizontalDrag { return false }
+            if current is OwnsHorizontalDrag { return false }
+            // The text being written: its selection handles hang over the margin.
+            if current is UITextInput, current.isFirstResponder { return false }
             // A wide table in the page: the drag reveals its other columns.
             if let scroll = current as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 {
                 return false
@@ -52,14 +67,13 @@ enum PageEdge {
         abs(dx) > abs(dy) * 1.5
     }
 
-    /// Our recognizer makes the leaf's own recognizers wait for it to fail —
-    /// the row swipe actions above all — except the list's scroll pan, which
-    /// already declines horizontal drags by itself and must keep scrolling at
-    /// once when a vertical drag starts in the band.
+    /// The row swipe actions wait for our recognizer to fail. Not the list's
+    /// scroll, which declines horizontal drags by itself and must follow a
+    /// vertical one at once.
     @MainActor
     static func shouldWait(_ other: UIGestureRecognizer, in host: UIView) -> Bool {
-        guard let view = other.view, view.isDescendant(of: host) else { return false }
-        return !(other is UIPanGestureRecognizer && view is UIScrollView)
+        guard other is UIPanGestureRecognizer, let view = other.view, view.isDescendant(of: host) else { return false }
+        return (view as? UIScrollView)?.panGestureRecognizer !== other
     }
 
     @MainActor
@@ -89,11 +103,11 @@ enum PageEdge {
 final class EdgeSlideRecognizer: UIGestureRecognizer {
     static let minimumDistance: CGFloat = 20
 
+    private(set) var start: CGPoint = .zero
     private(set) var translation: CGSize = .zero
     /// Where a flick would carry the page, à la `predictedEndTranslation`.
     private(set) var predictedTranslationX: CGFloat = 0
 
-    private var start: CGPoint = .zero
     private var samples: [(x: CGFloat, time: TimeInterval)] = []
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -170,6 +184,7 @@ final class EdgeSlideRecognizer: UIGestureRecognizer {
 @MainActor
 struct PageEdgeActions {
     var isEnabled: () -> Bool = { false }
+    var isReadOnly: () -> Bool = { false }
     var hasNeighbour: (_ forward: Bool) -> Bool = { _ in false }
     var slideChanged: (_ dx: CGFloat) -> Void = { _ in }
     var slideEnded: (_ dx: CGFloat, _ predictedDx: CGFloat) -> Void = { _, _ in }
@@ -325,7 +340,12 @@ final class PageEdgeCoordinator: NSObject, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let host, actions.isEnabled() else { return false }
-        return PageEdge.accepts(touch, in: host)
+        return PageEdge.accepts(touch, in: host, actions: actions)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let host, let slide = gestureRecognizer as? EdgeSlideRecognizer else { return true }
+        return PageEdge.turns(forward: slide.translation.width < 0, from: slide.start.x, in: host, actions: actions)
     }
 
     func gestureRecognizer(
@@ -339,8 +359,8 @@ final class PageEdgeCoordinator: NSObject, UIGestureRecognizerDelegate {
 
 // MARK: - The system's back swipe
 
-/// Turns off the navigation controller's back swipe while a paged leaf is on
-/// screen, and gives it back on the way out.
+/// Turns off the navigation controller's edge swipe while the leaf on screen
+/// has a previous page (see `PageEdge`), and gives it back on the way out.
 ///
 /// Ported from ONT (`sansGesteDeRetourSysteme`). ONT : « Le glissement de
 /// retour du système part du bord gauche et pousse vers la droite —

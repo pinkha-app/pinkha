@@ -228,7 +228,7 @@ public struct LeafPager: View {
             guard let reported else { return }
             Task { @MainActor in surface = reported }
         }
-        .background(SystemBackSwipeDisabler(active: pagingActive).frame(width: 0, height: 0))
+        .background(SystemBackSwipeDisabler(active: pagingActive && neighbour(forward: false) != nil).frame(width: 0, height: 0))
         // The page surface stays left-to-right whatever the interface
         // language: the offsets above are computed by hand. The leaf inside
         // gets the outer direction back.
@@ -244,6 +244,7 @@ public struct LeafPager: View {
     private var edgeActions: PageEdgeActions {
         PageEdgeActions(
             isEnabled: { pagingActive && !inTransition && live != nil },
+            isReadOnly: { live?.locked ?? false },
             hasNeighbour: { forward in neighbour(forward: forward) != nil },
             slideChanged: { dx in advance(dx: dx) },
             slideEnded: { dx, predicted in finish(dx: dx, predictedDx: predicted) },

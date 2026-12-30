@@ -127,6 +127,7 @@ public extension LeafView {
                     vm.saveLocked(newLocked)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.lock] = $0 }
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
@@ -141,6 +142,7 @@ public extension LeafView {
             // propagates through the env.
             .tint(.primary)
             .disabled(vm.locked)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.select] = $0 }
         }
         // PRO-61 : UIKit bridge. SwiftUI Menu's popover gets dimmed by
         // iOS 26 when a `.glassEffect()` overlay is visible below, and
@@ -153,7 +155,7 @@ public extension LeafView {
         // Combined with `.menuActionTriggered` for dismiss-on-select
         // and an 8 s fallback timer for tap-outside dismissal, we
         // flip `isOverflowMenuOpen` precisely enough to hide the
-        // FAB + UndoRedoPill while the popover is on screen — making
+        // UndoRedoPill while the popover is on screen — making
         // the menu render bright.
         // A published leaf says so, quietly: a secondary globe that opens
         // the Publish sheet.
@@ -168,6 +170,7 @@ public extension LeafView {
                 .tint(.primary)
                 .accessibilityLabel("Published to the web")
                 .accessibilityIdentifier("published-indicator")
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.published] = $0 }
             }
         }
         ToolbarItem(placement: .primaryAction) {
@@ -211,7 +214,7 @@ public extension LeafView {
         }
     }
 
-    /// All that is left of the bar in reader mode: the way out, standing
+    /// What stands beside the back button in reader mode: the way out, standing
     /// where « … » stood. An item of the bar rather than a floating button, so
     /// the system places it, and shrinks the group into it and grows it back.
     @ToolbarContentBuilder
@@ -412,6 +415,19 @@ public extension LeafView {
         }
     }
 
+    /// The bar lays its title out at the width it asks for, and lets it slide
+    /// under the buttons when that is too much.
+    ///
+    /// Widths, not positions: the buttons' position is not to be trusted
+    /// while the bar comes out of full text.
+    private var titleRoom: CGFloat? {
+        guard let pageWidth else { return nil }
+        let shown: [BarButton] = isPublishedToWeb ? [.lock, .select, .published, .options] : [.lock, .select, .options]
+        let margin: CGFloat = 16, gap: CGFloat = 8, button: CGFloat = 44
+        let group = shown.reduce(12 + 16 * CGFloat(shown.count - 1)) { $0 + (barButtonWidths[$1] ?? button) }
+        return max(pageWidth - 2 * (margin + gap) - button - group, 60)
+    }
+
     @ViewBuilder
     private var titleBubbleContent: some View {
         let path = breadcrumbPath
@@ -420,65 +436,50 @@ public extension LeafView {
             // it. Truncates each segment so the bubble fits on screen
             // even with long titles.
             HStack(spacing: 4) {
-                ForEach(Array(path.enumerated()), id: \.element.id) { idx, meta in
-                    if idx > 0 {
-                        Image(systemName: "chevron.right")
-                            .font(.pinkha(.caption2))
-                            .foregroundStyle(.tertiary)
-                    }
-                    let isLast = idx == path.count - 1
-                    let titleText = Text(meta.titlePlain.isEmpty
-                                          ? "Untitled" : meta.titlePlain)
-                        .font(.pinkha(.subheadline).weight(isLast ? .semibold : .regular))
-                        .foregroundStyle(isLast ? .primary : .secondary)
-                    if isLast {
-                        // Current doc — non-tappable, just shows
-                        // "you are here" in the chain.
-                        titleText
+                ForEach(path.dropLast(), id: \.id) { meta in
+                    Button {
+                        NotificationCenter.default.post(
+                            name: Composer.popToDocNotification,
+                            object: nil,
+                            userInfo: ["leafId": meta.id])
+                    } label: {
+                        Text(meta.titlePlain.isEmpty ? "Untitled" : meta.titlePlain)
+                            .font(.pinkha(.subheadline))
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                    } else {
-                        // Ancestor — tap pops the NavStack to it.
-                        Button {
-                            NotificationCenter.default.post(
-                                name: Composer.popToDocNotification,
-                                object: nil,
-                                userInfo: ["leafId": meta.id])
-                        } label: {
-                            titleText
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .buttonStyle(.plain)
                     }
+                    .buttonStyle(.plain)
+                    Image(systemName: "chevron.right")
+                        .font(.pinkha(.caption2))
+                        .foregroundStyle(.tertiary)
                 }
+                ownTitle.layoutPriority(1)
             }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 36)
-            .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
+            .modifier(TitleCapsule(room: titleRoom))
         } else {
-            // Root page : plain title bubble (no breadcrumb chevrons).
-            Button {
-                // Placeholder — keeps the bubble tappable until the
-                // long-press / switcher feature is wired up.
-            } label: {
-                Group {
-                    if vm.title.isEmpty {
-                        Text("Untitled")
-                    } else {
-                        Text(vm.title)
-                    }
-                }
-                .font(.pinkha(.subheadline).weight(.semibold))
-                .lineLimit(1)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 36)
-            }
-            .buttonStyle(.plain)
-            .contentShape(Capsule(style: .continuous))
-            .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
+            ownTitle.modifier(TitleCapsule(room: titleRoom))
         }
+    }
+
+    private var ownTitle: some View {
+        Button { readingPause.goToTop(!reduceMotion) } label: {
+            Group {
+                if vm.title.isEmpty {
+                    Text("Untitled")
+                } else {
+                    Text(vm.title)
+                }
+            }
+            .font(.pinkha(.subheadline).weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(.primary)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle().inset(by: -12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Goes back to the top of the leaf")
+        .accessibilityIdentifier("leaf-bar-title")
     }
 
     private var floatingButtonTransition: AnyTransition {
@@ -487,9 +488,9 @@ public extension LeafView {
 
     @ViewBuilder
     var overlayButtons: some View {
-        // Reader mode hides every chrome surface — the floating block
-        // FAB and the undo/redo pill are interactive controls, so they
-        // belong in the "hidden" set. Re-enter via the multi-finger
+        // Reader mode hides every chrome surface — the undo/redo
+        // pill is an interactive control, so it
+        // belongs in the "hidden" set. Re-enter via the multi-finger
         // long-press or the root-level eyeglasses.slash button.
         //
         // **`!isOverflowMenuOpen` guard (PRO-61 workaround)** : iOS 26
@@ -497,9 +498,9 @@ public extension LeafView {
         // visible underneath them — the "glass-on-glass" stacking the
         // system avoids defensively. Wrapping the overlays in a
         // `GlassEffectContainer` didn't fix it (verified by bisect on
-        // 2026-06-26). The cleanest workaround is to hide the FAB +
+        // 2026-06-26). The cleanest workaround is to hide the
         // UndoRedoPill while the overflow popover is on screen, which
-        // is exactly when the dim would happen. The overlays restore
+        // is exactly when the dim would happen. The pill comes back
         // immediately on dismissal — short-lived flicker is invisible.
         if isSelecting && !readerMode.isActive {
             BlockSelectionBar(selectedCount: selectedBlocks.count,
@@ -510,31 +511,50 @@ public extension LeafView {
                 .opacity(draggedBlock == nil ? 1 : 0)
                 .allowsHitTesting(draggedBlock == nil)
                 .frame(maxWidth: .infinity)
-                .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
+                .padding(.bottom, 8)
                 .transition(.opacity)
         }
         if !readerMode.isActive && !isOverflowMenuOpen {
             if !vm.locked && editMode == .inactive && !keyboardVisible {
-                ExpandingBlockFAB(
-                    isExpanded: $blockFABExpanded,
-                    onSelect: { type in insertBlock(type) },
-                    onOpenFullPicker: { showingBlockPicker = true }
-                )
-                .padding(.trailing, 24)
-                .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                .transition(floatingButtonTransition)
-            }
-            // UndoRedoPill steps aside while the right FAB is morphed
-            // into its expanded capsule, so the two floating chunks
-            // don't visually fight for space.
-            if !vm.locked && editMode == .inactive && !keyboardVisible && !blockFABExpanded {
                 UndoRedoPill(canUndo: vm.canUndo, canRedo: vm.canRedo,
                              onUndo: { vm.undo() }, onRedo: { vm.redo() })
-                    .padding(.leading, 24)
-                    .padding(.bottom, accessoryPlacement == .inline ? -70 : 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, 24)
+                    .padding(.bottom, 8)
                     .transition(floatingButtonTransition)
             }
         }
+    }
+}
+
+enum BarButton { case lock, select, published, options }
+
+private struct TitleCapsule: ViewModifier {
+    let room: CGFloat?
+
+    func body(content: Content) -> some View {
+        AtMost(width: room) {
+            content
+                .padding(.horizontal, 12)
+                .frame(minHeight: 36)
+        }
+        .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
+    }
+}
+
+/// `frame(maxWidth:)` would stretch a short title to that width.
+private struct AtMost: Layout {
+    let width: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(capped(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+
+    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        guard let width else { return proposal }
+        return ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)
     }
 }

@@ -11686,6 +11686,17 @@
         }
       }
     },
+    "Goes back to the top of the leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revient en haut de la feuille"
+          }
+        }
+      }
+    },
     "Exit reader mode": {
       "extractionState": "manual",
       "localizations": {

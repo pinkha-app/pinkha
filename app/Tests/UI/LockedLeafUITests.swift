@@ -15,8 +15,11 @@ final class LockedLeafUITests: XCTestCase {
         app.launchArguments = [
             "--ui-test-clean", seed,
             "-pinkha.settings.bookPageTurn", "slide",
+            "-pinkha.settings.readerLongPressFingerCount", "2",
             "-pinkha.settings.locksLeafOnLeaving", lockOnLeaving ? "YES" : "NO",
             "-pinkha.settings.readsLockedLeavesInFullText", fullText ? "YES" : "NO",
+            // A leaf that keeps its card in Recents is not left yet.
+            "-pinkha.settings.showsRecentsTab", "NO",
         ]
         app.launch()
         return app
@@ -108,7 +111,7 @@ final class LockedLeafUITests: XCTestCase {
         exitFullText(app).tap()
         XCTAssertTrue(lock(app).waitForExistence(timeout: 4), "leaving full text did not unlock")
         XCTAssertFalse(exitFullText(app).waitForExistence(timeout: 1.5), "full text came back by itself")
-        XCTAssertTrue(app.buttons["Add block"].waitForExistence(timeout: 4), "unlocking did not bring the editor back")
+        XCTAssertTrue(app.buttons["leaf-arrow.uturn.backward"].waitForExistence(timeout: 4), "unlocking did not bring the editor back")
         keep("unlocked")
     }
 
@@ -301,6 +304,7 @@ final class LockedLeafUITests: XCTestCase {
         open("Long Leaf", in: app)
         XCTAssertTrue(lock(app).waitForExistence(timeout: 8))
         let library = center(app.tabBars.buttons["Library"].firstMatch)
+        let books = center(app.tabBars.buttons["Books"].firstMatch)
         lock(app).tap()
         XCTAssertTrue(exitFullText(app).waitForExistence(timeout: 4))
         drag(app, from: 0.7, to: 0.3)
@@ -316,7 +320,7 @@ final class LockedLeafUITests: XCTestCase {
         try touchNow(center(exitFullText(app)))
         try touchNow(library)
         Thread.sleep(forTimeInterval: 0.3)
-        try touchNow(CGPoint(x: app.windows.firstMatch.frame.midX - 30, y: library.y))
+        try touchNow(books)
         XCTAssertTrue(app.navigationBars["Books"].waitForExistence(timeout: 5), "the app stopped answering")
     }
 
@@ -509,10 +513,10 @@ final class LockedLeafUITests: XCTestCase {
         try assertBlurred("full text scrolled up")
     }
 
-    /// The strongest step in brightness between neighbouring pixels, over the
-    /// left of the screen, where no button stands. Sharp text has steep edges.
+    /// The strongest step in brightness between neighbouring pixels, between
+    /// the back button and the others. Sharp text has steep edges.
     private func sharpness(of image: UIImage, from top: CGFloat, to bottom: CGFloat) throws -> Int {
-        let area = CGRect(x: 20, y: top, width: 200, height: bottom - top)
+        let area = CGRect(x: 90, y: top, width: 130, height: bottom - top)
         let (pixels, width, height) = try greys(of: image, in: area)
         var steepest = 0
         for y in 0..<height {
