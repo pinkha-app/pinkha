@@ -49,6 +49,38 @@ final class BlockPickerUITests: XCTestCase {
         }
     }
 
+    /// A picture never takes the caret: the block last written in used to
+    /// decide where the button under the last block added.
+    func testNewBlockGoesUnderAPictureAtTheEnd() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-every-block", "--ui-test-insert-heic",
+                               "-pinkha.settings.appearance", "dark"]
+        app.launch()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        let first = app.textViews.matching(NSPredicate(format: "value == 'Fruit'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        sleep(1)
+        let new = app.staticTexts.byLabel("New block")
+        for _ in 0..<12 where !(new.exists && new.isHittable) { app.swipeUp() }
+        new.tap()
+        XCTAssertTrue(app.staticTexts.byLabel("Add a block").waitForExistence(timeout: 5))
+        XCTAssertTrue(pickerRow(app, "Quote"))
+        app.staticTexts.byLabel("Quote").tap()
+        sleep(2)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "new-block-under-picture"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let picture = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'image-block-'")).firstMatch
+        let focused = app.textViews.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssertTrue(focused.waitForExistence(timeout: 5), "the new block does not have the caret")
+        XCTAssertTrue(picture.exists)
+        XCTAssertGreaterThan(focused.frame.minY, picture.frame.maxY - 1)
+    }
+
     func testPickerCancelClosesIt() {
         let app = openSeededDoc()
         app.staticTexts.byLabel("New block").tap()

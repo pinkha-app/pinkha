@@ -521,28 +521,3 @@ public extension LeafView {
         }
     }
 }
-
-extension LeafView {
-    /// Every "add a block" entry point lands here. An image, a PDF or a verse
-    /// is chosen first: no empty block of them is added.
-    func insertBlock(_ type: NewBlockType) {
-        if type == .footnote {
-            vm.addFootnote(in: vm.activeBlockId)
-            return
-        }
-        guard type.comesFromAPicker else {
-            vm.addBlock(type: type, afterId: vm.activeBlockId)
-            return
-        }
-        // From the block picker sheet: let it finish dismissing before the
-        // next sheet presents, or UIKit drops the second presentation.
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            switch type {
-            case .image: showingImageInsertion = true
-            case .pdf:   showingPDFInsertion = true
-            default:     showingVerseInsertion = true
-            }
-        }
-    }
-}

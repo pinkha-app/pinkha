@@ -122,7 +122,7 @@ public extension LeafViewModel {
                 let prepared = try VaultImageEncoder.prepare(picked.data, fileExtension: picked.fileExtension)
                 return try ImageStorage.save(prepared.data, fileExtension: prepared.fileExtension)
             }.value
-            try insertNewBlock(.image(file: file, caption: [], width: .full), afterId: afterId)
+            activeBlockId = try insertNewBlock(.image(file: file, caption: [], width: .full), afterId: afterId)
         } catch { report(error) }
     }
 
@@ -133,7 +133,7 @@ public extension LeafViewModel {
                 defer { if scoped { source.stopAccessingSecurityScopedResource() } }
                 return try ImageStorage.savePDF(from: source)
             }.value
-            try insertNewBlock(.pdf(PDFFfi(file: file)), afterId: afterId)
+            activeBlockId = try insertNewBlock(.pdf(PDFFfi(file: file)), afterId: afterId)
         } catch { report(error) }
     }
 

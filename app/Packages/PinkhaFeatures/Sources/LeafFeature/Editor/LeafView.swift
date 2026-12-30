@@ -48,11 +48,7 @@ public struct LeafView: View {
     @Environment(\.dynamicTypeSize) var textSize
     @State var readingPause = ReadingPause()
     @State var showingBlockPicker = false
-    /// The image sources dialog (Photos, camera, Files, paste).
-    @State var showingImageInsertion = false
-    @State var showingPDFInsertion = false
-    /// The passage picker for a verse of La Bible ONT.
-    @State var showingVerseInsertion = false
+    @State var insertion = BlockInsertion()
     @State var editMode: EditMode = .inactive
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
@@ -600,7 +596,10 @@ public struct LeafView: View {
 
         blockRows
 
-        AddBlockButton { showingBlockPicker = true }
+        AddBlockButton {
+            insertion.isAtEnd = true
+            showingBlockPicker = true
+        }
             // Its row stays: it is the room under the last block, and the
             // text at the end of a leaf would move without it.
             .opacity(offersNewBlock ? 1 : 0)
@@ -931,31 +930,9 @@ public struct LeafView: View {
             vm.addChildLeafBlock(childLeafId: pending.childLeafId)
             composer.pendingChildPage = nil
         }
-        .imageInsertion(
-            isPresented: $showingImageInsertion,
-            onPicked: { picked in
-                let afterId = vm.activeBlockId
-                Task { await vm.addImage(picked, afterId: afterId) }
-            },
-            onError: { vm.errorMessage = $0 }
-        )
-        .pdfInsertion(
-            isPresented: $showingPDFInsertion,
-            onPicked: { source in
-                let afterId = vm.activeBlockId
-                Task { await vm.addPDF(source, afterId: afterId) }
-            },
-            onError: { vm.errorMessage = $0 }
-        )
-        .sheet(isPresented: $showingBlockPicker) {
-            BlockPickerSheet { type in insertBlock(type) }
-        }
-        .sheet(isPresented: $showingVerseInsertion) {
-            VerseInsertionSheet(api: vm.api) { content in
-                vm.addVerse(content, afterId: vm.activeBlockId)
-            }
-            .presentationDetents([.medium, .large])
-        }
+        .modifier(BlockInsertionChoosers(
+            vm: vm, insertion: $insertion, isChoosingKind: $showingBlockPicker,
+            onKind: { insertBlock($0, atEnd: insertion.isAtEnd) }))
         // The corpus may have changed since the verses were quoted. Rust
         // fetches at most the manifest (cached five minutes) unless a book
         // actually changed.
