@@ -127,6 +127,9 @@ public extension LeafView {
                     vm.saveLocked(newLocked)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX.rounded() } action: {
+                barButtonsStart = $0
+            }
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
@@ -412,6 +415,14 @@ public extension LeafView {
         }
     }
 
+    /// The bar lays its title out at the width it asks for, and lets it slide
+    /// under the buttons when that is too much.
+    private var titleRoom: CGFloat? {
+        guard let barButtonsStart else { return nil }
+        let backButton: CGFloat = 80, buttonsPadding: CGFloat = 28
+        return max(barButtonsStart - pageStart - backButton - buttonsPadding, 60)
+    }
+
     @ViewBuilder
     private var titleBubbleContent: some View {
         let path = breadcrumbPath
@@ -420,21 +431,16 @@ public extension LeafView {
             // it. Truncates each segment so the bubble fits on screen
             // even with long titles.
             HStack(spacing: 4) {
-                ForEach(Array(path.enumerated()), id: \.element.id) { idx, meta in
-                    if idx > 0 {
-                        Image(systemName: "chevron.right")
-                            .font(.pinkha(.caption2))
-                            .foregroundStyle(.tertiary)
-                    }
-                    let isLast = idx == path.count - 1
-                    let titleText = Text(meta.titlePlain.isEmpty
-                                          ? "Untitled" : meta.titlePlain)
-                        .font(.pinkha(.subheadline).weight(isLast ? .semibold : .regular))
-                        .foregroundStyle(isLast ? .primary : .secondary)
-                    if isLast {
-                        // Current doc — non-tappable, just shows
-                        // "you are here" in the chain.
-                        titleText
+                ForEach(path.dropLast(), id: \.id) { meta in
+                    Button {
+                        NotificationCenter.default.post(
+                            name: Composer.popToDocNotification,
+                            object: nil,
+                            userInfo: ["leafId": meta.id])
+                    } label: {
+                        Text(meta.titlePlain.isEmpty ? "Untitled" : meta.titlePlain)
+                            .font(.pinkha(.subheadline))
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     } else {
@@ -451,33 +457,31 @@ public extension LeafView {
                         }
                         .buttonStyle(.plain)
                     }
+                    .buttonStyle(.plain)
+                    Image(systemName: "chevron.right")
+                        .font(.pinkha(.caption2))
+                        .foregroundStyle(.tertiary)
+                }
+                ownTitle.layoutPriority(1)
+            }
+            .modifier(TitleCapsule(room: titleRoom))
+        } else {
+            ownTitle.modifier(TitleCapsule(room: titleRoom))
+        }
+    }
+
+    private var ownTitle: some View {
+        Button { readingPause.goToTop(!reduceMotion) } label: {
+            Group {
+                if vm.title.isEmpty {
+                    Text("Untitled")
+                } else {
+                    Text(vm.title)
                 }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 36)
-            .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
-        } else {
-            // Root page : plain title bubble (no breadcrumb chevrons).
-            Button {
-                // Placeholder — keeps the bubble tappable until the
-                // long-press / switcher feature is wired up.
-            } label: {
-                Group {
-                    if vm.title.isEmpty {
-                        Text("Untitled")
-                    } else {
-                        Text(vm.title)
-                    }
-                }
-                .font(.pinkha(.subheadline).weight(.semibold))
-                .lineLimit(1)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 36)
-            }
-            .buttonStyle(.plain)
-            .contentShape(Capsule(style: .continuous))
-            .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
+            .contentShape(Rectangle().inset(by: -12))
         }
     }
 
@@ -536,5 +540,36 @@ public extension LeafView {
                     .transition(floatingButtonTransition)
             }
         }
+    }
+}
+
+private struct TitleCapsule: ViewModifier {
+    let room: CGFloat?
+
+    func body(content: Content) -> some View {
+        AtMost(width: room) {
+            content
+                .padding(.horizontal, 12)
+                .frame(minHeight: 36)
+        }
+        .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
+    }
+}
+
+/// `frame(maxWidth:)` would stretch a short title to that width.
+private struct AtMost: Layout {
+    let width: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(capped(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+
+    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        guard let width else { return proposal }
+        return ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)
     }
 }
