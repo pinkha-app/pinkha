@@ -7,10 +7,14 @@ import PinkhaCore
 ///
 /// Folded, it keeps a narrow strip: the button that opens it again, and the
 /// sections as icons, so nothing is out of reach.
+///
+/// A click on a section gives it the keyboard: the up and down arrows then
+/// move through the sections. Text being edited keeps its arrows.
 struct MacSidebar: View {
     @Bindable var composer: Composer
     let hasInboxNotification: Bool
     @Environment(AppSettings.self) private var settings
+    @FocusState private var hasKeyboard: Bool
 
     private typealias Section = PinkhaCommands.Section
 
@@ -28,6 +32,21 @@ struct MacSidebar: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.background.secondary)
         .animation(.snappy(duration: 0.25), value: composer.showsSidebar)
+        // `onMoveCommand`, the Mac's own, does not exist under Catalyst.
+        .focusable()
+        .focused($hasKeyboard)
+        // The pill already marks where the arrows are.
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]) else {
+                return .ignored
+            }
+            composer.selectedTab = Section.tab(
+                press.key == .upArrow ? -1 : 1,
+                from: composer.selectedTab,
+                withRecents: settings.showsRecentsTab)
+            return .handled
+        }
     }
 
     // Drawn rather than a `List`: on the Mac the sidebar list style is a
@@ -37,6 +56,7 @@ struct MacSidebar: View {
         let symbol = section == .inbox && hasInboxNotification ? "tray.badge.fill" : section.systemImage
         return Button {
             composer.selectedTab = section.tab
+            hasKeyboard = true
         } label: {
             HStack(spacing: MacTextSize.metric(10)) {
                 Image(systemName: symbol)
