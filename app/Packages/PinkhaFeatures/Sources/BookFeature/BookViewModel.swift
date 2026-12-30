@@ -61,6 +61,9 @@ public final class BookViewModel {
     /// follow `created_at` unless overridden per row.
     private(set) var publishedAtSource: String? = nil
 
+    /// The leaves of the book show none of its columns (#673).
+    private(set) var hidesPropertiesInLeaves = false
+
     /// Which entry-level date the active sort is keyed by, if any.
     /// `.none` when no date sort is active (either column sort or
     /// no sort at all). Drives the checkmark in the toolbar's date
@@ -172,6 +175,7 @@ public final class BookViewModel {
         icon             = db.icon
         locked           = db.locked
         publishedAtSource = db.publishedAtSource
+        hidesPropertiesInLeaves = db.hidesPropertiesInLeaves
         pagePropertyId   = db.properties.first(where: { $0.name == pagePropName })?.id
 
         var allViews = db.views ?? []
@@ -864,6 +868,21 @@ public final class BookViewModel {
                 return true
             }
             return false
+        }
+    }
+
+    func setHidesPropertiesInLeaves(_ hidden: Bool) {
+        tryCatch(into: &errorMessage) {
+            try api.setPropertiesHiddenInLeaves(bookId: bookId, hidden: hidden)
+            hidesPropertiesInLeaves = hidden
+        }
+    }
+
+    func setProperty(id: String, inLeaf shown: ShownInLeafFfi) {
+        guard let index = properties.firstIndex(where: { $0.id == id }) else { return }
+        tryCatch(into: &errorMessage) {
+            try api.setPropertyInLeaf(bookId: bookId, propertyId: id, shown: shown)
+            properties[index].inLeaf = shown
         }
     }
 

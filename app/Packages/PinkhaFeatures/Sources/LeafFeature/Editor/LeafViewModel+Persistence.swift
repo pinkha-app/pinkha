@@ -159,6 +159,8 @@ public extension LeafViewModel {
                 createdAt = meta.createdAt
                 publishedAt = meta.publishedAt
             }
+            // Read with the leaf: rows that came later would push the text.
+            refreshProperties()
         } catch { report(error) }
     }
 
@@ -178,6 +180,7 @@ public extension LeafViewModel {
             report(error)
             publishedAt = previous
         }
+        refreshProperties()
     }
 
     /// Depth-first flatten of the recursive `BlockFfi` tree into the flat list

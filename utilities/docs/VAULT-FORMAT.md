@@ -865,11 +865,13 @@ pinkha:
   notion_id: "…"
   order: 2                        # manual_order : l'ordre Manuel de l'onglet Livres (§ 22)
   next_book: d741d561-…           # next_book_id : le livre suivant, par id (§ 23)
+  hides_properties_in_leaves: true  # seulement si vrai : les feuilles du livre ne montrent aucune propriété (#673)
   schema:                         # Book.properties, dans l'ordre des colonnes
     - id: 9cf40adb-…
       name: Statut
       type: selection             # title | text | number | selection | selection_multiple
       options: [À lire, En cours, Lu]   #   | date | checkbox | url | relation | rollup
+      in_leaf: always             # always | never ; absent = quand la case est remplie (#673)
     - id: b16c2704-…
       name: Auteur
       type: relation

@@ -2182,6 +2182,33 @@ Quand une opération doit toucher plusieurs domaines (Leaf + Book), le module `b
 - **Côté Swift**, tout renommage poste `Composer.docTitleChangedNotification` ; `ContentView` recharge le store, sans quoi la Library garde l'ancien nom quand on y passe depuis une feuille restée ouverte dans l'onglet Books. Un `BookView` **à l'écran** relit ses rangées à chaque `store.loadGeneration`.
 - Migrations SQLite v21 (titres coupés, repris de la rangée) **puis** v22 (noms des rangées, repris des feuilles) : l'ordre est obligatoire.
 
+### Les propriétés d'une feuille, sous son titre (#673)
+Une feuille d'un livre montre sa rangée sous son titre : icône, nom, valeur,
+puis « N de plus ». Un toucher ouvre `LeafPropertiesSheet`, où tout s'édite, les
+cases vides comprises. Verrouillée, elle montre les mêmes lignes au même endroit
+(le texte ne doit pas bouger quand le verrou se ferme) et la feuille de
+propriétés est en lecture seule.
+
+- **Une lecture, en Rust** : `leaf_properties(leaf_id)` rend la rangée du livre le
+  plus ancien, colonnes calculées et noms des relations compris, et dit lesquelles
+  se montrent. Ni la colonne Titre ni `__pinkha_page__` n'en sont. Lue **dans**
+  `LeafViewModel.load()` : plus tard, elle pousserait le texte. `StillPage` (les
+  photos de cartes) dessine les mêmes lignes.
+- **Une case s'écrit seule** : `update_entry_value` relit la rangée et n'y change
+  qu'une valeur, puis passe par `update_entry_propagating_title`. `update_entry`
+  remplace toute la rangée : une feuille ouverte depuis longtemps effacerait ce
+  qui a changé ailleurs.
+- **Réglage du livre**, dans sa feuille « Propriétés » : `Book.hides_properties_in_leaves`
+  et, par colonne, `Property.in_leaf` (toujours, si remplie par défaut, jamais).
+  Dans le blob en SQLite, dans le `.base` en vault ; l'index du vault n'en porte
+  rien (`INDEX_VERSION` 17 le note).
+- **« Publié »** ne s'affiche que si aucune colonne ne le dit déjà
+  (`published_at_source`), et sur une feuille volante seulement si la date a été
+  posée à la main.
+- **`PropertyDate`** (PinkhaCore) est la seule façon de lire et d'écrire une case
+  de date. Les anciens éditeurs ne lisaient que le jour : une date de Notion avec
+  une heure s'affichait comme aujourd'hui, et l'heure se perdait.
+
 ### `published_at` (Leaf + Entry)
 Tous deux exposent `published_at: String` user-éditable, distinct de `created_at` (immuable). Empty string = "follow `created_at`" (sentinel traité côté `SortSource::Published`). SQLite tient une colonne dédiée (backfill = `created_at` à la migration). UI : sheet `LeafPublishDateSheet` (overflow menu du leaf) + `PublishDatePickerSheet` (context menu d'une row de Book) + `SortSource::Published` dans le `sortMenu` côté Book + `SortKey.publishedAt` dans `LibraryView+Sort`. Use cases : `update_leaf_published_at`, `update_entry_published_at`. FFI tronque à 64 bytes (taille RFC 3339).
 

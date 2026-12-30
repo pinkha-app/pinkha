@@ -13572,6 +13572,116 @@
           }
         }
       }
+    },
+    "Always": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours"
+          }
+        }
+      }
+    },
+    "When filled": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si remplie"
+          }
+        }
+      }
+    },
+    "Show properties in leaves": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les propriétés dans les feuilles"
+          }
+        }
+      }
+    },
+    "In leaves": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans les feuilles"
+          }
+        }
+      }
+    },
+    "What a leaf of this book shows under its title. The other properties stay one tap away, behind “more”.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce qu’une feuille de ce livre montre sous son titre. Les autres propriétés restent à un toucher, derrière « de plus »."
+          }
+        }
+      }
+    },
+    "%lld more": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de plus"
+          }
+        }
+      }
+    },
+    "Unlock to change the properties.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouillez pour modifier les propriétés."
+          }
+        }
+      }
+    },
+    "Not ticked": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non cochée"
+          }
+        }
+      }
+    },
+    "Open link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le lien"
+          }
+        }
+      }
+    },
+    "Sets today’s date": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met la date du jour"
+          }
+        }
+      }
+    },
+    "Ticked": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cochée"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

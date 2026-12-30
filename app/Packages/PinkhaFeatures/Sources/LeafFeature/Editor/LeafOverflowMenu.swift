@@ -62,6 +62,8 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
     public let onSetTextDirection: (String?) -> Void
     public let onSetTheme: (String?) -> Void
     public let onShowPublishDate: () -> Void
+    /// `nil` for a leaf with no properties: the entry is left out.
+    public let onShowProperties: (() -> Void)?
     public let onShowAttachToBook: () -> Void
     public let onToggleReaderMode: () -> Void
     public let onShowReaderSettings: () -> Void
@@ -93,6 +95,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         onSetTextDirection: @escaping (String?) -> Void,
         onSetTheme: @escaping (String?) -> Void,
         onShowPublishDate: @escaping () -> Void,
+        onShowProperties: (() -> Void)?,
         onShowAttachToBook: @escaping () -> Void,
         onToggleReaderMode: @escaping () -> Void,
         onShowReaderSettings: @escaping () -> Void,
@@ -118,6 +121,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         self.onSetTextDirection = onSetTextDirection
         self.onSetTheme = onSetTheme
         self.onShowPublishDate = onShowPublishDate
+        self.onShowProperties = onShowProperties
         self.onShowAttachToBook = onShowAttachToBook
         self.onToggleReaderMode = onToggleReaderMode
         self.onShowReaderSettings = onShowReaderSettings
@@ -393,6 +397,12 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
             Haptic.tap()
             onShowPublishDate()
         }
+        let propertiesAction = onShowProperties.map { show in
+            UIAction(title: String(localized: "Properties"), image: UIImage(systemName: "list.bullet.rectangle")) { _ in
+                Haptic.tap()
+                show()
+            }
+        }
         let attachAction = UIAction(
             title: String(localized: "Add to a book"),
             subtitle: String(localized: "Bind this leaf as a row"),
@@ -436,7 +446,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         )
         let sheetGroup = UIMenu(
             title: "", options: .displayInline,
-            children: [publishAction, attachAction, shareTextAction]
+            children: [publishAction] + [propertiesAction].compactMap(\.self) + [attachAction, shareTextAction]
                 + (offersPublishing ? [publishWebAction] : [])
         )
         let readerGroup = UIMenu(

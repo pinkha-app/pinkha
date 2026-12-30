@@ -179,6 +179,7 @@ struct StillPageContent: Sendable {
     let theme: String?
     let settings: LeafReaderSettings
     let blocks: [EditableBlock]
+    let properties: LeafProperties?
     let place: ResolvedPlaceFfi?
 
     /// The rows of the callouts that open closed.
@@ -241,7 +242,8 @@ struct StillPage: View {
                 title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
                 isLocked: leaf.locked ?? false, accent: leaf.accentColor, direction: leaf.textDirection,
                 theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
-                blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0), place: page.place)
+                blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0),
+                properties: try? LeafProperties.read(leafId: leaf.id, api: api), place: page.place)
         }.value
     }
 
@@ -261,6 +263,11 @@ struct StillPage: View {
                 .disabled(true)
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
+
+            if let properties = page.properties, !properties.showsNothing {
+                LeafPropertyRows(properties: properties, ink: look.ink, onOpen: {}, onOpenPublishDate: {})
+                    .modifier(LeafPropertyRowsChrome())
+            }
 
             ForEach(Array(page.blocks.enumerated()), id: \.element.id) { index, block in
                 if !hidden.contains(block.id) {

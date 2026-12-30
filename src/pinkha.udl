@@ -257,6 +257,35 @@ dictionary LeafBindingPreviewFfi {
     sequence<LeftBehindCellFfi> left_behind;
 };
 
+/// When the leaves of a book show one of its columns.
+enum ShownInLeafFfi { "Always", "WhenFilled", "Never" };
+
+/// One column of the row a leaf is: a Property and a PropertyValue as JSON.
+/// `related` names the rows a relation points at.
+dictionary LeafPropertyFfi {
+    string property_json;
+    string value_json;
+    boolean is_shown;
+    sequence<string> related;
+};
+
+/// The row a leaf is in its book. `is_hidden`: the book shows nothing in its
+/// leaves.
+dictionary LeafRowFfi {
+    string book_id;
+    string entry_id;
+    boolean is_locked;
+    boolean is_hidden;
+    sequence<LeafPropertyFfi> properties;
+};
+
+/// What a leaf shows under its title. `published_at` is null when a column of
+/// the book tells it, or when a loose leaf never had one set.
+dictionary LeafPropertiesFfi {
+    LeafRowFfi? row;
+    string? published_at;
+};
+
 /// Everything the library screen renders, fetched in one FFI crossing.
 /// How many items a library holds. Counts only, never content.
 dictionary LibraryCensusFfi {
@@ -1496,6 +1525,20 @@ interface PinkhaApi {
     /// `add_entry`. Returns the row's UUID.
     [Throws=PinkhaError]
     string attach_leaf_to_book(string book_id, string leaf_id, string values_json);
+
+    [Throws=PinkhaError]
+    LeafPropertiesFfi leaf_properties(string leaf_id);
+
+    /// Writes one cell of a row; the other cells stay as stored.
+    [Throws=PinkhaError]
+    void update_entry_value(string book_id, string entry_id, string property_id, string value_json);
+
+    /// Shows or hides the properties of a book in all its leaves.
+    [Throws=PinkhaError]
+    void set_properties_hidden_in_leaves(string book_id, boolean hidden);
+
+    [Throws=PinkhaError]
+    void set_property_in_leaf(string book_id, string property_id, ShownInLeafFfi shown);
 
     [Throws=PinkhaError]
     void update_entry(string book_id, string entry_id, string values_json);
