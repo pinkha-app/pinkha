@@ -1100,6 +1100,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_paste_markdown(uint64_t ptr, RustBu
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_preview_leaf_binding(uint64_t ptr, RustBuffer book_id, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PRINTABLE_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PRINTABLE_PAGE
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_printable_page(uint64_t ptr, RustBuffer leaf_id, RustBuffer language, RustBuffer diagrams, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PURGE_BOOK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_PURGE_BOOK
 void uniffi_pinkha_fn_method_pinkhaapi_purge_book(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -2801,6 +2806,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_paste_markdown(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PREVIEW_LEAF_BINDING
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_preview_leaf_binding(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PRINTABLE_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_PRINTABLE_PAGE
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_printable_page(void
     
 );
 #endif

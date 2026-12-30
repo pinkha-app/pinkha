@@ -1989,6 +1989,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func previewLeafBinding(bookId: String, leafId: String) throws  -> LeafBindingPreviewFfi
     
     /**
+     * The leaf as a page to print, on light paper. A picture's address is
+     * `/picture/<file, percent-encoded>`: the host answers it. Waits for
+     * the diagrams: never on the main thread.
+     */
+    func printablePage(leafId: String, language: String, diagrams: DiagramDrawer?) throws  -> String
+    
+    /**
      * Permanently deletes a book from the trash (hard delete).
      */
     func purgeBook(id: String) throws 
@@ -4027,6 +4034,23 @@ open func previewLeafBinding(bookId: String, leafId: String)throws  -> LeafBindi
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(leafId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The leaf as a page to print, on light paper. A picture's address is
+     * `/picture/<file, percent-encoded>`: the host answers it. Waits for
+     * the diagrams: never on the main thread.
+     */
+open func printablePage(leafId: String, language: String, diagrams: DiagramDrawer?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_printable_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),
+        FfiConverterString.lower(language),
+        FfiConverterOptionTypeDiagramDrawer.lower(diagrams),uniffiCallStatus
     )
 })
 }
@@ -15164,6 +15188,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_preview_leaf_binding() != 18089) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_printable_page() != 35461) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_purge_book() != 28814) {

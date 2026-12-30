@@ -796,6 +796,7 @@ public struct LeafView: View {
             pause: readingPause,
             onLeaving: photograph
         ).frame(width: 0, height: 0))
+        .background(LeafScreenshotHost(vm: vm).frame(width: 0, height: 0))
         .onScrollPhaseChange { _, phase in if phase == .idle { readingPause.note() } }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in

@@ -24,10 +24,10 @@ use crate::domain::verse::{ONT_ATTRIBUTION, PassageRun, RunTone, VersePassage, V
 use super::assets::{AssetCollector, sha256_hex, sniff};
 use super::html::{attr, push_text, push_text_with_breaks, text};
 use super::math::formula;
-use super::palette::Theme;
+use super::palette::{PAPER, Theme};
 use super::sanitize::{Flow, is_safe_href, sanitize};
 use super::style::stylesheet;
-use super::{Language, PageContext, RenderError, RenderedPage};
+use super::{Language, Medium, PageContext, RenderError, RenderedPage};
 
 /// The words the page writes by itself.
 struct Strings {
@@ -189,7 +189,7 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
     let mut renderer = Renderer {
         context,
         strings,
-        assets: AssetCollector::new(context.images, context.page_id),
+        assets: AssetCollector::new(context.images, context.page_id, context.medium),
         leaf_direction: direction(leaf.text_direction.as_deref()),
         theme: Theme::from_name(leaf.theme.as_deref()),
         note_order: footnote_labels(&leaf.blocks),
@@ -216,9 +216,11 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
             })
             .collect(),
     };
-    manifest
-        .validate(&context.limits)
-        .map_err(RenderError::TooLarge)?;
+    if context.medium == Medium::Web {
+        manifest
+            .validate(&context.limits)
+            .map_err(RenderError::TooLarge)?;
+    }
     Ok(RenderedPage {
         html,
         assets,
@@ -227,6 +229,19 @@ pub(super) fn render(leaf: &Leaf, context: &PageContext<'_>) -> Result<RenderedP
 }
 
 impl Renderer<'_, '_> {
+    fn is_on_paper(&self) -> bool {
+        self.context.medium == Medium::Paper
+    }
+
+    /// Never scrolled to, a picture that waits to be seen is not printed.
+    fn picture_loading(&self) -> &'static str {
+        if self.is_on_paper() {
+            "decoding=\"sync\""
+        } else {
+            "loading=\"lazy\" decoding=\"async\""
+        }
+    }
+
     fn document(&self, leaf: &Leaf, theme: Theme, main: &str) -> String {
         let title = plain_text(&leaf.title);
         let title = if title.trim().is_empty() {
@@ -244,8 +259,13 @@ impl Renderer<'_, '_> {
             None => title,
         };
         let footer = match site {
-            Some(site) => format!("{} · {}", text(site), self.strings.published_with),
-            None => self.strings.published_with.to_string(),
+            _ if self.is_on_paper() => String::new(),
+            Some(site) => format!(
+                "<footer><p>{} · {}</p></footer>\n",
+                text(site),
+                self.strings.published_with
+            ),
+            None => format!("<footer><p>{}</p></footer>\n", self.strings.published_with),
         };
         let main_dir = self
             .leaf_direction
@@ -258,10 +278,10 @@ impl Renderer<'_, '_> {
 <meta name=\"robots\" content=\"noindex\">\n\
 <meta name=\"generator\" content=\"Pinkha\">\n\
 <title>{tab_title}</title>\n<style>{css}</style>\n</head>\n<body>\n\
-<main{main_dir}>\n{main}</main>\n<footer><p>{footer}</p></footer>\n</body>\n</html>\n",
+<main{main_dir}>\n{main}</main>\n{footer}</body>\n</html>\n",
             lang = self.context.language.tag(),
             tab_title = text(&tab_title),
-            css = stylesheet(theme, leaf.reader_settings.as_ref()),
+            css = stylesheet(theme, leaf.reader_settings.as_ref(), self.context.medium),
         )
     }
 
@@ -580,10 +600,11 @@ impl Renderer<'_, '_> {
                 };
                 let alt = plain_text(caption);
                 out.push_str(&format!(
-                    "<figure{}><img{style} src=\"{}\" alt=\"{}\" loading=\"lazy\" decoding=\"async\">",
+                    "<figure{}><img{style} src=\"{}\" alt=\"{}\" {}>",
                     self.attributes(block, &["image", class], false),
                     attr(&src),
-                    attr(alt.trim())
+                    attr(alt.trim()),
+                    self.picture_loading()
                 ));
                 if !alt.trim().is_empty() {
                     out.push_str(&format!(
@@ -659,7 +680,10 @@ impl Renderer<'_, '_> {
         source: &str,
         out: &mut String,
     ) -> Result<bool, RenderError> {
-        let schemes = self.theme.schemes();
+        let schemes = match self.context.medium {
+            Medium::Web => self.theme.schemes(),
+            Medium::Paper => [PAPER; 2],
+        };
         let mut pictures = Vec::new();
         for scheme in schemes {
             let drawn =
@@ -690,7 +714,7 @@ impl Renderer<'_, '_> {
         out.push_str(&format!(
             "<figure{}><div class=\"frame\" role=\"region\" aria-label=\"{}\" tabindex=\"0\"><picture>\
              <source media=\"(prefers-color-scheme: dark)\" srcset=\"{}\">\
-             <img style=\"max-width:max(100%,{}px)\" src=\"{}\" alt=\"{}\" width=\"{width}\" height=\"{height}\" loading=\"lazy\" decoding=\"async\"></picture></div>\
+             <img style=\"max-width:max(100%,{}px)\" src=\"{}\" alt=\"{}\" width=\"{width}\" height=\"{height}\" {}></picture></div>\
              <details><summary>{}</summary><pre dir=\"ltr\"><code class=\"language-mermaid\">{}</code></pre></details></figure>\n",
             self.attributes(block, &["diagram"], false),
             attr(self.strings.diagram),
@@ -698,6 +722,7 @@ impl Renderer<'_, '_> {
             width * 3 / 4,
             attr(&addresses[0]),
             attr(&alt),
+            self.picture_loading(),
             text(self.strings.source),
             text(source)
         ));
@@ -773,14 +798,15 @@ impl Renderer<'_, '_> {
 
     /// A published sub-page is a link under its title. An unpublished one
     /// is **nothing** — no title, no placeholder: a title can be private
-    /// (Gloire, 2026-12-16).
+    /// (Gloire, 2026-12-16). Paper stays with the writer: it is there.
     fn subpage(&self, block: &Block, link: &LeafLink, out: &mut String) {
         let Some(id) = link.leaf else {
             return self.place_of_this_page(block, link, out);
         };
-        let Some(href) = self.published_href(id) else {
+        let href = self.published_href(id);
+        if href.is_none() && !self.is_on_paper() {
             return;
-        };
+        }
         let title = self
             .context
             .leaves
@@ -788,11 +814,14 @@ impl Renderer<'_, '_> {
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
         let attributes = self.attributes(block, &["subpage"], true);
-        out.push_str(&format!(
-            "<p{attributes}><a href=\"{}\" rel=\"noopener noreferrer\">{}</a></p>\n",
-            attr(&href),
-            text(&link.title(title.as_deref().unwrap_or(self.strings.untitled)))
-        ));
+        let title = text(&link.title(title.as_deref().unwrap_or(self.strings.untitled)));
+        out.push_str(&match href {
+            Some(href) => format!(
+                "<p{attributes}><a href=\"{}\" rel=\"noopener noreferrer\">{title}</a></p>\n",
+                attr(&href)
+            ),
+            None => format!("<p{attributes}>{title}</p>\n"),
+        });
     }
 
     /// A passage of this very page, shown again in the app: here, a link to it.
@@ -938,11 +967,12 @@ impl Renderer<'_, '_> {
     }
 
     fn leads_to_unpublished(&self, url: &str) -> bool {
-        LeafLink::parse(url).is_some_and(|link| {
-            link.leaf
-                .is_some_and(|id| self.published_href(id).is_none())
-                && self.places.href(&link).is_none()
-        })
+        !self.is_on_paper()
+            && LeafLink::parse(url).is_some_and(|link| {
+                link.leaf
+                    .is_some_and(|id| self.published_href(id).is_none())
+                    && self.places.href(&link).is_none()
+            })
     }
 
     // ── Verses ───────────────────────────────────────────────────────────────

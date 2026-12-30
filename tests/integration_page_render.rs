@@ -8,7 +8,7 @@ mod vault_support;
 use std::collections::HashMap;
 
 use pinkha::application::page::{
-    DiagramPicture, Language, PageResources, RenderError, render_page,
+    DiagramPicture, Language, Medium, PageResources, RenderError, render_page,
 };
 use pinkha::domain::callout::CalloutFold;
 use pinkha::domain::leaf::{
@@ -1649,4 +1649,45 @@ fn contrast_holds_for_every_pair_and_prints_its_table() {
             .map_or(0.0, |q| q.ratio);
         println!("| {} | {:.2} | {dark:.2} |", p.foreground, p.ratio);
     }
+}
+
+// ── On paper ─────────────────────────────────────────────────────────────────
+
+fn on_paper(leaf: &Leaf, r: &PageResources) -> String {
+    let mut context = r.context(PAGE_ID, Language::French, None);
+    context.medium = Medium::Paper;
+    render_page(leaf, &context).expect("renders").html
+}
+
+#[test]
+fn paper_is_light_unsigned_and_waits_for_nothing() {
+    let mut leaf = leaf_with(vec![block(BlockContent::Image {
+        file: "été 1.png".into(),
+        caption: run("La mer", vec![]),
+        width: ImageWidth::Full,
+    })]);
+    leaf.theme = Some("night".into());
+    let html = on_paper(&leaf, &resources());
+    assert!(html.contains("Une feuille"));
+    assert!(html.contains("La mer"));
+    assert!(!html.contains("prefers-color-scheme"));
+    assert!(!html.contains("<footer>"));
+    assert!(!html.contains("lazy"));
+    // Named even when nothing holds it: the host answers for its pictures.
+    assert!(
+        html.contains("src=\"/picture/%C3%A9t%C3%A9%201.png\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn paper_keeps_the_name_of_a_leaf_that_is_not_published() {
+    let mut r = resources();
+    let other = Uuid::from_u128(77);
+    r.titles.insert(other, "Carnet".into());
+    let leaf = leaf_with(vec![block(BlockContent::Leaf { id: other })]);
+    assert!(!render(&leaf, &r).contains("Carnet"));
+    let html = on_paper(&leaf, &r);
+    assert!(html.contains("Carnet"));
+    assert!(!html.contains("pinkha://"));
 }

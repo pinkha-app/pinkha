@@ -1592,6 +1592,35 @@ et leurs couvertures en base 64. « Partager en texte » envoie du Markdown.
   d'où l'attente avant d'ouvrir la copie.
 - Aucun serveur, aucun compte : la fiche App Privacy ne change pas.
 
+### Copier des blocs (#649)
+
+`copy_blocks` rend trois choses, que `LeafViewModel.copyBlocks` pose sur **un
+seul** élément du presse-papiers : le JSON des blocs (type
+`com.gloiiire.pinkha.blocks`, que seul Pinkha lit), leur Markdown, et le
+fichier quand il n'y a qu'une image, un PDF ou une vidéo.
+
+- `copy_blocks` écarte les enfants non sélectionnés, comme « Dupliquer » :
+  l'appelant passe les identifiants de tout le sous-arbre.
+- **Un texte à côté d'un fichier l'emporte** au collage (`BlocksPasteboard`).
+- Demander les **types** du presse-papiers n'affiche pas l'avis de collage
+  d'iOS ; lire son contenu, si.
+
+### Capture « Page entière » (#649)
+
+L'éditeur de captures d'iOS demande un PDF à
+`UIScreenshotServiceDelegate`. `ScreenshotPages` est ce délégué : un par scène,
+que la scène **retient** (le service ne le tient que faiblement), et à qui la
+feuille à l'écran dit ce qu'elle peut imprimer (`LeafScreenshotHost`).
+
+- La page vient de Rust : `printable_page`, le rendu de la page publiée avec
+  `Medium::Paper` — papier clair, pas de pied de page, liens non publiés
+  gardés, commentaires retirés. `LeafPrinter` la fait paginer par WebKit.
+- **Les images ne voyagent pas dans le HTML** : la page les demande à
+  `/picture/<fichier>`, et chacune est décodée à sa taille d'impression.
+- **La complétion est toujours appelée**, échec et dépassement compris : sinon
+  l'éditeur attend.
+- L'endroit visible est rendu en coordonnées PDF, origine **en bas à gauche**.
+
 ### Publier une feuille sur le web (phase 5, 2026-12-16)
 
 Contrat : `utilities/docs/PUBLISH-API.md` (tenu par Pinkha Manager), types

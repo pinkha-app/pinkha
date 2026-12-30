@@ -1234,6 +1234,12 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     string export_leaf_markdown(string leaf_id);
 
+    /// The leaf as a page to print, on light paper. A picture's address is
+    /// `/picture/<file, percent-encoded>`: the host answers it. Waits for
+    /// the diagrams: never on the main thread.
+    [Throws=PinkhaError]
+    string printable_page(string leaf_id, string language, DiagramDrawer? diagrams);
+
     // ── Verses of the ONT Bible ─────────────────────────────────────────
     // May reach the network: call from `Task.detached`. `cache_dir` keeps
     // corpus files between launches.
