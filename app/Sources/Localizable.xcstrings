@@ -12637,16 +12637,6 @@
         }
       }
     },
-    "A leaf locks itself once you stop writing, so that scrolling never opens the keyboard. Tap twice in the text to unlock it and write there.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une feuille se verrouille dès que vous arrêtez d’écrire : faire défiler n’ouvre plus le clavier. Touchez deux fois le texte pour la déverrouiller et y écrire."
-          }
-        }
-      }
-    },
     "After": {
       "localizations": {
         "fr": {
@@ -13569,6 +13559,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Une feuille posée sur le bureau reste comme elle est : l’enlever la verrouille."
+          }
+        }
+      }
+    },
+    "A leaf locks itself once you have stopped writing and touching the screen for this long, so that scrolling never opens the keyboard. Tap twice in the text to unlock it and write there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une feuille se verrouille quand vous n’avez plus écrit ni touché l’écran pendant ce délai : la faire défiler n’ouvre donc jamais le clavier. Touchez deux fois le texte pour la déverrouiller et y écrire."
           }
         }
       }

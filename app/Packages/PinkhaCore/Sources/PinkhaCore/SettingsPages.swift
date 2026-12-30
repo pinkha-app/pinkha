@@ -211,7 +211,7 @@ struct LockingSettingsPage: View {
                         }
                     }
                 } footer: {
-                    Text("A leaf locks itself once you stop writing, so that scrolling never opens the keyboard. Tap twice in the text to unlock it and write there.")
+                    Text("A leaf locks itself once you have stopped writing and touching the screen for this long, so that scrolling never opens the keyboard. Tap twice in the text to unlock it and write there.")
                 }
 
                 Section {

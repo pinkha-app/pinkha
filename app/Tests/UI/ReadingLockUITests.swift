@@ -64,6 +64,25 @@ final class ReadingLockUITests: XCTestCase {
         XCTAssertTrue(unlock(app).waitForExistence(timeout: 8))
     }
 
+    /// Touched every second or so for longer than the delay: the leaf stays
+    /// open, then takes the whole delay again.
+    func testEveryTouchStartsTheDelayAgain() {
+        let app = launch(delay: 4000)
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 5))
+        // Downwards, from the top of the leaf: the bar and its lock stay.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let start = Date.now
+        var touched = start
+        while Date.now.timeIntervalSince(start) < 9 {
+            from.press(forDuration: 0.05, thenDragTo: to)
+            touched = .now
+            XCTAssertTrue(lock(app).exists, "locked although the screen was touched")
+        }
+        XCTAssertTrue(unlock(app).waitForExistence(timeout: 12), "it never locks once left alone")
+        XCTAssertGreaterThan(Date.now.timeIntervalSince(touched), 3, "locked before the end of the delay")
+    }
+
     func testTheReadersOwnLockIgnoresTheDoubleTap() {
         let app = launch(delay: 10_000)
         XCTAssertTrue(lock(app).waitForExistence(timeout: 5))
