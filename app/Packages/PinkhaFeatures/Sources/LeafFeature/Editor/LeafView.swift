@@ -48,10 +48,9 @@ public struct LeafView: View {
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
     @State var titleInNavBar = false
-    /// Where the leaf and the bar's buttons begin: what is left between them
-    /// is the title's.
-    @State var pageStart: CGFloat = 0
-    @State var barButtonsStart: CGFloat?
+    /// What the bar's buttons leave of the page's width is the title's.
+    @State var pageWidth: CGFloat?
+    @State var barButtonWidths: [BarButton: CGFloat] = [:]
     @State var documentIcon: String?
     @State var recentEmojis: [String]
     @State var selectedBlocks: Set<String> = []
@@ -247,7 +246,7 @@ public struct LeafView: View {
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
         .modifier(LockWhileReadingModifier(
             vm: vm, glimpse: glimpse, isBusy: isSelecting || isOverflowMenuOpen || keyboardVisible))
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { pageStart = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .environment(\.leafPaper, leafPaper)
         .sheet(item: $editedFormula) { FormulaSheet(edit: $0) }
         .sheet(item: $openedTag) { tag in

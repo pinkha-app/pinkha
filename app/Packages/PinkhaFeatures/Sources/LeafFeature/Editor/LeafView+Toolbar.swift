@@ -127,9 +127,7 @@ public extension LeafView {
                     vm.saveLocked(newLocked)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX.rounded() } action: {
-                barButtonsStart = $0
-            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.lock] = $0 }
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
@@ -144,6 +142,7 @@ public extension LeafView {
             // propagates through the env.
             .tint(.primary)
             .disabled(vm.locked)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.select] = $0 }
         }
         // PRO-61 : UIKit bridge. SwiftUI Menu's popover gets dimmed by
         // iOS 26 when a `.glassEffect()` overlay is visible below, and
@@ -171,6 +170,7 @@ public extension LeafView {
                 .tint(.primary)
                 .accessibilityLabel("Published to the web")
                 .accessibilityIdentifier("published-indicator")
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.published] = $0 }
             }
         }
         ToolbarItem(placement: .primaryAction) {
@@ -417,10 +417,15 @@ public extension LeafView {
 
     /// The bar lays its title out at the width it asks for, and lets it slide
     /// under the buttons when that is too much.
+    ///
+    /// Widths, not positions: the buttons' position is not to be trusted
+    /// while the bar comes out of full text.
     private var titleRoom: CGFloat? {
-        guard let barButtonsStart else { return nil }
-        let backButton: CGFloat = 80, buttonsPadding: CGFloat = 28
-        return max(barButtonsStart - pageStart - backButton - buttonsPadding, 60)
+        guard let pageWidth else { return nil }
+        let shown: [BarButton] = isPublishedToWeb ? [.lock, .select, .published, .options] : [.lock, .select, .options]
+        let margin: CGFloat = 16, gap: CGFloat = 8, button: CGFloat = 44
+        let group = shown.reduce(12 + 16 * CGFloat(shown.count - 1)) { $0 + (barButtonWidths[$1] ?? button) }
+        return max(pageWidth - 2 * (margin + gap) - button - group, 60)
     }
 
     @ViewBuilder
@@ -520,6 +525,8 @@ public extension LeafView {
         }
     }
 }
+
+enum BarButton { case lock, select, published, options }
 
 private struct TitleCapsule: ViewModifier {
     let room: CGFloat?
