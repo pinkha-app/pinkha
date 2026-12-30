@@ -107,28 +107,69 @@ public extension LeafView {
                 // an extra body re-eval per scroll frame for nothing.
                 .transition(.opacity.combined(with: .offset(y: 8)))
         }
-        ToolbarItem(placement: .primaryAction) {
-            LockToolbarButton(
-                locked: vm.locked,
-                accent: effectiveAccentColor
-            ) {
-                Haptic.toggle()
-                let newLocked = !vm.locked
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    // Apply UI side-effects of locking *before* the save
-                    // round-trip — they only depend on `newLocked` and would
-                    // race the observation re-render otherwise.
-                    if newLocked {
-                        focusTitle = false; showingBlockPicker = false
-                        vm.stopNavigationRepeat()
+        if !barGatherer.isLockOnPage {
+            ToolbarItem(placement: .primaryAction) {
+                lockButton
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        barButtonWidths[.lock] = frame.width
+                        if !barGatherer.isGathered { lockInBar = frame }
                     }
-                    // VM is the source of truth for the lock flag now —
-                    // persists to SQLite via the FFI + registers undo.
-                    vm.saveLocked(newLocked)
-                }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.lock] = $0 }
         }
+        if !barGatherer.isGathered { controlsBesideLock }
+    }
+
+    private var lockButton: some View {
+        LockToolbarButton(
+            locked: vm.locked,
+            accent: effectiveAccentColor
+        ) {
+            Haptic.toggle()
+            let newLocked = !vm.locked
+            withAnimation(.easeInOut(duration: 0.15)) {
+                // Apply UI side-effects of locking *before* the save
+                // round-trip — they only depend on `newLocked` and would
+                // race the observation re-render otherwise.
+                if newLocked {
+                    focusTitle = false; showingBlockPicker = false
+                    vm.stopNavigationRepeat()
+                }
+                // VM is the source of truth for the lock flag now —
+                // persists to SQLite via the FFI + registers undo.
+                vm.saveLocked(newLocked)
+            }
+        }
+    }
+
+    /// The lock of the gathered bar, where the bar had it, in the same glass.
+    /// It leaves towards its place in the spread bar, which fades in: a lock is
+    /// on screen all along.
+    var lockOnPage: some View {
+        GeometryReader { page in
+            let size: CGFloat = 44, margin: CGFloat = 16
+            let place = page.frame(in: .global)
+            if barGatherer.isLockOnPage {
+                lockButton
+                    .font(.system(size: 17, weight: .medium))
+                    .imageScale(.large)
+                    .frame(width: size, height: size)
+                    .contentShape(Circle())
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .transition(.asymmetric(
+                        insertion: .identity,
+                        removal: .opacity.combined(with: .offset(
+                            x: reduceMotion ? 0 : lockInBar.midX - (place.maxX - margin - size / 2)))))
+                    .padding(.trailing, margin)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .offset(y: lockInBar.midY - size / 2 - place.minY)
+            }
+        }
+        .ignoresSafeArea(edges: .top)
+    }
+
+    /// What gathers into the lock when the page scrolls down.
+    @ToolbarContentBuilder
+    private var controlsBesideLock: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button {
                 Haptic.toggle()
@@ -409,7 +450,7 @@ public extension LeafView {
         // hid it visually but kept the expensive blur layer alive on
         // every scroll frame. Now the entire view tree only exists
         // when it has something to show.
-        if !titleInNavBar {
+        if !titleInNavBar || barGatherer.isGathered {
             EmptyView()
         } else {
             titleBubbleContent
