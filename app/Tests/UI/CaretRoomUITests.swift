@@ -5,8 +5,10 @@ final class CaretRoomUITests: XCTestCase {
 
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    /// Room under the written paragraph, above the keyboard's own bar.
-    private let leastRoom: CGFloat = 60
+    /// Room under the written paragraph, above the keyboard's own bar: the 72
+    /// points kept under the caret, less a line when the caret is on the
+    /// first of two.
+    private let leastRoom: CGFloat = 50
 
     func testATappedParagraphStopsWellAboveTheKeyboard() {
         let app = XCUIApplication()
