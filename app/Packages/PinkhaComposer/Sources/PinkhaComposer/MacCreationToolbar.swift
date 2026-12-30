@@ -77,7 +77,7 @@ private struct CreationButtons: View {
             if !store.isVaultMode {
                 Menu {
                     Button { composer.showingNotionImport = true } label: {
-                        Label("Notion", systemImage: "arrow.down.doc")
+                        Label("Notion", image: "import.notion")
                     }
                     Menu {
                         Button { composer.showingCraftTextBundleImport = true } label: {
@@ -87,10 +87,10 @@ private struct CreationButtons: View {
                             Label("TextBundle + Realm", systemImage: "arrow.triangle.merge")
                         }
                     } label: {
-                        Label("Craft", systemImage: "paintpalette")
+                        Label("Craft", image: "import.craft")
                     }
                     Button { composer.showingBearImport = true } label: {
-                        Label("Bear", systemImage: "pencil.and.list.clipboard")
+                        Label("Bear", image: "import.bear")
                     }
                 } label: {
                     Label("Import from…", systemImage: "square.and.arrow.down")
