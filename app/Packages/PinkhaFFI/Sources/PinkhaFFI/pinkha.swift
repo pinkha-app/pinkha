@@ -2310,6 +2310,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func updateBookDescription(id: String, description: String) throws 
     
     /**
+     * Replaces the book's description with the editor's runs, styles and
+     * all (`[InlineText]` as JSON; `[]` clears it).
+     */
+    func updateBookDescriptionJson(id: String, descriptionJson: String) throws 
+    
+    /**
      * Replaces or clears the book's icon (emoji / file / URL).
      */
     func updateBookIcon(id: String, icon: String?) throws 
@@ -4813,6 +4819,20 @@ open func updateBookDescription(id: String, description: String)throws   {try ru
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(description),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Replaces the book's description with the editor's runs, styles and
+     * all (`[InlineText]` as JSON; `[]` clears it).
+     */
+open func updateBookDescriptionJson(id: String, descriptionJson: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_update_book_description_json(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(descriptionJson),uniffiCallStatus
     )
 }
 }
@@ -15139,6 +15159,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_book_description() != 14821) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_update_book_description_json() != 39743) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_book_icon() != 41618) {

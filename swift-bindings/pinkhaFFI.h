@@ -1397,6 +1397,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_update_book_cover(uint64_t ptr, RustBuffe
 void uniffi_pinkha_fn_method_pinkhaapi_update_book_description(uint64_t ptr, RustBuffer id, RustBuffer description, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+void uniffi_pinkha_fn_method_pinkhaapi_update_book_description_json(uint64_t ptr, RustBuffer id, RustBuffer description_json, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_ICON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_BOOK_ICON
 void uniffi_pinkha_fn_method_pinkhaapi_update_book_icon(uint64_t ptr, RustBuffer id, RustBuffer icon, RustCallStatus *_Nonnull out_status
@@ -3140,6 +3145,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_book_cover(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_book_description(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_BOOK_DESCRIPTION_JSON
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_book_description_json(void
     
 );
 #endif
