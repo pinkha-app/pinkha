@@ -7001,14 +7001,16 @@ public struct AssetArrivalsFfi: Equatable, Hashable {
     public var onTheirWay: UInt32
     public var missing: UInt32
     public var deferred: UInt32
+    public var failed: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fetched: UInt32, onTheirWay: UInt32, missing: UInt32, deferred: UInt32) {
+    public init(fetched: UInt32, onTheirWay: UInt32, missing: UInt32, deferred: UInt32, failed: UInt32) {
         self.fetched = fetched
         self.onTheirWay = onTheirWay
         self.missing = missing
         self.deferred = deferred
+        self.failed = failed
     }
 
     
@@ -7030,7 +7032,8 @@ public struct FfiConverterTypeAssetArrivalsFfi: FfiConverterRustBuffer {
                 fetched: FfiConverterUInt32.read(from: &buf), 
                 onTheirWay: FfiConverterUInt32.read(from: &buf), 
                 missing: FfiConverterUInt32.read(from: &buf), 
-                deferred: FfiConverterUInt32.read(from: &buf)
+                deferred: FfiConverterUInt32.read(from: &buf), 
+                failed: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -7039,6 +7042,7 @@ public struct FfiConverterTypeAssetArrivalsFfi: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.onTheirWay, into: &buf)
         FfiConverterUInt32.write(value.missing, into: &buf)
         FfiConverterUInt32.write(value.deferred, into: &buf)
+        FfiConverterUInt32.write(value.failed, into: &buf)
     }
 }
 
@@ -7066,14 +7070,16 @@ public struct AssetCatchUpFfi: Equatable, Hashable {
     public var alreadyThere: UInt32
     public var different: UInt32
     public var missingHere: UInt32
+    public var failed: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(copied: UInt32, alreadyThere: UInt32, different: UInt32, missingHere: UInt32) {
+    public init(copied: UInt32, alreadyThere: UInt32, different: UInt32, missingHere: UInt32, failed: UInt32) {
         self.copied = copied
         self.alreadyThere = alreadyThere
         self.different = different
         self.missingHere = missingHere
+        self.failed = failed
     }
 
     
@@ -7095,7 +7101,8 @@ public struct FfiConverterTypeAssetCatchUpFfi: FfiConverterRustBuffer {
                 copied: FfiConverterUInt32.read(from: &buf), 
                 alreadyThere: FfiConverterUInt32.read(from: &buf), 
                 different: FfiConverterUInt32.read(from: &buf), 
-                missingHere: FfiConverterUInt32.read(from: &buf)
+                missingHere: FfiConverterUInt32.read(from: &buf), 
+                failed: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -7104,6 +7111,7 @@ public struct FfiConverterTypeAssetCatchUpFfi: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.alreadyThere, into: &buf)
         FfiConverterUInt32.write(value.different, into: &buf)
         FfiConverterUInt32.write(value.missingHere, into: &buf)
+        FfiConverterUInt32.write(value.failed, into: &buf)
     }
 }
 
