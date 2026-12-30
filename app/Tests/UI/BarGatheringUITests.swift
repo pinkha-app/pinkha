@@ -22,6 +22,7 @@ final class BarGatheringUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "Lock").count, 1, "the lock is there twice")
         let back = app.navigationBars.buttons["BackButton"]
         XCTAssertFalse(back.exists && back.isHittable, "the way back can still be touched")
+        XCTAssertTrue(app.navigationBars.firstMatch.exists, "the bar left, and its safe area with it")
         keep(app, "\(title) 2 gathered")
 
         app.buttons["Lock"].tap()

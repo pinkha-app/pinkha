@@ -52,15 +52,19 @@ struct BarGathering: Equatable {
 @Observable
 final class BarGatherer {
     private(set) var isGathered = false
-    /// The lock stands on the page, and the bar is out of sight. Whatever the
-    /// bar holds calls for the blur of the whole bar, which can only shrink
-    /// then; and a bar left empty closes up, moving the safe area and the page.
+    /// The lock stands on the page, and the bar is empty. Whatever the bar
+    /// holds calls for the blur of the whole bar, which can only shrink then.
     private(set) var isLockOnPage = false
     /// 1 behind the spread bar, 0 once the lock is alone.
     private(set) var blurShare: CGFloat = 1
     @ObservationIgnored private var rule = BarGathering()
+    @ObservationIgnored private var handover: Task<Void, Never>?
     @ObservationIgnored var isFingerDriven = false
     @ObservationIgnored var reducesMotion = false
+
+    /// UIKit closes the bar's glass at its own pace, whatever the animation it
+    /// is asked in. Emptied before that, the bar leaves a disc behind.
+    private static let barSettles: Duration = .milliseconds(600)
 
     /// The bar of the iPad and of the Mac has room, and keeps the system's
     /// own behaviour.
@@ -89,28 +93,24 @@ final class BarGatherer {
     }
 
     private func gather() {
-        withAnimation(motion, completionCriteria: .logicallyComplete) {
-            isGathered = true
-        } completion: {
-            guard self.isGathered else { return }
-            self.moveLock(toPage: true)
-            withAnimation(.easeOut(duration: 0.25)) { self.blurShare = 0 }
+        withAnimation(motion) { isGathered = true }
+        handover = Task {
+            try? await Task.sleep(for: Self.barSettles)
+            guard !Task.isCancelled else { return }
+            // From one place to the same one: nothing of it is to be seen.
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { isLockOnPage = true }
+            withAnimation(.easeOut(duration: 0.25)) { blurShare = 0 }
         }
     }
 
     private func open() {
-        moveLock(toPage: false)
+        handover?.cancel()
         withAnimation(motion) {
             isGathered = false
+            isLockOnPage = false
             blurShare = 1
         }
-    }
-
-    /// From one place to the same one: nothing of it is to be seen.
-    private func moveLock(toPage: Bool) {
-        guard isLockOnPage != toPage else { return }
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) { isLockOnPage = toPage }
     }
 }

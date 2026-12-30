@@ -107,12 +107,14 @@ public extension LeafView {
                 // an extra body re-eval per scroll frame for nothing.
                 .transition(.opacity.combined(with: .offset(y: 8)))
         }
-        ToolbarItem(placement: .primaryAction) {
-            lockButton
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                    barButtonWidths[.lock] = frame.width
-                    lockMiddle = frame.midY
-                }
+        if !barGatherer.isLockOnPage {
+            ToolbarItem(placement: .primaryAction) {
+                lockButton
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        barButtonWidths[.lock] = frame.width
+                        if !barGatherer.isGathered { lockInBar = frame }
+                    }
+            }
         }
         if !barGatherer.isGathered { controlsBesideLock }
     }
@@ -140,17 +142,27 @@ public extension LeafView {
     }
 
     /// The lock of the gathered bar, where the bar had it, in the same glass.
-    func lockOnPage(middle: CGFloat) -> some View {
+    /// It leaves towards its place in the spread bar, which fades in: a lock is
+    /// on screen all along.
+    var lockOnPage: some View {
         GeometryReader { page in
-            lockButton
-                .font(.system(size: 17, weight: .medium))
-                .imageScale(.large)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: .circle)
-                .padding(.trailing, 16)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .offset(y: middle - 22 - page.frame(in: .global).minY)
+            let size: CGFloat = 44, margin: CGFloat = 16
+            let place = page.frame(in: .global)
+            if barGatherer.isLockOnPage {
+                lockButton
+                    .font(.system(size: 17, weight: .medium))
+                    .imageScale(.large)
+                    .frame(width: size, height: size)
+                    .contentShape(Circle())
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .transition(.asymmetric(
+                        insertion: .identity,
+                        removal: .opacity.combined(with: .offset(
+                            x: reduceMotion ? 0 : lockInBar.midX - (place.maxX - margin - size / 2)))))
+                    .padding(.trailing, margin)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .offset(y: lockInBar.midY - size / 2 - place.minY)
+            }
         }
         .ignoresSafeArea(edges: .top)
     }

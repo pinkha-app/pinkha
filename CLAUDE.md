@@ -596,7 +596,18 @@ fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
 | `BarGatherer` | la suit sans redessiner la feuille : SwiftUI ne voit que `isGathered`, et seulement quand il change |
 | `documentToolbar` | retire les éléments **voisins** du cadenas ; le système fait fondre la pastille de verre en lui |
 | `navigationBarBackButtonHidden` | retire le bouton retour, tant que la barre est rassemblée |
-| `SteadyScrollEdges.topBand` | remonte le flou de 54 pt, dans la même animation |
+| `lockOnPage` | le cadenas passe de la barre à la page, à la même place, dans le même verre, une fois la barre refermée (0,6 s) |
+| `.toolbarVisibility(.visible)` | garde la barre en place quand elle est vide |
+| `SteadyScrollEdges.topBand` | remonte le flou de 54 pt, dès que la barre est vide |
+
+- **Pourquoi le cadenas quitte la barre.** Tout ce que la barre contient, verre
+  ou non, appelle le flou de la barre entière : texte net à partir de 146 pt,
+  quoi que fasse notre bande. Barre vide : 94 pt.
+- **Une barre vide doit rester visible.** SwiftUI retire une barre vide, et UIKit
+  ne compte plus une barre d'opacité 0 : dans les deux cas la zone sûre perd
+  54 pt, la page saute d'autant, le saut passe pour une remontée, la barre se
+  rouvre et se referme sans fin (journal du 2026-12-30 : un tour toutes les
+  0,6 s, sous le doigt). `.toolbarVisibility(.visible)` l'empêche ; ne pas le retirer.
 
 - La minimisation du **système** ne sait pas épargner un élément (vérifié dans
   le SDK 27.3) : sur iPhone la barre reste donc en `.never`. iPad et Mac gardent
