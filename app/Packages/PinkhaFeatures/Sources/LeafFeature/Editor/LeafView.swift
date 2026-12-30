@@ -99,6 +99,7 @@ public struct LeafView: View {
     /// from the immutable creation timestamp. Triggered from the
     /// overflow menu in the toolbar.
     @State var showingPublishDateSheet = false
+    @State var showingProperties = false
     /// Presents the "Add to a book" sheet — picks a target DB
     /// and edits its row's property values for this leaf.
     /// Triggered from the overflow menu in the toolbar.
@@ -579,6 +580,15 @@ public struct LeafView: View {
             .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
             .moveDisabled(true).deleteDisabled(true)
 
+        if let properties = vm.properties, !properties.showsNothing {
+            LeafPropertyRows(
+                properties: properties,
+                ink: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant),
+                onOpen: { showingProperties = true },
+                onOpenPublishDate: { if vm.locked { showingProperties = true } else { showingPublishDateSheet = true } })
+                .modifier(LeafPropertyRowsChrome())
+        }
+
         // DIAGNOSTIC PRO-61 bisect step 2 : re-enable the two
         // NON-glass list rows (EmptyEditorState + AddBlockButton)
         // while keeping the UndoRedoPill glass overlay
@@ -971,6 +981,12 @@ public struct LeafView: View {
             if UITestBlockKindsSeed.isRequested { await vm.seedEveryBlockKind() }
             if UITestVideoSeed.isRequested { await vm.seedVideos() }
         }
+        .sheet(isPresented: $showingProperties, onDismiss: store.load) {
+            LeafPropertiesSheet(vm: vm)
+                .presentationDetents([.medium, .large])
+        }
+        // The leaf bound, moved or unbound, or its book's settings changed.
+        .onChange(of: store.loadGeneration) { vm.refreshProperties() }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
                 createdAt: vm.createdAt,

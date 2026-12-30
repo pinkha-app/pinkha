@@ -114,6 +114,12 @@ pub struct Book {
     /// the `.base` in a vault.
     #[serde(default)]
     pub next_book_id: Option<Uuid>,
+    /// The leaves of the book show none of its columns (#673). Which columns
+    /// show otherwise is each column's own `Property::in_leaf`. Stored in the
+    /// JSON blob on SQLite, in `pinkha.hides_properties_in_leaves` of the
+    /// `.base` in a vault.
+    #[serde(default)]
+    pub hides_properties_in_leaves: bool,
 }
 
 impl Book {
@@ -297,6 +303,14 @@ pub fn compare_dates_in<Z: chrono::TimeZone>(a: &str, b: &str, zone: &Z) -> std:
         .then_with(|| a.cmp(b))
 }
 
+/// Whether two dates name the same moment, however they are written.
+pub fn is_same_date(a: &str, b: &str) -> bool {
+    a == b || {
+        let instant = instant_of(a, &chrono::Local);
+        instant.is_some() && instant == instant_of(b, &chrono::Local)
+    }
+}
+
 fn instant_of<Z: chrono::TimeZone>(text: &str, zone: &Z) -> Option<chrono::DateTime<chrono::Utc>> {
     if let Ok(at) = chrono::DateTime::parse_from_rfc3339(text) {
         return Some(at.with_timezone(&chrono::Utc));
@@ -334,6 +348,7 @@ impl Book {
             manual_order: None,
             active_view_id: None,
             next_book_id: None,
+            hides_properties_in_leaves: false,
         }
     }
 

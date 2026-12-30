@@ -246,6 +246,9 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-book"), let api {
                 try Self.seedUITestBook(api: api)
             }
+            if isUITest, args.contains("--ui-test-properties"), let api {
+                try Self.seedUITestProperties(api: api)
+            }
             if isUITest, args.contains("--ui-test-shelf"), let api {
                 try Self.seedUITestShelf(api: api)
             }
@@ -281,6 +284,32 @@ public final class PinkhaStore {
     /// hidden page-link column the book views read.
     private static func seedUITestBook(api: PinkhaApi) throws {
         try seedBook("Seeded Book", leaves: ["Page One", "Page Two", "Page Three"], api: api)
+    }
+
+    /// « Journal », a book with one column of every kind a leaf shows, and
+    /// « Tempo » in it, whose row leaves some of them empty (#673).
+    private static func seedUITestProperties(api: PinkhaApi) throws {
+        let bookId = try api.createBook(title: "Journal")
+        func add(_ name: String, _ type: String) throws -> String {
+            let id = UUID().uuidString.lowercased()
+            try api.addProperty(bookId: bookId, propertyJson: #"{"id":"\#(id)","name":"\#(name)","type_":\#(type)}"#)
+            return id
+        }
+        _ = try add("Name", #""Title""#)
+        _ = try add("__pinkha_page__", #""Text""#)
+        let publication = try add("Publication", #""Date""#)
+        let topics = try add("Topics", #"{"SelectionMultiple":["Time","Trust","Silence","Listening"]}"#)
+        _ = try add("Mood", #"{"Selection":["Calm","Bright"]}"#)
+        let summary = try add("Summary", #""Text""#)
+        _ = try add("Rating", #""Number""#)
+        _ = try add("Source", #""Url""#)
+        _ = try add("Reviewed", #""Checkbox""#)
+        let cells = """
+        {"\(publication)":{"Date":"2019-09-30T12:09:00.000Z"},"\(topics)":{"SelectionMultiple":["Time","Trust"]},
+         "\(summary)":{"Text":"A long walk, and what it teaches about waiting for the right moment."}}
+        """
+        let leafId = try api.createLeafInBook(bookId: bookId, title: "Tempo", valuesJson: cells)
+        try addParagraphs(to: leafId, api: api)
     }
 
     /// « Seeded Shelf », holding a sub-shelf and three leaves.

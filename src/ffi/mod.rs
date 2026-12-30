@@ -7,6 +7,7 @@
 //! - [`books`] — books, entries, properties, views, queries
 //! - [`book_chain`] — a book's next and previous book, and crossing to them
 //! - [`books_order`] — the Books tab's sort and manual order
+//! - [`leaf_properties`] — what a leaf shows of its row under its title
 //! - [`leaf_binding`] — which book holds a leaf, moving it to another
 //! - [`recents`] — the Recents tab: open leaves as cards, in groups
 //! - [`shelves`] — shelves and leaf placement
@@ -27,6 +28,7 @@ mod demo;
 mod error;
 mod extractors;
 mod leaf_binding;
+mod leaf_properties;
 mod leaves;
 mod library;
 mod migration;
@@ -53,6 +55,7 @@ pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
 pub use leaf_binding::{LeafBindingPreviewFfi, LeftBehindCellFfi};
+pub use leaf_properties::{LeafPropertiesFfi, LeafPropertyFfi, LeafRowFfi, ShownInLeafFfi};
 pub use library::tags_in_text;
 pub use migration::{
     MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,

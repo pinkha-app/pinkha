@@ -524,26 +524,23 @@ private struct DateCell: View {
     @Binding var value: PropertyValueFfi
     @State private var showPicker = false
 
-    private var date: Date? {
-        guard case .date(let s) = value else { return nil }
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withFullDate]
-        return fmt.date(from: s)
+    private var stored: String {
+        guard case .date(let stored) = value else { return "" }
+        return stored
     }
 
     public var body: some View {
+        let date = PropertyDate(stored: stored)
         Button { showPicker = true } label: {
-            Text(date.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
-                .foregroundStyle(date == nil ? .tertiary : .primary)
+            Text(verbatim: date?.text() ?? stored)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 44, alignment: .leading)
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showPicker) {
             DatePickerSheet(current: date) { picked in
-                let fmt = ISO8601DateFormatter()
-                fmt.formatOptions = [.withFullDate]
-                value = picked.map { .date(fmt.string(from: $0)) } ?? .empty
+                if picked != date { value = picked.map { .date($0.stored) } ?? .empty }
                 showPicker = false
             }
             .presentationDetents([.medium])
@@ -638,20 +635,22 @@ private struct MultiSelectPickerSheet: View {
 }
 
 private struct DatePickerSheet: View {
-    let onDone: (Date?) -> Void
-    @State private var selected: Date
+    let onDone: (PropertyDate?) -> Void
+    @State private var selected: PropertyDate
+    @Environment(\.dismiss) private var dismiss
     private let hasInitial: Bool
 
-    init(current: Date?, onDone: @escaping (Date?) -> Void) {
+    init(current: PropertyDate?, onDone: @escaping (PropertyDate?) -> Void) {
         self.onDone = onDone
         self.hasInitial = current != nil
-        self._selected = State(initialValue: current ?? .now)
+        self._selected = State(initialValue: current ?? PropertyDate(day: .now))
     }
 
     public var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Date", selection: $selected, displayedComponents: .date)
+                DatePicker("Date", selection: $selected.date,
+                           displayedComponents: selected.hasTime ? [.date, .hourAndMinute] : .date)
                     .datePickerStyle(.graphical)
                 if hasInitial {
                     Button(role: .destructive) { onDone(nil) } label: {
@@ -665,7 +664,7 @@ private struct DatePickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onDone(nil) }
+                    Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { onDone(selected) }

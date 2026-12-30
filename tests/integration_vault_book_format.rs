@@ -7,7 +7,7 @@
 
 use pinkha::domain::book::{
     Aggregate, Book, DateGranularity, DateGrouping, DateGroupingSource, Filter, FilterCondition,
-    Order, Property, PropertyType, PropertyValue, Sort, View, ViewType,
+    Order, Property, PropertyType, PropertyValue, ShownInLeaf, Sort, View, ViewType,
 };
 use pinkha::domain::leaf::InlineText;
 use pinkha::infrastructure::vault::book_format::obsidian::normalise;
@@ -100,11 +100,13 @@ fn golden_auteurs_from_the_model_alone() {
                 id: uuid("8b8dba0f-0000-4c05-984b-9dca6067d326"),
                 name: "Nom".into(),
                 type_: PropertyType::Title,
+                in_leaf: ShownInLeaf::WhenFilled,
             },
             Property {
                 id: uuid("0ae63752-0000-49c5-afab-28962f0c83cf"),
                 name: "Pays".into(),
                 type_: PropertyType::Text,
+                in_leaf: ShownInLeaf::WhenFilled,
             },
         ],
         entries: vec![],
@@ -121,6 +123,7 @@ fn golden_auteurs_from_the_model_alone() {
         manual_order: None,
         active_view_id: None,
         next_book_id: None,
+        hides_properties_in_leaves: false,
     };
     let ctx = BaseContext::new("Auteurs");
     assert_eq!(write_base(&book, &ctx, None), OBSIDIAN_AUTEURS);

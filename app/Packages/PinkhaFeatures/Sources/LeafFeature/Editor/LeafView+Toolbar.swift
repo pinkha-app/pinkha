@@ -194,6 +194,7 @@ public extension LeafView {
                 onSetTextDirection: { vm.saveTextDirection($0) },
                 onSetTheme: { vm.saveTheme($0) },
                 onShowPublishDate: { showingPublishDateSheet = true },
+                onShowProperties: vm.properties?.cells.isEmpty == false ? { showingProperties = true } : nil,
                 onShowAttachToBook: { showingAttachToBookSheet = true },
                 onToggleReaderMode: { readerMode.toggle() },
                 onShowReaderSettings: { showingReaderSettingsSheet = true },

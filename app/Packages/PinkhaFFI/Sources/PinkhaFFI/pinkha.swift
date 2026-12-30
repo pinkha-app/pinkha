@@ -1795,6 +1795,8 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      */
     func leafContextInBook(leafId: String, bookId: String) throws  -> LeafBookContextFfi?
     
+    func leafProperties(leafId: String) throws  -> LeafPropertiesFfi
+    
     /**
      * The blocks a link's place holds (JSON of `[Block]`): a heading and all
      * that is under it, or one block. Empty when there is no such place.
@@ -2270,6 +2272,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func setListStart(leafId: String, blockId: String, start: UInt32?) throws 
     
     /**
+     * Shows or hides the properties of a book in all its leaves.
+     */
+    func setPropertiesHiddenInLeaves(bookId: String, hidden: Bool) throws 
+    
+    func setPropertyInLeaf(bookId: String, propertyId: String, shown: ShownInLeafFfi) throws 
+    
+    /**
      * Sets (or clears with null) the Date column that drives every
      * row's published_at. Adopting backfills all rows and their backing
      * leaves; clearing resets them to "follow created_at". Returns
@@ -2390,6 +2399,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * Empty string = reset to the default (follows created_at).
      */
     func updateEntryPublishedAt(bookId: String, entryId: String, newPublishedAt: String) throws 
+    
+    /**
+     * Writes one cell of a row; the other cells stay as stored.
+     */
+    func updateEntryValue(bookId: String, entryId: String, propertyId: String, valueJson: String) throws 
     
     /**
      * Sets or clears the leaf's accent color (per-doc override of
@@ -3578,6 +3592,16 @@ open func leafContextInBook(leafId: String, bookId: String)throws  -> LeafBookCo
             self.uniffiCloneHandle(),
         FfiConverterString.lower(leafId),
         FfiConverterString.lower(bookId),uniffiCallStatus
+    )
+})
+}
+    
+open func leafProperties(leafId: String)throws  -> LeafPropertiesFfi  {
+    return try  FfiConverterTypeLeafPropertiesFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_leaf_properties(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(leafId),uniffiCallStatus
     )
 })
 }
@@ -4777,6 +4801,30 @@ open func setListStart(leafId: String, blockId: String, start: UInt32?)throws   
 }
     
     /**
+     * Shows or hides the properties of a book in all its leaves.
+     */
+open func setPropertiesHiddenInLeaves(bookId: String, hidden: Bool)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_properties_hidden_in_leaves(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterBool.lower(hidden),uniffiCallStatus
+    )
+}
+}
+    
+open func setPropertyInLeaf(bookId: String, propertyId: String, shown: ShownInLeafFfi)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_set_property_in_leaf(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(propertyId),
+        FfiConverterTypeShownInLeafFfi_lower(shown),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Sets (or clears with null) the Date column that drives every
      * row's published_at. Adopting backfills all rows and their backing
      * leaves; clearing resets them to "follow created_at". Returns
@@ -5080,6 +5128,21 @@ open func updateEntryPublishedAt(bookId: String, entryId: String, newPublishedAt
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(entryId),
         FfiConverterString.lower(newPublishedAt),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Writes one cell of a row; the other cells stay as stored.
+     */
+open func updateEntryValue(bookId: String, entryId: String, propertyId: String, valueJson: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_update_entry_value(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(entryId),
+        FfiConverterString.lower(propertyId),
+        FfiConverterString.lower(valueJson),uniffiCallStatus
     )
 }
 }
@@ -8731,6 +8794,200 @@ public func FfiConverterTypeLeafPageStopFfi_lift(_ buf: RustBuffer) throws -> Le
 #endif
 public func FfiConverterTypeLeafPageStopFfi_lower(_ value: LeafPageStopFfi) -> RustBuffer {
     return FfiConverterTypeLeafPageStopFfi.lower(value)
+}
+
+
+/**
+ * What a leaf shows under its title. `published_at` is null when a column of
+ * the book tells it, or when a loose leaf never had one set.
+ */
+public struct LeafPropertiesFfi: Equatable, Hashable {
+    public var row: LeafRowFfi?
+    public var publishedAt: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(row: LeafRowFfi?, publishedAt: String?) {
+        self.row = row
+        self.publishedAt = publishedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafPropertiesFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafPropertiesFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafPropertiesFfi {
+        return
+            try LeafPropertiesFfi(
+                row: FfiConverterOptionTypeLeafRowFfi.read(from: &buf), 
+                publishedAt: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafPropertiesFfi, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeLeafRowFfi.write(value.row, into: &buf)
+        FfiConverterOptionString.write(value.publishedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafPropertiesFfi_lift(_ buf: RustBuffer) throws -> LeafPropertiesFfi {
+    return try FfiConverterTypeLeafPropertiesFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafPropertiesFfi_lower(_ value: LeafPropertiesFfi) -> RustBuffer {
+    return FfiConverterTypeLeafPropertiesFfi.lower(value)
+}
+
+
+/**
+ * One column of the row a leaf is: a Property and a PropertyValue as JSON.
+ * `related` names the rows a relation points at.
+ */
+public struct LeafPropertyFfi: Equatable, Hashable {
+    public var propertyJson: String
+    public var valueJson: String
+    public var isShown: Bool
+    public var related: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(propertyJson: String, valueJson: String, isShown: Bool, related: [String]) {
+        self.propertyJson = propertyJson
+        self.valueJson = valueJson
+        self.isShown = isShown
+        self.related = related
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafPropertyFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafPropertyFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafPropertyFfi {
+        return
+            try LeafPropertyFfi(
+                propertyJson: FfiConverterString.read(from: &buf), 
+                valueJson: FfiConverterString.read(from: &buf), 
+                isShown: FfiConverterBool.read(from: &buf), 
+                related: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafPropertyFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.propertyJson, into: &buf)
+        FfiConverterString.write(value.valueJson, into: &buf)
+        FfiConverterBool.write(value.isShown, into: &buf)
+        FfiConverterSequenceString.write(value.related, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafPropertyFfi_lift(_ buf: RustBuffer) throws -> LeafPropertyFfi {
+    return try FfiConverterTypeLeafPropertyFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafPropertyFfi_lower(_ value: LeafPropertyFfi) -> RustBuffer {
+    return FfiConverterTypeLeafPropertyFfi.lower(value)
+}
+
+
+/**
+ * The row a leaf is in its book. `is_hidden`: the book shows nothing in its
+ * leaves.
+ */
+public struct LeafRowFfi: Equatable, Hashable {
+    public var bookId: String
+    public var entryId: String
+    public var isLocked: Bool
+    public var isHidden: Bool
+    public var properties: [LeafPropertyFfi]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bookId: String, entryId: String, isLocked: Bool, isHidden: Bool, properties: [LeafPropertyFfi]) {
+        self.bookId = bookId
+        self.entryId = entryId
+        self.isLocked = isLocked
+        self.isHidden = isHidden
+        self.properties = properties
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeafRowFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeafRowFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeafRowFfi {
+        return
+            try LeafRowFfi(
+                bookId: FfiConverterString.read(from: &buf), 
+                entryId: FfiConverterString.read(from: &buf), 
+                isLocked: FfiConverterBool.read(from: &buf), 
+                isHidden: FfiConverterBool.read(from: &buf), 
+                properties: FfiConverterSequenceTypeLeafPropertyFfi.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeafRowFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.bookId, into: &buf)
+        FfiConverterString.write(value.entryId, into: &buf)
+        FfiConverterBool.write(value.isLocked, into: &buf)
+        FfiConverterBool.write(value.isHidden, into: &buf)
+        FfiConverterSequenceTypeLeafPropertyFfi.write(value.properties, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafRowFfi_lift(_ buf: RustBuffer) throws -> LeafRowFfi {
+    return try FfiConverterTypeLeafRowFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeafRowFfi_lower(_ value: LeafRowFfi) -> RustBuffer {
+    return FfiConverterTypeLeafRowFfi.lower(value)
 }
 
 
@@ -13364,6 +13621,82 @@ public func FfiConverterTypeRecentsExpiryFfi_lower(_ value: RecentsExpiryFfi) ->
 
 
 /**
+ * When the leaves of a book show one of its columns.
+ */
+
+public enum ShownInLeafFfi: Equatable, Hashable {
+    
+    case always
+    case whenFilled
+    case never
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ShownInLeafFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShownInLeafFfi: FfiConverterRustBuffer {
+    typealias SwiftType = ShownInLeafFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShownInLeafFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .always
+        
+        case 2: return .whenFilled
+        
+        case 3: return .never
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ShownInLeafFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .always:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .whenFilled:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .never:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShownInLeafFfi_lift(_ buf: RustBuffer) throws -> ShownInLeafFfi {
+    return try FfiConverterTypeShownInLeafFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShownInLeafFfi_lower(_ value: ShownInLeafFfi) -> RustBuffer {
+    return FfiConverterTypeShownInLeafFfi.lower(value)
+}
+
+
+
+/**
  * A change of a table's shape. Row 0 is the header.
  */
 
@@ -14278,6 +14611,30 @@ fileprivate struct FfiConverterOptionTypeLeafLinkFfi: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLeafRowFfi: FfiConverterRustBuffer {
+    typealias SwiftType = LeafRowFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLeafRowFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLeafRowFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePublicationFfi: FfiConverterRustBuffer {
     typealias SwiftType = PublicationFfi?
 
@@ -14638,6 +14995,31 @@ fileprivate struct FfiConverterSequenceTypeLeafPageStopFfi: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLeafPageStopFfi.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLeafPropertyFfi: FfiConverterRustBuffer {
+    typealias SwiftType = [LeafPropertyFfi]
+
+    public static func write(_ value: [LeafPropertyFfi], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLeafPropertyFfi.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LeafPropertyFfi] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LeafPropertyFfi]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLeafPropertyFfi.read(from: &buf))
         }
         return seq
     }
@@ -15672,6 +16054,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book() != 40222) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_properties() != 23156) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_leaf_section_json() != 41283) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15936,6 +16321,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_list_start() != 64353) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_properties_hidden_in_leaves() != 53931) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_set_property_in_leaf() != 13907) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_published_at_source() != 3810) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16000,6 +16391,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_entry_published_at() != 47774) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_update_entry_value() != 65195) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_leaf_accent_color() != 22032) {

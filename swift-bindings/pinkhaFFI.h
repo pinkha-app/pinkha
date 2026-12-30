@@ -933,6 +933,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_book_context(uint64_t ptr, Rus
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_context_in_book(uint64_t ptr, RustBuffer leaf_id, RustBuffer book_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_PROPERTIES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_PROPERTIES
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_properties(uint64_t ptr, RustBuffer leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_SECTION_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_LEAF_SECTION_JSON
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_leaf_section_json(uint64_t ptr, RustBuffer leaf_id, RustBuffer place, RustCallStatus *_Nonnull out_status
@@ -1373,6 +1378,16 @@ void uniffi_pinkha_fn_method_pinkhaapi_set_leaves_manual_order(uint64_t ptr, Rus
 void uniffi_pinkha_fn_method_pinkhaapi_set_list_start(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer start, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PROPERTIES_HIDDEN_IN_LEAVES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PROPERTIES_HIDDEN_IN_LEAVES
+void uniffi_pinkha_fn_method_pinkhaapi_set_properties_hidden_in_leaves(uint64_t ptr, RustBuffer book_id, int8_t hidden, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PROPERTY_IN_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PROPERTY_IN_LEAF
+void uniffi_pinkha_fn_method_pinkhaapi_set_property_in_leaf(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustBuffer shown, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PUBLISHED_AT_SOURCE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_SET_PUBLISHED_AT_SOURCE
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_set_published_at_source(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustCallStatus *_Nonnull out_status
@@ -1481,6 +1496,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_update_entry(uint64_t ptr, RustBuffer boo
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_ENTRY_PUBLISHED_AT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_ENTRY_PUBLISHED_AT
 void uniffi_pinkha_fn_method_pinkhaapi_update_entry_published_at(uint64_t ptr, RustBuffer book_id, RustBuffer entry_id, RustBuffer new_published_at, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_ENTRY_VALUE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_ENTRY_VALUE
+void uniffi_pinkha_fn_method_pinkhaapi_update_entry_value(uint64_t ptr, RustBuffer book_id, RustBuffer entry_id, RustBuffer property_id, RustBuffer value_json, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_LEAF_ACCENT_COLOR
@@ -2671,6 +2691,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_context_in_book(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_PROPERTIES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_PROPERTIES
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_properties(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_SECTION_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_LEAF_SECTION_JSON
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_leaf_section_json(void
@@ -3199,6 +3225,18 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_list_start(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_PROPERTIES_HIDDEN_IN_LEAVES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_PROPERTIES_HIDDEN_IN_LEAVES
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_properties_hidden_in_leaves(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_PROPERTY_IN_LEAF
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_PROPERTY_IN_LEAF
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_property_in_leaf(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_PUBLISHED_AT_SOURCE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_SET_PUBLISHED_AT_SOURCE
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_set_published_at_source(void
@@ -3328,6 +3366,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_entry(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_ENTRY_PUBLISHED_AT
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_ENTRY_PUBLISHED_AT
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_entry_published_at(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_ENTRY_VALUE
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_ENTRY_VALUE
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_entry_value(void
     
 );
 #endif

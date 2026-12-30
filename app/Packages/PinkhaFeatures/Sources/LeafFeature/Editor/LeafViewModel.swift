@@ -64,6 +64,8 @@ public final class LeafViewModel {
     /// when the user resets the override.
     var createdAt: String = ""
     var blocks: [EditableBlock] = []
+    /// What shows under the title: the leaf's row in its book.
+    var properties: LeafProperties?
     var errorMessage: String?
     /// A vault save refused because the file changed elsewhere since this
     /// editor loaded it (PHASE-2-VAULT-APP § 4.3): nothing was written.
