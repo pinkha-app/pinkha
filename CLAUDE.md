@@ -918,8 +918,10 @@ Ce qui est établi et ce qui ne l'est pas :
   affichée : c'est elle qu'on déverrouille, jamais celle qu'on vient de quitter.
 - **Verrouiller en lisant** (`locksLeafWhileReading`, délai `readingLockDelay`) :
   `LeafReadingLock.swift`. La feuille se verrouille quand rien n'a été écrit et
-  que ni clavier, ni feuille modale, ni menu n'a été ouvert pendant ce délai ; un
-  doigt posé retient seulement le verrou. Ce verrou **reste en mémoire**
+  que ni clavier, ni feuille modale, ni menu n'a été ouvert pendant ce délai.
+  **Tout toucher de l'écran relance le délai entier** (#671), et il ne part
+  qu'une fois la feuille arrivée : `isCovered` compte la transition et la carte
+  qui grandit (`PageCurtain`), sinon 500 ms passaient pendant l'ouverture. Ce verrou **reste en mémoire**
   (`isLockedByReading`) : lire ne change ni la date ni le fichier d'une feuille,
   et n'entre pas dans l'annulation. Un double tap sur le texte l'ouvre, sort du
   plein texte et pose le curseur sous le doigt ; le verrou que le lecteur a posé

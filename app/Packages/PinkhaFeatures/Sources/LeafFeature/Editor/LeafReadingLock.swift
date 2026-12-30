@@ -119,6 +119,7 @@ final class ReadPage: NSObject, UIGestureRecognizerDelegate {
     var write: (UITextView, Int) -> Void = { _, _ in }
 
     private weak var host: UIView?
+    private weak var window: UIWindow?
     private weak var controller: UIViewController?
     private let finger = FingerWatch()
     private lazy var doubleTap: UITapGestureRecognizer = {
@@ -137,40 +138,46 @@ final class ReadPage: NSObject, UIGestureRecognizerDelegate {
         host = view
         self.controller = controller
         finger.delegate = self
-        view.addGestureRecognizer(finger)
+        // On the window: a button of the bar is the screen being touched too.
+        window = marker.window
+        window?.addGestureRecognizer(finger)
         view.addGestureRecognizer(doubleTap)
     }
 
     func detach() {
-        host?.removeGestureRecognizer(finger)
+        window?.removeGestureRecognizer(finger)
         host?.removeGestureRecognizer(doubleTap)
+        window = nil
         host = nil
         controller = nil
     }
 
-    /// False when the wait was called off. A change of the page and anything
-    /// opened over it start the wait again; a finger only holds the lock back,
-    /// or a reader who keeps scrolling would never get it.
+    /// False when the wait was called off. The whole delay runs again after a
+    /// touch, a change of the page, the page's own arrival on screen, and
+    /// anything opened over it.
     func stayedQuiet(for delay: Duration, in vm: LeafViewModel) async -> Bool {
         let clock = ContinuousClock()
-        var quietSince = clock.now
+        var quiet = QuietSpell(since: clock.now)
         var blocks = vm.blocks
         while true {
-            let left = delay - (clock.now - quietSince)
+            let left = quiet.left(of: delay, at: clock.now)
             do { try await clock.sleep(for: max(min(left, Self.step), .milliseconds(10))) } catch { return false }
-            if vm.blocks != blocks || isCovered {
+            if let touch = finger.lastTouch { quiet.broken(at: touch) }
+            if vm.blocks != blocks || finger.isDown || isCovered {
                 blocks = vm.blocks
-                quietSince = clock.now
-            } else if clock.now - quietSince >= delay, !finger.isDown {
+                quiet.broken(at: clock.now)
+            } else if quiet.left(of: delay, at: clock.now) <= .zero {
                 return true
             }
         }
     }
 
-    /// A sheet, an alert, a menu, or a row slid aside to show its actions.
+    /// The page still arriving, a sheet, an alert, a menu, or a row slid aside
+    /// to show its actions.
     private var isCovered: Bool {
-        guard let controller, let window = host?.window else { return false }
-        if controller.presentedViewController != nil { return true }
+        guard let controller, let window = host?.window else { return true }
+        if controller.transitionCoordinator != nil || controller.presentedViewController != nil { return true }
+        if window.subviews.contains(where: { $0 is PageCurtain }) { return true }
         if window.subviews.contains(where: { String(describing: type(of: $0)).contains("ContextMenu") }) { return true }
         return Self.lists(in: controller.view).contains { list in
             list.visibleCells.contains { $0.configurationState.isSwiped }
@@ -204,9 +211,25 @@ final class ReadPage: NSObject, UIGestureRecognizerDelegate {
     ) -> Bool { true }
 }
 
-/// Knows whether a finger is on the page, and recognises nothing.
+/// How long nothing has happened.
+struct QuietSpell {
+    private(set) var since: ContinuousClock.Instant
+
+    init(since: ContinuousClock.Instant) { self.since = since }
+
+    mutating func broken(at instant: ContinuousClock.Instant) { since = max(since, instant) }
+
+    func left(of delay: Duration, at now: ContinuousClock.Instant) -> Duration { delay - (now - since) }
+}
+
+/// Laid over a page while it is brought on screen: it is not read yet.
+public final class PageCurtain: UIView {}
+
+/// Knows whether a finger is on the screen and when one last was, and
+/// recognises nothing.
 private final class FingerWatch: UIGestureRecognizer {
     private(set) var isDown = false
+    private(set) var lastTouch: ContinuousClock.Instant?
 
     init() {
         super.init(target: nil, action: nil)
@@ -214,7 +237,10 @@ private final class FingerWatch: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { isDown = true }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        isDown = true
+        lastTouch = .now
+    }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { liftIfLast(event) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { liftIfLast(event) }
 
@@ -225,6 +251,7 @@ private final class FingerWatch: UIGestureRecognizer {
 
     override func reset() {
         super.reset()
+        if isDown { lastTouch = .now }
         isDown = false
     }
 

@@ -853,7 +853,7 @@ public final class AppSettings {
     }
 
     /// Whether a leaf locks itself while it is read: `readingLockDelay` after
-    /// the last thing written in it, so that a finger that scrolls never
+    /// the last touch or the last thing written in it, so that a finger that scrolls never
     /// opens the keyboard. A double tap unlocks it and starts writing.
     public var locksLeafWhileReading: Bool {
         didSet { UserDefaults.standard.set(locksLeafWhileReading, forKey: locksLeafWhileReadingKey) }

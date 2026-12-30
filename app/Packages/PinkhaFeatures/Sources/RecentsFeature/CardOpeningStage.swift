@@ -22,7 +22,7 @@ final class CardOpeningStage {
         guard !isRunning, let grid = window.snapshotView(afterScreenUpdates: false) else { return land() }
         isRunning = true
 
-        let stage = UIView(frame: window.bounds)
+        let stage = PageCurtain(frame: window.bounds)
         stage.isUserInteractionEnabled = false
         stage.accessibilityElementsHidden = true
         stage.backgroundColor = UIColor(Color.pinkhaGround)
