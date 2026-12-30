@@ -2,26 +2,22 @@ import SwiftUI
 import PinkhaClayPot
 import PinkhaCore
 
-/// What a cold launch shows first: the dark, and a ray of light that goes over
-/// the clay pot from left to right and brings it out. The splash then
-/// dissolves into the app. It is dark in light mode too, like the
-/// `UILaunchScreen` before it (`LaunchNight`): the ray needs the night.
+/// What a cold launch shows first: the dark, a light that goes over the clay
+/// pot from left to right, and the dark again, out of which the app comes. It
+/// is dark in light mode too, like the `UILaunchScreen` before it
+/// (`LaunchNight`): the ray needs the night.
 struct SplashView: View {
     /// The size `render-clay-pot.sh still` draws for.
     private static let side: CGFloat = 220
 
-    /// Set by the parent in its own animation: the pot grows a little as the
-    /// whole splash fades, which reads as opening rather than as a cut.
-    var isDismissing: Bool
-    var whenLit: () -> Void
+    var whenDarkAgain: () -> Void
 
     var body: some View {
         ZStack {
             Color("LaunchNight")
                 .ignoresSafeArea()
-            OpeningPotView(still: Image("LaunchPot"), moves: SplashTest.movesPot, whenLit: whenLit)
+            OpeningPotView(still: Image("LaunchPot"), moves: SplashTest.movesPot, whenDarkAgain: whenDarkAgain)
                 .frame(width: Self.side, height: Self.side)
-                .scaleEffect(isDismissing ? 1.08 : 1)
                 .offset(y: -15)
                 .accessibilityHidden(true)
         }

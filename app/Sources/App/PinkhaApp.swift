@@ -17,14 +17,12 @@ struct PinkhaApp: App {
     /// `Composer` listens and triggers the matching flow.
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    /// Two-stage splash state. `showingSplash` removes the view from
-    /// the tree once dissolve completes; `dismissingSplash` is the
-    /// flag the splash itself watches to drive its outgoing scale.
-    /// Splitting the two lets the scale animation begin while the
-    /// opacity fade is still in progress, so the exit reads as one
-    /// continuous motion rather than a hard cut.
+    /// The app comes out of the dark the splash ends in: the night clears
+    /// while the app settles into place. The splash leaves the tree after.
     @State private var showingSplash = true
-    @State private var dismissingSplash = false
+    @State private var isOutOfTheDark = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let comingOut = Animation.easeInOut(duration: 1.1)
 
     init() {
         Observability.start()
@@ -57,13 +55,11 @@ struct PinkhaApp: App {
                     // chosen size (`MacTextSize`); iPhone and iPad keep
                     // the system's default untouched.
                     .pinkhaMacDefaultFont()
+                    .scaleEffect(isOutOfTheDark || reduceMotion ? 1 : 0.95)
                 if showingSplash {
-                    SplashView(isDismissing: dismissingSplash, whenLit: dismissSplash)
-                        // Slow fade-out so the logo doesn't vanish —
-                        // it lingers as ContentView starts surfacing.
-                        .transition(
-                            .opacity.animation(.easeInOut(duration: 0.7))
-                        )
+                    SplashView(whenDarkAgain: comeOutOfTheDark)
+                        .opacity(isOutOfTheDark ? 0 : 1)
+                        .allowsHitTesting(!isOutOfTheDark)
                         .zIndex(1)
                 }
             }
@@ -86,18 +82,17 @@ struct PinkhaApp: App {
                 // for sheets too short for `.scrollDismissesKeyboard`
                 // to engage on its own.
                 GlobalKeyboardDismissPan.shared.installIfNeeded()
-                // The splash leaves by itself (`whenLit`). Should the pot
-                // never be drawn, the app must open all the same.
-                try? await Task.sleep(for: .seconds(5))
-                dismissSplash()
+                // The splash leaves by itself (`whenDarkAgain`). Should the
+                // pot never be drawn, the app must open all the same.
+                try? await Task.sleep(for: .seconds(7))
+                comeOutOfTheDark()
             }
         }
         .commands { PinkhaCommands() }
     }
 
-    private func dismissSplash() {
-        guard !dismissingSplash else { return }
-        withAnimation(.easeIn(duration: 0.7)) { dismissingSplash = true }
-        withAnimation(.easeInOut(duration: 0.7)) { showingSplash = false }
+    private func comeOutOfTheDark() {
+        guard !isOutOfTheDark else { return }
+        withAnimation(Self.comingOut) { isOutOfTheDark = true } completion: { showingSplash = false }
     }
 }

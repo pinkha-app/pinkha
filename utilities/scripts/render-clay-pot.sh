@@ -6,7 +6,7 @@
 #   render-clay-pot.sh logo  <file.png>   transparent, at the size of bol.png
 #   render-clay-pot.sh still <file.png>   what the splash shows with Reduce Motion
 #   render-clay-pot.sh glyph <file.png>   the pot as an icon, at the size of an emoji
-#   render-clay-pot.sh dawn  <file.png>   the opening of the app, in twelve images
+#   render-clay-pot.sh opening <file.png> the opening of the app, in twelve images
 #   render-clay-pot.sh icon  <folder>     a candidate icon next to the current one
 #   render-clay-pot.sh sheet <folder>     the pot from eight sides
 #
@@ -30,7 +30,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/clay-pot.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos15.0 \
-  "$sources"/Pot{Profile,Mesh,ClayShader,Clay,Studio,Motion,Dawn}.swift \
+  "$sources"/Pot{Profile,Mesh,ClayShader,Clay,Studio,Motion,Opening}.swift \
   "$root/utilities/scripts/clay-pot/main.swift" -o "$work/render"
 
 export_icon() {  # <document.icon> <Default|Dark> <file.png>
@@ -54,9 +54,9 @@ case "$what" in
     # The page icon is the largest, about 70 points at three pixels each.
     "$work/render" glyph 240 "$out"
     ;;
-  dawn)
+  opening)
     mkdir -p "$(dirname "$out")"
-    "$work/render" dawn "$out"
+    "$work/render" opening "$out"
     ;;
   sheet)
     mkdir -p "$out"

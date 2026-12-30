@@ -10,7 +10,7 @@ final class SplashUITests: XCTestCase {
         return app
     }
 
-    /// The splash leaves by itself once the pot is lit.
+    /// The splash leaves by itself once the light has passed.
     func testTheAppOpensAfterTheRayOfLight() {
         let app = openedApp(["--ui-test-splash"])
         let tab = app.tabBars.buttons.firstMatch

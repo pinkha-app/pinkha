@@ -178,11 +178,11 @@ case "still" where arguments.count == 4:
 case "glyph" where arguments.count == 4:
     guard let side = Int(arguments[2]) else { throw Failure("not a size: \(arguments[2])") }
     try save(await glyph(side: side), to: URL(fileURLWithPath: arguments[3]))
-case "dawn" where arguments.count == 3:
+case "opening" where arguments.count == 3:
     let studio = try await PotStudio(textureSide: 1024)
     let steps = (0..<12).map { Float($0) / 11 }
     var images: [CGImage] = []
-    for step in steps { images.append(try await render(studio, .init(dawn: step), width: 900, height: 900)) }
+    for step in steps { images.append(try await render(studio, .init(light: .at(step)), width: 900, height: 900)) }
     let rows = stride(from: 0, to: images.count, by: 4).map { Array(images[$0..<$0 + 4]) }
     try save(comparison(rows, cell: 600, gap: 10, ground: 0), to: URL(fileURLWithPath: arguments[2]))
 case "sheet" where arguments.count == 3:
@@ -197,6 +197,6 @@ case "compare" where arguments.count > 4:
     let rows = stride(from: 0, to: images.count, by: 2).map { Array(images[$0..<min($0 + 2, images.count)]) }
     try save(comparison(rows), to: URL(fileURLWithPath: arguments[2]))
 default:
-    print("usage: render logo <model.png> <out.png> | still <side> <out.png> | glyph <side> <out.png> | dawn <out.png> | sheet <folder> | compare <out.png> <pictures…>")
+    print("usage: render logo <model.png> <out.png> | still <side> <out.png> | glyph <side> <out.png> | opening <out.png> | sheet <folder> | compare <out.png> <pictures…>")
     exit(2)
 }

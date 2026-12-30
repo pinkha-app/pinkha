@@ -107,24 +107,33 @@ struct ClayPotMotionTests {
     }
 }
 
-@Suite("Clay pot — out of the dark")
-struct ClayPotDawnTests {
-    @Test func beginsInTheDarkAndEndsInTheUsualLight() {
-        let dark = PotDawn(at: 0)
-        #expect(dark.ray == 0 && dark.room == 0)
-        let lit = PotDawn(at: 1)
-        #expect(lit.ray == 0 && lit.room == 1)
+@Suite("Clay pot — out of the dark and back")
+struct ClayPotOpeningTests {
+    @Test func beginsAndEndsInTheDark() {
+        for share: Float in [0, 1] {
+            #expect(PotOpening.at(share).ray == 0 && PotOpening.at(share).room == 0)
+        }
+        #expect(PotOpening.at(0.5).room == 1, "the pot is seen whole halfway")
     }
 
     @Test func theRayGoesFromTheLeftToTheRightAcrossTheFront() {
-        #expect(PotDawn(at: 0.15).rayDirection.x < 0)
-        #expect(PotDawn(at: 0.48).rayDirection.z > 0.8)
-        #expect(PotDawn(at: 0.8).rayDirection.x > 0)
+        #expect(PotOpening.at(0.2).rayDirection.x < 0)
+        #expect(PotOpening.at(0.5).rayDirection.z > 0.9)
+        #expect(PotOpening.at(0.8).rayDirection.x > 0)
     }
 
-    @Test func theRoomNeverDarkensAgain() {
-        let rooms = stride(from: Float(0), through: 1, by: 0.05).map { PotDawn(at: $0).room }
-        #expect(rooms == rooms.sorted())
-        #expect(PotDawn(at: 0.3).room == 0, "the ray comes first, alone")
+    @Test func theEndMirrorsTheBeginning() {
+        for share in stride(from: Float(0), through: 0.5, by: 0.05) {
+            let going = PotOpening.at(share), leaving = PotOpening.at(1 - share)
+            #expect(abs(going.ray - leaving.ray) < 1e-3)
+            #expect(abs(going.room - leaving.room) < 1e-3)
+            #expect(abs(going.rayDirection.x + leaving.rayDirection.x) < 1e-3)
+        }
+    }
+
+    @Test func theRayIsAloneFirstAndLast() {
+        for share: Float in [0.15, 0.85] {
+            #expect(PotOpening.at(share).ray > 0.5 && PotOpening.at(share).room == 0)
+        }
     }
 }

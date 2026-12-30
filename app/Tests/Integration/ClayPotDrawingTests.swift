@@ -79,7 +79,7 @@ struct ClayPotDrawingTests {
         #expect(!surface.isDrawing)
     }
 
-    @Test func waitsInTheDarkThenIsLitOnceAndStopsDrawing() async throws {
+    @Test func theLightPassesOnceAndTheDarkDrawsNothing() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 200, height: 200)
@@ -89,12 +89,12 @@ struct ClayPotDrawingTests {
         window.isHidden = false
         surface.reducesMotion = true
         var told: [String] = []
-        surface.waitForDawn(whenItBegins: { told.append("begins") }, whenLit: { told.append("lit") })
+        surface.open(whenItBegins: { told.append("begins") }, whenDarkAgain: { told.append("dark again") })
         surface.present(try await PotStudio(textureSide: 256))
         surface.isShown = true
 
         for _ in 0..<100 where told.count < 2 { try await settle(0.1) }
-        #expect(told == ["begins", "lit"])
+        #expect(told == ["begins", "dark again"])
         try await settle(0.5)
         #expect(!surface.isDrawing)
     }
