@@ -8,7 +8,7 @@ use pinkha::ffi::LocalVaultFiles;
 use pinkha::infrastructure::vault::store::MemoryFileSystem;
 use pinkha::{
     BlockPlaceFfi, PinkhaApi, PinkhaError, ReadingPlaceFfi, RecentChangeFfi, RecentGroupFfi,
-    RecentOrderFfi, RecentsFfi,
+    RecentOrderFfi, RecentsExpiryFfi, RecentsFfi,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -509,4 +509,38 @@ fn three_hundred_cards_answer_in_one_short_crossing() {
     .expect("move");
     println!("300 cards: read {read:?}, change {:?}", start.elapsed());
     assert_eq!(recents.groups[0].cards.len(), 300);
+}
+
+#[test]
+fn cards_close_by_themselves_and_the_leaf_on_screen_stays() {
+    let folder = Folder::new();
+    for api in [classic(&folder), vault(&folder)] {
+        let read = api.create_leaf("Read".into()).expect("leaf");
+        let idle = api.create_leaf("Idle".into()).expect("leaf");
+        for leaf in [&idle, &read] {
+            api.open_recent(leaf.clone()).expect("open");
+        }
+        let kept = |expiry, reading: Option<&String>| {
+            let after = api
+                .expire_recents(expiry, reading.cloned())
+                .expect("expire");
+            current(&after).cards.len()
+        };
+        let far = RecentsExpiryFfi::EachIdle { seconds: u64::MAX };
+        assert_eq!(kept(far, None), 2, "a delay longer than time is never");
+        let now = RecentsExpiryFfi::EachIdle { seconds: 0 };
+        assert_eq!(kept(now, Some(&read)), 1);
+        let later = RecentsExpiryFfi::OpenedBefore {
+            instant: "2999-01-01T04:55:00+01:00".into(),
+        };
+        assert_eq!(kept(later, None), 0);
+        assert_eq!(api.recents().expect("kept").groups[0].cards.len(), 0);
+        let malformed = RecentsExpiryFfi::OpenedBefore {
+            instant: "4:55".into(),
+        };
+        assert!(matches!(
+            api.expire_recents(malformed, None),
+            Err(PinkhaError::InvalidOperation { .. })
+        ));
+    }
 }

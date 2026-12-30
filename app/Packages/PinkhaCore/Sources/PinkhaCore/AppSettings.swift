@@ -678,7 +678,10 @@ public final class AppSettings {
     private let locksLeafOnLeavingKey      = "pinkha.settings.locksLeafOnLeaving"
     private let readsLockedLeavesKey       = "pinkha.settings.readsLockedLeavesInFullText"
     private let defaultReaderSettingsKey   = "pinkha.settings.defaultReaderSettings"
-    private let hidesAccessoryOffRootKey   = "pinkha.settings.hidesAccessoryOutsideLibraryRoot"
+    private let locksLeafWhileReadingKey   = "pinkha.settings.locksLeafWhileReading"
+    private let readingLockDelayKey        = "pinkha.settings.readingLockDelay"
+    private let showsRecentsTabKey         = "pinkha.settings.showsRecentsTab"
+    private let recentsClosingKey          = "pinkha.settings.recentsClosing"
     /// Public so `Haptic` can read the flag without an
     /// `AppSettings` env injection — it's polled from inside the
     /// haptic generators which run in `@MainActor` static functions.
@@ -849,15 +852,35 @@ public final class AppSettings {
         }
     }
 
-    /// Whether the CreateBubble accessory is hidden when the user is
-    /// not at the library root (i.e. inside a shelf, leaf or book).
-    /// **Default OFF** — the bubble stays visible everywhere so a
-    /// fresh user always has the four primary creation buttons one
-    /// tap away. Power users who want a quieter chrome inside a leaf
-    /// can flip the toggle ON in Settings → Create bubble.
-    public var hidesAccessoryOutsideLibraryRoot: Bool {
+    /// Whether a leaf locks itself while it is read: `readingLockDelay` after
+    /// the last thing written in it, so that a finger that scrolls never
+    /// opens the keyboard. A double tap unlocks it and starts writing.
+    public var locksLeafWhileReading: Bool {
+        didSet { UserDefaults.standard.set(locksLeafWhileReading, forKey: locksLeafWhileReadingKey) }
+    }
+
+    /// In milliseconds, kept within `readingLockDelays`.
+    public var readingLockDelay: Int {
         didSet {
-            UserDefaults.standard.set(hidesAccessoryOutsideLibraryRoot, forKey: hidesAccessoryOffRootKey)
+            let clamped = min(max(readingLockDelay, Self.readingLockDelays.lowerBound), Self.readingLockDelays.upperBound)
+            guard clamped == readingLockDelay else { return readingLockDelay = clamped }
+            UserDefaults.standard.set(readingLockDelay, forKey: readingLockDelayKey)
+        }
+    }
+    public static let readingLockDelays = 250...10_000
+    public static let defaultReadingLockDelay = 1_000
+
+    /// Whether the Recents tab is there.
+    public var showsRecentsTab: Bool {
+        didSet { UserDefaults.standard.set(showsRecentsTab, forKey: showsRecentsTabKey) }
+    }
+
+    /// When the cards of Recents close by themselves.
+    public var recentsClosing: RecentsClosing {
+        didSet {
+            if let data = try? JSONEncoder().encode(recentsClosing) {
+                UserDefaults.standard.set(data, forKey: recentsClosingKey)
+            }
         }
     }
 
@@ -999,11 +1022,14 @@ public final class AppSettings {
         self.defaultReaderSettings = UserDefaults.standard.data(forKey: defaultReaderSettingsKey)
             .flatMap { try? JSONDecoder().decode(LeafReaderSettings.self, from: $0) }
             ?? LeafReaderSettings()
-        // Default OFF — the bubble stays visible everywhere by
-        // default so fresh users always see the creation actions
-        // one tap away. Power users opt in to quieter chrome in
-        // Settings.
-        self.hidesAccessoryOutsideLibraryRoot = UserDefaults.standard.bool(forKey: hidesAccessoryOffRootKey)
+        self.locksLeafWhileReading = UserDefaults.standard.bool(forKey: locksLeafWhileReadingKey)
+        let storedDelay = UserDefaults.standard.integer(forKey: readingLockDelayKey)
+        self.readingLockDelay = Self.readingLockDelays.contains(storedDelay)
+            ? storedDelay : Self.defaultReadingLockDelay
+        self.showsRecentsTab = UserDefaults.standard.object(forKey: showsRecentsTabKey) == nil
+            || UserDefaults.standard.bool(forKey: showsRecentsTabKey)
+        self.recentsClosing = UserDefaults.standard.data(forKey: recentsClosingKey)
+            .flatMap { try? JSONDecoder().decode(RecentsClosing.self, from: $0) } ?? RecentsClosing()
         self.bookPageTurn = BookPageTurn(
             rawValue: UserDefaults.standard.string(forKey: bookPageTurnKey) ?? "") ?? .slide
         self.libraryBackend = LibraryBackend(
@@ -1030,7 +1056,10 @@ public final class AppSettings {
         readerHidesStatusBar      = false
         locksLeafOnLeaving        = false
         readsLockedLeavesInFullText = false
-        hidesAccessoryOutsideLibraryRoot = false
+        locksLeafWhileReading     = false
+        readingLockDelay          = Self.defaultReadingLockDelay
+        showsRecentsTab           = true
+        recentsClosing            = RecentsClosing()
         bookPageTurn              = .slide
     }
 }

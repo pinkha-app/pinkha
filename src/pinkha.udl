@@ -687,6 +687,16 @@ dictionary RecentPageFfi {
 
 enum RecentOrderFfi { "Book", "LastOpened" };
 
+/// What makes the cards of Recents close by themselves; a pinned one never
+/// does. `instant` is RFC 3339.
+[Enum]
+interface RecentsExpiryFfi {
+    OpenedBefore(string instant);
+    AllIdle(u64 seconds);
+    AllAged(u64 seconds);
+    EachIdle(u64 seconds);
+};
+
 /// A change to the current group, or to a selection taken in every group.
 [Enum]
 interface RecentChangeFfi {
@@ -765,6 +775,11 @@ interface PinkhaApi {
     /// Makes one change, and returns the tab as it is after.
     [Throws=PinkhaError]
     RecentsFfi change_recents(RecentChangeFfi change);
+
+    /// Closes the cards whose time has come, in every group. The leaf on
+    /// screen (`reading_leaf_id`) keeps its card.
+    [Throws=PinkhaError]
+    RecentsFfi expire_recents(RecentsExpiryFfi expiry, string? reading_leaf_id);
 
     /// Sorts the current group once.
     [Throws=PinkhaError]

@@ -732,6 +732,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_edit_blocks(uint64_t ptr, RustBuffe
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_empty_trash(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPIRE_RECENTS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPIRE_RECENTS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_expire_recents(uint64_t ptr, RustBuffer expiry, RustBuffer reading_leaf_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_EXPORT_LEAF_BUNDLE
 void uniffi_pinkha_fn_method_pinkhaapi_export_leaf_bundle(uint64_t ptr, RustBuffer leaf_id, RustBuffer dest_path, RustBuffer covers_dir, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
@@ -2337,6 +2342,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_edit_blocks(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EMPTY_TRASH
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EMPTY_TRASH
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_empty_trash(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPIRE_RECENTS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_EXPIRE_RECENTS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_expire_recents(void
     
 );
 #endif

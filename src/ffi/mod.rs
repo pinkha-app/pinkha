@@ -62,7 +62,7 @@ pub use publish::{
 };
 pub use recents::{
     BlockPlaceFfi, ReadingPlaceFfi, RecentCardFfi, RecentChangeFfi, RecentGroupFfi, RecentOrderFfi,
-    RecentPageFfi, RecentReadingFfi, RecentsFfi, ResolvedPlaceFfi,
+    RecentPageFfi, RecentReadingFfi, RecentsExpiryFfi, RecentsFfi, ResolvedPlaceFfi,
 };
 pub use tables::{
     ColumnAlignmentFfi, TableEditFfi, callout_shown_as, content_markdown, edit_table,

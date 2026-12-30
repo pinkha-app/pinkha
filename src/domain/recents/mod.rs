@@ -22,6 +22,7 @@ pub use place::{BlockPlace, ReadingPlace, ResolvedPlace};
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
 /// How many leaves one card remembers the place of. A card that turned the
@@ -36,6 +37,19 @@ pub enum RecentOrder {
     Book,
     /// Last opened first.
     LastOpened,
+}
+
+/// What makes cards close by themselves. A pinned card never does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecentsExpiry {
+    /// Every card last opened before an instant: a set time of the day.
+    OpenedBefore(DateTime<Utc>),
+    /// All of them, once none was opened for this long.
+    AllIdle(TimeDelta),
+    /// All of them, once the one opened first was, this long ago.
+    AllAged(TimeDelta),
+    /// Each on its own, this long after it was last opened.
+    EachIdle(TimeDelta),
 }
 
 /// A leaf kept open, and where the reader is in it.
@@ -446,6 +460,43 @@ impl Recents {
         for group in &mut self.groups {
             group.take(card_ids);
         }
+    }
+
+    /// Closes, in every group, the cards whose time has come. The leaf being
+    /// read (`reading`) keeps its card, and does not count as idle: its last
+    /// opening may be long ago, the reader is still in it.
+    ///
+    /// Returns whether any card closed. One whose date cannot be read stays.
+    pub fn expire(
+        &mut self,
+        expiry: RecentsExpiry,
+        reading: Option<Uuid>,
+        now: DateTime<Utc>,
+    ) -> bool {
+        let opened: Vec<(Uuid, DateTime<Utc>)> = self
+            .cards()
+            .filter(|card| !card.is_pinned && Some(card.leaf_id) != reading)
+            .filter_map(|card| {
+                let at = DateTime::parse_from_rfc3339(&card.opened_at).ok()?;
+                Some((card.id, at.with_timezone(&Utc)))
+            })
+            .collect();
+        // A subtraction, not `at + delay`: a delay of any length is safe.
+        let is_past = |at: DateTime<Utc>, delay| now.signed_duration_since(at) >= delay;
+        let expired: HashSet<Uuid> = opened
+            .iter()
+            .filter(|(_, at)| match expiry {
+                RecentsExpiry::OpenedBefore(instant) => *at < instant,
+                RecentsExpiry::EachIdle(delay) => is_past(*at, delay),
+                RecentsExpiry::AllIdle(delay) => {
+                    reading.is_none() && opened.iter().all(|(_, at)| is_past(*at, delay))
+                }
+                RecentsExpiry::AllAged(delay) => opened.iter().any(|(_, at)| is_past(*at, delay)),
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        self.close_selection(&expired);
+        !expired.is_empty()
     }
 
     pub fn close_all(&mut self) {
