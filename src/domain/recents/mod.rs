@@ -181,6 +181,13 @@ impl RecentGroup {
             .find(|card| card.reachable)
     }
 
+    /// The card at `at` is the one being read, so also the last opened:
+    /// sorted that way, the reading is the first card.
+    fn read(&mut self, at: usize, now: &str) {
+        self.cards[at].opened_at = now.to_string();
+        self.active_card_id = Some(self.cards[at].id);
+    }
+
     fn position(&self, card_id: Uuid) -> Option<usize> {
         self.cards.iter().position(|card| card.id == card_id)
     }
@@ -417,7 +424,7 @@ impl Recents {
             .position(card_id)
             .or_else(|| group.position_of_leaf(leaf_id));
         if let Some(at) = known {
-            group.active_card_id = Some(group.cards[at].id);
+            group.read(at, now);
             return group.active_card_id;
         }
         if group.active_card().is_none() {
@@ -434,10 +441,10 @@ impl Recents {
         }
     }
 
-    pub fn activate(&mut self, card_id: Uuid) {
+    pub fn activate(&mut self, card_id: Uuid, now: &str) {
         let group = self.current_mut();
-        if group.position(card_id).is_some() {
-            group.active_card_id = Some(card_id);
+        if let Some(at) = group.position(card_id) {
+            group.read(at, now);
         }
     }
 

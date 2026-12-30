@@ -56,7 +56,7 @@ fn three_groups() -> (Recents, [Uuid; 6], Uuid, Uuid) {
     let study = recents.add_group("Study", &at(1)).expect("study");
     let d = recents.open(Uuid::new_v4(), &at(1));
     let e = recents.open(Uuid::new_v4(), &at(2));
-    recents.activate(d);
+    recents.activate(d, &at(1));
     let reading = recents.add_group("Reading", &at(3)).expect("reading");
     let f = recents.open(Uuid::new_v4(), &at(3));
     recents.select_group(main);
@@ -224,6 +224,24 @@ fn a_page_back_on_screen_is_the_reading_again() {
 }
 
 #[test]
+fn the_card_being_read_is_the_first_of_the_last_opened() {
+    let Three {
+        mut recents,
+        leaves,
+        cards: [a, b, _],
+    } = three();
+    recents.set_order(RecentOrder::ByHand);
+    recents.activate(b, &at(30));
+    recents.set_order(RecentOrder::LastOpened);
+    recents.sort(&HashMap::new());
+    assert_eq!(ids(recents.current())[0], b);
+    recents.resume(a, leaves[0], &at(40));
+    recents.sort(&HashMap::new());
+    assert_eq!(ids(recents.current())[0], a);
+    assert_eq!(recents.current().active_card_id, Some(a));
+}
+
+#[test]
 fn a_page_of_another_group_does_not_take_over_the_reading() {
     let (mut recents, [a, ..], study, _) = three_groups();
     let leaf = recents.card(a).expect("a").leaf_id;
@@ -256,7 +274,7 @@ fn closing_the_active_card_names_the_next_then_the_previous_then_nothing() {
         cards: [a, b, c],
         ..
     } = three();
-    recents.activate(b);
+    recents.activate(b, &at(30));
     recents.close(b);
     assert_eq!(recents.current().active_card_id, Some(c));
     recents.close(c);
@@ -577,7 +595,7 @@ fn a_composted_leaf_leaves_the_cards_and_comes_back_on_restore() {
         leaves,
         cards: [a, b, c],
     } = three();
-    recents.activate(b);
+    recents.activate(b, &at(30));
     recents.mark_reachable(|leaf| leaf != leaves[1]);
     assert_eq!(visible(recents.current()), [a, c]);
     assert_eq!(recents.current().active_card().map(|k| k.id), Some(c));

@@ -355,7 +355,7 @@ fn parsed(change: RecentChangeFfi) -> Result<Change, PinkhaError> {
     Ok(match change {
         Ask::Activate { card_id } => {
             let card = parse_uuid(&card_id)?;
-            Box::new(move |recents| recents.activate(card))
+            Box::new(move |recents| recents.activate(card, &now()))
         }
         Ask::Close { card_id } => {
             let card = parse_uuid(&card_id)?;

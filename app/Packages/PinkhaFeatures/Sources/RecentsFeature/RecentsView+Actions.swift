@@ -13,7 +13,9 @@ extension RecentsView {
         let others = recents.groups.filter { $0.id != recents.current.id }
         let current = recents.current
         var actions: [CardAction] = []
-        if card.id != current.activeCardId {
+        // Sorted by last opened, the leaf being read is the first one:
+        // opening a leaf is the way to say it.
+        if card.id != current.activeCardId, current.order != .lastOpened {
             actions.append(CardAction(title: String(localized: "Set as reading"), symbol: "book.fill") {
                 makeActive(card)
             })

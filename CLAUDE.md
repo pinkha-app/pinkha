@@ -1630,6 +1630,20 @@ page d'une carte redessinée hors écran). Quatre règles, chacune tenue par
 - **Les rangées cachées ne comptent pas** : un encadré replié n'a pas de
   rangée pour ses blocs ; `ReadingPlaceRuler` reçoit donc `hidden`.
 
+**Une carte rouvre toujours sa feuille à neuf (#669).** Le `path` de la
+Bibliothèque dit avec quelle feuille une page a été ouverte, pas laquelle elle
+montre : tourner une page (`LeafPager.position`) ou ouvrir une sous-page
+(`pushedLeaf`) ne le change pas. Comparer `path.last` à la feuille demandée
+laissait donc l'autre à l'écran. `clear()` vide
+donc d'abord le `path`, puis la feuille est remise un tour plus tard : reposée
+aussitôt, SwiftUI ne voit aucun changement, et changer l'`.id` de la page ne
+retire pas la sous-page posée dessus (essayé). Ne pas remettre
+de raccourci « elle est déjà ouverte ».
+
+« Marquer comme en lecture » n'existe pas dans le tri par dernière ouverture :
+la feuille lue y est la première, car marquer ou revenir à une feuille met à
+jour `opened_at` (`RecentGroup::read`).
+
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
 « Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne

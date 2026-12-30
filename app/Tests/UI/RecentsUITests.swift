@@ -99,7 +99,8 @@ final class RecentsUITests: XCTestCase {
 
     private func nameANewGroup(_ name: String) {
         let app = openRecents()
-        groupSwitcher(app).tap()
+        // On the first name: a tap on another one goes to its group.
+        groupSwitcher(app).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         let newGroup = app.buttons["Nouveau groupe vide"]
         XCTAssertTrue(newGroup.waitForExistence(timeout: 5))
         sleep(1)
@@ -145,7 +146,9 @@ final class RecentsUITests: XCTestCase {
         let app = openRecents(["--ui-test-recents", "40"])
         for _ in 0..<3 { app.swipeUp() }
         sleep(1)
-        guard let card = cards(app).allElementsBoundByIndex.first(where: \.isHittable) else {
+        guard let card = cards(app).allElementsBoundByIndex.first(where: {
+            (0.3...0.7).contains($0.frame.midY / app.frame.height)
+        }) else {
             return XCTFail("no card in sight")
         }
         let title = card.label
@@ -186,6 +189,19 @@ final class RecentsUITests: XCTestCase {
 
     func testSettingACardAsReadingMovesTheMark() {
         let app = openRecents()
+        func sort(by order: String) {
+            app.buttons["options-menu"].tap()
+            app.buttons["Trier par"].tap()
+            app.buttons[order].tap()
+            sleep(2)
+        }
+        middle(of: cards(app).element(boundBy: 1)).press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Copier la référence"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Marquer comme en lecture"].exists, "the first card is the one being read")
+        keep("card-menu-last-opened")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        sleep(1)
+        sort(by: "Disposition libre")
         guard let card = (0..<4).map({ cards(app).element(boundBy: $0) })
             .first(where: { ($0.value as? String) != "En lecture" }) else { return XCTFail("all are being read") }
         middle(of: card).press(forDuration: 1)
@@ -196,6 +212,9 @@ final class RecentsUITests: XCTestCase {
         sleep(2)
         XCTAssertEqual(card.value as? String, "En lecture")
         keep("reading-moved")
+        let read = card.label
+        sort(by: "Dernière ouverte")
+        XCTAssertEqual(cards(app).element(boundBy: 0).label, read, "the leaf being read does not come first")
     }
 
     func testOneTapOnAnAlertButtonIsEnough() {

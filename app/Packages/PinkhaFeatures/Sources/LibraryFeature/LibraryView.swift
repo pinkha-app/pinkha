@@ -444,6 +444,23 @@ public struct LibraryView: View {
         }
     }
 
+    private func show(_ routes: [LibraryRoute]) {
+        var unseen = Transaction()
+        unseen.disablesAnimations = true
+        withTransaction(unseen) { path = routes }
+    }
+
+    /// Takes the open pages out before a leaf is opened in their place.
+    ///
+    /// `path` says which leaf a page was opened with, not which one it shows:
+    /// its pages turn, and a sub-page covers it, without the path knowing. A
+    /// leaf put in where it already was would change nothing on screen.
+    private func clear(downTo pages: [LibraryRoute] = []) async {
+        guard path != pages else { return }
+        show(pages)
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+
     /// Takes off the page a double tap pushed twice, once both are in.
     ///
     /// Refusing it in the path's binding was not enough: the path then stays
@@ -467,6 +484,7 @@ public struct LibraryView: View {
             guard let leafId = newValue else { return }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(250))
+                if path.last == .leaf(leafId) { await clear(downTo: path.dropLast()) }
                 path.append(.leaf(leafId))
                 composer.pendingOpenLeaf = nil
             }
@@ -475,12 +493,11 @@ public struct LibraryView: View {
         // growing over what happens here.
         .onChange(of: composer.pendingLanding) { _, leafId in
             guard let leafId else { return }
-            var unseen = Transaction()
-            unseen.disablesAnimations = true
-            withTransaction(unseen) {
-                if path.last != .leaf(leafId) { path = [.leaf(leafId)] }
+            Task { @MainActor in
+                await clear()
+                show([.leaf(leafId)])
+                composer.pendingLanding = nil
             }
-            composer.pendingLanding = nil
         }
         .onChange(of: validPathKey) { _, _ in pruneStalePath() }
         .onReceive(NotificationCenter.default.publisher(

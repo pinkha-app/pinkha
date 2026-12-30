@@ -160,6 +160,30 @@ final class LeafNavigationUITests: XCTestCase {
         openCard("Outer Leaf", in: app)
     }
 
+    /// The card follows the page turns: it opens on the page left there.
+    func testACardOpensThePageItWasTurnedTo() {
+        let app = launch("--ui-test-book")
+        open("Page One", in: app)
+        swipe(app, from: 0.99, to: 0.15)
+        XCTAssertTrue(title("Page Two", app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        openCard("Page Two", in: app)
+    }
+
+    /// The Library shows a sub-page over the leaf the card asks for.
+    func testACardOpensItsLeafFromUnderASubPage() {
+        let app = launch("--ui-test-nested-leaves")
+        open("Outer Leaf", in: app)
+        app.staticTexts.byLabel(innerTitle).tap()
+        XCTAssertTrue(title(innerTitle, app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        openCard("Outer Leaf", in: app)
+        openCard(innerTitle, in: app)
+        openCard("Outer Leaf", in: app)
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["create-menu"].waitForExistence(timeout: 5), "a page was left under the leaf")
+    }
+
     func testACardOpensALeafOfAShelfLeftBySwipes() {
         let app = launch("--ui-test-data", "--ui-test-shelf")
         let shelf = app.staticTexts.byLabel("Seeded Shelf").firstMatch
