@@ -26,6 +26,8 @@ final class HomeScreenUITests: XCTestCase {
 
     func testThePlusOpensTheCreateSheet() {
         let app = XCUIApplication()
+        // Without the opening: its fade would take the first touch.
+        app.launchArguments = ["--ui-test-clean"]
         app.launch()
         app.startNewLeaf()
         // The creation sheet shows "New Leaf" as its navigationTitle.
@@ -34,6 +36,8 @@ final class HomeScreenUITests: XCTestCase {
 
     func testCancelCreateSheetClosesIt() {
         let app = XCUIApplication()
+        // Without the opening: its fade would take the first touch.
+        app.launchArguments = ["--ui-test-clean"]
         app.launch()
         app.startNewLeaf()
         XCTAssertTrue(app.navigationBars["New Leaf"].waitForExistence(timeout: 3))

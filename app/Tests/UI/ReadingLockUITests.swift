@@ -93,12 +93,18 @@ final class ReadingLockUITests: XCTestCase {
         XCTAssertTrue(unlock(app).exists)
     }
 
-    func testUnlockingByHandLeavesTheLeafOpen() {
+    func testUnlockingByHandLeavesTheLeafOpenUntilItIsScrolled() {
         let app = launch()
         XCTAssertTrue(unlock(app).waitForExistence(timeout: 8))
         unlock(app).tap()
         XCTAssertTrue(lock(app).waitForExistence(timeout: 3))
         XCTAssertFalse(unlock(app).waitForExistence(timeout: 3), "it closed again under the reader's hand")
+        // A touch is no scroll.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.6)).tap()
+        XCTAssertFalse(unlock(app).waitForExistence(timeout: 3), "a touch closed it")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        XCTAssertTrue(unlock(app).waitForExistence(timeout: 6), "scrolling did not start the delay")
     }
 
     func testTheDoubleTapLeavesFullTextToo() {

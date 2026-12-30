@@ -19,6 +19,8 @@ struct OpeningView<Content: View>: View {
     var body: some View {
         ZStack {
             content
+                // Under the splash, it can be neither seen nor touched.
+                .accessibilityHidden(showingSplash && !isOutOfTheDark)
             if showingSplash {
                 SplashView(whenDarkAgain: comeOutOfTheDark)
                     .opacity(isOutOfTheDark ? 0 : 1)

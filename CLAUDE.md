@@ -600,12 +600,20 @@ fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
 |---|---|
 | `BarGathering` | la règle, pure et testée : 6 pt vers le bas, 20 vers le haut, le haut de la feuille déploie toujours |
 | `BarGatherer` | la suit sans redessiner la feuille : SwiftUI ne voit que `isGathered`, et seulement quand il change |
-| `documentToolbar` | retire les éléments **voisins** du cadenas ; le système fait fondre la pastille de verre en lui |
+| `documentToolbar` | vide la barre dès que le rassemblement commence, la remplit dès qu'il se défait |
 | `navigationBarBackButtonHidden` | retire le bouton retour, tant que la barre est rassemblée |
-| `lockOnPage` | le cadenas passe de la barre à la page, à la même place, dans le même verre, une fois la barre refermée (0,6 s) |
+| `GatheringControls` | dessine le mouvement **sur la page**, à la place exacte de la barre : un seul cadenas, une seule taille, le même chemin dans les deux sens (#690) |
+| `BarCurtain` | masque la droite de la barre pendant qu'elle se vide ou se remplit (0,6 s), à son propre rythme |
 | `.toolbarVisibility(.visible)` | garde la barre en place quand elle est vide |
 | `SteadyScrollEdges.topBand` | remonte le flou de 54 pt, dès que la barre est vide |
 
+- **Pourquoi ne pas laisser faire le système.** Son verre gonfle en voyageant,
+  et le cadenas avec lui : 18 % de trop, puis un rétrécissement à l'arrivée
+  (mesuré image par image). Au retour, c'était un cadenas fondu dans un autre.
+  Les places de la barre sont **figées** au moment où la page prend la main
+  (`placesAtRest`) : la barre les bouge pendant qu'elle se règle. Les autres
+  boutons sont **par-dessus** le verre, pas dedans : le verre ne rend pas une
+  opacité intermédiaire.
 - **Pourquoi le cadenas quitte la barre.** Tout ce que la barre contient, verre
   ou non, appelle le flou de la barre entière : texte net à partir de 146 pt,
   quoi que fasse notre bande. Barre vide : 94 pt.
@@ -976,7 +984,8 @@ Ce qui est établi et ce qui ne l'est pas :
   et n'entre pas dans l'annulation. Un double tap sur le texte l'ouvre, sort du
   plein texte et pose le curseur sous le doigt ; le verrou que le lecteur a posé
   lui-même l'ignore. Ouvert par le cadenas ou les lunettes, il ne se referme pas
-  avant qu'on ait écrit ou quitté la feuille (`staysOpen`).
+  avant qu'on ait défilé du doigt, écrit ou quitté la feuille (`staysOpen`) :
+  le délai entier part de ce premier défilement (#691).
   Après le double tap, elle reste ouverte jusqu'au début de la frappe : le
   premier clavier peut venir plus tard que le délai.
   Les rangées verrouillées ne reçoivent aucun toucher : le double tap vit sur la
