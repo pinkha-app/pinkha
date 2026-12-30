@@ -24,7 +24,7 @@ public final class RecentsModel {
 
     /// The main group as it is before a library answers.
     private static let empty = RecentGroupFfi(
-        id: "", name: "", isMain: true, cards: [], activeCardId: nil)
+        id: "", name: "", isMain: true, cards: [], activeCardId: nil, order: .lastOpened)
 
     public var current: RecentGroupFfi {
         groups.first { $0.id == currentGroupId } ?? groups.first ?? Self.empty

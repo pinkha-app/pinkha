@@ -713,6 +713,7 @@ dictionary RecentGroupFfi {
     boolean is_main;
     sequence<RecentCardFfi> cards;
     string? active_card_id;
+    RecentOrderFfi order;
 };
 
 /// A leaf kept open. `is_pinned` is the card's own pin, not the leaf's.
@@ -762,7 +763,7 @@ dictionary RecentPageFfi {
     ResolvedPlaceFfi? place;
 };
 
-enum RecentOrderFfi { "Book", "LastOpened" };
+enum RecentOrderFfi { "LastOpened", "Book", "ByHand" };
 
 /// What makes the cards of Recents close by themselves; a pinned one never
 /// does. `instant` is RFC 3339.
@@ -858,7 +859,8 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     RecentsFfi expire_recents(RecentsExpiryFfi expiry, string? reading_leaf_id);
 
-    /// Sorts the current group once.
+    /// Chooses the order the current group keeps, until another is chosen or
+    /// a card is moved by hand.
     [Throws=PinkhaError]
     RecentsFfi sort_recents(RecentOrderFfi order);
 

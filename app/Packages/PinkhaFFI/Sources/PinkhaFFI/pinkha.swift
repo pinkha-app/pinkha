@@ -2332,7 +2332,8 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func snapshotVault(dir: String, keep: UInt32) throws  -> String
     
     /**
-     * Sorts the current group once.
+     * Chooses the order the current group keeps, until another is chosen or
+     * a card is moved by hand.
      */
     func sortRecents(order: RecentOrderFfi) throws  -> RecentsFfi
     
@@ -4919,7 +4920,8 @@ open func snapshotVault(dir: String, keep: UInt32)throws  -> String  {
 }
     
     /**
-     * Sorts the current group once.
+     * Chooses the order the current group keeps, until another is chosen or
+     * a card is moved by hand.
      */
 open func sortRecents(order: RecentOrderFfi)throws  -> RecentsFfi  {
     return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
@@ -10192,15 +10194,17 @@ public struct RecentGroupFfi: Equatable, Hashable {
     public var isMain: Bool
     public var cards: [RecentCardFfi]
     public var activeCardId: String?
+    public var order: RecentOrderFfi
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, name: String, isMain: Bool, cards: [RecentCardFfi], activeCardId: String?) {
+    public init(id: String, name: String, isMain: Bool, cards: [RecentCardFfi], activeCardId: String?, order: RecentOrderFfi) {
         self.id = id
         self.name = name
         self.isMain = isMain
         self.cards = cards
         self.activeCardId = activeCardId
+        self.order = order
     }
 
     
@@ -10223,7 +10227,8 @@ public struct FfiConverterTypeRecentGroupFfi: FfiConverterRustBuffer {
                 name: FfiConverterString.read(from: &buf), 
                 isMain: FfiConverterBool.read(from: &buf), 
                 cards: FfiConverterSequenceTypeRecentCardFfi.read(from: &buf), 
-                activeCardId: FfiConverterOptionString.read(from: &buf)
+                activeCardId: FfiConverterOptionString.read(from: &buf), 
+                order: FfiConverterTypeRecentOrderFfi.read(from: &buf)
         )
     }
 
@@ -10233,6 +10238,7 @@ public struct FfiConverterTypeRecentGroupFfi: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isMain, into: &buf)
         FfiConverterSequenceTypeRecentCardFfi.write(value.cards, into: &buf)
         FfiConverterOptionString.write(value.activeCardId, into: &buf)
+        FfiConverterTypeRecentOrderFfi.write(value.order, into: &buf)
     }
 }
 
@@ -13191,8 +13197,9 @@ public func FfiConverterTypeRecentChangeFfi_lower(_ value: RecentChangeFfi) -> R
 
 public enum RecentOrderFfi: Equatable, Hashable {
     
-    case book
     case lastOpened
+    case book
+    case byHand
 
 
 
@@ -13214,9 +13221,11 @@ public struct FfiConverterTypeRecentOrderFfi: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .book
+        case 1: return .lastOpened
         
-        case 2: return .lastOpened
+        case 2: return .book
+        
+        case 3: return .byHand
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -13226,12 +13235,16 @@ public struct FfiConverterTypeRecentOrderFfi: FfiConverterRustBuffer {
         switch value {
         
         
-        case .book:
+        case .lastOpened:
             writeInt(&buf, Int32(1))
         
         
-        case .lastOpened:
+        case .book:
             writeInt(&buf, Int32(2))
+        
+        
+        case .byHand:
+            writeInt(&buf, Int32(3))
         
         }
     }

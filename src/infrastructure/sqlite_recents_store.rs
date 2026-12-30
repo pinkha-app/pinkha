@@ -14,9 +14,9 @@ use uuid::Uuid;
 use crate::application::error::PinkhaError;
 use crate::application::recents_repository::RecentsRepository;
 use crate::application::resilience::retry_with_backoff;
-use crate::domain::recents::{ReadingPlace, RecentCard, RecentGroup, Recents};
+use crate::domain::recents::{ReadingPlace, RecentCard, RecentGroup, RecentOrder, Recents};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS recent_groups (
@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS recent_groups (
     name           TEXT NOT NULL,
     created_at     TEXT NOT NULL,
     active_card_id TEXT,
-    is_current     INTEGER NOT NULL DEFAULT 0
+    is_current     INTEGER NOT NULL DEFAULT 0,
+    sort_order     TEXT NOT NULL DEFAULT 'last_opened'
 );
 CREATE TABLE IF NOT EXISTS recent_cards (
     id        TEXT PRIMARY KEY,
@@ -70,6 +71,7 @@ impl SqliteRecentsStore {
         )
         .map_err(db)?;
         conn.execute_batch(SCHEMA).map_err(db)?;
+        add_sort_order(&conn)?;
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)
             .map_err(db)?;
         // A file that opens can still hold something else than our tables.
@@ -133,12 +135,48 @@ impl RecentsRepository for SqliteRecentsStore {
     }
 }
 
+/// Files of version 1 have no such column.
+fn add_sort_order(conn: &Connection) -> Result<(), PinkhaError> {
+    let is_there: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('recent_groups')
+                             WHERE name = 'sort_order')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(db)?;
+    if !is_there {
+        conn.execute_batch(
+            "ALTER TABLE recent_groups
+               ADD COLUMN sort_order TEXT NOT NULL DEFAULT 'last_opened'",
+        )
+        .map_err(db)?;
+    }
+    Ok(())
+}
+
+fn name_of(order: RecentOrder) -> &'static str {
+    match order {
+        RecentOrder::LastOpened => "last_opened",
+        RecentOrder::Book => "book",
+        RecentOrder::ByHand => "by_hand",
+    }
+}
+
+/// A name this version does not know is the default order.
+fn order_named(name: &str) -> RecentOrder {
+    [RecentOrder::Book, RecentOrder::ByHand]
+        .into_iter()
+        .find(|order| name_of(*order) == name)
+        .unwrap_or_default()
+}
+
 type Kept = (Vec<RecentGroup>, Option<Uuid>);
 
 fn read(conn: &Connection) -> Result<Kept, PinkhaError> {
     let mut statement = conn
         .prepare(
-            "SELECT id, name, created_at, active_card_id, is_current
+            "SELECT id, name, created_at, active_card_id, is_current, sort_order
                FROM recent_groups ORDER BY position",
         )
         .map_err(db)?;
@@ -150,13 +188,14 @@ fn read(conn: &Connection) -> Result<Kept, PinkhaError> {
                 row.get::<_, String>(2)?,
                 row.get::<_, Option<String>>(3)?,
                 row.get::<_, bool>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })
         .map_err(db)?;
     let mut groups = Vec::new();
     let mut current = None;
     for row in rows {
-        let (id, name, created_at, active, is_current) = row.map_err(db)?;
+        let (id, name, created_at, active, is_current, order) = row.map_err(db)?;
         // One damaged row costs that row, not the tab.
         let Ok(id) = Uuid::parse_str(&id) else {
             continue;
@@ -170,6 +209,7 @@ fn read(conn: &Connection) -> Result<Kept, PinkhaError> {
             cards: read_cards(conn, id)?,
             active_card_id: active.and_then(|id| Uuid::parse_str(&id).ok()),
             created_at,
+            order: order_named(&order),
         });
     }
     Ok((groups, current))
@@ -234,8 +274,9 @@ fn read_places(conn: &Connection, card_id: Uuid) -> Result<Vec<(Uuid, ReadingPla
 fn write(tx: &Transaction<'_>, recents: &Recents) -> Result<(), PinkhaError> {
     for (position, group) in recents.groups().iter().enumerate() {
         tx.prepare_cached(
-            "INSERT INTO recent_groups (id, position, name, created_at, active_card_id, is_current)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO recent_groups
+                 (id, position, name, created_at, active_card_id, is_current, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )
         .and_then(|mut statement| {
             statement.execute(params![
@@ -245,6 +286,7 @@ fn write(tx: &Transaction<'_>, recents: &Recents) -> Result<(), PinkhaError> {
                 group.created_at,
                 group.active_card_id.map(|id| id.to_string()),
                 group.id == recents.current_group_id(),
+                name_of(group.order),
             ])
         })
         .map_err(db)?;
@@ -310,6 +352,33 @@ fn db(error: rusqlite::Error) -> PinkhaError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_of_the_first_version_gets_the_default_order_and_keeps_one_chosen() {
+        let (_dir, path) = file();
+        let old = Connection::open(&path).expect("open");
+        old.execute_batch(
+            "CREATE TABLE recent_groups (
+                 id TEXT PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL,
+                 created_at TEXT NOT NULL, active_card_id TEXT,
+                 is_current INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO recent_groups
+                 VALUES ('00000000-0000-0000-0000-000000000000', 0, '', '2026-01-01', NULL, 1);",
+        )
+        .expect("old file");
+        drop(old);
+        let store = SqliteRecentsStore::new(&path).expect("store");
+        let mut recents = store.load().expect("load");
+        assert_eq!(recents.current().order, RecentOrder::LastOpened);
+        recents.set_order(RecentOrder::ByHand);
+        store.save(&recents).expect("save");
+        drop(store);
+        let again = SqliteRecentsStore::new(&path).expect("again");
+        assert_eq!(
+            again.load().expect("load").current().order,
+            RecentOrder::ByHand
+        );
+    }
     use crate::domain::recents::BlockPlace;
 
     struct TempDir(PathBuf);

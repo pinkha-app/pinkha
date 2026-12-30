@@ -13,7 +13,9 @@ extension RecentsView {
         let others = recents.groups.filter { $0.id != recents.current.id }
         let current = recents.current
         var actions: [CardAction] = []
-        if card.id != current.activeCardId {
+        // Sorted by last opened, the leaf being read is the first one:
+        // opening a leaf is the way to say it.
+        if card.id != current.activeCardId, current.order != .lastOpened {
             actions.append(CardAction(title: String(localized: "Set as reading"), symbol: "book.fill") {
                 makeActive(card)
             })
@@ -40,9 +42,9 @@ extension RecentsView {
                     recents.move(ids, toGroup: group)
                 })),
             CardAction(title: "", kind: .section([
-                CardAction(title: String(localized: "Close card"), symbol: "xmark", kind: .destructive) { close(ids) },
+                CardAction(title: String(localized: "Take off the Desk"), symbol: "xmark", kind: .destructive) { close(ids) },
                 CardAction(
-                    title: String(localized: "Close other cards"), symbol: "xmark.square", kind: .destructive,
+                    title: String(localized: "Take the others off"), symbol: "xmark.square", kind: .destructive,
                     isDisabled: current.cards.count < 2
                 ) {
                     withAnimation(settling) { recents.closeOthers(than: card.id) }

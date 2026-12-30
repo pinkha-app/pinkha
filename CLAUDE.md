@@ -242,7 +242,7 @@ app/Sources/
 ├── App/
 │   ├── PinkhaApp.swift              @main — bootstrap @Observable Composer/AppSettings/TabManager/PinkhaStore
 │   ├── AppDelegate.swift            @UIApplicationDelegateAdaptor, drainage Quick Actions
-│   ├── ContentView.swift            TabView 5 onglets : Library | Books | Recents | Inbox | Search ; orchestre les sheets et alertes globales
+│   ├── ContentView.swift            TabView 5 onglets : Library | Desk | Books | Inbox | Search ; orchestre les sheets et alertes globales
 │   ├── SplashView.swift             écran d'ouverture (le pot 3D sort du noir)
 │   └── Composer+QuickActions.swift  extension qui lit AppDelegate.pendingShortcutType (app-side car AppDelegate ne peut pas vivre en package)
 ├── Assets.xcassets
@@ -411,7 +411,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
 **ContentView** (`app/Sources/App/`) :
-- 5 onglets iOS 26 `TabView` + `Tab` : Library | Recents | Books | Inbox | Search. Récents se coupe dans les réglages.
+- 5 onglets iOS 26 `TabView` + `Tab` : Library | Desk | Books | Inbox | Search. Le Bureau se coupe dans les réglages.
 - La barre d'onglets ne se replie jamais, et rien n'est posé au-dessus d'elle (décision du 2026-12-30). On crée par le « + » en haut.
 - Une feuille ouverte depuis Récents s'ouvre dans l'onglet Library : `composer.pendingLanding`, sous l'animation de `CardOpeningStage`.
 - Délègue le rendu à `LibraryView`, `BooksHomeView`, `InboxView`, `SearchView` (chacun dans son feature target).
@@ -1568,7 +1568,15 @@ Détail et normalisations : `utilities/docs/VAULT-FORMAT.md` § 21.
   instantané d'origine ; l'outil recopie de toute façon le fichier avant de
   l'ouvrir.
 
-### Onglet Recents : cartes, groupes et place de lecture (2026-12-23, #590)
+### Le Bureau (Desk) : cartes, groupes et place de lecture (2026-12-23, #590)
+
+**L'onglet s'appelle Desk / Bureau depuis le 2026-12-30** (#665) : les feuilles
+sont posées sur le bureau, on les en enlève. Le code garde `Recents` partout
+(types, `recents.db`, `Composer.TabKind.recents`) : c'est le même objet.
+
+**L'ordre est un état du groupe, pas une action** (`RecentGroup.order`, colonne
+`sort_order`) : `LastOpened` par défaut, `Book`, ou `ByHand`, où un glisser fait
+passer. Il est appliqué à la lecture (`seen_from`), jamais en Swift.
 
 Une **carte** est une feuille gardée ouverte ; les cartes vivent dans des
 **groupes**. Règle centrale : *jamais deux cartes pour la même feuille dans un
@@ -1621,6 +1629,20 @@ page d'une carte redessinée hors écran). Quatre règles, chacune tenue par
   `DiagramRenderer.isDrawing`.
 - **Les rangées cachées ne comptent pas** : un encadré replié n'a pas de
   rangée pour ses blocs ; `ReadingPlaceRuler` reçoit donc `hidden`.
+
+**Une carte rouvre toujours sa feuille à neuf (#669).** Le `path` de la
+Bibliothèque dit avec quelle feuille une page a été ouverte, pas laquelle elle
+montre : tourner une page (`LeafPager.position`) ou ouvrir une sous-page
+(`pushedLeaf`) ne le change pas. Comparer `path.last` à la feuille demandée
+laissait donc l'autre à l'écran. `clear()` vide
+donc d'abord le `path`, puis la feuille est remise un tour plus tard : reposée
+aussitôt, SwiftUI ne voit aucun changement, et changer l'`.id` de la page ne
+retire pas la sous-page posée dessus (essayé). Ne pas remettre
+de raccourci « elle est déjà ouverte ».
+
+« Marquer comme en lecture » n'existe pas dans le tri par dernière ouverture :
+la feuille lue y est la première, car marquer ou revenir à une feuille met à
+jour `opened_at` (`RecentGroup::read`).
 
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
@@ -2050,7 +2072,7 @@ relecture du **brouillon** de fiche dans `fiche.py`.
 ### Récents : les cartes vivent dans leur propre fichier
 
 `recents.db`, à côté de `pinkha.db` (ou `recents-vault-<clé>.db` pour un
-coffre), avec **sa propre** `PRAGMA user_version` (1). Pas de table dans la
+coffre), avec **sa propre** `PRAGMA user_version` (2). Pas de table dans la
 base de la bibliothèque : les cartes sont l'état d'un appareil, pas du
 contenu, elles n'ont rien à faire dans un instantané ni dans un coffre — et
 elles existent pour les deux sortes de bibliothèque.
@@ -2093,7 +2115,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
 - **XCFramework** : `pinkha.xcframework` compilé (ios-arm64, ios-arm64-simulator, macos-arm64)
 - **Projet Xcode** : `app/Pinkha.xcodeproj` généré par xcodegen
 - **UI SwiftUI** :
-  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Recents | Books | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
+  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Desk | Books | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
   - **Notes** : salutation dynamique, strip horizontale "Récents" (5 derniers docs, cards Apple Music style), liste complète avec swipe-to-delete, FAB `square.and.pencil`
   - **Bases** : placeholder (backend Notion complet côté Rust, UI à venir)
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel

@@ -47,8 +47,9 @@ tu la laisses sur ton bureau (loose), soit tu la relies dans un livre
 | Bookmark                     | **bookmark**                  | Star a leaf → "Bookmarked"                    |
 | Browse / search              | **browse** / **search**       | Standard                                      |
 | Recently opened              | **recently leafed**           | Home strip → "Recently leafed"                |
-| Open leaf, kept              | **card**                      | Recents tab → "Close card", « Fermer la carte » |
-| Set of cards                 | **card group**                | Recents tab → "Card groups", « Groupes de cartes » |
+| Where open leaves are laid    | **Desk**                      | Tab "Desk", « Bureau »                         |
+| Open leaf, kept              | **card**                      | Desk tab → "Take off the Desk", « Enlever du bureau » |
+| Set of cards                 | **card group**                | Desk tab → "Card groups", « Groupes de cartes » |
 
 ## États (adjectifs)
 

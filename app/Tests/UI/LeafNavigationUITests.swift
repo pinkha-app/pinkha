@@ -133,7 +133,7 @@ final class LeafNavigationUITests: XCTestCase {
 
     /// The card's leaf is on screen, in the Library.
     private func openCard(_ title: String, in app: XCUIApplication) {
-        app.tabBars.buttons["Recents"].firstMatch.tap()
+        app.tabBars.buttons["Desk"].firstMatch.tap()
         let card = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND label == %@", title)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 6))
         Thread.sleep(forTimeInterval: 1)
@@ -158,6 +158,30 @@ final class LeafNavigationUITests: XCTestCase {
         open("Outer Leaf", in: app)
         swipeHome(app)
         openCard("Outer Leaf", in: app)
+    }
+
+    /// The card follows the page turns: it opens on the page left there.
+    func testACardOpensThePageItWasTurnedTo() {
+        let app = launch("--ui-test-book")
+        open("Page One", in: app)
+        swipe(app, from: 0.99, to: 0.15)
+        XCTAssertTrue(title("Page Two", app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        openCard("Page Two", in: app)
+    }
+
+    /// The Library shows a sub-page over the leaf the card asks for.
+    func testACardOpensItsLeafFromUnderASubPage() {
+        let app = launch("--ui-test-nested-leaves")
+        open("Outer Leaf", in: app)
+        app.staticTexts.byLabel(innerTitle).tap()
+        XCTAssertTrue(title(innerTitle, app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        openCard("Outer Leaf", in: app)
+        openCard(innerTitle, in: app)
+        openCard("Outer Leaf", in: app)
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["create-menu"].waitForExistence(timeout: 5), "a page was left under the leaf")
     }
 
     func testACardOpensALeafOfAShelfLeftBySwipes() {
