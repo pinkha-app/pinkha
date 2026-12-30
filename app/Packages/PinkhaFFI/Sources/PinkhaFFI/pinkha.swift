@@ -1469,6 +1469,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func cancelImport() 
     
     /**
+     * Copies into `_assets/` every file the library names that it lacks
+     * and the device has (#659). For each opening; off the main thread.
+     */
+    func catchUpAssets(coversDir: String, imagesDir: String) throws  -> AssetCatchUpFfi
+    
+    /**
      * Makes one change, and returns the tab as it is after.
      */
     func changeRecents(change: RecentChangeFfi) throws  -> RecentsFfi
@@ -1621,6 +1627,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * written. Works on either backend.
      */
     func exportVaultSnapshot(path: String, destDir: String) throws  -> UInt32
+    
+    /**
+     * Copies the vault's copy of `file` (a bare name, or a path inside the
+     * vault) to the device's `destination_path`, where nothing is yet.
+     * `OnItsWay` while iCloud downloads it (#659). Off the main thread.
+     */
+    func fetchAsset(file: String, destinationPath: String) throws  -> AssetFetchFfi
     
     /**
      * Copies left by old Notion re-imports, by title and content (PRO-236).
@@ -2287,6 +2300,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func setViewSort(bookId: String, viewId: String, propertyId: String?, ascending: Bool) throws 
     
     /**
+     * Copies a file the device just wrote (`source_path`) into
+     * `_assets/<name>`; never replaces one (#659). Off the main thread.
+     */
+    func shareAsset(name: String, sourcePath: String) throws  -> AssetShareFfi
+    
+    /**
      * Écrit un instantané horodaté dans `dir` et n'y garde que les `keep`
      * plus récents. Renvoie le chemin écrit.
      *
@@ -2689,6 +2708,21 @@ open func cancelImport()  {try! rustCall() {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Copies into `_assets/` every file the library names that it lacks
+     * and the device has (#659). For each opening; off the main thread.
+     */
+open func catchUpAssets(coversDir: String, imagesDir: String)throws  -> AssetCatchUpFfi  {
+    return try  FfiConverterTypeAssetCatchUpFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_catch_up_assets(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(coversDir),
+        FfiConverterString.lower(imagesDir),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -3101,6 +3135,22 @@ open func exportVaultSnapshot(path: String, destDir: String)throws  -> UInt32  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(path),
         FfiConverterString.lower(destDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Copies the vault's copy of `file` (a bare name, or a path inside the
+     * vault) to the device's `destination_path`, where nothing is yet.
+     * `OnItsWay` while iCloud downloads it (#659). Off the main thread.
+     */
+open func fetchAsset(file: String, destinationPath: String)throws  -> AssetFetchFfi  {
+    return try  FfiConverterTypeAssetFetchFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_fetch_asset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(file),
+        FfiConverterString.lower(destinationPath),uniffiCallStatus
     )
 })
 }
@@ -4792,6 +4842,21 @@ open func setViewSort(bookId: String, viewId: String, propertyId: String?, ascen
 }
     
     /**
+     * Copies a file the device just wrote (`source_path`) into
+     * `_assets/<name>`; never replaces one (#659). Off the main thread.
+     */
+open func shareAsset(name: String, sourcePath: String)throws  -> AssetShareFfi  {
+    return try  FfiConverterTypeAssetShareFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_share_asset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(sourcePath),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Écrit un instantané horodaté dans `dir` et n'y garde que les `keep`
      * plus récents. Renvoie le chemin écrit.
      *
@@ -6201,6 +6266,15 @@ public protocol VaultFiles: AnyObject, Sendable {
      */
     func copyIn(source: String, path: String) throws 
     
+    /**
+     * Copies the vault's file at `path` to the device's `destination` (an
+     * absolute path), creating nothing in the vault; throws `AlreadyExists`
+     * rather than replace the destination, and `NotDownloaded` — after
+     * asking for the download — for a placeholder. A big file never passes
+     * through memory.
+     */
+    func copyOut(path: String, destination: String) throws 
+    
     func createDirAll(path: String) throws 
     
     /**
@@ -6325,6 +6399,23 @@ open func copyIn(source: String, path: String)throws   {try rustCallWithError(Ff
             self.uniffiCloneHandle(),
         FfiConverterString.lower(source),
         FfiConverterString.lower(path),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Copies the vault's file at `path` to the device's `destination` (an
+     * absolute path), creating nothing in the vault; throws `AlreadyExists`
+     * rather than replace the destination, and `NotDownloaded` — after
+     * asking for the download — for a placeholder. A big file never passes
+     * through memory.
+     */
+open func copyOut(path: String, destination: String)throws   {try rustCallWithError(FfiConverterTypeVaultIoError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_vaultfiles_copy_out(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(destination),uniffiCallStatus
     )
 }
 }
@@ -6504,6 +6595,33 @@ fileprivate struct UniffiCallbackInterfaceVaultFiles {
                 return try uniffiObj.copyIn(
                      source: try FfiConverterString.lift(source),
                      path: try FfiConverterString.lift(path)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeVaultIoError_lower
+            )
+        },
+        copyOut: { (
+            uniffiHandle: UInt64,
+            path: RustBuffer,
+            destination: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeVaultFiles.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.copyOut(
+                     path: try FfiConverterString.lift(path),
+                     destination: try FfiConverterString.lift(destination)
                 )
             }
 
@@ -6847,6 +6965,71 @@ public func FfiConverterTypeVaultFiles_lower(_ value: VaultFiles) -> UInt64 {
 }
 
 
+
+
+/**
+ * What a catch-up of `_assets/` did, counted — never a file name (#659).
+ */
+public struct AssetCatchUpFfi: Equatable, Hashable {
+    public var copied: UInt32
+    public var alreadyThere: UInt32
+    public var different: UInt32
+    public var missingHere: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(copied: UInt32, alreadyThere: UInt32, different: UInt32, missingHere: UInt32) {
+        self.copied = copied
+        self.alreadyThere = alreadyThere
+        self.different = different
+        self.missingHere = missingHere
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AssetCatchUpFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAssetCatchUpFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AssetCatchUpFfi {
+        return
+            try AssetCatchUpFfi(
+                copied: FfiConverterUInt32.read(from: &buf), 
+                alreadyThere: FfiConverterUInt32.read(from: &buf), 
+                different: FfiConverterUInt32.read(from: &buf), 
+                missingHere: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AssetCatchUpFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.copied, into: &buf)
+        FfiConverterUInt32.write(value.alreadyThere, into: &buf)
+        FfiConverterUInt32.write(value.different, into: &buf)
+        FfiConverterUInt32.write(value.missingHere, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetCatchUpFfi_lift(_ buf: RustBuffer) throws -> AssetCatchUpFfi {
+    return try FfiConverterTypeAssetCatchUpFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetCatchUpFfi_lower(_ value: AssetCatchUpFfi) -> RustBuffer {
+    return FfiConverterTypeAssetCatchUpFfi.lower(value)
+}
 
 
 /**
@@ -10717,9 +10900,6 @@ public func FfiConverterTypeVaultLaunchAssessmentFfi_lower(_ value: VaultLaunchA
 }
 
 
-/**
- * One launch of one vault, keyed by its bookmark key. Counts only.
- */
 public struct VaultLaunchRecordFfi: Equatable, Hashable {
     public var vaultKey: String
     public var reachable: Bool
@@ -11148,6 +11328,173 @@ public func FfiConverterTypeVaultWalkEntry_lift(_ buf: RustBuffer) throws -> Vau
 public func FfiConverterTypeVaultWalkEntry_lower(_ value: VaultWalkEntry) -> RustBuffer {
     return FfiConverterTypeVaultWalkEntry.lower(value)
 }
+
+
+/**
+ * What fetching a file of a vault's `_assets/` to the device did (#659).
+ */
+
+public enum AssetFetchFfi: Equatable, Hashable {
+    
+    case notAVault
+    case fetched
+    case onItsWay
+    case missing
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AssetFetchFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAssetFetchFfi: FfiConverterRustBuffer {
+    typealias SwiftType = AssetFetchFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AssetFetchFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notAVault
+        
+        case 2: return .fetched
+        
+        case 3: return .onItsWay
+        
+        case 4: return .missing
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AssetFetchFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notAVault:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .fetched:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .onItsWay:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .missing:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetFetchFfi_lift(_ buf: RustBuffer) throws -> AssetFetchFfi {
+    return try FfiConverterTypeAssetFetchFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetFetchFfi_lower(_ value: AssetFetchFfi) -> RustBuffer {
+    return FfiConverterTypeAssetFetchFfi.lower(value)
+}
+
+
+
+/**
+ * One launch of one vault, keyed by its bookmark key. Counts only.
+ * What sharing a file into a vault's `_assets/` did (#659).
+ */
+
+public enum AssetShareFfi: Equatable, Hashable {
+    
+    case notAVault
+    case written
+    case alreadyThere
+    case different
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AssetShareFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAssetShareFfi: FfiConverterRustBuffer {
+    typealias SwiftType = AssetShareFfi
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AssetShareFfi {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notAVault
+        
+        case 2: return .written
+        
+        case 3: return .alreadyThere
+        
+        case 4: return .different
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AssetShareFfi, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notAVault:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .written:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .alreadyThere:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .different:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetShareFfi_lift(_ buf: RustBuffer) throws -> AssetShareFfi {
+    return try FfiConverterTypeAssetShareFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAssetShareFfi_lower(_ value: AssetShareFfi) -> RustBuffer {
+    return FfiConverterTypeAssetShareFfi.lower(value)
+}
+
 
 
 /**
@@ -14732,6 +15079,19 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
+ * The name a file a leaf names (a bare name, or a path of the vault)
+ * has in the device's flat folder of pictures (#659). Free: needed
+ * before any library is open.
+ */
+public func assetDeviceName(file: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_asset_device_name(
+        FfiConverterString.lower(file),uniffiCallStatus
+    )
+})
+}
+/**
  * The type a callout is shown as: `tldr` is an `abstract`, a name of the
  * user's own a `note`.
  */
@@ -14921,6 +15281,9 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_pinkha_checksum_func_asset_device_name() != 51466) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_func_callout_shown_as() != 48605) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15017,6 +15380,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_cancel_import() != 54498) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_catch_up_assets() != 23578) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_change_recents() != 39732) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15108,6 +15474,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_export_vault_snapshot() != 43314) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_fetch_asset() != 59215) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates() != 54987) {
@@ -15470,6 +15839,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_set_view_sort() != 4099) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_share_asset() != 40154) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_snapshot_library() != 58844) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15618,6 +15990,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_vaultfiles_copy_in() != 60655) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_vaultfiles_copy_out() != 21194) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_vaultfiles_create_dir_all() != 1874) {
