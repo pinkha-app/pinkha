@@ -21,6 +21,7 @@ public struct BookTableView: View {
     let onDisappear: () -> Void
 
     @State private var showAddColumn = false
+    @State private var infoProperty: PropertyFfi?
 
     // ── Column widths ─────────────────────────────────────────────────────────
 
@@ -77,6 +78,17 @@ public struct BookTableView: View {
                 showAddColumn = false
             }
         }
+        .sheet(item: $infoProperty) { prop in
+            NavigationStack {
+                ColumnInfoView(property: prop, vm: vm)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { infoProperty = nil }.tint(.primary)
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 
     // ── Header row ────────────────────────────────────────────────────────────
@@ -93,6 +105,7 @@ public struct BookTableView: View {
                         ? (vm.activeSort!.ascending ? .ascending : .descending)
                         : nil,
                     onRename: { vm.renameProperty(id: prop.id, newName: $0) },
+                    onShowInfo: { infoProperty = prop },
                     onDelete: { vm.deleteProperty(id: prop.id) },
                     onTapSort: { vm.cycleSort(propertyId: prop.id) }
                 )
@@ -139,6 +152,7 @@ private struct PropertyHeaderCell: View {
     /// right side of the cell.
     let sortDirection: SortDirection?
     let onRename: (String) -> Void
+    let onShowInfo: () -> Void
     let onDelete: () -> Void
     /// Tap on the cell body (outside the context menu / rename popover)
     /// cycles the sort on this column via the VM.
@@ -177,6 +191,9 @@ private struct PropertyHeaderCell: View {
         .contextMenu {
             Button { renameDraft = name; showRename = true } label: {
                 Label("Rename", systemImage: "pencil")
+            }
+            Button(action: onShowInfo) {
+                Label("Column info", systemImage: "info.circle")
             }
             if isDeletable {
                 Divider()
