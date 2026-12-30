@@ -61,6 +61,10 @@ final class BlockPickerUITests: XCTestCase {
         newBlock.tap()
         XCTAssertTrue(pickerRow(app, "Texte"))
         app.staticTexts.byLabel("Texte").tap()
+        // The invitation leaves as soon as the caret is there.
+        let hideKeyboard = app.buttons["Masquer le clavier"].firstMatch
+        XCTAssertTrue(hideKeyboard.waitForExistence(timeout: 8))
+        hideKeyboard.tap()
         let empty = app.textViews.matching(NSPredicate(format: "value == %@", "Écrivez ici…")).firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 5))
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
