@@ -30,6 +30,8 @@ struct ImageRowView: View {
     @State private var columnWidth: CGFloat = 0
     @State private var image: UIImage?
     @State private var missing = false
+    @State private var missingState = MissingFileState.notFound
+    @State private var downloadRequested = false
     @State private var showingViewer = false
     @State private var captionRequested = false
     /// The width under the finger while the handle is dragged.
@@ -44,6 +46,8 @@ struct ImageRowView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
         .task(id: LoadKey(file: file, pixels: decodedPixels,
                           arrivals: VaultAssets.arrivals.generation)) { await load() }
+        .fetchesMissingFile(file, isMissing: missing && Self.webAddress(file) == nil,
+                            requested: downloadRequested, state: $missingState)
         .onAppear(perform: showCaptionIfFocusIsComing)
         .onChange(of: autoFocusId) { showCaptionIfFocusIsComing() }
         .fullScreenCover(isPresented: $showingViewer) {
@@ -98,12 +102,8 @@ struct ImageRowView: View {
             .overlay { if let draggedWidth { sizeBadge(draggedWidth) } }
             .overlay(alignment: .trailing) { if canResize { resizeHandle(sizing) } }
         } else {
-            if VaultAssets.arrivals.waiting {
-                Label("In iCloud, not downloaded yet", systemImage: "icloud.and.arrow.down")
-                    .accessibilityIdentifier("image-waiting")
-            } else {
-                Label("Image not found on this device", systemImage: "photo.badge.exclamationmark")
-            }
+            MissingFileLabel(state: missingState, notFound: "Image not found on this device",
+                             notFoundIcon: "photo.badge.exclamationmark") { downloadRequested = true }
                 .font(.pinkha(.footnote))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 80)

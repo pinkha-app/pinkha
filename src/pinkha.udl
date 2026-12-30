@@ -310,6 +310,7 @@ dictionary AssetArrivalsFfi {
     u32 fetched;
     u32 on_their_way;
     u32 missing;
+    u32 deferred;
 };
 
 /// What a catch-up of `_assets/` did, counted — never a file name (#659).
@@ -885,10 +886,11 @@ interface PinkhaApi {
     AssetCatchUpFfi catch_up_assets(string covers_dir, string images_dir);
 
     /// Copies to the device (`covers_dir`, `images_dir`, under each file's
-    /// device name) every file the library names that it lacks (#659).
-    /// Call again, spaced out, while some are on their way.
+    /// device name) every cover and picture the library names that it
+    /// lacks (#659). Videos and files over `max_bytes` are left for their
+    /// row (`fetch_asset`). Call again, spaced out, while some are on their way.
     [Throws=PinkhaError]
-    AssetArrivalsFfi fetch_missing_assets(string covers_dir, string images_dir);
+    AssetArrivalsFfi fetch_missing_assets(string covers_dir, string images_dir, u64 max_bytes);
 
     /// Catches the vault's index up with its files: the whole vault for
     /// none, else the given paths. Gives the ids of the leaves whose record

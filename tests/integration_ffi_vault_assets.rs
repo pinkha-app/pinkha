@@ -67,6 +67,9 @@ fn shared_vault() -> Arc<LocalVaultFiles<MemoryFileSystem>> {
     Arc::new(LocalVaultFiles::new(MemoryFileSystem::new()))
 }
 
+/// The test's « reasonable size »: 100 bytes.
+const LIMIT: u64 = 100;
+
 fn picture_block(file: &str) -> String {
     format!(r#"{{"Image":{{"file":"{file}"}}}}"#)
 }
@@ -312,7 +315,7 @@ fn a_classic_library_has_nothing_to_keep_in_step() {
 }
 
 #[test]
-fn the_other_device_brings_every_file_it_lacks_in_one_pass() {
+fn the_other_device_brings_its_pictures_in_one_pass_and_leaves_heavy_files_to_their_row() {
     let host = shared_vault();
     let phone = Device::open(&host);
     let leaf = phone.api.create_leaf("Trip".into()).expect("leaf");
@@ -336,6 +339,21 @@ fn the_other_device_brings_every_file_it_lacks_in_one_pass() {
         .expect("seed");
     files.write_atomic("_assets/far.png", "far").expect("seed");
     files.set_download("_assets/far.png", Download::NotDownloaded);
+    // A video, and a PDF over the limit: never downloaded unseen.
+    phone
+        .api
+        .add_block(leaf.clone(), r#"{"Video":{"file":"trip.mov"}}"#.into())
+        .expect("video");
+    phone
+        .api
+        .add_block(leaf.clone(), r#"{"Pdf":{"file":"atlas.pdf"}}"#.into())
+        .expect("pdf");
+    files
+        .write_atomic("_assets/trip.mov", "a video")
+        .expect("seed");
+    files
+        .write_atomic("_assets/atlas.pdf", &"page ".repeat(40))
+        .expect("seed");
 
     let mac = Device::open(&host);
     let bring = || {
@@ -343,14 +361,31 @@ fn the_other_device_brings_every_file_it_lacks_in_one_pass() {
             .fetch_missing_assets(
                 mac.covers().to_string_lossy().into_owned(),
                 mac.images().to_string_lossy().into_owned(),
+                LIMIT,
             )
             .expect("fetch missing")
     };
     let first = bring();
     assert_eq!(
-        (first.fetched, first.on_their_way, first.missing),
-        (3, 1, 1),
-        "rose, sky and the vault path arrive; far is downloading; lost is nowhere"
+        (
+            first.fetched,
+            first.on_their_way,
+            first.missing,
+            first.deferred
+        ),
+        (3, 1, 1, 2),
+        "rose, sky and the vault path arrive; far is downloading; lost is nowhere; \
+         the video and the big PDF wait for their row"
+    );
+    assert!(!mac.images().join("trip.mov").exists());
+    assert!(!mac.images().join("atlas.pdf").exists());
+    // Its row shown, the video is fetched on its own.
+    let video = mac.images().join("trip.mov");
+    assert_eq!(
+        mac.api
+            .fetch_asset("trip.mov".into(), video.to_string_lossy().into_owned())
+            .expect("fetch video"),
+        AssetFetchFfi::Fetched
     );
     assert_eq!(
         std::fs::read(mac.images().join("rose.png")).expect("rose"),

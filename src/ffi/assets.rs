@@ -66,6 +66,8 @@ pub struct AssetArrivalsFfi {
     /// iCloud is downloading them: call again later.
     pub on_their_way: u32,
     pub missing: u32,
+    /// Videos and files over the limit, left for their row.
+    pub deferred: u32,
 }
 
 impl From<AssetArrivals> for AssetArrivalsFfi {
@@ -74,6 +76,7 @@ impl From<AssetArrivals> for AssetArrivalsFfi {
             fetched: report.fetched,
             on_their_way: report.on_their_way,
             missing: report.missing,
+            deferred: report.deferred,
         }
     }
 }
@@ -149,12 +152,15 @@ impl PinkhaApi {
     }
 
     /// Copies to the device, in `covers_dir` or `images_dir` under each
-    /// file's device name, every file the library names that the device
-    /// lacks. Call it again, spaced out, while some are on their way.
+    /// file's device name, every cover and picture the library names that
+    /// the device lacks. Videos and files over `max_bytes` are left for
+    /// their row to fetch with `fetch_asset` when it is shown. Call it
+    /// again, spaced out, while some are on their way.
     pub fn fetch_missing_assets(
         &self,
         covers_dir: String,
         images_dir: String,
+        max_bytes: u64,
     ) -> Result<AssetArrivalsFfi, PinkhaError> {
         validate_string(&covers_dir, "covers_dir")?;
         validate_string(&images_dir, "images_dir")?;
@@ -165,6 +171,6 @@ impl PinkhaApi {
             covers: Path::new(&covers_dir),
             images: Path::new(&images_dir),
         };
-        Ok(store.fetch_missing_assets(device)?.into())
+        Ok(store.fetch_missing_assets(device, max_bytes)?.into())
     }
 }

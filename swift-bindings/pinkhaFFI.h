@@ -800,7 +800,7 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_fetch_asset(uint64_t ptr, RustBuffe
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FETCH_MISSING_ASSETS
-RustBuffer uniffi_pinkha_fn_method_pinkhaapi_fetch_missing_assets(uint64_t ptr, RustBuffer covers_dir, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_fetch_missing_assets(uint64_t ptr, RustBuffer covers_dir, RustBuffer images_dir, uint64_t max_bytes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_FIND_DUPLICATES

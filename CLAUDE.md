@@ -1742,11 +1742,17 @@ l'appareil (`Pinkha/Covers`, `Pinkha/Images`), que toutes les vues lisent, et
   références de l'index (version 16 : il retient les fichiers de chaque
   feuille) : une liste de `_assets/`, aucune marque « fait ». Couvre ce
   qu'aucun `save` n'a vu (imports, `.pinkha`, couvertures restaurées).
-- **Arrivée** : `fetch_missing_assets` en une passe ; tant qu'iCloud
-  télécharge, nouvelles passes espacées (5 s → 320 s, ~10 min) puis plus
-  rien jusqu'au retour dans l'app. Les rangées relisent quand
+- **Arrivée** : `fetch_missing_assets` ramène en une passe les couvertures et
+  images de moins de 20 Mo (`VaultAssets.largestBroughtUnseen`) ; tant
+  qu'iCloud télécharge, nouvelles passes espacées (5 s → 320 s, ~10 min)
+  puis plus rien jusqu'au retour dans l'app. Les **vidéos et fichiers plus
+  gros** ne viennent que quand leur rangée s'affiche (`VaultAssets.bring`,
+  dans la `.task` de la rangée : la quitter arrête les essais) — jamais
+  téléchargés ni dupliqués sans être vus. En réseau limité (Économiseur de
+  données, partage de connexion), la rangée attend un toucher (« Download
+  from iCloud »). Les rangées relisent quand
   `VaultAssets.arrivals.generation` bouge, et affichent « In iCloud, not
-  downloaded yet » au lieu d'un spinner.
+  downloaded yet » au lieu d'un spinner (`MissingFile.swift`).
 - **Jamais rien d'effacé ni de remplacé** dans `_assets/` : même nom, autre
   contenu → les deux restent, compté vers Sentry sans nom de fichier.
 - Une image nommée par un chemin du vault (`Dossier/photo.png`, Obsidian) est

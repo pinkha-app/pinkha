@@ -1637,10 +1637,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     
     /**
      * Copies to the device (`covers_dir`, `images_dir`, under each file's
-     * device name) every file the library names that it lacks (#659).
-     * Call again, spaced out, while some are on their way.
+     * device name) every cover and picture the library names that it
+     * lacks (#659). Videos and files over `max_bytes` are left for their
+     * row (`fetch_asset`). Call again, spaced out, while some are on their way.
      */
-    func fetchMissingAssets(coversDir: String, imagesDir: String) throws  -> AssetArrivalsFfi
+    func fetchMissingAssets(coversDir: String, imagesDir: String, maxBytes: UInt64) throws  -> AssetArrivalsFfi
     
     /**
      * Copies left by old Notion re-imports, by title and content (PRO-236).
@@ -3164,16 +3165,18 @@ open func fetchAsset(file: String, destinationPath: String)throws  -> AssetFetch
     
     /**
      * Copies to the device (`covers_dir`, `images_dir`, under each file's
-     * device name) every file the library names that it lacks (#659).
-     * Call again, spaced out, while some are on their way.
+     * device name) every cover and picture the library names that it
+     * lacks (#659). Videos and files over `max_bytes` are left for their
+     * row (`fetch_asset`). Call again, spaced out, while some are on their way.
      */
-open func fetchMissingAssets(coversDir: String, imagesDir: String)throws  -> AssetArrivalsFfi  {
+open func fetchMissingAssets(coversDir: String, imagesDir: String, maxBytes: UInt64)throws  -> AssetArrivalsFfi  {
     return try  FfiConverterTypeAssetArrivalsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
         uniffiCallStatus in
     uniffi_pinkha_fn_method_pinkhaapi_fetch_missing_assets(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(coversDir),
-        FfiConverterString.lower(imagesDir),uniffiCallStatus
+        FfiConverterString.lower(imagesDir),
+        FfiConverterUInt64.lower(maxBytes),uniffiCallStatus
     )
 })
 }
@@ -6997,13 +7000,15 @@ public struct AssetArrivalsFfi: Equatable, Hashable {
     public var fetched: UInt32
     public var onTheirWay: UInt32
     public var missing: UInt32
+    public var deferred: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fetched: UInt32, onTheirWay: UInt32, missing: UInt32) {
+    public init(fetched: UInt32, onTheirWay: UInt32, missing: UInt32, deferred: UInt32) {
         self.fetched = fetched
         self.onTheirWay = onTheirWay
         self.missing = missing
+        self.deferred = deferred
     }
 
     
@@ -7024,7 +7029,8 @@ public struct FfiConverterTypeAssetArrivalsFfi: FfiConverterRustBuffer {
             try AssetArrivalsFfi(
                 fetched: FfiConverterUInt32.read(from: &buf), 
                 onTheirWay: FfiConverterUInt32.read(from: &buf), 
-                missing: FfiConverterUInt32.read(from: &buf)
+                missing: FfiConverterUInt32.read(from: &buf), 
+                deferred: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -7032,6 +7038,7 @@ public struct FfiConverterTypeAssetArrivalsFfi: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.fetched, into: &buf)
         FfiConverterUInt32.write(value.onTheirWay, into: &buf)
         FfiConverterUInt32.write(value.missing, into: &buf)
+        FfiConverterUInt32.write(value.deferred, into: &buf)
     }
 }
 
@@ -15563,7 +15570,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_fetch_asset() != 59215) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_fetch_missing_assets() != 4080) {
+    if (uniffi_pinkha_checksum_method_pinkhaapi_fetch_missing_assets() != 23126) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_find_duplicates() != 54987) {

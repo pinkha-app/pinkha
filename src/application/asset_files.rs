@@ -54,6 +54,14 @@ fn collect(blocks: &[Block], found: &mut BlockFiles) {
     }
 }
 
+/// A video, by its extension: what a device brings only when its row is
+/// shown, never in the pass that brings everything else (#659).
+pub fn is_video_name(file: &str) -> bool {
+    const VIDEOS: [&str; 6] = ["mp4", "m4v", "mov", "webm", "mkv", "avi"];
+    file.rsplit_once('.')
+        .is_some_and(|(_, ext)| VIDEOS.iter().any(|v| ext.eq_ignore_ascii_case(v)))
+}
+
 /// The name a file a leaf names has in the device's folder of pictures. A
 /// bare name keeps itself. A path of the vault (`Folder/photo.png`, from
 /// Obsidian) cannot: the folder is flat, and two folders of the vault may
@@ -127,5 +135,14 @@ mod tests {
         assert!(a.starts_with("vault-") && a.ends_with("-photo.png"), "{a}");
         assert!(!a.contains('/'));
         assert_eq!(a, device_name("Trips/photo.png"), "stable");
+    }
+
+    #[test]
+    fn videos_are_told_by_their_extension() {
+        assert!(is_video_name("trip.MOV"));
+        assert!(is_video_name("Folder/clip.mp4"));
+        assert!(!is_video_name("rose.png"));
+        assert!(!is_video_name("notes.pdf"));
+        assert!(!is_video_name("mp4"));
     }
 }

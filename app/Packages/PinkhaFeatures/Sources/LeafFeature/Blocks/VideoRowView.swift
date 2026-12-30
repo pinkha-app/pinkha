@@ -13,6 +13,8 @@ struct VideoRowView: View {
     @State private var columnWidth: CGFloat = 0
     @State private var poster: VideoPoster?
     @State private var isMissing = false
+    @State private var missingState = MissingFileState.notFound
+    @State private var downloadRequested = false
     @State private var isPlaying = false
 
     /// Where the row starts, before the file has said its size.
@@ -44,6 +46,7 @@ struct VideoRowView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
         .task(id: LoadKey(file: file, width: columnWidth,
                           arrivals: VaultAssets.arrivals.generation)) { await load() }
+        .fetchesMissingFile(file, isMissing: isMissing, requested: downloadRequested, state: $missingState)
     }
 
     private var cover: some View {
@@ -90,14 +93,9 @@ struct VideoRowView: View {
 
     private var missing: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Group {
-                if VaultAssets.arrivals.waiting {
-                    Label("In iCloud, not downloaded yet", systemImage: "icloud.and.arrow.down")
-                } else {
-                    Label("Video not found on this device", systemImage: "video.slash")
-                }
-            }
-            .font(.pinkha(.body).weight(.semibold))
+            MissingFileLabel(state: missingState, notFound: "Video not found on this device",
+                             notFoundIcon: "video.slash") { downloadRequested = true }
+                .font(.pinkha(.body).weight(.semibold))
             Text(videoTitle(file: file)).font(.pinkha(.subheadline))
         }
         .foregroundStyle(.primary)

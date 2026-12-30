@@ -24,7 +24,7 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::application::asset_files::device_name;
+use crate::application::asset_files::{device_name, is_video_name};
 use crate::application::error::PinkhaError;
 use crate::application::migration::{AssetKind, AssetSource};
 use crate::infrastructure::vault::leaf_format::{ASSETS_DIR, is_asset_name};
@@ -70,6 +70,9 @@ pub struct AssetArrivals {
     pub on_their_way: u32,
     /// Not in the vault (yet).
     pub missing: u32,
+    /// Videos and files over the limit: left for their row to fetch when
+    /// it is shown, so that a device never downloads them unseen.
+    pub deferred: u32,
 }
 
 /// The device's two folders, flat: covers and icons in one, pictures, PDFs
@@ -187,11 +190,19 @@ impl Vault<'_> {
         Ok(report)
     }
 
-    fn fetch_missing_assets(&self, device: DeviceFolders) -> Result<AssetArrivals, PinkhaError> {
+    fn fetch_missing_assets(
+        &self,
+        device: DeviceFolders,
+        max_bytes: u64,
+    ) -> Result<AssetArrivals, PinkhaError> {
         let mut report = AssetArrivals::default();
         for (kind, file) in self.referenced_assets()? {
             let place = device.place(kind, &file);
             if place.try_exists()? {
+                continue;
+            }
+            if kind == AssetKind::Image && self.left_for_its_row(&file, max_bytes)? {
+                report.deferred += 1;
                 continue;
             }
             match self.fetch_asset(&file, &place)? {
@@ -201,6 +212,19 @@ impl Vault<'_> {
             }
         }
         Ok(report)
+    }
+
+    /// A video, or a file the vault says is over `max_bytes`. A size iCloud
+    /// does not know yet does not hold a picture back.
+    fn left_for_its_row(&self, file: &str, max_bytes: u64) -> Result<bool, PinkhaError> {
+        if is_video_name(file) {
+            return Ok(true);
+        }
+        let Some(path) = vault_path_of(file) else {
+            return Ok(false);
+        };
+        let size = self.fs.stat(&path)?.and_then(|stat| stat.size);
+        Ok(size.is_some_and(|size| size > max_bytes))
     }
 }
 
@@ -219,14 +243,16 @@ impl MarkdownVaultStore {
         self.with(|v| v.catch_up_assets(device))
     }
 
-    /// Copies to the device every file the library names that the device
-    /// lacks — from `_assets/`, or from its path in the vault — asking
-    /// iCloud for those it has not downloaded. Run it again while some are
-    /// on their way.
+    /// Copies to the device every cover and picture the library names that
+    /// the device lacks — from `_assets/`, or from its path in the vault —
+    /// asking iCloud for those it has not downloaded. Videos and files over
+    /// `max_bytes` are left for their row (`fetch_asset`). Run it again
+    /// while some are on their way.
     pub fn fetch_missing_assets(
         &self,
         device: DeviceFolders,
+        max_bytes: u64,
     ) -> Result<AssetArrivals, PinkhaError> {
-        self.with(|v| v.fetch_missing_assets(device))
+        self.with(|v| v.fetch_missing_assets(device, max_bytes))
     }
 }

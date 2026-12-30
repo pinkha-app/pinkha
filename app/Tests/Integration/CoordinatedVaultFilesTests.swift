@@ -505,12 +505,37 @@ struct CoordinatedVaultFilesTests {
 
         let mac = try vault.openApi(device: "mac")
         let macFolders = try vault.deviceFolders("mac")
-        let arrivals = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path)
+        let arrivals = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path,
+                                                  maxBytes: VaultAssets.largestBroughtUnseen)
         #expect(arrivals.fetched == 1)
         #expect(try Data(contentsOf: macFolders.images.appendingPathComponent("rose.png"))
                 == Data("png bytes of a rose".utf8))
-        let again = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path)
+        let again = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path,
+                                                  maxBytes: VaultAssets.largestBroughtUnseen)
         #expect(again.fetched == 0, "what is there is not fetched again")
+    }
+
+    @Test func aVideoWaitsForItsRowInsteadOfComingWithThePictures() async throws {
+        let vault = try VaultFixture()
+        defer { vault.cleanUp() }
+        let phone = try vault.openApi(device: "phone")
+        let phoneFolders = try vault.deviceFolders("phone")
+        let leafId = try phone.createLeaf(title: "Trip")
+        let source = phoneFolders.images.appendingPathComponent("trip.mov")
+        try Data("a video".utf8).write(to: source)
+        _ = try phone.addBlock(leafId: leafId, blockContentJson: #"{"Video":{"file":"trip.mov"}}"#)
+        #expect(try phone.shareAsset(name: "trip.mov", sourcePath: source.path) == .written)
+
+        let mac = try vault.openApi(device: "mac")
+        let macFolders = try vault.deviceFolders("mac")
+        let pass = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path,
+                                              maxBytes: VaultAssets.largestBroughtUnseen)
+        #expect(pass.deferred == 1 && pass.fetched == 0)
+        let video = macFolders.images.appendingPathComponent("trip.mov")
+        #expect(!FileManager.default.fileExists(atPath: video.path), "never downloaded unseen")
+        // Its row shown: fetched on its own.
+        #expect(try mac.fetchAsset(file: "trip.mov", destinationPath: video.path) == .fetched)
+        #expect(try Data(contentsOf: video) == Data("a video".utf8))
     }
 
     @Test func theCatchUpSharesWhatNoSaveShared() throws {

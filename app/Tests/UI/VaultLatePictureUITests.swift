@@ -20,7 +20,7 @@ final class VaultLatePictureUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the vault's leaf never appeared")
         row.tap()
 
-        let waiting = app.descendants(matching: .any)["image-waiting"]
+        let waiting = app.descendants(matching: .any)["file-waiting"]
         XCTAssertTrue(waiting.waitForExistence(timeout: 10),
                       "while iCloud downloads, the row says so instead of « not found »")
         keep("late-picture-waiting")

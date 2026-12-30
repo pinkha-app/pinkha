@@ -14,6 +14,8 @@ struct PDFRowView: View {
     @AppStorage(PDFPaper.key) private var isDimmed = true
     @State private var preview: PDFPreview?
     @State private var isMissing = false
+    @State private var missingState = MissingFileState.notFound
+    @State private var downloadRequested = false
     @State private var isReading = false
     @State private var columnWidth: CGFloat = 0
 
@@ -23,7 +25,10 @@ struct PDFRowView: View {
     private var height: CGFloat { pdf.height.map { CGFloat($0) } ?? Self.defaultHeight }
 
     var body: some View {
-        Button { isReading = preview != nil } label: {
+        Button {
+            if isMissing, missingState == .tapToDownload { downloadRequested = true }
+            isReading = preview != nil
+        } label: {
             VStack(alignment: .leading, spacing: 10) {
                 if let image = preview?.image {
                     Image(uiImage: image)
@@ -49,11 +54,16 @@ struct PDFRowView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
         .task(id: LoadKey(pdf: pdf, width: columnWidth, isDark: isDark,
                           arrivals: VaultAssets.arrivals.generation)) { await load() }
+        .fetchesMissingFile(pdf.file, isMissing: isMissing, requested: downloadRequested, state: $missingState)
         .fullScreenCover(isPresented: $isReading) { PDFReader(pdf: pdf) }
     }
 
     private var missingText: Text {
-        VaultAssets.arrivals.waiting ? Text("In iCloud, not downloaded yet") : Text("File not found")
+        switch missingState {
+        case .waiting: Text("In iCloud, not downloaded yet")
+        case .tapToDownload: Text("Download from iCloud")
+        case .notFound: Text("File not found")
+        }
     }
 
     private var caption: some View {
