@@ -975,7 +975,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titre de la base"
+            "value": "Titre du livre"
           }
         }
       }
@@ -13679,6 +13679,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Écrivez ici…"
+          }
+        }
+      }
+    },
+    "Compost is empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le compost est vide"
           }
         }
       }

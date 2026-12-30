@@ -11,6 +11,7 @@ import PinkhaCore
 public struct TrashView: View {
     public init() {}
     @Environment(PinkhaStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @State private var deletedDocs: [LeafMetaFfi] = []
     @State private var deletedBooks: [BookMetaFfi] = []
     @State private var deletedShelves: [ShelfMetaFfi] = []
@@ -43,6 +44,15 @@ public struct TrashView: View {
             .navigationBarTitleDisplayMode(.large)
             .environment(\.editMode, $editMode)
             .toolbar {
+                // The Mac has no swipe to put the sheet away. The system's
+                // cross, not a word: beside a large title "Fermer" is cut.
+                #if targetEnvironment(macCatalyst)
+                if editMode != .active {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .close) { dismiss() }
+                    }
+                }
+                #endif
                 if totalCount > 0 && editMode != .active {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Select") {
@@ -135,7 +145,7 @@ public struct TrashView: View {
 
     private var emptyState: some View {
         ContentUnavailableView(
-            "Trash is empty",
+            "Compost is empty",
             systemImage: "trash",
             description: Text("Deleted leaves, books and shelves will appear here.")
         )

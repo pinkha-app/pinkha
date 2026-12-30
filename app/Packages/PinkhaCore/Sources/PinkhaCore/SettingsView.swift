@@ -61,7 +61,7 @@ public struct SettingsView: View {
         .pinkhaSoftScrollEdges()
         // Injected explicitly: an iOS 26 sheet does not reliably pass on
         // the environment of the view that presents it.
-        .sheet(isPresented: $showingRendering) { renderingSheet?.environment(settings) }
+        .sheet(isPresented: $showingRendering) { renderingSheet?.environment(settings).pinkhaMacPageSheet() }
         // An import can be left by a swipe, past its own completion.
         .sheet(item: $tool, onDismiss: store.load) { tool in
             toolScreen?(tool).environment(settings)
