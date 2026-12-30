@@ -89,6 +89,14 @@ struct PinkhaCommands: Commands {
             allCases.filter { withRecents || $0 != .recents }
         }
 
+        /// The section `step` rows below `tab` in the sidebar (above when
+        /// negative), stopping at both ends like a list.
+        static func tab(_ step: Int, from tab: Composer.TabKind, withRecents: Bool) -> Composer.TabKind {
+            let sections = shown(withRecents: withRecents)
+            guard let index = sections.firstIndex(where: { $0.tab == tab }) else { return tab }
+            return sections[min(max(index + step, 0), sections.count - 1)].tab
+        }
+
         var tab: Composer.TabKind {
             switch self {
             case .library: .leaves
