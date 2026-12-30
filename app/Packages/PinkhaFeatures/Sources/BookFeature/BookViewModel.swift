@@ -871,10 +871,6 @@ public final class BookViewModel {
         }
     }
 
-    /// Adopts (or clears with `nil`) the Date column that drives every
-    /// row's publish date. The Rust use case backfills / resets all rows
-    /// and their backing leaves; reloading keeps the in-memory
-    /// entries in sync with the rewritten `published_at` values.
     func setHidesPropertiesInLeaves(_ hidden: Bool) {
         tryCatch(into: &errorMessage) {
             try api.setPropertiesHiddenInLeaves(bookId: bookId, hidden: hidden)
@@ -890,6 +886,10 @@ public final class BookViewModel {
         }
     }
 
+    /// Adopts (or clears with `nil`) the Date column that drives every
+    /// row's publish date. The Rust use case backfills / resets all rows
+    /// and their backing leaves; reloading keeps the in-memory
+    /// entries in sync with the rewritten `published_at` values.
     func setPublishedAtSource(propertyId: String?) {
         tryCatch(into: &errorMessage) {
             _ = try api.setPublishedAtSource(bookId: bookId, propertyId: propertyId)
