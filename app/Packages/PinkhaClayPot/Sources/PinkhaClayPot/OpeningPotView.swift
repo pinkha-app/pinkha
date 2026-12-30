@@ -35,7 +35,13 @@ public struct OpeningPotView: View {
     public var body: some View {
         ZStack {
             if let studio, stage == .dark || stage == .light {
-                OpeningRepresentable(studio: studio, whenItBegins: { stage = .light }, whenDarkAgain: whenDarkAgain)
+                OpeningRepresentable(studio: studio, whenItBegins: { stage = .light }, whenDarkAgain: {
+                    // Unlit, the pot still hides what is behind it: left there,
+                    // it stands out in black on the app that appears.
+                    stage = .darkAgain
+                    whenDarkAgain()
+                })
+                .transition(.identity)
             }
             still
                 .resizable()

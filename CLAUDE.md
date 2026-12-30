@@ -531,7 +531,10 @@ part chez les testeurs, la changer est une décision de l'auteur.
 rayon fait le tour du pot de gauche à droite (`PotOpening`, une fonction pure et
 symétrique), la lumière habituelle monte derrière lui et repart avant lui. L'app
 sort ensuite de ce noir ; ne pas la faire apparaître sur le pot éclairé, la fin
-paraît coupée. Le noir cache le temps de fabrication du pot ; pas prêt en 1,2 s,
+paraît coupée. Ce fondu vit dans `OpeningView`, pas dans `PinkhaApp` : une
+animation lancée depuis un `@State` de l'`App` n'atteint pas les vues de la
+fenêtre, et l'app apparaissait d'une image à l'autre. À vérifier au film, aucun
+test ne le voit. Le noir cache le temps de fabrication du pot ; pas prêt en 1,2 s,
 ou avec Réduire les animations, c'est une image fixe (`LaunchPot`, tirée par
 `render-clay-pot.sh still`) qui apparaît puis
 s'efface. L'écran est noir **aussi en mode
