@@ -125,6 +125,61 @@ final class LeafNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Indent"].waitForExistence(timeout: 3), "the rows lost their own swipe")
     }
 
+    private func swipeHome(_ app: XCUIApplication) {
+        swipe(app, from: 0.01, to: 0.85)
+        XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// The card's leaf is on screen, in the Library.
+    private func openCard(_ title: String, in app: XCUIApplication) {
+        app.tabBars.buttons["Recents"].firstMatch.tap()
+        let card = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND label == %@", title)).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 6))
+        Thread.sleep(forTimeInterval: 1)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 2.5)
+        keep("card-\(title)")
+        XCTAssertTrue(app.tabBars.buttons["Library"].firstMatch.isSelected)
+        XCTAssertTrue(self.title(title, app).isHittable, "the Library does not show \(title)")
+    }
+
+    func testALeafLeftByASwipeOpensAgain() {
+        let app = launch("--ui-test-nested-leaves")
+        open("Outer Leaf", in: app)
+        swipeHome(app)
+        open("Outer Leaf", in: app)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(title("Outer Leaf", app).isHittable, "it closed by itself")
+    }
+
+    func testACardOpensALeafLeftByASwipe() {
+        let app = launch("--ui-test-nested-leaves")
+        open("Outer Leaf", in: app)
+        swipeHome(app)
+        openCard("Outer Leaf", in: app)
+    }
+
+    func testACardOpensALeafOfAShelfLeftBySwipes() {
+        let app = launch("--ui-test-data", "--ui-test-shelf")
+        let shelf = app.staticTexts.byLabel("Seeded Shelf").firstMatch
+        XCTAssertTrue(shelf.waitForExistence(timeout: 20))
+        shelf.tap()
+        let leaf = app.staticTexts.byLabel("Shelved One").firstMatch
+        XCTAssertTrue(leaf.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        leaf.tap()
+        XCTAssertTrue(title("Shelved One", app).waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 1)
+        swipe(app, from: 0.01, to: 0.85)
+        XCTAssertTrue(app.buttons["New sub-shelf"].firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        swipe(app, from: 0.01, to: 0.85)
+        XCTAssertTrue(app.buttons["New sub-shelf"].firstMatch.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        openCard("Shelved One", in: app)
+    }
+
     /// Nothing else answers a left swipe on a locked page.
     func testALockedPageTurnsFromItsMiddle() {
         let app = launch("--ui-test-book")

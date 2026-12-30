@@ -90,6 +90,12 @@ struct ContentView: View {
             // that flag's default as NO, so the role alone is not enough.
             // This modifier is SwiftUI's spelling of setting it to YES.
             .tabViewSearchActivation(.searchTabSelection)
+            // Does nothing, and must stay. Without it, a page left by a back
+            // swipe stays in its stack's `path`: opened again it closes by
+            // itself, and a card of Recents lands on the home. Measured on
+            // iOS 27.3: a bottom accessory, or no Recents tab, changes
+            // nothing; an empty drag is enough. The cause is not known.
+            .simultaneousGesture(DragGesture(minimumDistance: 20, coordinateSpace: .global).onEnded { _ in })
             // Tab-bar hiding in reader mode is owned by `LeafView` (the
             // only context where reader mode is meaningful). Applying
             // it here AND there would double-toggle ; the leaf-level
