@@ -33,6 +33,8 @@ public final class BookViewModel {
 
     var titlePlain: String = ""
     var descriptionPlain: String = ""
+    /// The description as written, styles and all — what its editor shows.
+    var descriptionSpans: [InlineTextFfi] = []
     var cover: String?
     var icon: String?
     /// Read-only flag — propagated from the persisted `Book.locked`.
@@ -165,6 +167,7 @@ public final class BookViewModel {
     private func applyDB(_ db: BookFfi) {
         titlePlain       = db.title.map(\.content).joined()
         descriptionPlain = db.description.map(\.content).joined()
+        descriptionSpans = db.description
         cover            = db.cover
         icon             = db.icon
         locked           = db.locked
@@ -364,13 +367,17 @@ public final class BookViewModel {
         titlePlain = trimmed
     }
 
-    func saveDescription(_ plain: String) {
+    /// Saves the description as its editor holds it: the runs go to Rust
+    /// as they are, so a colour or a literal `*` survive.
+    func saveDescription(_ spans: [InlineTextFfi]) {
         guard !locked else { return }
         let result: ()? = tryCatch(into: &errorMessage) {
-            try api.updateBookDescription(id: bookId, description: plain)
+            let json = String(decoding: try JSONEncoder().encode(spans), as: UTF8.self)
+            try api.updateBookDescriptionJson(id: bookId, descriptionJson: json)
         }
         guard result != nil else { return }
-        descriptionPlain = plain
+        descriptionSpans = spans.filter { !$0.content.isEmpty }
+        descriptionPlain = descriptionSpans.map(\.content).joined()
     }
 
     func saveCover(_ identifier: String?) {
