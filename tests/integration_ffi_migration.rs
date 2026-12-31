@@ -9,7 +9,11 @@ use std::sync::Arc;
 
 use pinkha::ffi::LocalVaultFiles;
 use pinkha::infrastructure::vault::store::{StdFileSystem, VaultFileSystem};
-use pinkha::{MigrationDestinationFfi, MigrationSourcesFfi, PinkhaApi};
+use pinkha::{
+    MigrationDestinationFfi, MigrationSourcesFfi, PinkhaApi, VaultFiles, VaultIoError, VaultRead,
+    VaultStat, VaultWalkEntry,
+};
+use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 use vault_support::migration_library::{self, COVER, IMAGE, SyntheticLibrary};
 
@@ -288,4 +292,57 @@ fn a_vault_api_refuses_to_migrate() {
         None,
     );
     assert!(refused.is_err());
+}
+
+/// An iPhone's file listing: names come back decomposed (NFD).
+#[derive(Debug)]
+struct Decomposing(Arc<LocalVaultFiles<StdFileSystem>>);
+
+fn decomposed(mut entries: Vec<VaultWalkEntry>) -> Vec<VaultWalkEntry> {
+    for entry in &mut entries {
+        entry.path = entry.path.nfd().collect();
+    }
+    entries
+}
+
+#[rustfmt::skip]
+impl VaultFiles for Decomposing {
+    fn read(&self, p: String) -> Result<Vec<u8>, VaultIoError> { self.0.read(p) }
+    fn read_many(&self, p: Vec<String>) -> Result<Vec<VaultRead>, VaultIoError> { self.0.read_many(p) }
+    fn write_atomic(&self, p: String, c: Vec<u8>, f: Option<String>) -> Result<(), VaultIoError> { self.0.write_atomic(p, c, f) }
+    fn copy_in(&self, s: String, p: String) -> Result<(), VaultIoError> { self.0.copy_in(s, p) }
+    fn copy_out(&self, p: String, d: String) -> Result<(), VaultIoError> { self.0.copy_out(p, d) }
+    fn create_dir_all(&self, p: String) -> Result<(), VaultIoError> { self.0.create_dir_all(p) }
+    fn list(&self, d: String) -> Result<Vec<VaultWalkEntry>, VaultIoError> { self.0.list(d).map(decomposed) }
+    fn walk(&self, d: String) -> Result<Vec<VaultWalkEntry>, VaultIoError> { self.0.walk(d).map(decomposed) }
+    fn stat(&self, p: String) -> Result<Option<VaultStat>, VaultIoError> { self.0.stat(p) }
+    fn rename(&self, a: String, b: String) -> Result<(), VaultIoError> { self.0.rename(a, b) }
+    fn move_to_trash(&self, p: String) -> Result<Option<String>, VaultIoError> { self.0.move_to_trash(p) }
+    fn remove_empty_dir(&self, p: String) -> Result<(), VaultIoError> { self.0.remove_empty_dir(p) }
+}
+
+/// Found on a real iPhone (2026-12-31): 93 names « did not read back
+/// identical », all accented — file, folder and `.base` names came back
+/// decomposed and became titles as they were.
+#[test]
+fn accented_names_listed_decomposed_migrate_clean() {
+    let run = Run::new();
+    run.api.create_leaf("Genèse élevée".into()).expect("leaf");
+    run.api.create_shelf("Étagère".into(), None).expect("shelf");
+    let book = run.api.create_book("Été".into()).expect("book");
+    run.api
+        .create_leaf_in_book(book, "Première année".into(), "{}".into())
+        .expect("row");
+
+    let report = run
+        .api
+        .migrate_library_to_vault(
+            Arc::new(Decomposing(run.host.clone())),
+            run.dir("index.sqlite"),
+            run.dir("Caches"),
+            run.sources(),
+            None,
+        )
+        .expect("migration");
+    assert!(report.clean, "{}", report.text);
 }
