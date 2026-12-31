@@ -16,11 +16,15 @@ public final class RecentsModel {
 
     @ObservationIgnored public private(set) var api: PinkhaApi?
 
+    /// Told the leaves that have no card left after a change made here. A
+    /// callback and not a value: closing the same leaf twice is two events.
+    @ObservationIgnored public var onLeavesClosed: ((Set<String>) -> Void)?
+
     public init() {}
 
     /// The main group as it is before a library answers.
     private static let empty = RecentGroupFfi(
-        id: "", name: "", isMain: true, cards: [], activeCardId: nil)
+        id: "", name: "", isMain: true, cards: [], activeCardId: nil, order: .lastOpened)
 
     public var current: RecentGroupFfi {
         groups.first { $0.id == currentGroupId } ?? groups.first ?? Self.empty
@@ -57,12 +61,33 @@ public final class RecentsModel {
         if currentGroupId != read.currentGroupId { currentGroupId = read.currentGroupId }
     }
 
+    public func holds(leaf id: String) -> Bool {
+        groups.contains { $0.cards.contains { $0.leaf.id == id } }
+    }
+
     // MARK: - Changes
+
+    private func showChanged(_ after: RecentsFfi) {
+        let before = Set(allCards.map(\.leaf.id))
+        show(after)
+        let closed = before.subtracting(allCards.map(\.leaf.id))
+        if !closed.isEmpty { onLeavesClosed?(closed) }
+    }
+
+    /// Closes the cards whose time has come. `reading`, the leaf on screen,
+    /// keeps its own.
+    public func expire(_ rule: RecentsExpiryFfi, reading: String?) {
+        guard let api, !allCards.isEmpty,
+              // Not an alert: nobody asked for anything just now.
+              let after = try? api.expireRecents(expiry: rule, readingLeafId: reading)
+        else { return }
+        showChanged(after)
+    }
 
     public func apply(_ change: RecentChangeFfi) {
         guard let api else { return }
         if let after = tryCatch(into: &errorMessage, { try api.changeRecents(change: change) }) {
-            show(after)
+            showChanged(after)
         }
     }
 

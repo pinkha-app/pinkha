@@ -137,7 +137,7 @@ extension BlockCallbacks {
         copy.themeForegroundColor = themeForegroundColor
         copy.keyboardAppearance = keyboardAppearance
         copy.effectiveTextDirection = effectiveTextDirection
-        copy.resolveChildLeaf = resolveChildLeaf
+        copy.resolveLinkedLeaf = resolveLinkedLeaf
         copy.loadSection = loadSection
         return copy
     }

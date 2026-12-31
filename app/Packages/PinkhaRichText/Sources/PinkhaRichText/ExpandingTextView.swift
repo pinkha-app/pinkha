@@ -80,7 +80,21 @@ public final class ExpandingTextView: UITextView {
         set { super.accessibilityValue = newValue }
     }
 
+    /// Offered the pasteboard before any text in it; `true` when it was taken.
+    var onPasteBlocks: ((UIPasteboard) -> Bool)?
+    /// Whether `onPasteBlocks` means something here.
+    var takesBlocks: () -> Bool = { false }
+
+    /// UIKit offers Paste for text alone.
+    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), isEditable, takesBlocks(), BlocksPasteboard.holdsBlocksOrFile() {
+            return true
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
     public override func paste(_ sender: Any?) {
+        if onPasteBlocks?(.general) == true { return }
         if let data = UIPasteboard.general.data(forPasteboardType: RunsPasteboard.type),
            let runs = try? JSONDecoder().decode([InlineTextFfi].self, from: data),
            onPasteRuns?(runs) == true { return }

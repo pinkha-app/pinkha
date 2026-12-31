@@ -60,6 +60,15 @@ pub struct Inventory {
     pub rows_in_compost: Vec<Leaf>,
 }
 
+pub(super) fn asset_path(name: &str) -> Result<String, PinkhaError> {
+    if name.is_empty() || name.contains('/') || name.starts_with('.') {
+        return Err(PinkhaError::InvalidOperation(
+            "an asset is a bare file name".to_string(),
+        ));
+    }
+    Ok(paths::join(ASSETS_DIR, name))
+}
+
 impl Vault<'_> {
     /// The folder a leaf goes in: the book it is a row of, its parent's
     /// sub-pages, its shelf, or the root — each only when live.
@@ -241,12 +250,7 @@ impl Vault<'_> {
     }
 
     fn import_asset(&self, name: &str, bytes: &[u8]) -> Result<AssetWrite, PinkhaError> {
-        if name.is_empty() || name.contains('/') || name.starts_with('.') {
-            return Err(PinkhaError::InvalidOperation(
-                "an asset is a bare file name".to_string(),
-            ));
-        }
-        let path = paths::join(ASSETS_DIR, name);
+        let path = asset_path(name)?;
         if self.fs.kind(&path)?.is_some() {
             let there = self.fs.read_bytes(&path)?;
             return Ok(if Fingerprint::of(&there) == Fingerprint::of(bytes) {
@@ -416,16 +420,8 @@ impl MarkdownVaultStore {
     /// vault. `None` when there is nothing there — or the name tries to
     /// leave the vault (`..`, an absolute path).
     pub fn picture_bytes(&self, file: &str) -> Result<Option<Vec<u8>>, PinkhaError> {
-        let escapes = file.starts_with('/')
-            || file.contains('\\')
-            || file.split('/').any(|part| part.is_empty() || part == "..");
-        if file.is_empty() || escapes {
+        let Some(path) = super::assets::vault_path_of(file) else {
             return Ok(None);
-        }
-        let path = if file.contains('/') {
-            file.to_string()
-        } else {
-            paths::join(ASSETS_DIR, file)
         };
         self.with(|v| match v.fs.read_bytes(&path) {
             Ok(bytes) => Ok(Some(bytes)),

@@ -15,7 +15,7 @@ final class LeafKeyboardDismissUITests: XCTestCase {
         return app
     }
 
-    private func editButton(_ app: XCUIApplication) -> XCUIElement { app.buttons["Add block"] }
+    private func editButton(_ app: XCUIApplication) -> XCUIElement { app.buttons["leaf-arrow.uturn.backward"] }
     private func hideButton(_ app: XCUIApplication) -> XCUIElement { app.buttons["Hide Keyboard"] }
 
     private func open(_ title: String, in app: XCUIApplication) {

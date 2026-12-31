@@ -272,4 +272,32 @@ struct BookViewModelTests {
         vm.updateCell(entryId: vm.entries[0].id, propertyId: vm.properties[0].id, value: .text("ok"))
         #expect(vm.errorMessage == nil)
     }
+
+    // ── Description draft (#650) ─────────────────────────────────────────
+
+    private func reopened(_ url: URL, _ vm: BookViewModel) throws -> BookViewModel {
+        let again = BookViewModel(bookId: vm.bookId, api: try PinkhaApi(dbPath: url.path))
+        again.load()
+        return again
+    }
+
+    @Test func aTypedDescriptionDraftIsSavedWhenCommitted() throws {
+        let (vm, url) = try makeVM(); defer { cleanup(url) }
+        vm.load()
+        let draft = [InlineTextFfi(content: "Read ", styles: []),
+                     InlineTextFfi(content: "slowly", styles: [.bold])]
+        vm.commitDescriptionDraft(draft)
+        #expect(vm.errorMessage == nil)
+        #expect(try reopened(url, vm).descriptionSpans == draft)
+    }
+
+    @Test func aLockedBookKeepsItsDescriptionWhenADraftIsCommitted() throws {
+        let (vm, url) = try makeVM(); defer { cleanup(url) }
+        vm.load()
+        vm.commitDescriptionDraft([InlineTextFfi(content: "Before", styles: [])])
+        vm.toggleLock()
+        vm.commitDescriptionDraft([InlineTextFfi(content: "After", styles: [])])
+        #expect(vm.errorMessage == nil)
+        #expect(try reopened(url, vm).descriptionPlain == "Before")
+    }
 }

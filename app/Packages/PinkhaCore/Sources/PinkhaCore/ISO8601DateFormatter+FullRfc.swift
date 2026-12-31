@@ -27,15 +27,45 @@ public extension ISO8601DateFormatter {
 ///
 /// Returns `nil` only when the string genuinely doesn't match any
 /// known shape — empty strings and pure garbage included.
+///
+/// Remembers its answers: a list draws the same dates again at every pass,
+/// and a formatter takes about 0.1 ms a date, thousands of times over.
 public func parsePinkhaDate(_ iso: String) -> Date? {
     guard !iso.isEmpty else { return nil }
-    if let date = ISO8601DateFormatter.fullRfc.date(from: iso) { return date }
-    let withoutMs = ISO8601DateFormatter()
-    withoutMs.formatOptions = [.withInternetDateTime]
-    if let date = withoutMs.date(from: iso) { return date }
-    let bare = DateFormatter()
-    bare.locale = Locale(identifier: "en_US_POSIX")
-    bare.timeZone = TimeZone(secondsFromGMT: 0)
-    bare.dateFormat = "yyyy-MM-dd"
-    return bare.date(from: iso)
+    let key = iso as NSString
+    if let known = PinkhaDates.parsed.object(forKey: key) { return known.date }
+    let date = ISO8601DateFormatter.fullRfc.date(from: iso)
+        ?? PinkhaDates.withoutFraction.date(from: iso)
+        ?? PinkhaDates.dayOnly.date(from: iso)
+    PinkhaDates.parsed.setObject(ParsedDate(date), forKey: key)
+    return date
+}
+
+private final class ParsedDate {
+    let date: Date?
+    init(_ date: Date?) { self.date = date }
+}
+
+/// The formatters and the cache are safe to share between threads
+/// (Foundation's documentation of each), and never change once made.
+private enum PinkhaDates {
+    nonisolated(unsafe) static let parsed: NSCache<NSString, ParsedDate> = {
+        let cache = NSCache<NSString, ParsedDate>()
+        cache.countLimit = 20_000
+        return cache
+    }()
+
+    nonisolated(unsafe) static let withoutFraction: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    static let dayOnly: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 }

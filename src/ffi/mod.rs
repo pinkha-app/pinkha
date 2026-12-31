@@ -7,6 +7,7 @@
 //! - [`books`] — books, entries, properties, views, queries
 //! - [`book_chain`] — a book's next and previous book, and crossing to them
 //! - [`books_order`] — the Books tab's sort and manual order
+//! - [`leaf_properties`] — what a leaf shows of its row under its title
 //! - [`leaf_binding`] — which book holds a leaf, moving it to another
 //! - [`recents`] — the Recents tab: open leaves as cards, in groups
 //! - [`shelves`] — shelves and leaf placement
@@ -18,6 +19,7 @@
 //!   Keychain behind foreign traits)
 //! - [`vault_backup`] — a vault's snapshots, restore and launch census
 
+mod assets;
 mod block_selection;
 mod book_chain;
 mod books;
@@ -26,9 +28,11 @@ mod demo;
 mod error;
 mod extractors;
 mod leaf_binding;
+mod leaf_properties;
 mod leaves;
 mod library;
 mod migration;
+mod mirror;
 mod places;
 mod publish;
 mod recents;
@@ -42,18 +46,27 @@ mod vault_backup;
 pub mod vault_files;
 mod verses;
 
-pub use block_selection::{BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi};
+pub use assets::{
+    AssetArrivalsFfi, AssetCatchUpFfi, AssetFetchFfi, AssetShareFfi, asset_device_name,
+};
+pub use block_selection::{
+    BlockKindFfi, BlockSelectionActionFfi, BlockSelectionOutcomeFfi, CopiedBlocksFfi,
+};
 pub use book_chain::{BookLinkEffectFfi, BookNeighboursFfi, LinkedBooksFfi};
 pub use books_order::{BookSortKeyFfi, LibraryOrderItemFfi};
 pub use error::PinkhaError;
 pub use leaf_binding::{LeafBindingPreviewFfi, LeftBehindCellFfi};
+pub use leaf_properties::{LeafPropertiesFfi, LeafPropertyFfi, LeafRowFfi, ShownInLeafFfi};
 pub use library::tags_in_text;
 pub use migration::{
     MigrationAssetsFfi, MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi,
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
 };
-pub use places::{fresh_pdf_name, leaf_link, link_to_heading, pdf_title};
+pub use mirror::MirrorFfi;
+pub use places::{
+    fresh_pdf_name, fresh_video_name, leaf_link, link_to_heading, pdf_title, video_title,
+};
 pub use publish::{
     AppAttestProvider, AttestError, CleanImage, DiagramDrawer, DiagramPictureFfi, ImageCleanError,
     KeychainError, PagePreviewFfi, PreviewAssetFfi, PublicationFfi, PublishError, PublishErrorCode,
@@ -62,7 +75,7 @@ pub use publish::{
 };
 pub use recents::{
     BlockPlaceFfi, ReadingPlaceFfi, RecentCardFfi, RecentChangeFfi, RecentGroupFfi, RecentOrderFfi,
-    RecentPageFfi, RecentReadingFfi, RecentsFfi, ResolvedPlaceFfi,
+    RecentPageFfi, RecentReadingFfi, RecentsExpiryFfi, RecentsFfi, ResolvedPlaceFfi,
 };
 pub use tables::{
     ColumnAlignmentFfi, TableEditFfi, callout_shown_as, content_markdown, edit_table,
@@ -70,10 +83,11 @@ pub use tables::{
 };
 pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,
-    DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi, ImportResultFfi,
-    LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi, LibraryCensusFfi,
-    LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi, RestoreOutcomeFfi,
-    ShelfMetaFfi, SuperSearchResultsFfi, TagFfi, TagRangeFfi,
+    ColumnSummaryFfi, DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi,
+    ImportResultFfi, LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi,
+    LibraryCensusFfi, LibrarySnapshotFfi, NotionColorsFfi, NotionDatabaseSummaryFfi,
+    NotionPageSummaryFfi, OptionCountFfi, RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi,
+    TagFfi, TagRangeFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

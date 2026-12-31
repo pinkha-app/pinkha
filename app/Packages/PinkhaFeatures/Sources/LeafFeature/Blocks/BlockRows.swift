@@ -86,6 +86,10 @@ public struct BlockCallbacks {
     public var onToggleFold: (() -> Void)? = nil
     /// A paste in the block. `true` when it became blocks of its own.
     public var onPasteText: ((String) -> Bool)? = nil
+    /// The same, before its text: blocks of Pinkha, a picture, a PDF.
+    public var onPasteBlocks: ((UIPasteboard) -> Bool)? = nil
+    /// Puts the block, and what is nested in it, on the pasteboard.
+    public var onCopy: (() -> Void)? = nil
     /// The block last written in: a table shows its tools there only.
     public var isActive = false
     /// For a row that keeps receiving touches on a locked leaf.
@@ -158,11 +162,8 @@ public struct BlockCallbacks {
     public var onLinkToHeading: (() -> Void)? = nil
     /// What the place a link names holds, to show it.
     var loadSection: ((String) -> LeafSection)? = nil
-    /// Resolves a child-page block to a display title + optional icon. Used
-    /// by `ChildLeafRowView` to surface the embedded page's name without
-    /// loading the entire child leaf. Returns `nil` for a deleted or
-    /// missing child leaf.
-    public var resolveChildLeaf: ((String) -> (title: String, icon: String?)?)? = nil
+    /// The leaf a block leads to; `nil` once it is gone.
+    var resolveLinkedLeaf: ((String) -> LinkedLeaf?)? = nil
 }
 
 // ── Shared text editor for all blocks ────────────────────────────────────────
@@ -209,6 +210,7 @@ public struct BlockTextEditor: View {
             isCode: isCode,
             isProse: isCode && !block.content.isCode,
             onPasteText: convertible ? cb.onPasteText : nil,
+            onPasteBlocks: convertible && !isCode ? cb.onPasteBlocks : nil,
             onOpenFootnote: cb.onOpenFootnote,
             onTypeFootnoteMark: isCode ? nil : cb.onTypeFootnoteMark,
             onEditFormula: isCode ? nil : cb.onEditFormula,
@@ -284,7 +286,7 @@ func blockContent(for type: NewBlockType,
     case .divider:  return .divider
     // `applySlashCommand` never comes here with these two: an image needs a
     // file. Keep the text if it is ever reached.
-    case .image, .pdf: return .text(spans)
+    case .leaf, .image, .pdf, .video: return .text(spans)
     // Same: a verse needs a passage, chosen in its own sheet.
     case .verse:    return .text(spans)
     }
@@ -421,7 +423,7 @@ public struct BlockRowView: View {
                 FootnoteRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                                 label: label, cb: cb)
             case .leaf(let id):
-                ChildLeafRowView(childLeafId: id, cb: cb)
+                LinkedLeafRowView(leafId: id, cb: cb)
             case .embed(let url):
                 EmbedRowView(url: url, cb: cb)
             case .image(let file, _, let width):
@@ -429,6 +431,8 @@ public struct BlockRowView: View {
                              file: file, width: width, cb: cb)
             case .pdf(let pdf):
                 PDFRowView(pdf: pdf)
+            case .video(let file, let width):
+                VideoRowView(file: file, width: width)
             case .verse(let reference, let passage):
                 VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses)
             case .raw(let markdown):
@@ -488,6 +492,15 @@ public struct BlockRowView: View {
                     Text("Duplicate")
                 } icon: {
                     Image(uiImage: Self.neutralIcon("plus.square.on.square"))
+                }
+            }
+        }
+        if let onCopy = cb.onCopy {
+            Button(action: onCopy) {
+                Label {
+                    Text("Copy")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("doc.on.doc"))
                 }
             }
         }
@@ -649,23 +662,30 @@ public struct BlockRowView: View {
         }
     }
 
-    /// The entries only an image or a verse has, above the common ones.
-    @ViewBuilder
-    private var kindMenu: some View {
-        if case .image(let file, _, let width) = block.content, let onConvert = cb.onConvertContent {
-            Section("Image size") {
-                ForEach(ImageWidthFfi.steps, id: \.self) { step in
-                    Button {
-                        onConvert(.image(file: file, caption: block.spans, width: step))
-                    } label: {
-                        Label {
-                            Text(step.label)
-                        } icon: {
-                            Image(uiImage: Self.neutralIcon(step == width ? "checkmark" : step.systemImage))
-                        }
+    private func sizeSection(_ width: ImageWidthFfi, choose: @escaping (ImageWidthFfi) -> Void) -> some View {
+        Section("Image size") {
+            ForEach(ImageWidthFfi.steps, id: \.self) { step in
+                MenuChoice(isSelected: step == width) {
+                    choose(step)
+                } label: {
+                    Label {
+                        Text(step.label)
+                    } icon: {
+                        Image(uiImage: Self.neutralIcon(step == width && !Platform.isMac ? "checkmark" : step.systemImage))
                     }
                 }
             }
+        }
+    }
+
+    /// The entries only an image or a verse has, above the common ones.
+    @ViewBuilder
+    private var kindMenu: some View {
+        if case .video(let file, let width) = block.content, let onConvert = cb.onConvertContent {
+            sizeSection(width) { onConvert(.video(file: file, width: $0)) }
+        }
+        if case .image(let file, _, let width) = block.content, let onConvert = cb.onConvertContent {
+            sizeSection(width) { onConvert(.image(file: file, caption: block.spans, width: $0)) }
             if block.spans.isEmpty {
                 Button {
                     autoFocusId = block.id
@@ -694,11 +714,11 @@ public struct BlockRowView: View {
         if block.content.isTodo, let onSet = cb.onSetTaskState {
             Section("Task") {
                 ForEach(TaskState.allCases, id: \.self) { state in
-                    Button { onSet(state.rawValue) } label: {
+                    MenuChoice(isSelected: state.rawValue == block.taskState) { onSet(state.rawValue) } label: {
                         Label {
                             Text(state.label)
                         } icon: {
-                            Image(uiImage: Self.neutralIcon(state.rawValue == block.taskState ? "checkmark" : state.symbol))
+                            Image(uiImage: Self.neutralIcon(state.rawValue == block.taskState && !Platform.isMac ? "checkmark" : state.symbol))
                         }
                     }
                 }
@@ -853,7 +873,7 @@ private struct TextRowView: View {
     public var body: some View {
         let size = UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale
         BlockTextEditor(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
-                       placeholder: String(localized: "Text…"),
+                       placeholder: String(localized: "Write here…"),
                        baseFont: typography.resolvedFont(theme: theme, size: size),
                        extraAttrs: typography.attributedAttributes(baseFontSize: size).nilIfEmpty,
                        cb: cb)
@@ -1005,65 +1025,5 @@ private struct NumberedListItemRowView: View {
                 cb: cb)
         }
         .padding(.vertical, 2)
-    }
-}
-
-// ── Child page row ────────────────────────────────────────────────────────────
-
-/// Inline reference to a child pinkha leaf — mirrors Notion's child_page
-/// block. Tapping the row pushes the child leaf onto the surrounding
-/// `NavigationStack` via the parent's `onOpenInternalLeaf` callback.
-public struct ChildLeafRowView: View {
-    public let childLeafId: String
-    public let cb: BlockCallbacks
-
-    @State private var resolved: (title: String, icon: String?)? = nil
-
-    public var body: some View {
-        HStack(spacing: 12) {
-            // Icon slot sized like the home-view row to anchor the eye —
-            // emoji when the child has one, generic doc glyph otherwise.
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(.secondary.opacity(0.10))
-                    .frame(width: 30, height: 30)
-                if let icon = resolved?.icon, !icon.isEmpty {
-                    IconView(icon: icon, textStyle: .title3)
-                } else {
-                    Image(systemName: "doc.text")
-                        .font(.pinkha(.callout).weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Group {
-                if let r = resolved, !r.title.isEmpty { Text(r.title) }
-                else { Text("Untitled") }
-            }
-                .font(.pinkha(.body).weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.pinkha(.footnote).weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        // Card surface — same quaternary-fill recipe as the inset-grouped
-        // rows in the home view. Replaces the previous underlined-link
-        // look with a self-contained block the eye reads as a target.
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.quaternary.opacity(0.5))
-        )
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
-        // High-priority gesture wins over any inherited .disabled or
-        // gesture recogniser higher up the view tree (the locked doc's
-        // .disabled wrapper, the row's selection tap, etc.) — page-
-        // reference blocks are pure navigation targets and should fire
-        // their tap regardless of editing state.
-        .highPriorityGesture(TapGesture().onEnded { cb.onOpenInternalLeaf?(childLeafId) })
-        .onAppear { resolved = cb.resolveChildLeaf?(childLeafId) }
     }
 }

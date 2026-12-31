@@ -37,10 +37,11 @@ struct TagLeavesSheet: View {
                 }
                 .buttonStyle(.plain)
             }
+            .tint(.primary)
             .navigationTitle(Text(verbatim: "#\(tag)"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.tint(.primary).macGlassButton() }
             }
         }
         .tint(.primary)

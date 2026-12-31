@@ -10,20 +10,26 @@ public enum LeafSharing {
     /// `com.gloiiire.pinkha.leaf` so the system routes it to Pinkha.
     public static let fileExtension = "pinkha"
 
+    public struct Bundle: Sendable {
+        public let file: URL
+        /// The names of the videos too big for the file.
+        public let leftOut: [String]
+    }
+
     /// Writes `<title>.pinkha` in a fresh temporary folder and returns it.
     /// The caller deletes the folder once the share sheet is done.
-    public static func makeBundle(api: PinkhaApi, leafId: String, title: String) throws -> URL {
+    public static func makeBundle(api: PinkhaApi, leafId: String, title: String) throws -> Bundle {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("Share-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(fileName(for: title)).appendingPathExtension(fileExtension)
-        try api.exportLeafBundle(
+        let leftOut = try api.exportLeafBundle(
             leafId: leafId,
             destPath: file.path,
             coversDir: try CoverImageStorage.directory().path,
             imagesDir: try ImageStorage.directory().path
         )
-        return file
+        return Bundle(file: file, leftOut: leftOut)
     }
 
     /// Imports a received `.pinkha` file as a fresh copy and returns the id

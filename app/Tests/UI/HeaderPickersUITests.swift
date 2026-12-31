@@ -66,6 +66,25 @@ final class HeaderPickersUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add icon"].firstMatch.waitForExistence(timeout: 5))
     }
 
+    func testTheClayPotIsAnIcon() { pickOwnIcon("pot") }
+
+    func testTheBibleIsAnIcon() { pickOwnIcon("bible") }
+
+    private func pickOwnIcon(_ name: String) {
+        let app = openLeaf("Long Leaf")
+        tap("Add icon", in: app)
+        XCTAssertTrue(app.buttons["icon-cell-sf:pinkha.\(name)"].firstMatch.waitForExistence(timeout: 8))
+        keep("\(name)-in-picker", app)
+        tap("icon-cell-sf:pinkha.\(name)", in: app)
+        let icon = app.descendants(matching: .any)["leaf-icon"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        XCTAssertEqual(icon.value as? String, "sf:pinkha.\(name)")
+        keep("\(name)-on-leaf", app)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts.byLabel("Long Leaf").waitForExistence(timeout: 8))
+        keep("\(name)-in-library", app)
+    }
+
     func testABookPicksItsCoverAndIconTheSameWay() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-data", "--ui-test-book", "--ui-test-cover-menu"]
@@ -83,5 +102,34 @@ final class HeaderPickersUITests: XCTestCase {
         tap("Recent cover 1", in: app)
         XCTAssertTrue(app.buttons["Change cover"].firstMatch.waitForExistence(timeout: 5))
         keep("book-header", app)
+    }
+
+    /// Creating a leaf offers the same recents as dressing one.
+    @MainActor func testANewLeafTakesARecentCoverAndARecentIcon() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-cover-menu"]
+        app.launch()
+        app.startNewLeaf()
+        let name = app.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Dressed")
+        app.swipeUp()
+        let cover = app.buttons["Recent cover 1"].firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !cover.isHittable { app.scrollViews.firstMatch.swipeLeft() }
+        keep("creation-covers", app)
+        cover.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Icon'")).firstMatch.tap()
+        tap("icon-recent-sf:book.closed.fill", in: app)
+        keep("creation-dressed", app)
+        tap("Create", in: app)
+        let made = app.staticTexts.byLabel("Dressed")
+        if !app.descendants(matching: .any)["leaf-icon"].waitForExistence(timeout: 5) { made.firstMatch.tap() }
+        let icon = app.descendants(matching: .any)["leaf-icon"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        XCTAssertEqual(icon.value as? String, "sf:book.closed.fill")
+        XCTAssertTrue(app.descendants(matching: .any)["leaf-cover-ui-test-mist.jpg"].firstMatch
+            .waitForExistence(timeout: 5))
+        keep("creation-done", app)
     }
 }

@@ -724,6 +724,75 @@ fn column_aggregate_invalid_json_fails() {
 }
 
 #[test]
+fn column_summary_counts_rows_and_adds_up_numbers() {
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    let prop_id = Uuid::new_v4().to_string();
+    let prop_json = json!({"id": prop_id, "name": "Pages", "type_": "Number"}).to_string();
+    a.add_property(db.clone(), prop_json).unwrap();
+    for pages in [120.0, 80.0] {
+        a.add_entry(
+            db.clone(),
+            json!({ prop_id.clone(): {"Number": pages} }).to_string(),
+        )
+        .unwrap();
+    }
+    a.add_entry(db.clone(), json!({}).to_string()).unwrap();
+
+    let summary = a.column_summary(db, prop_id).unwrap();
+    assert_eq!(summary.rows, 3);
+    assert_eq!(summary.filled, Some(2));
+    assert_eq!(summary.sum, Some(200.0));
+    assert_eq!(summary.average, Some(100.0));
+    assert_eq!(summary.minimum, Some(80.0));
+    assert_eq!(summary.maximum, Some(120.0));
+    assert!(summary.earliest.is_none());
+    assert!(summary.options.is_empty());
+}
+
+#[test]
+fn column_summary_counts_each_option() {
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    let prop_id = Uuid::new_v4().to_string();
+    let prop_json = json!({
+        "id": prop_id,
+        "name": "Status",
+        "type_": {"Selection": ["Todo", "Done"]}
+    })
+    .to_string();
+    a.add_property(db.clone(), prop_json).unwrap();
+    for status in ["Done", "Done", "Todo"] {
+        a.add_entry(
+            db.clone(),
+            json!({ prop_id.clone(): {"Selection": status} }).to_string(),
+        )
+        .unwrap();
+    }
+
+    let summary = a.column_summary(db, prop_id).unwrap();
+    let counts: Vec<(String, u32)> = summary
+        .options
+        .into_iter()
+        .map(|o| (o.name, o.count))
+        .collect();
+    assert_eq!(
+        counts,
+        vec![("Todo".to_string(), 1), ("Done".to_string(), 2)]
+    );
+}
+
+#[test]
+fn column_summary_of_an_unknown_column_is_not_found() {
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    let err = a
+        .column_summary(db, Uuid::new_v4().to_string())
+        .unwrap_err();
+    assert!(matches!(err, PinkhaError::NotFound { .. }));
+}
+
+#[test]
 fn search_book_entries() {
     let a = api();
     let db = a.create_book("DB".to_string()).unwrap();
@@ -1897,6 +1966,52 @@ fn delete_cascade_unknown_book_fails() {
 }
 
 // ── Locked book guards ───────────────────────────────────────────────────
+
+#[test]
+fn a_book_description_keeps_its_styles() {
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    let runs = json!([
+        {"content": "Read ", "styles": []},
+        {"content": "slowly", "styles": ["Bold", {"Color": "red"}]},
+        {"content": " — *not* a list", "styles": []}
+    ]);
+    a.update_book_description_json(db.clone(), runs.to_string())
+        .unwrap();
+    let book: serde_json::Value =
+        serde_json::from_str(&a.get_book_json(db.clone()).unwrap()).unwrap();
+    assert_eq!(book["description"], runs);
+
+    a.update_book_description_json(db.clone(), "[]".to_string())
+        .unwrap();
+    let book: serde_json::Value = serde_json::from_str(&a.get_book_json(db).unwrap()).unwrap();
+    assert_eq!(book["description"], json!([]));
+}
+
+#[test]
+fn a_description_written_as_plain_text_still_reads_back() {
+    // Every description saved before the rich editor went through the
+    // plain-text entry point; the editor now reads them as runs.
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    a.update_book_description(db.clone(), "An old description".to_string())
+        .unwrap();
+    let book: serde_json::Value = serde_json::from_str(&a.get_book_json(db).unwrap()).unwrap();
+    assert_eq!(
+        book["description"],
+        json!([{"content": "An old description", "styles": []}])
+    );
+}
+
+#[test]
+fn a_description_that_is_not_runs_is_refused() {
+    let a = api();
+    let db = a.create_book("DB".to_string()).unwrap();
+    let err = a
+        .update_book_description_json(db, "\"plain\"".to_string())
+        .unwrap_err();
+    assert!(matches!(err, PinkhaError::InvalidOperation { .. }));
+}
 
 #[test]
 fn locked_book_rejects_title_and_description_edits() {

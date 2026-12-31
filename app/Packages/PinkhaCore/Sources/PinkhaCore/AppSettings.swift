@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import PinkhaFFI
 
 // MARK: - Reader-theme environment
@@ -86,8 +90,8 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     /// (Newsreader / Playfair Display / Avenir Next / etc.) before
     /// defaulting to the theme's own font. The `bold` flag bumps the
     /// weight to `.bold` regardless of which family resolves.
-    public func resolvedFont(theme: AppSettings.Theme, size: CGFloat) -> UIFont {
-        let weight: UIFont.Weight = bold ? .bold : .regular
+    public func resolvedFont(theme: AppSettings.Theme, size: CGFloat) -> PlatformFont {
+        let weight: PlatformFont.Weight = bold ? .bold : .regular
         guard let family = fontFamily else {
             return theme.uiFont(size: size, weight: weight)
         }
@@ -106,20 +110,20 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
             primaryCandidates = [family]
         }
         for name in primaryCandidates {
-            if let f = UIFont(name: name, size: size) { return f.withWeight(weight) }
+            if let f = PlatformFont(name: name, size: size) { return f.withWeight(weight) }
         }
         // 2) Treat the input as a FAMILY name and ask UIKit to
         //    enumerate its PostScript faces — picks the regular face,
         //    then takes the face nearest the weight. Handles every other
         //    iOS-bundled family the picker exposes (Avenir Next,
         //    Bodoni 72, Hoefler Text, Iowan Old Style …) generically.
-        let faces = UIFont.fontNames(forFamilyName: family)
+        let faces = PlatformFont.faceNames(ofFamily: family)
         if let postscriptName = faces.first,
-           let f = UIFont(name: postscriptName, size: size) {
+           let f = PlatformFont(name: postscriptName, size: size) {
             return f.withWeight(weight)
         }
         // 3) Last resort : system.
-        return UIFont.systemFont(ofSize: size, weight: weight)
+        return PlatformFont.systemFont(ofSize: size, weight: weight)
     }
 
     /// Builds `[NSAttributedString.Key: Any]` to pass into block rows'
@@ -204,7 +208,7 @@ extension Font.Weight {
     /// Bridge SwiftUI's font weight to the matching UIKit weight so
     /// `AppSettings.Theme.font(size:weight:)` can build a `UIFont`
     /// underneath and wrap it as a `Font`.
-    var uiKitWeight: UIFont.Weight {
+    var uiKitWeight: PlatformFont.Weight {
         switch self {
         case .ultraLight: return .ultraLight
         case .thin:       return .thin
@@ -232,6 +236,34 @@ extension Font.Weight {
 ///    soft accent tint behind the matched block in addition to blurring
 ///    the rest of the doc. Off by default; some users prefer the
 ///    cleaner blur-only look.
+/// How the Mac opens a leaf picked in the list: Notion's three ways (#703).
+public enum PageOpenMode: String, CaseIterable, Identifiable, Sendable {
+    /// Beside the list, which stays.
+    case side
+    /// In a dialog over what was being read.
+    case center
+    /// Over the whole window: no list, no sidebar.
+    case full
+
+    public var id: String { rawValue }
+
+    public var label: LocalizedStringKey {
+        switch self {
+        case .side:   return "Side Peek"
+        case .center: return "Center Peek"
+        case .full:   return "Full Page"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .side:   return "rectangle.righthalf.inset.filled"
+        case .center: return "rectangle.center.inset.filled"
+        case .full:   return "rectangle.inset.filled"
+        }
+    }
+}
+
 /// How a leaf of a book turns to the previous or next leaf of that book.
 public enum BookPageTurn: String, CaseIterable, Identifiable, Sendable {
     /// Apple Books' page curl: the fold follows where the edge is grabbed.
@@ -560,33 +592,33 @@ public final class AppSettings {
         /// families through their candidate chains, since a static
         /// instance's PostScript name differs from its family name. Falls back to system when the
         /// named family isn't available on device.
-        public func uiFont(size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
-            let effective: UIFont.Weight = boldText ? .bold : weight
+        public func uiFont(size: CGFloat, weight: PlatformFont.Weight = .regular) -> PlatformFont {
+            let effective: PlatformFont.Weight = boldText ? .bold : weight
             let resolvedFamily: String? = {
                 switch self {
                 case .tranquille:
                     for candidate in Self.publicoNameCandidates {
-                        if UIFont(name: candidate, size: size) != nil { return candidate }
+                        if PlatformFont(name: candidate, size: size) != nil { return candidate }
                     }
                     return nil
                 case .calme:
                     for candidate in Self.canelaNameCandidates {
-                        if UIFont(name: candidate, size: size) != nil { return candidate }
+                        if PlatformFont(name: candidate, size: size) != nil { return candidate }
                     }
                     return nil
                 case .attention:
                     for candidate in Self.proximaNovaNameCandidates {
-                        if UIFont(name: candidate, size: size) != nil { return candidate }
+                        if PlatformFont(name: candidate, size: size) != nil { return candidate }
                     }
                     return nil
                 default:
                     return fontFamily
                 }
             }()
-            if let family = resolvedFamily, let f = UIFont(name: family, size: size) {
+            if let family = resolvedFamily, let f = PlatformFont(name: family, size: size) {
                 return f.withWeight(effective)
             }
-            return UIFont.systemFont(ofSize: size, weight: effective)
+            return PlatformFont.systemFont(ofSize: size, weight: effective)
         }
 
         /// SwiftUI `Font` mirror of `uiFont(size:weight:)` for
@@ -678,7 +710,10 @@ public final class AppSettings {
     private let locksLeafOnLeavingKey      = "pinkha.settings.locksLeafOnLeaving"
     private let readsLockedLeavesKey       = "pinkha.settings.readsLockedLeavesInFullText"
     private let defaultReaderSettingsKey   = "pinkha.settings.defaultReaderSettings"
-    private let hidesAccessoryOffRootKey   = "pinkha.settings.hidesAccessoryOutsideLibraryRoot"
+    private let locksLeafWhileReadingKey   = "pinkha.settings.locksLeafWhileReading"
+    private let readingLockDelayKey        = "pinkha.settings.readingLockDelay"
+    private let showsRecentsTabKey         = "pinkha.settings.showsRecentsTab"
+    private let recentsClosingKey          = "pinkha.settings.recentsClosing"
     /// Public so `Haptic` can read the flag without an
     /// `AppSettings` env injection — it's polled from inside the
     /// haptic generators which run in `@MainActor` static functions.
@@ -690,7 +725,9 @@ public final class AppSettings {
     public static let rotationLockKey    = "pinkha.settings.rotationLocked"
     private let linkPreviewsKey          = "pinkha.settings.linkPreviewsEnabled"
     private let bookPageTurnKey          = "pinkha.settings.bookPageTurn"
+    private let handednessKey            = "pinkha.settings.handedness"
     private let libraryBackendKey        = "pinkha.settings.libraryBackend"
+    private let pageOpenModeKey          = "pinkha.settings.pageOpenMode"
 
     /// Which library the app opens: the classic one by default, a vault of
     /// Markdown files on opt-in (Settings › Advanced, PHASE-2-VAULT-APP
@@ -708,6 +745,12 @@ public final class AppSettings {
     public var bookPageTurn: BookPageTurn {
         didSet {
             UserDefaults.standard.set(bookPageTurn.rawValue, forKey: bookPageTurnKey)
+        }
+    }
+
+    public var pageOpenMode: PageOpenMode {
+        didSet {
+            UserDefaults.standard.set(pageOpenMode.rawValue, forKey: pageOpenModeKey)
         }
     }
 
@@ -786,7 +829,7 @@ public final class AppSettings {
 
     /// Whether the multi-finger long-press gesture toggles reader mode.
     /// Default on — power users who find the gesture intrusive can flip
-    /// it off; the eyeglasses entry in the CreateBubble's overflow menu
+    /// it off; the eyeglasses entry in the page's menu
     /// and the floating exit button stay available either way.
     public var readerLongPressEnabled: Bool {
         didSet {
@@ -814,6 +857,13 @@ public final class AppSettings {
     public var readerHidesStatusBar: Bool {
         didSet {
             UserDefaults.standard.set(readerHidesStatusBar, forKey: readerHidesStatusBarKey)
+        }
+    }
+
+    /// The side of the floating buttons. Default right.
+    public var handedness: Handedness {
+        didSet {
+            UserDefaults.standard.set(handedness.rawValue, forKey: handednessKey)
         }
     }
 
@@ -849,15 +899,35 @@ public final class AppSettings {
         }
     }
 
-    /// Whether the CreateBubble accessory is hidden when the user is
-    /// not at the library root (i.e. inside a shelf, leaf or book).
-    /// **Default OFF** — the bubble stays visible everywhere so a
-    /// fresh user always has the four primary creation buttons one
-    /// tap away. Power users who want a quieter chrome inside a leaf
-    /// can flip the toggle ON in Settings → Create bubble.
-    public var hidesAccessoryOutsideLibraryRoot: Bool {
+    /// Whether a leaf locks itself while it is read: `readingLockDelay` after
+    /// the last touch or the last thing written in it, so that a finger that scrolls never
+    /// opens the keyboard. A double tap unlocks it and starts writing.
+    public var locksLeafWhileReading: Bool {
+        didSet { UserDefaults.standard.set(locksLeafWhileReading, forKey: locksLeafWhileReadingKey) }
+    }
+
+    /// In milliseconds, kept within `readingLockDelays`.
+    public var readingLockDelay: Int {
         didSet {
-            UserDefaults.standard.set(hidesAccessoryOutsideLibraryRoot, forKey: hidesAccessoryOffRootKey)
+            let clamped = min(max(readingLockDelay, Self.readingLockDelays.lowerBound), Self.readingLockDelays.upperBound)
+            guard clamped == readingLockDelay else { return readingLockDelay = clamped }
+            UserDefaults.standard.set(readingLockDelay, forKey: readingLockDelayKey)
+        }
+    }
+    public static let readingLockDelays = 250...10_000
+    public static let defaultReadingLockDelay = 1_000
+
+    /// Whether the Recents tab is there.
+    public var showsRecentsTab: Bool {
+        didSet { UserDefaults.standard.set(showsRecentsTab, forKey: showsRecentsTabKey) }
+    }
+
+    /// When the cards of Recents close by themselves.
+    public var recentsClosing: RecentsClosing {
+        didSet {
+            if let data = try? JSONEncoder().encode(recentsClosing) {
+                UserDefaults.standard.set(data, forKey: recentsClosingKey)
+            }
         }
     }
 
@@ -867,6 +937,7 @@ public final class AppSettings {
     /// invalidates the cached "which orientations does this VC accept"
     /// answer so the next query lands on our `AppDelegate` override.
     static func applyRotationLockToScenes(locked: Bool) {
+        #if canImport(UIKit)
         let scenes = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
         let mask: UIInterfaceOrientationMask = locked ? .portrait : .allButUpsideDown
@@ -876,6 +947,7 @@ public final class AppSettings {
             scene.windows.first?.rootViewController?
                 .setNeedsUpdateOfSupportedInterfaceOrientations()
         }
+        #endif
     }
 
     /// Books.app-style reading theme applied at the app root. Per-doc
@@ -919,6 +991,7 @@ public final class AppSettings {
     /// `appearance.didSet` and once at the end of `init()` so the
     /// stored preference is honoured at cold launch.
     public func applyAppearanceToWindows() {
+        #if canImport(UIKit)
         let style: UIUserInterfaceStyle = switch appearance {
         case .system: .unspecified
         case .light:  .light
@@ -941,6 +1014,14 @@ public final class AppSettings {
         UIView.animate(withDuration: 0.25) {
             windows.forEach { $0.overrideUserInterfaceStyle = style }
         }
+        #else
+        // `nil` hands the choice back to the system.
+        NSApplication.shared.appearance = switch appearance {
+        case .system: nil
+        case .light:  NSAppearance(named: .aqua)
+        case .dark:   NSAppearance(named: .darkAqua)
+        }
+        #endif
     }
 
     public init() {
@@ -999,18 +1080,54 @@ public final class AppSettings {
         self.defaultReaderSettings = UserDefaults.standard.data(forKey: defaultReaderSettingsKey)
             .flatMap { try? JSONDecoder().decode(LeafReaderSettings.self, from: $0) }
             ?? LeafReaderSettings()
-        // Default OFF — the bubble stays visible everywhere by
-        // default so fresh users always see the creation actions
-        // one tap away. Power users opt in to quieter chrome in
-        // Settings.
-        self.hidesAccessoryOutsideLibraryRoot = UserDefaults.standard.bool(forKey: hidesAccessoryOffRootKey)
+        self.locksLeafWhileReading = UserDefaults.standard.bool(forKey: locksLeafWhileReadingKey)
+        let storedDelay = UserDefaults.standard.integer(forKey: readingLockDelayKey)
+        self.readingLockDelay = Self.readingLockDelays.contains(storedDelay)
+            ? storedDelay : Self.defaultReadingLockDelay
+        self.showsRecentsTab = UserDefaults.standard.object(forKey: showsRecentsTabKey) == nil
+            || UserDefaults.standard.bool(forKey: showsRecentsTabKey)
+        self.recentsClosing = UserDefaults.standard.data(forKey: recentsClosingKey)
+            .flatMap { try? JSONDecoder().decode(RecentsClosing.self, from: $0) } ?? RecentsClosing()
         self.bookPageTurn = BookPageTurn(
             rawValue: UserDefaults.standard.string(forKey: bookPageTurnKey) ?? "") ?? .slide
+        self.handedness = Handedness(
+            rawValue: UserDefaults.standard.string(forKey: handednessKey) ?? "") ?? .right
+        self.pageOpenMode = PageOpenMode(
+            rawValue: UserDefaults.standard.string(forKey: pageOpenModeKey) ?? "") ?? .side
         self.libraryBackend = LibraryBackend(
             storageValue: UserDefaults.standard.string(forKey: libraryBackendKey))
     }
 
     public var accentColor: Color { accentChoice.color }
+
+    /// Reads the preferences again after another device's were written to
+    /// `UserDefaults`. Only what differs is assigned: an assignment writes.
+    public func reload() {
+        let stored = AppSettings()
+        if accentChoice != stored.accentChoice { accentChoice = stored.accentChoice }
+        if spotlightTinted != stored.spotlightTinted { spotlightTinted = stored.spotlightTinted }
+        if recentCount != stored.recentCount { recentCount = stored.recentCount }
+        if cursorFollowsAccent != stored.cursorFollowsAccent { cursorFollowsAccent = stored.cursorFollowsAccent }
+        if appearance != stored.appearance { appearance = stored.appearance }
+        if theme != stored.theme { theme = stored.theme }
+        if themeDarkVariant != stored.themeDarkVariant { themeDarkVariant = stored.themeDarkVariant }
+        if hapticsEnabled != stored.hapticsEnabled { hapticsEnabled = stored.hapticsEnabled }
+        if linkPreviewsEnabled != stored.linkPreviewsEnabled { linkPreviewsEnabled = stored.linkPreviewsEnabled }
+        if rotationLocked != stored.rotationLocked { rotationLocked = stored.rotationLocked }
+        if readerLongPressEnabled != stored.readerLongPressEnabled { readerLongPressEnabled = stored.readerLongPressEnabled }
+        if readerLongPressFingerCount != stored.readerLongPressFingerCount { readerLongPressFingerCount = stored.readerLongPressFingerCount }
+        if readerHidesStatusBar != stored.readerHidesStatusBar { readerHidesStatusBar = stored.readerHidesStatusBar }
+        if locksLeafOnLeaving != stored.locksLeafOnLeaving { locksLeafOnLeaving = stored.locksLeafOnLeaving }
+        if readsLockedLeavesInFullText != stored.readsLockedLeavesInFullText { readsLockedLeavesInFullText = stored.readsLockedLeavesInFullText }
+        if locksLeafWhileReading != stored.locksLeafWhileReading { locksLeafWhileReading = stored.locksLeafWhileReading }
+        if readingLockDelay != stored.readingLockDelay { readingLockDelay = stored.readingLockDelay }
+        if showsRecentsTab != stored.showsRecentsTab { showsRecentsTab = stored.showsRecentsTab }
+        if recentsClosing != stored.recentsClosing { recentsClosing = stored.recentsClosing }
+        if bookPageTurn != stored.bookPageTurn { bookPageTurn = stored.bookPageTurn }
+        if handedness != stored.handedness { handedness = stored.handedness }
+        if pageOpenMode != stored.pageOpenMode { pageOpenMode = stored.pageOpenMode }
+        if defaultReaderSettings != stored.defaultReaderSettings { defaultReaderSettings = stored.defaultReaderSettings }
+    }
 
     /// Resets every preference back to its factory default —
     /// accent = orange, spotlight tint off, recent count = 7. Used
@@ -1030,7 +1147,12 @@ public final class AppSettings {
         readerHidesStatusBar      = false
         locksLeafOnLeaving        = false
         readsLockedLeavesInFullText = false
-        hidesAccessoryOutsideLibraryRoot = false
+        locksLeafWhileReading     = false
+        readingLockDelay          = Self.defaultReadingLockDelay
+        showsRecentsTab           = true
+        recentsClosing            = RecentsClosing()
         bookPageTurn              = .slide
+        handedness                = .right
+        pageOpenMode              = .side
     }
 }

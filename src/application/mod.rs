@@ -1,7 +1,9 @@
+pub mod asset_files;
 pub mod book_repository;
 pub mod book_use_cases;
 pub mod error;
 pub mod migration;
+pub mod mirror_use_cases;
 pub mod page;
 pub mod publish;
 pub mod recents_repository;

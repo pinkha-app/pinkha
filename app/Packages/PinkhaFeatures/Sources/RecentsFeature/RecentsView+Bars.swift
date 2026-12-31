@@ -16,8 +16,9 @@ extension RecentsView {
                     action: commitRenaming)
             } else {
                 RoundGlassButton("Settings", systemImage: "line.3.horizontal", diameter: barButton.size) {
-                    isShowingSettings = true
+                    composer.showingSettings = true
                 }
+                .bouncesInPlace()
                 .opacity(selection == nil ? 1 : 0)
                 .disabled(selection != nil)
                 Spacer()
@@ -59,6 +60,7 @@ extension RecentsView {
             optionsMenu.accessibilityIdentifier("options-menu")
         }
         .pinkhaGlassCapsule(in: Capsule())
+        .bouncesInPlace()
     }
 
     /// Words where they fit, symbols where the text is too large for them.
@@ -171,7 +173,7 @@ extension RecentsView {
         sortMenu.disabled(all.count < 2)
         Button("Copy references", systemImage: "link") { copy(all) }.disabled(all.isEmpty)
         Divider()
-        Button("Close all cards", systemImage: "xmark", role: .destructive, action: closeAll)
+        Button("Clear the Desk", systemImage: "xmark", role: .destructive, action: closeAll)
             .tint(.red)
             .disabled(all.isEmpty)
     }
@@ -185,8 +187,13 @@ extension RecentsView {
 
     private var sortMenu: some View {
         Menu {
-            Button("Book order", systemImage: "book") { arrange(.book) }
-            Button("Last opened", systemImage: "clock") { arrange(.lastOpened) }
+            Picker("Sort by", selection: Binding(get: { recents.current.order }, set: arrange)) {
+                Label("Last opened", systemImage: "clock").tag(RecentOrderFfi.lastOpened)
+                Label("Book order", systemImage: "book").tag(RecentOrderFfi.book)
+                Label("Free arrangement", systemImage: "hand.draw").tag(RecentOrderFfi.byHand)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
         } label: {
             Label("Sort by", systemImage: "arrow.up.arrow.down")
         }

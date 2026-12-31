@@ -96,6 +96,16 @@ public final class PinkhaStore {
     /// screenshots always run on the classic library.
     public func connect(backend: LibraryBackend = .classic) {
         guard api == nil, vaultStatus != .opening else { return }
+        #if canImport(UIKit)
+        if UITestLatePictureSeed.isOn {
+            do {
+                let seeded = try UITestLatePictureSeed.prepare()
+                vaultOpener = seeded.opener
+                openVault(key: seeded.key)
+                return
+            } catch { errorMessage = "\(error)" }
+        }
+        #endif
         if case .vault(let key) = backend, !Self.isEphemeralRun {
             openVault(key: key)
             return
@@ -109,6 +119,9 @@ public final class PinkhaStore {
     /// classic database is closed, never touched.
     public func disconnect() {
         connectionID &+= 1
+        stopAssetPasses()
+        VaultAssets.attach(nil)
+        VaultAssets.arrivals.waiting = false
         vaultWatcher?.changes.setHandler(nil)
         vaultWatcher?.pause()
         vaultWatcher = nil
@@ -131,7 +144,7 @@ public final class PinkhaStore {
         loadGeneration &+= 1
     }
 
-    private static var isEphemeralRun: Bool {
+    public static var isEphemeralRun: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--ui-test-data") || args.contains("--ui-test-clean")
             || args.contains("--store-screenshots") || args.contains("--ui-test-books")
@@ -161,6 +174,8 @@ public final class PinkhaStore {
                 launchVerdict = LaunchCensus.recordVault(api: api, key: key)
                 load()
                 startWatching(watcher)
+                VaultAssets.attach(api)
+                keepAssetsInStep(catchUp: true)
             case .unreachable(let record, let failure):
                 vaultStatus = .unreachable(record: record, failure: failure)
                 launchVerdict = LaunchCensus.recordVaultUnreachable(key: key, reason: "\(failure)")
@@ -223,6 +238,13 @@ public final class PinkhaStore {
                 _ = try api?.createLeaf(title: "Seeded Leaf 2")
                 _ = try api?.createLeaf(title: "Seeded Leaf 1")
             }
+            if isUITest, args.contains("--ui-test-pinned"), let api {
+                for (title, icon) in [("Pinned wave", "🌊"), ("Pinned scroll", "📜"), ("Pinned plain, with a name too long for a single line", nil)] {
+                    let id = try api.createLeaf(title: title)
+                    try api.updateLeafIcon(id: id, icon: icon)
+                    try api.setLeafPinned(id: id, pinned: true)
+                }
+            }
             if booksTest, let api, try api.listBooks().isEmpty {
                 for title in ["Zèbre", "Abricot", "Été"] {
                     _ = try api.createBook(title: title)
@@ -232,6 +254,9 @@ public final class PinkhaStore {
             // turn from outside the book (issue #514).
             if isUITest, args.contains("--ui-test-book"), let api {
                 try Self.seedUITestBook(api: api)
+            }
+            if isUITest, args.contains("--ui-test-properties"), let api {
+                try Self.seedUITestProperties(api: api)
             }
             if isUITest, args.contains("--ui-test-shelf"), let api {
                 try Self.seedUITestShelf(api: api)
@@ -249,11 +274,19 @@ public final class PinkhaStore {
             }
             // Leaves long enough to scroll under the bars: the soft scroll
             // edge, and the leaf editor's inset loop, only show there.
+            #if canImport(UIKit)
             if isUITest, args.contains("--ui-test-cover-menu") {
                 try UITestCoverSeed.plant()
             }
+            #endif
             if isUITest, args.contains("--ui-test-long-leaves"), let api {
                 try Self.seedLongLeaves(api: api)
+            }
+            if isUITest, args.contains("--ui-test-nested-leaves"), let api {
+                try Self.seedNestedLeaves(api: api)
+            }
+            if isUITest, args.contains("--ui-test-uneven-leaf"), let api {
+                try Self.seedUnevenLeaf(api: api)
             }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
@@ -265,6 +298,33 @@ public final class PinkhaStore {
     /// hidden page-link column the book views read.
     private static func seedUITestBook(api: PinkhaApi) throws {
         try seedBook("Seeded Book", leaves: ["Page One", "Page Two", "Page Three"], api: api)
+    }
+
+    /// « Journal », a book with one column of every kind a leaf shows, and
+    /// « Tempo » in it, whose row leaves some of them empty (#673).
+    private static func seedUITestProperties(api: PinkhaApi) throws {
+        let bookId = try api.createBook(title: "Journal")
+        func add(_ name: String, _ type: String) throws -> String {
+            let id = UUID().uuidString.lowercased()
+            try api.addProperty(bookId: bookId, propertyJson: #"{"id":"\#(id)","name":"\#(name)","type_":\#(type)}"#)
+            return id
+        }
+        _ = try add("Name", #""Title""#)
+        _ = try add("__pinkha_page__", #""Text""#)
+        let publication = try add("Publication", #""Date""#)
+        let topics = try add("Topics", #"{"SelectionMultiple":["Time","Trust","Silence","Listening to the still small voice"]}"#)
+        _ = try add("Mood", #"{"Selection":["Calm","Bright"]}"#)
+        let summary = try add("Summary", #""Text""#)
+        _ = try add("Rating", #""Number""#)
+        _ = try add("Source", #""Url""#)
+        _ = try add("Reviewed", #""Checkbox""#)
+        try api.updatePropertyOption(bookId: bookId, propertyId: topics, option: "Trust", newName: "Trust", color: "purple")
+        let cells = """
+        {"\(publication)":{"Date":"2019-09-30T12:09:00.000Z"},"\(topics)":{"SelectionMultiple":["Time","Trust"]},
+         "\(summary)":{"Text":"A long walk, and what it teaches about waiting for the right moment."}}
+        """
+        let leafId = try api.createLeafInBook(bookId: bookId, title: "Tempo", valuesJson: cells)
+        try addParagraphs(to: leafId, api: api)
     }
 
     /// « Seeded Shelf », holding a sub-shelf and three leaves.
@@ -312,13 +372,45 @@ public final class PinkhaStore {
         for (title, cover) in [("Long Leaf", nil), ("Long Covered Leaf", "cover.clay")] as [(String, String?)] {
             let id = try api.createLeaf(title: title)
             if let cover { try api.updateLeafCover(id: id, cover: cover) }
-            for n in 1...40 {
-                let text = "Paragraph \(n). The light moved slowly across the page while the words kept their place."
-                let json = String(decoding: try JSONEncoder().encode(
-                    BlockContentFfi.text([InlineTextFfi(content: text, styles: [])])), as: UTF8.self)
-                _ = try api.addBlock(leafId: id, blockContentJson: json)
-            }
+            try addParagraphs(to: id, api: api)
         }
+    }
+
+    /// « Uneven Leaf »: paragraphs of one to eight sentences. The list guesses
+    /// the height of the rows it has not drawn, and is far off with these.
+    private static func seedUnevenLeaf(api: PinkhaApi) throws {
+        let id = try api.createLeaf(title: "Uneven Leaf")
+        for n in 1...60 {
+            let sentences = Array(repeating: "The light moved slowly across the page.", count: 1 + n * 5 % 8)
+            let text = "Paragraph \(n). " + sentences.joined(separator: " ")
+            try addBlock(.text([InlineTextFfi(content: text, styles: [])]), to: id, api: api)
+        }
+    }
+
+    /// « Outer Leaf », which opens with a block for « Inner Leaf » and two links
+    /// to « Loose Leaf » (one as the Notion import writes them), and « Loose
+    /// Leaf »: the last two under names longer than any navigation bar.
+    private static func seedNestedLeaves(api: PinkhaApi) throws {
+        let outer = try api.createLeaf(title: "Outer Leaf")
+        let inner = try api.createLeaf(title: "Inner Leaf, whose name is far too long for the bar of a telephone")
+        try api.updateLeafParent(leafId: inner, newParentLeafId: outer)
+        try addBlock(.leaf(id: inner), to: outer, api: api)
+        let loose = try api.createLeaf(title: "Loose Leaf, whose name is far too long for the bar of a telephone")
+        try addBlock(.leaf(id: loose), to: outer, api: api)
+        try addBlock(.embed(url: "pinkha://leaf/\(loose)"), to: outer, api: api)
+        for leaf in [outer, inner, loose] { try addParagraphs(to: leaf, api: api) }
+    }
+
+    private static func addParagraphs(to leafId: String, api: PinkhaApi) throws {
+        for n in 1...40 {
+            let text = "Paragraph \(n). The light moved slowly across the page while the words kept their place."
+            try addBlock(.text([InlineTextFfi(content: text, styles: [])]), to: leafId, api: api)
+        }
+    }
+
+    private static func addBlock(_ content: BlockContentFfi, to leafId: String, api: PinkhaApi) throws {
+        _ = try api.addBlock(
+            leafId: leafId, blockContentJson: String(decoding: JSONEncoder().encode(content), as: UTF8.self))
     }
 
     /// Two books made in the app rather than imported, with no page-link
@@ -491,6 +583,14 @@ public final class PinkhaStore {
     }
     public private(set) var vaultChange: VaultChange?
 
+    /// Whether this device has taken in the others' since it came to the
+    /// front; see `PinkhaStore+Mirror`.
+    public var mirrorIsCurrent = false
+    /// Counts the times another device's preferences were written here.
+    public internal(set) var mirroredPreferencesGeneration = 0
+    @ObservationIgnored var isMirroring = false
+    @ObservationIgnored var forgottenPreferences: [String] = []
+
     @ObservationIgnored private var vaultWatcher: VaultWatcher?
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var pendingRefresh: VaultChangeBatch?
@@ -517,10 +617,62 @@ public final class PinkhaStore {
         if isActive {
             let wasActive = watcher.isActive
             watcher.resume()
-            if !wasActive { refreshVault(.everything) }
+            if !wasActive {
+                refreshVault(.everything)
+                keepAssetsInStep(catchUp: true)
+            }
         } else {
             watcher.pause()
+            stopAssetPasses()
         }
+    }
+
+    @ObservationIgnored private var assetPasses: Task<Void, Never>?
+
+    /// Shares what `_assets/` lacks (`catchUp`) and brings what the device
+    /// lacks, off the main thread; while iCloud still downloads some files,
+    /// passes again after each of `VaultAssets.retryDelays`. A new call
+    /// replaces the running one: there is never more than one.
+    public func keepAssetsInStep(catchUp: Bool) {
+        guard let api, api.isVault() else { return }
+        assetPasses?.cancel()
+        let connection = connectionID
+        assetPasses = Task {
+            var delays = VaultAssets.retryDelays[...]
+            var catchUp = catchUp
+            while true {
+                let firstCatchUp = catchUp
+                let outcome = await Task.detached(priority: .utility) {
+                    Result { try VaultAssets.pass(api, catchUp: firstCatchUp) }
+                }.value
+                catchUp = false
+                guard !Task.isCancelled, connection == connectionID else { return }
+                let arrivals = VaultAssets.arrivals
+                switch outcome {
+                case .success(let pass):
+                    let failed = pass.arrivals.failed + (pass.catchUp?.failed ?? 0)
+                    if failed > 0 {
+                        // Passed over, not fatal: the others went on, and
+                        // the next pass tries these again. Counted, never named.
+                        VaultRegistry.log.error("vault assets: \(failed, privacy: .public) file(s) could not be copied")
+                    }
+                    if pass.arrivals.fetched > 0 { arrivals.generation &+= 1 }
+                    arrivals.waiting = pass.arrivals.onTheirWay > 0
+                case .failure(let error):
+                    // The next return to the app passes again.
+                    VaultRegistry.log.error("vault assets pass failed: \(String(describing: error), privacy: .public)")
+                    return
+                }
+                guard arrivals.waiting, let delay = delays.popFirst() else { return }
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+            }
+        }
+    }
+
+    private func stopAssetPasses() {
+        assetPasses?.cancel()
+        assetPasses = nil
     }
 
     /// Catches the index up with the files, off the main thread, one
@@ -543,6 +695,8 @@ public final class PinkhaStore {
             switch outcome {
             case .success(let ids):
                 if !ids.isEmpty || batch == .everything { load() }
+                // Another device's leaves may name files this one lacks.
+                if !ids.isEmpty { keepAssetsInStep(catchUp: false) }
                 if !ids.isEmpty {
                     vaultChange = VaultChange(generation: (vaultChange?.generation ?? 0) &+ 1, leafIds: Set(ids))
                 }

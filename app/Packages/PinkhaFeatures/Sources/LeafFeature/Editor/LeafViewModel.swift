@@ -20,10 +20,14 @@ public final class LeafViewModel {
     /// Read-only lock. Mirrors `Leaf.locked` from Rust. Imports default
     /// to `true`; the toolbar toggles via `saveLocked(_:)`.
     var locked: Bool = false
-    /// Per-leaf accent color name (e.g. `"red"`). `nil` falls back
-    /// to the global accent from `AppSettings`. Mirrors
-    /// `Leaf.accent_color` from Rust; sync via `saveAccentColor`.
-    var accentColor: String? = nil
+    /// `locked` because the leaf was being read, not because its reader asked
+    /// (« Lock a leaf while reading it »).
+    var isLockedByReading = false
+    /// Sent to the Compost from its own menu, while still on screen.
+    var isDeleted = false
+    /// The reader opened the lock themselves: reading does not close it again
+    /// until the reader scrolls, has written something, or leaves the leaf.
+    var staysOpen = false
     /// Leaf-level writing direction (`"ltr"` / `"rtl"`). `nil`
     /// = system locale. Acts as the default for every block;
     /// `EditableBlock.textDirection` overrides per-block.
@@ -58,6 +62,8 @@ public final class LeafViewModel {
     /// when the user resets the override.
     var createdAt: String = ""
     var blocks: [EditableBlock] = []
+    /// What shows under the title: the leaf's row in its book.
+    var properties: LeafProperties?
     var errorMessage: String?
     /// A vault save refused because the file changed elsewhere since this
     /// editor loaded it (PHASE-2-VAULT-APP § 4.3): nothing was written.

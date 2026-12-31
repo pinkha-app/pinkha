@@ -50,7 +50,8 @@ public enum CoverBackup {
         }
         guard !name.hasPrefix(".") else { return nil }
         let ext = (name as NSString).pathExtension.lowercased()
-        return ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif", "tif", "tiff"].contains(ext) ? name : nil
+        return ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif", "tif", "tiff",
+                "pdf", "mp4", "mov", "m4v"].contains(ext) ? name : nil
     }
 
     /// Faut-il copier ? Oui si la cible manque, ou si la source a changé

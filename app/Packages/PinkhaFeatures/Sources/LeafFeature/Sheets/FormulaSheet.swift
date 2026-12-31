@@ -53,13 +53,14 @@ struct FormulaSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.tint(.primary).macGlassButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         edit.apply(source)
                         dismiss()
                     }
+                        .tint(.primary).macGlassButton()
                 }
             }
         }

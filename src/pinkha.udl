@@ -8,6 +8,11 @@ namespace pinkha {
     [Throws=PinkhaError]
     string? edit_table(string table_json, TableEditFfi edit);
 
+    /// The name a file a leaf names (a bare name, or a path of the vault)
+    /// has in the device's flat folder of pictures (#659). Free: needed
+    /// before any library is open.
+    string asset_device_name(string file);
+
     /// The table a line typed as `| a | b |` starts, with a blank row below
     /// its header; null for any other line.
     [Throws=PinkhaError]
@@ -43,6 +48,12 @@ namespace pinkha {
     /// The file name a PDF is kept under, from the one it came with.
     string fresh_pdf_name(string original);
 
+    /// The name a video is shown under, from its file's.
+    string video_title(string file);
+
+    /// The file name a video is kept under, from the one it came with.
+    string fresh_video_name(string original);
+
     /// A block's content as Markdown, to copy it.
     [Throws=PinkhaError]
     string content_markdown(string content_json);
@@ -66,6 +77,12 @@ interface PinkhaError {
 // ── Returned types ────────────────────────────────────────────────────────────
 
 /// Lightweight leaf metadata (no blocks).
+dictionary MirrorFfi {
+    record<string, string> preferences;
+    sequence<string> forgotten_preferences;
+    boolean desk_changed;
+};
+
 dictionary LeafMetaFfi {
     string id;
     string title_plain;
@@ -159,6 +176,26 @@ dictionary DuplicateReportFfi {
     sequence<DuplicateGroupFfi> near_leaves;
 };
 
+/// What one column of a book holds. Fields that do not apply to the
+/// column's kind are null, and `options` is empty.
+dictionary ColumnSummaryFfi {
+    u32 rows;
+    u32? filled;
+    f64? sum;
+    f64? average;
+    f64? minimum;
+    f64? maximum;
+    string? earliest;
+    string? latest;
+    u32? checked;
+    sequence<OptionCountFfi> options;
+};
+
+dictionary OptionCountFfi {
+    string name;
+    u32 count;
+};
+
 dictionary BulkOutcomeFfi {
     u32 affected;
     u32 skipped;
@@ -226,6 +263,35 @@ dictionary LeafBindingPreviewFfi {
     sequence<LeftBehindCellFfi> left_behind;
 };
 
+/// When the leaves of a book show one of its columns.
+enum ShownInLeafFfi { "Always", "WhenFilled", "Never" };
+
+/// One column of the row a leaf is: a Property and a PropertyValue as JSON.
+/// `related` names the rows a relation points at.
+dictionary LeafPropertyFfi {
+    string property_json;
+    string value_json;
+    boolean is_shown;
+    sequence<string> related;
+};
+
+/// The row a leaf is in its book. `is_hidden`: the book shows nothing in its
+/// leaves.
+dictionary LeafRowFfi {
+    string book_id;
+    string entry_id;
+    boolean is_locked;
+    boolean is_hidden;
+    sequence<LeafPropertyFfi> properties;
+};
+
+/// What a leaf shows under its title. `published_at` is null when a column of
+/// the book tells it, or when a loose leaf never had one set.
+dictionary LeafPropertiesFfi {
+    LeafRowFfi? row;
+    string? published_at;
+};
+
 /// Everything the library screen renders, fetched in one FFI crossing.
 /// How many items a library holds. Counts only, never content.
 dictionary LibraryCensusFfi {
@@ -268,6 +334,30 @@ dictionary VaultRestoreOutcomeFfi {
 };
 
 /// One launch of one vault, keyed by its bookmark key. Counts only.
+/// What sharing a file into a vault's `_assets/` did (#659).
+enum AssetShareFfi { "NotAVault", "Written", "AlreadyThere", "Different" };
+
+/// What fetching a file of a vault's `_assets/` to the device did (#659).
+enum AssetFetchFfi { "NotAVault", "Fetched", "OnItsWay", "Missing" };
+
+/// What bringing the device every file it lacks did, counted (#659).
+dictionary AssetArrivalsFfi {
+    u32 fetched;
+    u32 on_their_way;
+    u32 missing;
+    u32 deferred;
+    u32 failed;
+};
+
+/// What a catch-up of `_assets/` did, counted — never a file name (#659).
+dictionary AssetCatchUpFfi {
+    u32 copied;
+    u32 already_there;
+    u32 different;
+    u32 missing_here;
+    u32 failed;
+};
+
 dictionary VaultLaunchRecordFfi {
     string vault_key;
     boolean reachable;
@@ -433,6 +523,14 @@ dictionary BlockSelectionOutcomeFfi {
     string previous_blocks_json;
 };
 
+/// Copied blocks: `blocks_json` for Pinkha, `text` (Markdown) for the other
+/// apps, `file` when a picture or a PDF is all there is.
+dictionary CopiedBlocksFfi {
+    string blocks_json;
+    string text;
+    string? file;
+};
+
 /// What `seed_demo_library` created that the screenshots open.
 dictionary DemoLibraryFfi {
     string showcase_leaf_id;
@@ -473,6 +571,14 @@ dictionary TagRangeFfi {
     u32 start;
     u32 length;
     string name;
+};
+
+/// What `import_notion_option_colors` found.
+dictionary NotionColorsFfi {
+    /// Options that got a colour.
+    u32 options;
+    /// Titles of the books Notion does not show, or shows more than once.
+    sequence<string> unmatched;
 };
 
 /// Summary of a completed import operation, returned to Swift.
@@ -584,6 +690,20 @@ interface VaultFiles {
     [Throws=VaultIoError]
     void write_atomic(string path, bytes contents, string? expected_fingerprint);
 
+    /// Copies the device's file at `source` (an absolute path) to `path`,
+    /// creating its folders; throws `AlreadyExists` rather than replace.
+    /// A big file never passes through memory.
+    [Throws=VaultIoError]
+    void copy_in(string source, string path);
+
+    /// Copies the vault's file at `path` to the device's `destination` (an
+    /// absolute path), creating nothing in the vault; throws `AlreadyExists`
+    /// rather than replace the destination, and `NotDownloaded` — after
+    /// asking for the download — for a placeholder. A big file never passes
+    /// through memory.
+    [Throws=VaultIoError]
+    void copy_out(string path, string destination);
+
     [Throws=VaultIoError]
     void create_dir_all(string path);
 
@@ -636,6 +756,7 @@ dictionary RecentGroupFfi {
     boolean is_main;
     sequence<RecentCardFfi> cards;
     string? active_card_id;
+    RecentOrderFfi order;
 };
 
 /// A leaf kept open. `is_pinned` is the card's own pin, not the leaf's.
@@ -685,7 +806,17 @@ dictionary RecentPageFfi {
     ResolvedPlaceFfi? place;
 };
 
-enum RecentOrderFfi { "Book", "LastOpened" };
+enum RecentOrderFfi { "LastOpened", "Book", "ByHand" };
+
+/// What makes the cards of Recents close by themselves; a pinned one never
+/// does. `instant` is RFC 3339.
+[Enum]
+interface RecentsExpiryFfi {
+    OpenedBefore(string instant);
+    AllIdle(u64 seconds);
+    AllAged(u64 seconds);
+    EachIdle(u64 seconds);
+};
 
 /// A change to the current group, or to a selection taken in every group.
 [Enum]
@@ -722,6 +853,14 @@ interface PinkhaApi {
     /// classic library is not opened.
     [Name=open_vault, Throws=PinkhaError]
     constructor(VaultFiles files, string index_path, string cache_dir);
+
+    // ── Mirror between devices ─────────────────────────────
+
+    /// Exchanges the Desk, the places and `preferences` with the other
+    /// devices through the library in files; nothing on the classic one.
+    /// `device_id` is this device's UUID, `is_reference` true on the iPhone.
+    [Throws=PinkhaError]
+    MirrorFfi mirror_devices(string device_id, boolean is_reference, record<string, string> preferences);
 
     // ── Recents tab ────────────────────────────────────────
 
@@ -766,7 +905,13 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     RecentsFfi change_recents(RecentChangeFfi change);
 
-    /// Sorts the current group once.
+    /// Closes the cards whose time has come, in every group. The leaf on
+    /// screen (`reading_leaf_id`) keeps its card.
+    [Throws=PinkhaError]
+    RecentsFfi expire_recents(RecentsExpiryFfi expiry, string? reading_leaf_id);
+
+    /// Chooses the order the current group keeps, until another is chosen or
+    /// a card is moved by hand.
     [Throws=PinkhaError]
     RecentsFfi sort_recents(RecentOrderFfi order);
 
@@ -778,6 +923,29 @@ interface PinkhaApi {
 
     /// True when this API was opened on a vault.
     boolean is_vault();
+
+    /// Copies a file the device just wrote (`source_path`) into
+    /// `_assets/<name>`; never replaces one (#659). Off the main thread.
+    [Throws=PinkhaError]
+    AssetShareFfi share_asset(string name, string source_path);
+
+    /// Copies the vault's copy of `file` (a bare name, or a path inside the
+    /// vault) to the device's `destination_path`, where nothing is yet.
+    /// `OnItsWay` while iCloud downloads it (#659). Off the main thread.
+    [Throws=PinkhaError]
+    AssetFetchFfi fetch_asset(string file, string destination_path);
+
+    /// Copies into `_assets/` every file the library names that it lacks
+    /// and the device has (#659). For each opening; off the main thread.
+    [Throws=PinkhaError]
+    AssetCatchUpFfi catch_up_assets(string covers_dir, string images_dir);
+
+    /// Copies to the device (`covers_dir`, `images_dir`, under each file's
+    /// device name) every cover and picture the library names that it
+    /// lacks (#659). Videos and files over `max_bytes` are left for their
+    /// row (`fetch_asset`). Call again, spaced out, while some are on their way.
+    [Throws=PinkhaError]
+    AssetArrivalsFfi fetch_missing_assets(string covers_dir, string images_dir, u64 max_bytes);
 
     /// Catches the vault's index up with its files: the whole vault for
     /// none, else the given paths. Gives the ids of the leaves whose record
@@ -1054,6 +1222,15 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     BlockSelectionOutcomeFfi restore_blocks(string leaf_id, string blocks_json);
 
+    /// The selected blocks, for the pasteboard. The leaf does not change.
+    [Throws=PinkhaError]
+    CopiedBlocksFfi copy_blocks(string leaf_id, sequence<string> block_ids);
+
+    /// Pastes the `blocks_json` of `copy_blocks` at `block_id`: in its place
+    /// when it is an empty line, below it otherwise.
+    [Throws=PinkhaError]
+    BlockSelectionOutcomeFfi paste_copied_blocks(string leaf_id, string block_id, string blocks_json);
+
     /// Pastes Markdown, or a spreadsheet's rows, as blocks at `block_id`: in
     /// its place when it is an empty line, below it otherwise. Null when the
     /// text is only prose: the editor pastes it in the line.
@@ -1170,9 +1347,10 @@ interface PinkhaApi {
     u64 export_library(string dest_path);
 
     /// Writes a leaf, its sub-pages and their covers to a `.pinkha` file
-    /// that another Pinkha opens as a fresh copy.
+    /// that another Pinkha opens as a fresh copy. Returns the names of the
+    /// videos left out: past 256 MB, the file could not be opened again.
     [Throws=PinkhaError]
-    void export_leaf_bundle(string leaf_id, string dest_path, string covers_dir, string images_dir);
+    sequence<string> export_leaf_bundle(string leaf_id, string dest_path, string covers_dir, string images_dir);
 
     /// Imports a `.pinkha` file as a fresh copy; returns its root leaf id.
     [Throws=PinkhaError]
@@ -1181,6 +1359,12 @@ interface PinkhaApi {
     /// The leaf as Markdown, for apps that are not Pinkha.
     [Throws=PinkhaError]
     string export_leaf_markdown(string leaf_id);
+
+    /// The leaf as a page to print, on light paper. A picture's address is
+    /// `/picture/<file, percent-encoded>`: the host answers it. Waits for
+    /// the diagrams: never on the main thread.
+    [Throws=PinkhaError]
+    string printable_page(string leaf_id, string language, DiagramDrawer? diagrams);
 
     // ── Verses of the ONT Bible ─────────────────────────────────────────
     // May reach the network: call from `Task.detached`. `cache_dir` keeps
@@ -1311,6 +1495,11 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void update_book_description(string id, string description);
 
+    /// Replaces the book's description with the editor's runs, styles and
+    /// all (`[InlineText]` as JSON; `[]` clears it).
+    [Throws=PinkhaError]
+    void update_book_description_json(string id, string description_json);
+
     /// Flips the book's read-only flag.
     [Throws=PinkhaError]
     void update_book_locked(string id, boolean locked);
@@ -1360,6 +1549,20 @@ interface PinkhaApi {
     string attach_leaf_to_book(string book_id, string leaf_id, string values_json);
 
     [Throws=PinkhaError]
+    LeafPropertiesFfi leaf_properties(string leaf_id);
+
+    /// Writes one cell of a row; the other cells stay as stored.
+    [Throws=PinkhaError]
+    void update_entry_value(string book_id, string entry_id, string property_id, string value_json);
+
+    /// Shows or hides the properties of a book in all its leaves.
+    [Throws=PinkhaError]
+    void set_properties_hidden_in_leaves(string book_id, boolean hidden);
+
+    [Throws=PinkhaError]
+    void set_property_in_leaf(string book_id, string property_id, ShownInLeafFfi shown);
+
+    [Throws=PinkhaError]
     void update_entry(string book_id, string entry_id, string values_json);
 
     /// Overrides an entry's published_at timestamp.
@@ -1403,6 +1606,22 @@ interface PinkhaApi {
 
     [Throws=PinkhaError]
     void delete_property(string book_id, string property_id);
+
+    /// Puts the given columns in that order; the others keep their place.
+    [Throws=PinkhaError]
+    void reorder_properties(string book_id, sequence<string> property_ids);
+
+    /// Adds an option to a selection column. `color` is null for none.
+    [Throws=PinkhaError]
+    void add_property_option(string book_id, string property_id, string name, string? color);
+
+    /// Renames and colours an option, in every row that holds it.
+    [Throws=PinkhaError]
+    void update_property_option(string book_id, string property_id, string option, string new_name, string? color);
+
+    /// Deletes an option from its column and from every row that holds it.
+    [Throws=PinkhaError]
+    void delete_property_option(string book_id, string property_id, string option);
 
     /// Adds a view serialized as JSON.
     [Throws=PinkhaError]
@@ -1468,6 +1687,10 @@ interface PinkhaApi {
         string view_id,
         string grouping_json
     );
+
+    /// How many rows fill a column, and its total, span or count per option.
+    [Throws=PinkhaError]
+    ColumnSummaryFfi column_summary(string book_id, string property_id);
 
     /// Returns a column aggregate as JSON.
     [Throws=PinkhaError]
@@ -1594,6 +1817,11 @@ interface PinkhaApi {
     /// (PRO-235). Ask before importing; pass the answer as `update_existing`.
     [Throws=PinkhaError]
     sequence<string> notion_already_imported(sequence<string> ids);
+
+    /// Gives the options of every book the colour they have at Notion, and
+    /// changes nothing else. Blocking: dispatch off the main thread.
+    [Throws=PinkhaError]
+    NotionColorsFfi import_notion_option_colors(string token);
 
     /// Imports Bear notes from Bear's local SQLite book.
     /// `db_path` is the absolute path to Bear's `book.sqlite`.

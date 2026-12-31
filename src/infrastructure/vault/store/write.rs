@@ -124,15 +124,23 @@ impl Vault<'_> {
     /// Reads an indexed leaf as the app knows it: its blocks keep the ids
     /// they had at the last save, unless the file changed outside the app.
     pub(crate) fn parse_record(&self, record: &LeafRecord) -> Result<ParsedLeaf, PinkhaError> {
-        let text = self.fs.read(&record.path)?;
+        self.parse_record_text(record, &self.fs.read(&record.path)?)
+    }
+
+    /// [`Vault::parse_record`], for a file already read.
+    pub(crate) fn parse_record_text(
+        &self,
+        record: &LeafRecord,
+        text: &str,
+    ) -> Result<ParsedLeaf, PinkhaError> {
         let mut parsed = self.parse_text(
-            &text,
+            text,
             &record.path,
             &record.id_path,
             &Ctx::of(record),
             Some(record.id),
         )?;
-        parsed.remap_block_ids(&self.index.block_ids(record.id, &fingerprint(&text))?);
+        parsed.remap_block_ids(&self.index.block_ids(record.id, &fingerprint(text))?);
         Ok(parsed)
     }
 
@@ -536,6 +544,7 @@ impl Vault<'_> {
             },
             body_text: body_text(&leaf.blocks),
             tags: all_tags(&leaf.blocks, &parsed.frontmatter),
+            files: crate::application::asset_files::block_files(&leaf.blocks).all(),
             row_values,
             fingerprint: fingerprint(text),
             origin_dir: None,

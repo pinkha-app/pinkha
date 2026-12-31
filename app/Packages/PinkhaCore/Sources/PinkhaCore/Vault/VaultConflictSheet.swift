@@ -71,9 +71,9 @@ public struct VaultConflictSheet: View {
             .tint(.primary)
             .disabled(working)
             .navigationTitle("Versions of this leaf")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .barTrailing) {
                     if working { ProgressView() }
                 }
             }

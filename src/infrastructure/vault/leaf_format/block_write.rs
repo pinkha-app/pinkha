@@ -21,6 +21,7 @@ use crate::domain::task;
 use crate::domain::verse::{
     ONT_ATTRIBUTION, PassageRun, SITE_PASSAGE_ROOT, VersePassage, VerseReference,
 };
+use crate::domain::video::is_video;
 
 use super::block_parse::image_extension;
 use super::block_parse::is_icon;
@@ -248,6 +249,7 @@ fn encode_block(block: &Block, mark: Mark, env: &Env<'_>) -> Vec<String> {
         }),
         BlockContent::Embed { url } => lines.push(embed(url, env)),
         BlockContent::Pdf { file, page, height } => lines.push(pdf(file, *page, *height)),
+        BlockContent::Video { file, width } => lines.push(video(file, *width)),
         BlockContent::Image {
             file,
             caption,
@@ -729,6 +731,25 @@ fn pdf(file: &str, page: Option<NonZeroU32>, height: Option<NonZeroU32>) -> Stri
         format!("#{}", settings.join("&"))
     };
     format!("![[{path}{settings}]]")
+}
+
+fn video(file: &str, width: ImageWidth) -> String {
+    let pixels = match width {
+        ImageWidth::Full => None,
+        sized => Some(sized.pixels().to_string()),
+    };
+    if !is_video(file) || file.contains(['|', '[', ']', '#', '^', '\n']) {
+        let mut attributes = vec![("file", file)];
+        attributes.extend(pixels.iter().map(|pixels| ("width", pixels.as_str())));
+        return write_marker("video", &attributes);
+    }
+    let folder = if file.contains('/') {
+        String::new()
+    } else {
+        format!("{ASSETS_DIR}/")
+    };
+    let size = pixels.map_or_else(String::new, |pixels| format!("|{pixels}"));
+    format!("![[{folder}{file}{size}]]")
 }
 
 fn verse(reference: &str, passage: Option<&VersePassage>, env: &Env<'_>) -> Vec<String> {

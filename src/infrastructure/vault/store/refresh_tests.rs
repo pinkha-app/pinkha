@@ -275,3 +275,50 @@ fn verse_passages_go_to_the_apps_caches_not_to_the_vault() {
         }
     );
 }
+
+/// While a refresh waits for iCloud it holds the index. The app draws its
+/// lists from the main thread: they answer from the last committed state.
+#[test]
+fn the_lists_do_not_wait_for_a_refresh_under_way() {
+    use crate::application::book_repository::BookRepository;
+    let dir = std::env::temp_dir().join(format!("pinkha-reader-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let fs = Arc::new(MemoryFileSystem::new());
+    let store = MarkdownVaultStore::open(
+        fs,
+        dir.join("index.db").to_str().expect("path"),
+        Box::new(FixedOffset::east_opt(3600).expect("offset")),
+    )
+    .expect("open");
+    let leaf = Leaf::new(runs("Listed"));
+    let id = leaf.id;
+    LeafRepository::save(&store, &leaf).expect("save");
+
+    let refresh = store.index.lock().expect("index");
+    let (done, answered) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let store = &store;
+        scope.spawn(move || {
+            let leaves = LeafRepository::list(store).expect("leaves");
+            BookRepository::list_meta(store).expect("books");
+            ShelfRepository::list(store).expect("shelves");
+            store.list_by_shelf(None).expect("root");
+            store.unavailable_leaves().expect("placeholders");
+            store.conflicted_leaves().expect("conflicts");
+            store.search_leaves("listed").expect("search");
+            assert!(store.leaf_path(id).expect("path").is_some());
+            let opened = store.load_for_editing(id).expect("leaf");
+            assert_eq!(plain(&opened.title), "Listed");
+            let _ = done.send(leaves);
+        });
+        let leaves = answered.recv_timeout(std::time::Duration::from_secs(5));
+        // Released before the assertion: a reader still waiting must end.
+        drop(refresh);
+        assert_eq!(
+            leaves.expect("the lists waited for the refresh")[0].id,
+            id,
+            "a finished write is seen at once"
+        );
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

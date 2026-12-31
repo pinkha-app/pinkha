@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::domain::leaf::InlineText;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -58,6 +60,31 @@ pub enum PropertyType {
     },
 }
 
+/// When a leaf shows this column under its title (#673). A column that does
+/// not show stays one tap away, behind « N more ».
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShownInLeaf {
+    /// Even without a value.
+    Always,
+    /// Only when the row has a value there.
+    #[default]
+    WhenFilled,
+    /// Never.
+    Never,
+}
+
+impl ShownInLeaf {
+    /// Whether the column shows, given whether the row fills it.
+    pub fn shows(self, is_filled: bool) -> bool {
+        match self {
+            Self::Always => true,
+            Self::WhenFilled => is_filled,
+            Self::Never => false,
+        }
+    }
+}
+
 /// A column definition in a book.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Property {
@@ -67,15 +94,47 @@ pub struct Property {
     pub name: String,
     /// Data type and configuration.
     pub type_: PropertyType,
+    /// When the leaves of the book show this column. Missing in books
+    /// written before #673.
+    #[serde(default)]
+    pub in_leaf: ShownInLeaf,
+    /// The colour of a selection's options, by option; one of
+    /// [`OPTION_COLORS`]. An option without a colour is not in it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub option_colors: BTreeMap<String, String>,
+}
+
+/// What an option can be coloured with: Notion's own list, whose default and
+/// grey are both « no colour » here.
+pub const OPTION_COLORS: [&str; 8] = [
+    "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red",
+];
+
+impl PropertyType {
+    /// The options of a selection, `None` for any other kind.
+    pub fn options_mut(&mut self) -> Option<&mut Vec<String>> {
+        match self {
+            Self::Selection(options) | Self::SelectionMultiple(options) => Some(options),
+            _ => None,
+        }
+    }
 }
 
 impl Property {
+    /// Whether a leaf has anything to say of this column: the Title is the
+    /// leaf's own, the page link is internal.
+    pub fn belongs_in_leaf(&self) -> bool {
+        self.name != PAGE_LINK_PROPERTY && self.type_ != PropertyType::Title
+    }
+
     /// Creates a new property with a freshly generated UUID.
     pub fn new(name: impl Into<String>, type_: PropertyType) -> Self {
         Self {
             id: Uuid::new_v4(),
             name: name.into(),
             type_,
+            in_leaf: ShownInLeaf::default(),
+            option_colors: BTreeMap::new(),
         }
     }
 }
@@ -103,6 +162,22 @@ pub enum PropertyValue {
     Relation(Vec<Uuid>),
     /// No value — cell is blank.
     Empty,
+}
+
+impl PropertyValue {
+    /// An unticked box reads the same as no cell at all.
+    pub fn holds_something(&self) -> bool {
+        match self {
+            Self::Empty | Self::Selection(None) | Self::Checkbox(false) => false,
+            Self::Title(runs) => runs.iter().any(|run| !run.content.is_empty()),
+            Self::Text(text) | Self::Date(text) | Self::Url(text) | Self::Selection(Some(text)) => {
+                !text.is_empty()
+            }
+            Self::SelectionMultiple(options) => !options.is_empty(),
+            Self::Relation(rows) => !rows.is_empty(),
+            Self::Number(_) | Self::Checkbox(true) => true,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -35,6 +35,9 @@ use super::fs::{Download, EntryKind, FileStat};
 /// The version of the index's schema. An index of another version is
 /// rebuilt from the files at opening (PHASE-2-VAULT-APP § 7.1).
 ///
+/// 17: a `.base` says which columns its leaves show (#673). No record holds
+/// it: a book is read from its file.
+/// 16: a leaf's pictures, PDFs and videos are indexed (#659).
 /// 12: a formula is its TeX, without its dollars.
 /// 13: a comment and a note are their text.
 /// 11: callouts are read.
@@ -48,7 +51,7 @@ use super::fs::{Download, EntryKind, FileStat};
 /// search texts indexed before hold its backticks.
 /// 3: `BookRecord.next_book_id`. An older Pinkha may have indexed a `.base`
 /// whose link another device wrote, and the file has not changed since.
-pub const INDEX_VERSION: i32 = 14;
+pub const INDEX_VERSION: i32 = 17;
 
 /// Where an item is: in the library, or in the compost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +99,11 @@ pub struct LeafRecord {
     /// The tags of the text and of the `tags` property.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The files its pictures, PDFs and videos name: bare names
+    /// (`<uuid>.png`, files of `_assets/`) and paths of the vault
+    /// (`Folder/photo.png`). What a catch-up and a fetch look for (#659).
+    #[serde(default)]
+    pub files: Vec<String>,
     /// A row's values by column id (the Title column excepted).
     pub row_values: HashMap<Uuid, PropertyValue>,
     /// The file's text as last read or written, hashed: a different text on
@@ -398,6 +406,21 @@ impl Index {
             conn,
             depth: std::cell::Cell::new(0),
         })
+    }
+
+    /// A second connection to the index at `path`, which only reads: it sees
+    /// the last committed state while a refresh is running, without waiting
+    /// for it. `None` for `":memory:"`, which is one connection's own.
+    pub fn open_reader(path: &str) -> Result<Option<Self>, PinkhaError> {
+        if path == ":memory:" {
+            return Ok(None);
+        }
+        let conn = Connection::open(path).map_err(db)?;
+        conn.execute_batch("PRAGMA query_only=ON;").map_err(db)?;
+        Ok(Some(Self {
+            conn,
+            depth: std::cell::Cell::new(0),
+        }))
     }
 
     /// Forgets every item, before a rebuild. The block ids and the row

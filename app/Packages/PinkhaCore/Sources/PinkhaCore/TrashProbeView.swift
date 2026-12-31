@@ -119,7 +119,7 @@ public struct TrashProbeView: View {
             }
         }
         .navigationTitle(Text(verbatim: "Trash probe"))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .fileImporter(isPresented: pickerShown, allowedContentTypes: [.folder]) { result in
             guard let id = pendingPick else { return }
             pendingPick = nil
@@ -211,7 +211,7 @@ public struct TrashProbeView: View {
                     .foregroundStyle(.red)
             }
             Button {
-                UIPasteboard.general.string = model.reportJSON
+                Platform.copy(model.reportJSON)
             } label: {
                 Label { Text(verbatim: "Copy the JSON") } icon: { Image(systemName: "doc.on.doc") }
             }

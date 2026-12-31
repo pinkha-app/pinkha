@@ -6,9 +6,10 @@ use uuid::Uuid;
 
 use crate::application::{book_use_cases, use_cases};
 use crate::domain::book::{Aggregate, Entry, Filter, Property, PropertyValue, Sort, View};
+use crate::domain::leaf::InlineText;
 use crate::domain::parser::parse_inline;
 
-use super::types::{BookMetaFfi, book_meta_to_ffi};
+use super::types::{BookMetaFfi, ColumnSummaryFfi, book_meta_to_ffi};
 use super::validation::{parse_json, parse_uuid, to_json, validate_string};
 use super::{PinkhaApi, PinkhaError};
 
@@ -80,6 +81,21 @@ impl PinkhaApi {
             parse_inline(&description)
         };
         book_use_cases::update_book_description(&self.uow(), uuid, spans).map_err(PinkhaError::from)
+    }
+
+    /// Replaces the book's description with the runs the editor holds, styles
+    /// and all (`[InlineText]` as JSON). `update_book_description` reads its
+    /// text through `parse_inline`, which keeps no colour and would read a
+    /// literal `*` as emphasis. An empty array clears the description.
+    pub fn update_book_description_json(
+        &self,
+        id: String,
+        description_json: String,
+    ) -> Result<(), PinkhaError> {
+        let uuid = parse_uuid(&id)?;
+        let runs: Vec<InlineText> = parse_json(&description_json)?;
+        let runs = runs.into_iter().filter(|r| !r.content.is_empty()).collect();
+        book_use_cases::update_book_description(&self.uow(), uuid, runs).map_err(PinkhaError::from)
     }
 
     /// Flips the book's `locked` flag.
@@ -237,6 +253,71 @@ impl PinkhaApi {
         let book_uuid = parse_uuid(&book_id)?;
         let prop_uuid = parse_uuid(&property_id)?;
         book_use_cases::rename_property(&self.uow(), book_uuid, prop_uuid, &new_name)
+            .map_err(PinkhaError::from)
+    }
+
+    /// Puts the given columns in that order; the others keep their place.
+    pub fn reorder_properties(
+        &self,
+        book_id: String,
+        property_ids: Vec<String>,
+    ) -> Result<(), PinkhaError> {
+        let book = parse_uuid(&book_id)?;
+        let order = property_ids
+            .iter()
+            .map(|id| parse_uuid(id))
+            .collect::<Result<Vec<_>, _>>()?;
+        book_use_cases::reorder_properties(&self.uow(), book, &order).map_err(PinkhaError::from)
+    }
+
+    /// Adds an option to a selection column, with a colour or none.
+    pub fn add_property_option(
+        &self,
+        book_id: String,
+        property_id: String,
+        name: String,
+        color: Option<String>,
+    ) -> Result<(), PinkhaError> {
+        validate_string(&name, "name")?;
+        let book = parse_uuid(&book_id)?;
+        let property = parse_uuid(&property_id)?;
+        book_use_cases::add_option(&self.uow(), book, property, &name, color.as_deref())
+            .map_err(PinkhaError::from)
+    }
+
+    /// Renames and colours an option, in every row that holds it.
+    pub fn update_property_option(
+        &self,
+        book_id: String,
+        property_id: String,
+        option: String,
+        new_name: String,
+        color: Option<String>,
+    ) -> Result<(), PinkhaError> {
+        validate_string(&new_name, "new_name")?;
+        let book = parse_uuid(&book_id)?;
+        let property = parse_uuid(&property_id)?;
+        book_use_cases::update_option(
+            &self.uow(),
+            book,
+            property,
+            &option,
+            &new_name,
+            color.as_deref(),
+        )
+        .map_err(PinkhaError::from)
+    }
+
+    /// Deletes an option from its column and from every row that holds it.
+    pub fn delete_property_option(
+        &self,
+        book_id: String,
+        property_id: String,
+        option: String,
+    ) -> Result<(), PinkhaError> {
+        let book = parse_uuid(&book_id)?;
+        let property = parse_uuid(&property_id)?;
+        book_use_cases::delete_option(&self.uow(), book, property, &option)
             .map_err(PinkhaError::from)
     }
 
@@ -447,6 +528,20 @@ impl PinkhaApi {
         let value = book_use_cases::column_aggregate(&self.uow(), book_uuid, prop_uuid, aggregate)
             .map_err(PinkhaError::from)?;
         to_json(&value)
+    }
+
+    /// What one column holds: how many rows fill it, and its total, span or
+    /// count per option, by kind.
+    pub fn column_summary(
+        &self,
+        book_id: String,
+        property_id: String,
+    ) -> Result<ColumnSummaryFfi, PinkhaError> {
+        let book_uuid = parse_uuid(&book_id)?;
+        let prop_uuid = parse_uuid(&property_id)?;
+        book_use_cases::column_summary(&self.uow(), book_uuid, prop_uuid)
+            .map(ColumnSummaryFfi::from)
+            .map_err(PinkhaError::from)
     }
 
     /// Searches all text-valued properties of a book's entries for `query`

@@ -54,10 +54,10 @@ public struct BackupView: View {
                 snapshotsSection
             }
             .navigationTitle("Backup")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("Close") { dismiss() }.macGlassButton()
                 }
             }
             .disabled(restoring)

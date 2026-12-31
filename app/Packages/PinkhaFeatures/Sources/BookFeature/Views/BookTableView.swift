@@ -21,6 +21,7 @@ public struct BookTableView: View {
     let onDisappear: () -> Void
 
     @State private var showAddColumn = false
+    @State private var infoProperty: PropertyFfi?
 
     // ── Column widths ─────────────────────────────────────────────────────────
 
@@ -77,6 +78,17 @@ public struct BookTableView: View {
                 showAddColumn = false
             }
         }
+        .sheet(item: $infoProperty) { prop in
+            NavigationStack {
+                ColumnInfoView(property: prop, vm: vm)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { infoProperty = nil }.macGlassButton().tint(.primary)
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 
     // ── Header row ────────────────────────────────────────────────────────────
@@ -93,6 +105,7 @@ public struct BookTableView: View {
                         ? (vm.activeSort!.ascending ? .ascending : .descending)
                         : nil,
                     onRename: { vm.renameProperty(id: prop.id, newName: $0) },
+                    onShowInfo: { infoProperty = prop },
                     onDelete: { vm.deleteProperty(id: prop.id) },
                     onTapSort: { vm.cycleSort(propertyId: prop.id) }
                 )
@@ -139,6 +152,7 @@ private struct PropertyHeaderCell: View {
     /// right side of the cell.
     let sortDirection: SortDirection?
     let onRename: (String) -> Void
+    let onShowInfo: () -> Void
     let onDelete: () -> Void
     /// Tap on the cell body (outside the context menu / rename popover)
     /// cycles the sort on this column via the VM.
@@ -177,6 +191,9 @@ private struct PropertyHeaderCell: View {
         .contextMenu {
             Button { renameDraft = name; showRename = true } label: {
                 Label("Rename", systemImage: "pencil")
+            }
+            Button(action: onShowInfo) {
+                Label("Column info", systemImage: "info.circle")
             }
             if isDeletable {
                 Divider()
@@ -233,7 +250,7 @@ private struct EntryRowView: View {
                 } else {
                     CellView(
                         value: binding,
-                        propertyType: prop.propertyType,
+                        property: prop,
                         width: columnWidth(prop.propertyType)
                     )
                 }
@@ -332,12 +349,12 @@ private struct TitleCell: View {
 
 private struct CellView: View {
     @Binding var value: PropertyValueFfi
-    let propertyType: PropertyTypeFfi
+    let property: PropertyFfi
     let width: CGFloat
 
     public var body: some View {
         Group {
-            switch propertyType {
+            switch property.propertyType {
             case .checkbox:
                 CheckboxCell(value: $value).frame(width: width)
             case .text:
@@ -347,9 +364,9 @@ private struct CellView: View {
             case .url:
                 UrlCell(value: $value).frame(width: width)
             case .selection(let options):
-                SelectionCell(value: $value, options: options).frame(width: width)
+                SelectionCell(value: $value, property: property, options: options).frame(width: width)
             case .selectionMultiple(let options):
-                MultiSelectCell(value: $value, options: options).frame(width: width)
+                MultiSelectCell(value: $value, property: property, options: options).frame(width: width)
             case .date:
                 DateCell(value: $value).frame(width: width)
             default:
@@ -371,6 +388,7 @@ private struct CheckboxCell: View {
     public var body: some View {
         Toggle("", isOn: Binding(get: { isOn }, set: { value = .checkbox($0) }))
             .labelsHidden()
+            .accentSwitch()
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
     }
@@ -434,6 +452,7 @@ private struct ReadOnlyCell: View {
 
 private struct SelectionCell: View {
     @Binding var value: PropertyValueFfi
+    let property: PropertyFfi
     let options: [String]
     @State private var showPicker = false
 
@@ -445,7 +464,7 @@ private struct SelectionCell: View {
     public var body: some View {
         Button { showPicker = true } label: {
             HStack(spacing: 0) {
-                if let s = selected { SelectionChip(label: s) } else { Color.clear }
+                if let s = selected { OptionPill(s, color: property.color(of: s), size: .small).lineLimit(1) } else { Color.clear }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
@@ -457,7 +476,7 @@ private struct SelectionCell: View {
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showPicker) {
-            SelectionPickerSheet(options: options, selected: selected) { pick in
+            SelectionPickerSheet(property: property, options: options, selected: selected) { pick in
                 value = .selection(pick)
                 showPicker = false
             }
@@ -468,6 +487,7 @@ private struct SelectionCell: View {
 
 private struct MultiSelectCell: View {
     @Binding var value: PropertyValueFfi
+    let property: PropertyFfi
     let options: [String]
     @State private var showPicker = false
 
@@ -485,7 +505,7 @@ private struct MultiSelectCell: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
-                        ForEach(selected, id: \.self) { SelectionChip(label: $0) }
+                        ForEach(selected, id: \.self) { OptionPill($0, color: property.color(of: $0), size: .small).lineLimit(1) }
                     }
                     .padding(.horizontal, 10)
                 }
@@ -494,7 +514,7 @@ private struct MultiSelectCell: View {
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showPicker) {
-            MultiSelectPickerSheet(options: options, selected: selected) { picks in
+            MultiSelectPickerSheet(property: property, options: options, selected: selected) { picks in
                 value = .selectionMultiple(picks)
                 showPicker = false
             }
@@ -507,26 +527,23 @@ private struct DateCell: View {
     @Binding var value: PropertyValueFfi
     @State private var showPicker = false
 
-    private var date: Date? {
-        guard case .date(let s) = value else { return nil }
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withFullDate]
-        return fmt.date(from: s)
+    private var stored: String {
+        guard case .date(let stored) = value else { return "" }
+        return stored
     }
 
     public var body: some View {
+        let date = PropertyDate(stored: stored)
         Button { showPicker = true } label: {
-            Text(date.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
-                .foregroundStyle(date == nil ? .tertiary : .primary)
+            Text(verbatim: date?.text() ?? stored)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 44, alignment: .leading)
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showPicker) {
             DatePickerSheet(current: date) { picked in
-                let fmt = ISO8601DateFormatter()
-                fmt.formatOptions = [.withFullDate]
-                value = picked.map { .date(fmt.string(from: $0)) } ?? .empty
+                if picked != date { value = picked.map { .date($0.stored) } ?? .empty }
                 showPicker = false
             }
             .presentationDetents([.medium])
@@ -537,6 +554,7 @@ private struct DateCell: View {
 // ── Picker sheets ─────────────────────────────────────────────────────────────
 
 private struct SelectionPickerSheet: View {
+    let property: PropertyFfi
     let options: [String]
     let selected: String?
     let onSelect: (String?) -> Void
@@ -555,7 +573,7 @@ private struct SelectionPickerSheet: View {
                         onSelect(opt)
                     } label: {
                         HStack {
-                            SelectionChip(label: opt)
+                            OptionPill(opt, color: property.color(of: opt), size: .small).lineLimit(1)
                             Spacer()
                             if opt == selected {
                                 Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -570,7 +588,7 @@ private struct SelectionPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onSelect(selected) }
+                    Button("Cancel") { onSelect(selected) }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -579,11 +597,13 @@ private struct SelectionPickerSheet: View {
 }
 
 private struct MultiSelectPickerSheet: View {
+    let property: PropertyFfi
     let options: [String]
     let onDone: ([String]) -> Void
     @State private var current: Set<String>
 
-    init(options: [String], selected: [String], onDone: @escaping ([String]) -> Void) {
+    init(property: PropertyFfi, options: [String], selected: [String], onDone: @escaping ([String]) -> Void) {
+        self.property = property
         self.options = options
         self.onDone = onDone
         self._current = State(initialValue: Set(selected))
@@ -597,7 +617,7 @@ private struct MultiSelectPickerSheet: View {
                         if current.contains(opt) { current.remove(opt) } else { current.insert(opt) }
                     } label: {
                         HStack {
-                            SelectionChip(label: opt)
+                            OptionPill(opt, color: property.color(of: opt), size: .small).lineLimit(1)
                             Spacer()
                             if current.contains(opt) {
                                 Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -612,7 +632,7 @@ private struct MultiSelectPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { onDone(Array(current)) }
+                    Button("Done") { onDone(Array(current)) }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -621,21 +641,24 @@ private struct MultiSelectPickerSheet: View {
 }
 
 private struct DatePickerSheet: View {
-    let onDone: (Date?) -> Void
-    @State private var selected: Date
+    let onDone: (PropertyDate?) -> Void
+    @State private var selected: PropertyDate
+    @Environment(\.dismiss) private var dismiss
     private let hasInitial: Bool
 
-    init(current: Date?, onDone: @escaping (Date?) -> Void) {
+    init(current: PropertyDate?, onDone: @escaping (PropertyDate?) -> Void) {
         self.onDone = onDone
         self.hasInitial = current != nil
-        self._selected = State(initialValue: current ?? .now)
+        self._selected = State(initialValue: current ?? PropertyDate(day: .now))
     }
 
     public var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Date", selection: $selected, displayedComponents: .date)
+                DatePicker("Date", selection: $selected.date,
+                           displayedComponents: selected.hasTime ? [.date, .hourAndMinute] : .date)
                     .datePickerStyle(.graphical)
+                    .accentCalendar()
                 if hasInitial {
                     Button(role: .destructive) { onDone(nil) } label: {
                         Label("Clear date", systemImage: "xmark.circle")
@@ -648,10 +671,10 @@ private struct DatePickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onDone(nil) }
+                    Button("Cancel") { dismiss() }.tint(.primary).macGlassButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { onDone(selected) }
+                    Button("Done") { onDone(selected) }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -773,7 +796,7 @@ public struct AddColumnSheet: View {
                     Section {
                         ForEach(options, id: \.self) { opt in
                             HStack {
-                                SelectionChip(label: opt)
+                                OptionPill(opt, color: .none, size: .small).lineLimit(1)
                                 Spacer()
                             }
                         }
@@ -800,12 +823,12 @@ public struct AddColumnSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { onCancel() } label: { Image(systemName: "xmark") }
+                    Button { onCancel() } label: { Image(systemName: "xmark") }.macGlassButton()
                         .tint(.primary)
                         .accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { commit() } label: { Image(systemName: "checkmark") }
+                    Button { commit() } label: { Image(systemName: "checkmark") }.tint(.primary).macGlassButton()
                         .accessibilityLabel("Add")
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -826,26 +849,5 @@ public struct AddColumnSheet: View {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
         onAdd(n, columnType.propertyType(options: options))
-    }
-}
-
-// ── Shared chip ───────────────────────────────────────────────────────────────
-
-public struct SelectionChip: View {
-    let label: String
-
-    private var color: Color {
-        let palette: [Color] = [.red, .orange, .yellow, .green, .teal, .blue, .purple, .pink, .brown, .indigo]
-        return palette[abs(label.hashValue) % palette.count]
-    }
-
-    public var body: some View {
-        Text(label)
-            .font(.pinkha(.caption).weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
-            .lineLimit(1)
     }
 }

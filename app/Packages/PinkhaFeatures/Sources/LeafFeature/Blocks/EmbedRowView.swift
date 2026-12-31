@@ -8,10 +8,9 @@ import PinkhaDesignSystem
 // Rich card preview for a single URL — Notion's "web bookmark" /
 // Craft's link cards. Two flavours :
 //
-//   • `pinkha://leaf/{uuid}` → resolves the target leaf via the
-//     `BlockCallbacks.resolveChildLeaf` closure (same path used by the
-//     Page-block row) and shows the doc's title + icon instantly. With a
-//     place (`#Heading`, `#^block`), what is there is shown: `LeafSectionCard`.
+//   • `pinkha://leaf/{uuid}` → the row of a leaf block, `LinkedLeafRowView`:
+//     the Notion import writes its links this way. With a place (`#Heading`,
+//     `#^block`), what is there is shown: `LeafSectionCard`.
 //   • Any `http(s)://` URL → asynchronously fetches OpenGraph tags
 //     via `EmbedMetadataStore`. Falls back to host + URL while
 //     loading or when the fetch fails.
@@ -34,50 +33,14 @@ public struct EmbedRowView: View {
         Group {
             if let link = leafLink(url: url) {
                 if let leafId = link.leafId, link.place == nil {
-                    internalCard(leafId: leafId)
+                    LinkedLeafRowView(leafId: leafId, cb: cb)
                 } else {
-                    LeafSectionCard(url: url, cb: cb)
+                    LeafSectionCard(url: url, cb: cb).padding(.vertical, 4)
                 }
             } else {
-                externalCard
+                externalCard.padding(.vertical, 4)
             }
         }
-        .padding(.vertical, 4)
-    }
-
-    // ── Internal pinkha:// ────────────────────────────────────────────────
-
-    @ViewBuilder
-    private func internalCard(leafId: String) -> some View {
-        let resolved = cb.resolveChildLeaf?(leafId)
-        Button {
-            cb.onOpenInternalLeaf?(leafId)
-        } label: {
-            HStack(spacing: 12) {
-                IconView(icon: resolved?.icon ?? "📄", textStyle: .title2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(resolved?.title.isEmpty == false
-                          ? resolved!.title : "Untitled")
-                        .font(.pinkha(.subheadline).weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text("pinkha leaf")
-                        .font(.pinkha(.caption2))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right.square")
-                    .foregroundStyle(.tertiary)
-                    .font(.pinkha(.subheadline))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.pinkhaSurfaceElevated)
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     // ── External ──────────────────────────────────────────────────────────

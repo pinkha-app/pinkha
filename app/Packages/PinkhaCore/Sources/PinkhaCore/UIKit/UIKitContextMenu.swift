@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import SwiftUI
 import UIKit
 
@@ -139,3 +140,4 @@ public struct UIKitContextMenu<Content: View, Preview: View>: UIViewControllerRe
         }
     }
 }
+#endif

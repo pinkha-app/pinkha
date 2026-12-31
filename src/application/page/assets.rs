@@ -2,9 +2,13 @@
 
 use std::collections::BTreeMap;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use publish_api::AssetKind;
 
-use super::{Asset, ImageSource, RenderError};
+use crate::domain::place::percent_encode;
+
+use super::{Asset, ImageSource, Medium, PAPER_PICTURES, RenderError};
 
 /// The format the bytes say, never the extension: a `.png` can hold an SVG.
 pub fn sniff(bytes: &[u8]) -> Result<AssetKind, &'static str> {
@@ -68,19 +72,24 @@ pub struct AssetCollector<'a> {
     source: &'a dyn ImageSource,
     page_id: &'a str,
     by_name: BTreeMap<String, Asset>,
+    medium: Medium,
 }
 
 impl<'a> AssetCollector<'a> {
-    pub fn new(source: &'a dyn ImageSource, page_id: &'a str) -> Self {
+    pub fn new(source: &'a dyn ImageSource, page_id: &'a str, medium: Medium) -> Self {
         Self {
             source,
             page_id,
+            medium,
             by_name: BTreeMap::new(),
         }
     }
 
     /// The `src` of the image a leaf calls `file`: `/<page id>/<name>`.
     pub fn add(&mut self, file: &str) -> Result<String, RenderError> {
+        if self.medium == Medium::Paper {
+            return Ok(format!("{PAPER_PICTURES}{}", percent_encode(file)));
+        }
         let bytes = self
             .source
             .image(file)
@@ -96,6 +105,10 @@ impl<'a> AssetCollector<'a> {
             file: file.to_string(),
             format: format.to_string(),
         })?;
+        if self.medium == Medium::Paper {
+            let data = STANDARD.encode(&bytes);
+            return Ok(format!("data:{};base64,{data}", kind.content_type()));
+        }
         let sha256 = sha256_hex(&bytes);
         let name = format!("{sha256}.{}", kind.extension());
         let src = format!("/{}/{name}", self.page_id);

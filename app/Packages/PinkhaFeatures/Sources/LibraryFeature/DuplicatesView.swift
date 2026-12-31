@@ -68,7 +68,7 @@ public struct DuplicatesView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button("Close") { dismiss() }.tint(.primary).macGlassButton()
                     }
                 }
                 .safeAreaInset(edge: .bottom) { compostButton }
@@ -125,6 +125,7 @@ public struct DuplicatesView: View {
                     }
                 }
             }
+            .tint(.primary)
         }
     }
 
@@ -146,6 +147,7 @@ public struct DuplicatesView: View {
                 get: { included },
                 set: { plan.keep[key] = $0 ? group.members.first?.id : nil }
             ))
+            .accentSwitch()
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.title.isEmpty ? String(localized: "Untitled") : group.title)

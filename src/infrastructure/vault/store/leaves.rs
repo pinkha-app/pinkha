@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use super::EntryKind;
-use super::index::{LeafRecord, Place};
+use super::index::{Index, LeafRecord, Place};
 use super::paths::{self, in_compost, out_of_compost};
 use super::write::{Ctx, LeafWrite, RowWrite};
 use super::{MarkdownVaultStore, Vault, fingerprint, now, plain};
@@ -23,6 +23,13 @@ fn suffixed(
         styles: vec![],
     });
     out
+}
+
+fn live_leaf(index: &Index, id: Uuid) -> Result<LeafRecord, PinkhaError> {
+    index
+        .leaf(id)?
+        .filter(|r| r.place == Place::Live)
+        .ok_or(PinkhaError::NotFound(id))
 }
 
 impl Vault<'_> {
@@ -81,10 +88,7 @@ impl Vault<'_> {
     }
 
     pub(crate) fn live_leaf(&self, id: Uuid) -> Result<LeafRecord, PinkhaError> {
-        self.index
-            .leaf(id)?
-            .filter(|r| r.place == Place::Live)
-            .ok_or(PinkhaError::NotFound(id))
+        live_leaf(self.index, id)
     }
 
     /// A live leaf's record and the text its file holds now. A file moved
@@ -144,7 +148,23 @@ impl Vault<'_> {
             self.index_links(id, &targets)?;
             return Ok(parsed.leaf);
         }
-        Ok(self.parse_record(&record)?.leaf)
+        Ok(self.parse_record_text(&record, &text)?.leaf)
+    }
+
+    /// The leaf and its fingerprint, when its file is where the index says
+    /// and holds the text the index knows: the ordinary case, which has
+    /// nothing to write. `None` for [`Vault::load_leaf`] to sort out.
+    pub(crate) fn load_known_leaf(&self, id: Uuid) -> Result<Option<(Leaf, String)>, PinkhaError> {
+        let record = self.live_leaf(id)?;
+        if self.fs.kind(&record.path)? != Some(EntryKind::File) {
+            return Ok(None);
+        }
+        let text = self.fs.read(&record.path)?;
+        if fingerprint(&text) != record.fingerprint {
+            return Ok(None);
+        }
+        let leaf = self.parse_record_text(&record, &text)?.leaf;
+        Ok(Some((leaf, record.fingerprint)))
     }
 
     /// Where a saved leaf belongs: under its parent, in its shelf, in the
@@ -403,7 +423,7 @@ impl Vault<'_> {
 
 impl LeafRepository for MarkdownVaultStore {
     fn find_by_notion_id(&self, notion_id: &str) -> Result<Option<Uuid>, PinkhaError> {
-        self.with(|v| v.index.live_leaf_by_notion_id(notion_id))
+        self.read(|index| index.live_leaf_by_notion_id(notion_id))
     }
 
     /// Saves a leaf the way the app loaded it: when its file changed
@@ -418,16 +438,19 @@ impl LeafRepository for MarkdownVaultStore {
     }
 
     fn load(&self, id: Uuid) -> Result<Leaf, PinkhaError> {
-        self.with(|v| v.load_leaf(id))
+        match self.peek(|v| v.load_known_leaf(id)) {
+            Some((leaf, _)) => Ok(leaf),
+            None => self.with(|v| v.load_leaf(id)),
+        }
     }
 
     fn list(&self) -> Result<Vec<LeafMeta>, PinkhaError> {
-        self.with(|v| Ok(Vault::sorted_metas(v.index.leaves(Place::Live)?, false)))
+        self.read(|index| Ok(Vault::sorted_metas(index.leaves(Place::Live)?, false)))
     }
 
     fn tags_by_leaf(&self) -> Result<Vec<(Uuid, Vec<String>)>, PinkhaError> {
-        self.with(|v| {
-            let records = v.index.leaves(Place::Live)?;
+        self.read(|index| {
+            let records = index.leaves(Place::Live)?;
             Ok(records.into_iter().map(|r| (r.id, r.tags)).collect())
         })
     }
@@ -445,16 +468,16 @@ impl LeafRepository for MarkdownVaultStore {
     /// live leaf never points at a shelf in the compost — the one predicate
     /// `list_root_leaves` relies on.
     fn list_by_shelf(&self, shelf_id: Option<Uuid>) -> Result<Vec<LeafMeta>, PinkhaError> {
-        self.with(|v| {
+        self.read(|index| {
             Ok(Vault::sorted_metas(
-                v.index.live_leaves_in_shelf(shelf_id)?,
+                index.live_leaves_in_shelf(shelf_id)?,
                 false,
             ))
         })
     }
 
     fn list_deleted(&self) -> Result<Vec<LeafMeta>, PinkhaError> {
-        self.with(|v| Ok(Vault::sorted_metas(v.index.leaves(Place::Compost)?, true)))
+        self.read(|index| Ok(Vault::sorted_metas(index.leaves(Place::Compost)?, true)))
     }
 
     fn restore(&self, id: Uuid) -> Result<(), PinkhaError> {
@@ -466,7 +489,7 @@ impl LeafRepository for MarkdownVaultStore {
     }
 
     fn load_meta(&self, id: Uuid) -> Result<LeafMeta, PinkhaError> {
-        self.with(|v| Ok(v.live_leaf(id)?.meta()))
+        self.read(|index| Ok(live_leaf(index, id)?.meta()))
     }
 
     fn set_pinned(&self, leaf_id: Uuid, pinned: bool) -> Result<(), PinkhaError> {

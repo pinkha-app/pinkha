@@ -30,6 +30,9 @@ public struct LeafDecorView: View {
 
     @Environment(\.readableColumnMargin) private var columnMargin
 
+    /// How far the icon goes down under the cover.
+    private static let iconOverhang: CGFloat = 42
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let coverId = cover {
@@ -42,7 +45,7 @@ public struct LeafDecorView: View {
                     .overlay(alignment: .bottomLeading) {
                         iconeBouton
                             .padding(.leading, 24)
-                            .offset(y: 42)
+                            .offset(y: Self.iconOverhang)
                     }
             } else if icone != nil {
                 iconeBouton
@@ -50,21 +53,22 @@ public struct LeafDecorView: View {
                     .padding(.top, 14)
             }
 
-            // A locked leaf keeps the room of the row it hides: the lock opens
-            // and closes while the leaf is being read, and the text under it
-            // must not move.
-            HStack(spacing: 22) {
-                coverButton
-                iconButton
+            // A locked leaf gives the room of these buttons back to its text.
+            // Whoever locks it does so in `ReaderMode.motion`: the row closes
+            // in the animation of the change.
+            if verrouille {
+                Color.clear.frame(height: cover == nil ? 0 : Self.iconOverhang)
+            } else {
+                HStack(spacing: 22) {
+                    coverButton
+                    iconButton
+                }
+                .buttonStyle(.headerAction)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.top, cover == nil && icone == nil ? 12 : 50)
+                .transition(.opacity)
             }
-            .buttonStyle(.headerAction)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 20)
-            .padding(.top, cover == nil && icone == nil ? 12 : 50)
-            .opacity(verrouille ? 0 : 1)
-            .animation(ReaderMode.motion, value: verrouille)
-            .disabled(verrouille)
-            .accessibilityHidden(verrouille)
         }
         .containerRelativeFrame(.horizontal, alignment: .leading)
         .photosPicker(isPresented: $photosPickerOuvert, selection: $photoSelection, matching: .images)

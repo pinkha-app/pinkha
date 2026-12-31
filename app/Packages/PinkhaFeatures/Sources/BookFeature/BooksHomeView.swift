@@ -17,6 +17,7 @@ public struct BooksHomeView: View {
 
     @Bindable public var store: PinkhaStore
     @Environment(AppSettings.self) private var settings
+    @Environment(Composer.self) private var composer
 
     /// The Books tab's sort, remembered apart from the Library's.
     @AppStorage("books.sortKey") private var sortKeyRaw: String = BooksSortKey.default.rawValue
@@ -88,6 +89,7 @@ public struct BooksHomeView: View {
                     }
                 }
             .listStyle(.insetGrouped)
+            .macReadablePage(startsAtLeading: true)
             .macCreationToolbar()
             .navigationTitle("Books")
             .navigationBarTitleDisplayMode(.large)
@@ -95,6 +97,15 @@ public struct BooksHomeView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     if !store.books.isEmpty { sortMenuButton }
                 }
+                if UIDevice.current.userInterfaceIdiom == .mac {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("New Book", systemImage: "plus", action: composer.openNewBook)
+                            .tint(.primary)
+                    }
+                }
+            }
+            .floatingAction {
+                Button(action: composer.openNewBook) { FloatingActionLabel("New Book", systemImage: "plus") }
             }
             .databaseDeleteDialog(pending: $pendingDeletion, store: store)
             .navigationDestination(item: $openedBookId) { id in
@@ -203,7 +214,7 @@ private struct BooksEmptyState: View {
         ContentUnavailableView(
             "No books",
             systemImage: "book",
-            description: Text("Tap Book below to open your first one.")
+            description: Text("Tap + to make your first book.")
         )
     }
 }

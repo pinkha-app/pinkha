@@ -22,20 +22,38 @@ pub use place::{BlockPlace, ReadingPlace, ResolvedPlace};
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
 /// How many leaves one card remembers the place of. A card that turned the
 /// pages of a long book would otherwise grow without end.
 const PLACES_PER_CARD: usize = 64;
 
-/// The order « Sort by » gives the cards of a group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The order a group keeps its cards in. Pinned cards come first, but in
+/// [`RecentOrder::ByHand`], where nothing moves by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum RecentOrder {
+    /// Last opened first.
+    #[default]
+    LastOpened,
     /// By book, then the order that book shows its leaves in. Leaves of no
     /// book come last.
     Book,
-    /// Last opened first.
-    LastOpened,
+    /// Where the reader put them; a new one goes last.
+    ByHand,
+}
+
+/// What makes cards close by themselves. A pinned card never does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecentsExpiry {
+    /// Every card last opened before an instant: a set time of the day.
+    OpenedBefore(DateTime<Utc>),
+    /// All of them, once none was opened for this long.
+    AllIdle(TimeDelta),
+    /// All of them, once the one opened first was, this long ago.
+    AllAged(TimeDelta),
+    /// Each on its own, this long after it was last opened.
+    EachIdle(TimeDelta),
 }
 
 /// A leaf kept open, and where the reader is in it.
@@ -119,6 +137,7 @@ pub struct RecentGroup {
     /// [`RecentGroup::active_card`], which steps over a card out of reach.
     pub active_card_id: Option<Uuid>,
     pub created_at: String,
+    pub order: RecentOrder,
 }
 
 impl RecentGroup {
@@ -129,6 +148,7 @@ impl RecentGroup {
             cards: Vec::new(),
             active_card_id: None,
             created_at: now.to_string(),
+            order: RecentOrder::default(),
         }
     }
 
@@ -159,6 +179,13 @@ impl RecentGroup {
             .iter()
             .chain(self.cards[..at].iter().rev())
             .find(|card| card.reachable)
+    }
+
+    /// The card at `at` is the one being read, so also the last opened:
+    /// sorted that way, the reading is the first card.
+    fn read(&mut self, at: usize, now: &str) {
+        self.cards[at].opened_at = now.to_string();
+        self.active_card_id = Some(self.cards[at].id);
     }
 
     fn position(&self, card_id: Uuid) -> Option<usize> {
@@ -397,7 +424,7 @@ impl Recents {
             .position(card_id)
             .or_else(|| group.position_of_leaf(leaf_id));
         if let Some(at) = known {
-            group.active_card_id = Some(group.cards[at].id);
+            group.read(at, now);
             return group.active_card_id;
         }
         if group.active_card().is_none() {
@@ -414,10 +441,10 @@ impl Recents {
         }
     }
 
-    pub fn activate(&mut self, card_id: Uuid) {
+    pub fn activate(&mut self, card_id: Uuid, now: &str) {
         let group = self.current_mut();
-        if group.position(card_id).is_some() {
-            group.active_card_id = Some(card_id);
+        if let Some(at) = group.position(card_id) {
+            group.read(at, now);
         }
     }
 
@@ -446,6 +473,43 @@ impl Recents {
         for group in &mut self.groups {
             group.take(card_ids);
         }
+    }
+
+    /// Closes, in every group, the cards whose time has come. The leaf being
+    /// read (`reading`) keeps its card, and does not count as idle: its last
+    /// opening may be long ago, the reader is still in it.
+    ///
+    /// Returns whether any card closed. One whose date cannot be read stays.
+    pub fn expire(
+        &mut self,
+        expiry: RecentsExpiry,
+        reading: Option<Uuid>,
+        now: DateTime<Utc>,
+    ) -> bool {
+        let opened: Vec<(Uuid, DateTime<Utc>)> = self
+            .cards()
+            .filter(|card| !card.is_pinned && Some(card.leaf_id) != reading)
+            .filter_map(|card| {
+                let at = DateTime::parse_from_rfc3339(&card.opened_at).ok()?;
+                Some((card.id, at.with_timezone(&Utc)))
+            })
+            .collect();
+        // A subtraction, not `at + delay`: a delay of any length is safe.
+        let is_past = |at: DateTime<Utc>, delay| now.signed_duration_since(at) >= delay;
+        let expired: HashSet<Uuid> = opened
+            .iter()
+            .filter(|(_, at)| match expiry {
+                RecentsExpiry::OpenedBefore(instant) => *at < instant,
+                RecentsExpiry::EachIdle(delay) => is_past(*at, delay),
+                RecentsExpiry::AllIdle(delay) => {
+                    reading.is_none() && opened.iter().all(|(_, at)| is_past(*at, delay))
+                }
+                RecentsExpiry::AllAged(delay) => opened.iter().any(|(_, at)| is_past(*at, delay)),
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        self.close_selection(&expired);
+        !expired.is_empty()
     }
 
     pub fn close_all(&mut self) {
@@ -483,6 +547,7 @@ impl Recents {
         let Some(at) = group.position(card_id) else {
             return;
         };
+        let before = group.cards.clone();
         let card = group.cards.remove(at);
         let mut visible = (0..group.cards.len()).filter(|i| group.cards[*i].reachable);
         let slot = visible.nth(destination).unwrap_or_else(|| {
@@ -490,16 +555,37 @@ impl Recents {
             last.map_or(group.cards.len(), |last| last + 1)
         });
         group.cards.insert(slot, card);
+        // Put back where it was, a card says nothing of the order.
+        if group.cards != before {
+            group.order = RecentOrder::ByHand;
+        }
     }
 
-    /// Sorts the current group. `book_rank` gives the rank of each leaf that
-    /// is in a book; the others keep their order, after them.
-    pub fn arrange(&mut self, order: RecentOrder, book_rank: &HashMap<Uuid, usize>) {
-        let cards = &mut self.current_mut().cards;
-        match order {
-            RecentOrder::LastOpened => cards.sort_by(|a, b| b.opened_at.cmp(&a.opened_at)),
-            RecentOrder::Book => cards
-                .sort_by_key(|card| book_rank.get(&card.leaf_id).copied().unwrap_or(usize::MAX)),
+    /// Chooses the order the current group keeps from now on.
+    pub fn set_order(&mut self, order: RecentOrder) {
+        self.current_mut().order = order;
+    }
+
+    /// Whether [`Recents::sort`] needs the rank of the leaves in the books.
+    pub fn follows_books(&self) -> bool {
+        self.groups
+            .iter()
+            .any(|group| group.order == RecentOrder::Book && group.cards.len() > 1)
+    }
+
+    /// Puts the cards of every group in the order it keeps. `book_rank`
+    /// gives the rank of each leaf that is in a book; the others keep their
+    /// order, after them.
+    pub fn sort(&mut self, book_rank: &HashMap<Uuid, usize>) {
+        for RecentGroup { order, cards, .. } in &mut self.groups {
+            match order {
+                RecentOrder::ByHand => continue,
+                RecentOrder::LastOpened => cards.sort_by(|a, b| b.opened_at.cmp(&a.opened_at)),
+                RecentOrder::Book => cards.sort_by_key(|card| {
+                    book_rank.get(&card.leaf_id).copied().unwrap_or(usize::MAX)
+                }),
+            }
+            cards.sort_by_key(|card| !card.is_pinned);
         }
     }
 

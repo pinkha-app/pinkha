@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import UniformTypeIdentifiers
 import PinkhaFFI
 
@@ -67,6 +66,7 @@ public struct VaultSettingsView: View {
                     set: { on in
                         if on { choosing = true } else { settings.libraryBackend = .classic }
                     }))
+                    .accentSwitch()
             } footer: {
                 Text("Your current library is not modified. Leaves created here will not appear in it before the migration.")
             }
@@ -101,7 +101,7 @@ public struct VaultSettingsView: View {
         }
         .tint(.primary)
         .navigationTitle("Library in files")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .confirmationDialog("Where should your leaves live?", isPresented: $choosing, titleVisibility: .visible) {
             // Two `LocalizedStringKey`s: a ternary of bare literals would
             // be a `String`, and `Button(String)` skips the string catalog.
@@ -245,11 +245,7 @@ public struct VaultSettingsView: View {
         showingMigration = true
         Haptic.tap()
         Task {
-            UIApplication.shared.isIdleTimerDisabled = true
-            let background = UIApplication.shared.beginBackgroundTask(withName: "vault-migration")
-            await migration.migrate()
-            if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
-            UIApplication.shared.isIdleTimerDisabled = false
+            await Platform.keepingAwake("vault-migration") { await migration.migrate() }
             if migration.switchTarget != nil { Haptic.success() } else { Haptic.warning() }
         }
     }
@@ -297,7 +293,7 @@ public struct VaultOpeningView: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
+        .background(Color.page)
     }
 }
 
@@ -373,7 +369,7 @@ public struct VaultAccessLostView: View {
         .padding(24)
         .tint(.primary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
+        .background(Color.page)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             Task {

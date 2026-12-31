@@ -26,7 +26,7 @@ struct LeafSharingIntegrationTests {
             blockContentJson: #"{"Text":[{"content":"Caramelise the apples","styles":[]}]}"#
         )
 
-        let file = try LeafSharing.makeBundle(api: sender, leafId: leafId, title: "Tarte tatin")
+        let file = try LeafSharing.makeBundle(api: sender, leafId: leafId, title: "Tarte tatin").file
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         #expect(file.lastPathComponent == "Tarte tatin.pinkha")
 

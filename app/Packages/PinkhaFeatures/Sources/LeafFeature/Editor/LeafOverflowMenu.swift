@@ -9,7 +9,7 @@ import PinkhaCore
 //   no onPresent/onDismiss callback in the iOS 26 swiftinterface).
 // • We need that lifecycle because iOS 26 dims any menu popover that
 //   opens over visible `.glassEffect()` surfaces — confirmed by bisect
-//   on 2026-06-26. Our floating overlays (FAB + UndoRedoPill) are glass
+//   on 2026-06-26. Our floating overlays (UndoRedoPill) are glass
 //   and trigger the dim. We hide them while the popover is on screen,
 //   restore once it's gone. Apple Notes uses the same UIKit-menu path
 //   (cf. class-dump of `ICNoteEditorActionMenu` from iOS 26.5 MobileNotes).
@@ -47,21 +47,20 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
 
     public let isLocked: Bool
     public let isPinned: Bool
-    public let accentColorName: String?
     public let textDirection: String?
     public let theme: String?
     public let settingsThemeLabel: String
     public let availableThemes: [(rawValue: String, label: String)]
-    public let accentPalette: [BlockColorOption]
 
     // ── Actions ───────────────────────────────────────────────────────────
 
     public let onToggleLock: () -> Void
     public let onTogglePin: () -> Void
-    public let onSetAccent: (String?) -> Void
     public let onSetTextDirection: (String?) -> Void
     public let onSetTheme: (String?) -> Void
     public let onShowPublishDate: () -> Void
+    /// `nil` for a leaf with no properties: the entry is left out.
+    public let onShowProperties: (() -> Void)?
     public let onShowAttachToBook: () -> Void
     public let onToggleReaderMode: () -> Void
     public let onShowReaderSettings: () -> Void
@@ -72,6 +71,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
     public let offersPublishing: Bool
     public let isPublished: Bool
     public let onShowPublish: () -> Void
+    public let onDelete: () -> Void
 
     // ── Popover lifecycle (PRO-61 — drives overlay visibility) ────────────
 
@@ -81,18 +81,16 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
     public init(
         isLocked: Bool,
         isPinned: Bool,
-        accentColorName: String?,
         textDirection: String?,
         theme: String?,
         settingsThemeLabel: String,
         availableThemes: [(rawValue: String, label: String)],
-        accentPalette: [BlockColorOption],
         onToggleLock: @escaping () -> Void,
         onTogglePin: @escaping () -> Void,
-        onSetAccent: @escaping (String?) -> Void,
         onSetTextDirection: @escaping (String?) -> Void,
         onSetTheme: @escaping (String?) -> Void,
         onShowPublishDate: @escaping () -> Void,
+        onShowProperties: (() -> Void)?,
         onShowAttachToBook: @escaping () -> Void,
         onToggleReaderMode: @escaping () -> Void,
         onShowReaderSettings: @escaping () -> Void,
@@ -101,23 +99,22 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         offersPublishing: Bool,
         isPublished: Bool,
         onShowPublish: @escaping () -> Void,
+        onDelete: @escaping () -> Void,
         onMenuOpen: @escaping () -> Void,
         onMenuClose: @escaping () -> Void
     ) {
         self.isLocked = isLocked
         self.isPinned = isPinned
-        self.accentColorName = accentColorName
         self.textDirection = textDirection
         self.theme = theme
         self.settingsThemeLabel = settingsThemeLabel
         self.availableThemes = availableThemes
-        self.accentPalette = accentPalette
         self.onToggleLock = onToggleLock
         self.onTogglePin = onTogglePin
-        self.onSetAccent = onSetAccent
         self.onSetTextDirection = onSetTextDirection
         self.onSetTheme = onSetTheme
         self.onShowPublishDate = onShowPublishDate
+        self.onShowProperties = onShowProperties
         self.onShowAttachToBook = onShowAttachToBook
         self.onToggleReaderMode = onToggleReaderMode
         self.onShowReaderSettings = onShowReaderSettings
@@ -126,6 +123,7 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
         self.offersPublishing = offersPublishing
         self.isPublished = isPublished
         self.onShowPublish = onShowPublish
+        self.onDelete = onDelete
         self.onMenuOpen = onMenuOpen
         self.onMenuClose = onMenuClose
     }
@@ -288,51 +286,6 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
             children: [lockAction, pinAction, shareAction]
         )
 
-        // ── Accent color picker ──────────────────────────────────────
-        // No leading icon on the "default" row so iOS's trailing
-        // checkmark (driven by `state: .on`) doesn't double up with
-        // a redundant icon.
-        let useDefaultAccent = UIAction(
-            title: String(localized: "Use default"),
-            state: accentColorName == nil ? .on : .off
-        ) { [onSetAccent] _ in
-            Haptic.tap()
-            onSetAccent(nil)
-        }
-        let accentSwatches = accentPalette.map { option -> UIAction in
-            let action = UIAction(
-                title: localized(option.displayName),
-                image: option.swatchImage,
-                state: accentColorName == option.name ? .on : .off
-            ) { [onSetAccent, name = option.name] _ in
-                Haptic.tap()
-                onSetAccent(name)
-            }
-            // iOS 27: force the swatch image to render regardless of
-            // menu compaction. The swatch *is* the value here — if iOS
-            // dropped it we'd lose the color context entirely.
-            if #available(iOS 27.0, *) {
-                action.preferredImageVisibility = .visible
-            }
-            return action
-        }
-        // Leading icon on the submenu row : the current accent's
-        // swatch if one is set (= visual confirmation of selection,
-        // shows which color is active without opening the submenu),
-        // otherwise the neutral paintbrush.
-        let accentRowImage: UIImage? = {
-            if let name = accentColorName,
-               let option = accentPalette.first(where: { $0.name == name }) {
-                return option.swatchImage
-            }
-            return UIImage(systemName: "paintbrush")
-        }()
-        let accentMenu = UIMenu(
-            title: String(localized: "Accent color"),
-            image: accentRowImage,
-            children: [useDefaultAccent] + accentSwatches
-        )
-
         // ── Text direction picker ────────────────────────────────────
         let directionChildren: [UIAction] = [
             UIAction(
@@ -393,6 +346,12 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
             Haptic.tap()
             onShowPublishDate()
         }
+        let propertiesAction = onShowProperties.map { show in
+            UIAction(title: String(localized: "Properties"), image: UIImage(systemName: "list.bullet.rectangle")) { _ in
+                Haptic.tap()
+                show()
+            }
+        }
         let attachAction = UIAction(
             title: String(localized: "Add to a book"),
             subtitle: String(localized: "Bind this leaf as a row"),
@@ -432,33 +391,27 @@ public struct LeafOverflowMenuButton: UIViewRepresentable {
 
         let middleGroup = UIMenu(
             title: "", options: .displayInline,
-            children: [accentMenu, directionMenu, themeAction]
+            children: [directionMenu, themeAction]
         )
         let sheetGroup = UIMenu(
             title: "", options: .displayInline,
-            children: [publishAction, attachAction, shareTextAction]
+            children: [publishAction] + [propertiesAction].compactMap(\.self) + [attachAction, shareTextAction]
                 + (offersPublishing ? [publishWebAction] : [])
         )
         let readerGroup = UIMenu(
             title: "", options: .displayInline,
             children: [readerAction]
         )
+        let deleteAction = UIAction(
+            title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive
+        ) { [onDelete] _ in
+            onDelete()
+        }
+        let deleteGroup = UIMenu(title: "", options: .displayInline, children: [deleteAction])
 
         return UIMenu(
             title: "",
-            children: [primaryRow, middleGroup, sheetGroup, readerGroup]
+            children: [primaryRow, middleGroup, sheetGroup, readerGroup, deleteGroup]
         )
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
-
-    /// Resolves a `LocalizedStringKey` (SwiftUI-only) to a plain
-    /// `String` for UIKit consumption. Mirror-based extraction of the
-    /// underlying key, then standard NSLocalizedString lookup.
-    private func localized(_ key: LocalizedStringKey) -> String {
-        let mirror = Mirror(reflecting: key)
-        let rawKey = mirror.children.first(where: { $0.label == "key" })?.value as? String
-        guard let rawKey else { return "" }
-        return NSLocalizedString(rawKey, comment: "")
     }
 }

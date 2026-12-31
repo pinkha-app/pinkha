@@ -19,7 +19,7 @@ use super::obsidian::{self, PropertyId};
 use super::yaml::{self, Node, map_remove, map_set};
 use crate::domain::book::{
     Aggregate, Book, DateGranularity, DateGrouping, DateGroupingSource, Filter, FilterCondition,
-    Order, Property, PropertyType, PropertyValue, Sort, SortSource, View, ViewType,
+    Order, Property, PropertyType, PropertyValue, ShownInLeaf, Sort, SortSource, View, ViewType,
 };
 use crate::domain::leaf::InlineText;
 
@@ -513,6 +513,8 @@ fn read_book(tree: &Node, ctx: &BaseContext) -> Result<Book, VaultFormatError> {
             .and_then(|id| Uuid::parse_str(id.trim()).ok()),
         // Lenient too: an unreadable link only ends the chain here (§ 23).
         next_book_id: pinkha.get("next_book").and_then(uuid_of),
+        hides_properties_in_leaves: pinkha.get("hides_properties_in_leaves")
+            == Some(&Node::Bool(true)),
     })
 }
 
@@ -598,6 +600,18 @@ fn read_schema(
             id,
             name: shown.unwrap_or(name),
             type_,
+            in_leaf: match entry.get("in_leaf").and_then(Node::as_str) {
+                Some("always") => ShownInLeaf::Always,
+                Some("never") => ShownInLeaf::Never,
+                _ => ShownInLeaf::WhenFilled,
+            },
+            option_colors: entry
+                .get("option_colors")
+                .and_then(Node::as_map)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|(option, color)| Some((option.clone(), color.scalar_text()?)))
+                .collect(),
         });
     }
     // Second pass: a rollup names its relation column here and its target
@@ -1156,6 +1170,12 @@ fn write_pinkha(
                 book.next_book_id.map(|id| Node::str(id.to_string())).into(),
             ),
             (
+                "hides_properties_in_leaves",
+                book.hides_properties_in_leaves
+                    .then_some(Node::Bool(true))
+                    .into(),
+            ),
+            (
                 "schema",
                 (!schema.is_empty()).then_some(Node::Seq(schema)).into(),
             ),
@@ -1188,6 +1208,14 @@ fn write_schema(
                 }
                 _ => None,
             };
+            let option_colors = (!p.option_colors.is_empty()).then(|| {
+                Node::Map(
+                    p.option_colors
+                        .iter()
+                        .map(|(option, color)| (option.clone(), Node::str(color)))
+                        .collect(),
+                )
+            });
             let mut relation = None;
             let mut target = None;
             let mut aggregate = None;
@@ -1209,6 +1237,11 @@ fn write_schema(
                 })));
                 aggregate = Some(Node::str(aggregate_name(a)));
             }
+            let in_leaf = match p.in_leaf {
+                ShownInLeaf::Always => Some("always"),
+                ShownInLeaf::WhenFilled => None,
+                ShownInLeaf::Never => Some("never"),
+            };
             let book_ref = match &p.type_ {
                 PropertyType::Relation { book_id } => Some(Node::str(book_id.to_string())),
                 _ => None,
@@ -1227,10 +1260,12 @@ fn write_schema(
                     ("name", Owned::Set(Node::str(&p.name))),
                     ("type", Owned::Set(Node::str(type_name(&p.type_)))),
                     ("options", options.into()),
+                    ("option_colors", option_colors.into()),
                     ("book", book_ref.into()),
                     ("relation", relation.into()),
                     ("target", target.into()),
                     ("aggregate", aggregate.into()),
+                    ("in_leaf", in_leaf.map(Node::str).into()),
                     ("formula", formulas.names.get(&p.id).map(Node::str).into()),
                 ],
             );

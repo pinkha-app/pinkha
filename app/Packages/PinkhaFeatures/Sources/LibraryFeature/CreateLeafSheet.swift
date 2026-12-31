@@ -60,6 +60,9 @@ public struct CreateLeafSheet: View {
     ) -> Void
     public let onCancel: () -> Void
 
+    /// Passed on to the emoji picker: on the Mac, a sheet opened by a sheet
+    /// of the root does not inherit it. Optional: a host may have none.
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @FocusState private var focused: Bool
     @State private var attachToBook: Bool = false
     @State private var pickedBookId: String? = nil
@@ -68,6 +71,8 @@ public struct CreateLeafSheet: View {
     @State private var propertyValues: [String: PropertyValueFfi] = [:]
     @State private var standaloneStyle: StandaloneStyle = .init()
     @State private var showingEmojiPicker = false
+    @State private var recentCovers: [String] = []
+    @State private var recentIcons = loadRecentEmojis()
     @State private var photoSelection: PhotosPickerItem?
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
@@ -103,6 +108,7 @@ public struct CreateLeafSheet: View {
                 if api != nil && !availableBooks.isEmpty {
                     Section {
                         Toggle("Add to a book", isOn: $attachToBook)
+                            .accentSwitch()
                             .onChange(of: attachToBook) { _, isOn in
                                 Haptic.toggle()
                                 if !isOn {
@@ -151,12 +157,13 @@ public struct CreateLeafSheet: View {
                     }
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: onCancel) { Image(systemName: "xmark") }
+                    Button(action: onCancel) { Image(systemName: "xmark") }.macGlassButton()
                         // Cross / dismiss icons stay neutral — the
                         // accent is reserved for "selected" / "active"
                         // affordances, not for closing things.
@@ -164,7 +171,7 @@ public struct CreateLeafSheet: View {
                         .accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { commit() } label: { Image(systemName: "checkmark") }
+                    Button { commit() } label: { Image(systemName: "checkmark") }.tint(.primary).macGlassButton()
                         .accessibilityLabel("Create")
                         .disabled(!canCommit)
                 }
@@ -172,14 +179,17 @@ public struct CreateLeafSheet: View {
         }
         .presentationDetents([.medium, .large])
         .onAppear { focused = true }
+        .task { recentCovers = await RecentCovers.offered() }
         .sheet(isPresented: $showingEmojiPicker) {
             EmojiPickerSheet(
                 selection: standaloneStyle.icon,
-                recents: []
+                recents: recentIcons
             ) { emoji in
                 standaloneStyle.icon = emoji
+                recentIcons = saveRecentEmoji(emoji)
                 Haptic.tap()
             }
+            .environment(settings)
         }
         .pinkhaSoftScrollEdges()
     }
@@ -261,6 +271,20 @@ public struct CreateLeafSheet: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    ForEach(Array(recentCovers.enumerated()), id: \.element) { index, name in
+                        coverSwatch(
+                            label: index == 0 ? "Recents" : " ",
+                            spoken: "Recent cover \(index + 1)",
+                            isSelected: standaloneStyle.cover == name
+                        ) {
+                            standaloneStyle.cover = name
+                            standaloneStyle.customCoverData = nil
+                        } overlay: {
+                            LocalCoverThumbnail(name: name)
+                                .frame(width: Self.swatch.width, height: Self.swatch.height)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                    }
                     ForEach(CoverPreset.all) { preset in
                         coverSwatch(
                             label: preset.label,
@@ -325,6 +349,7 @@ public struct CreateLeafSheet: View {
     @ViewBuilder
     private func coverSwatch<Overlay: View>(
         label: LocalizedStringKey,
+        spoken: LocalizedStringKey? = nil,
         isSelected: Bool,
         onTap: @escaping () -> Void,
         @ViewBuilder overlay: () -> Overlay
@@ -347,6 +372,8 @@ public struct CreateLeafSheet: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(spoken ?? label))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -375,6 +402,7 @@ public struct CreateLeafSheet: View {
                     .buttonStyle(.plain)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -398,6 +426,7 @@ public struct CreateLeafSheet: View {
         )) {
             Label("Custom publish date", systemImage: "paperplane")
         }
+        .accentSwitch()
         if let iso = standaloneStyle.publishedAt,
            let initial = ISO8601DateFormatter.fullRfc.date(from: iso) {
             DatePicker(
@@ -446,6 +475,9 @@ public struct CreateLeafSheet: View {
 
     private func commit() {
         guard canCommit else { return }
+        if standaloneStyle.customCoverData == nil, let cover = standaloneStyle.cover {
+            RecentCovers.remember(cover)
+        }
         // Style + DB membership are orthogonal — the doc keeps its
         // chosen cover / icon / theme whether or not it's also
         // filed as a row of a book.

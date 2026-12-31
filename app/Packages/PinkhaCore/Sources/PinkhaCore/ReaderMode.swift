@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Cross-cutting state for the "reader / focus" mode that hides every
 /// interactive chrome element so the user can just read a leaf.
@@ -155,6 +157,10 @@ public final class AmbientLight {
     private nonisolated(unsafe) var observer: NSObjectProtocol?
 
     public init() {
+        #if !canImport(UIKit)
+        // No screen brightness to read on the Mac: never "dark surroundings".
+        self.brightness = 1
+        #else
         self.brightness = UIScreen.main.brightness
         observer = NotificationCenter.default.addObserver(
             forName: UIScreen.brightnessDidChangeNotification,
@@ -165,6 +171,7 @@ public final class AmbientLight {
                 self?.brightness = UIScreen.main.brightness
             }
         }
+        #endif
     }
 
     deinit {
@@ -172,6 +179,7 @@ public final class AmbientLight {
     }
 }
 
+#if canImport(UIKit)
 public extension UITraitCollection {
     /// The device's actual `userInterfaceStyle` — read from the
     /// `UIScreen`'s trait collection, which reflects the iOS
@@ -193,7 +201,9 @@ public extension UITraitCollection {
         return scene?.screen.traitCollection.userInterfaceStyle ?? .unspecified
     }
 }
+#endif
 
+#if canImport(UIKit)
 // MARK: - Multi-finger long-press gesture bridge
 //
 // SwiftUI's `LongPressGesture` doesn't expose `numberOfTouchesRequired`,
@@ -336,3 +346,15 @@ private final class WindowAttachableView: UIView {
         MainActor.assumeIsolated { detachRecognizer() }
     }
 }
+#else
+public extension View {
+    /// Fingers held down on the screen: a Mac has no screen to hold.
+    func multiFingerLongPress(
+        enabled: Bool,
+        fingerCount: Int,
+        perform: @escaping () -> Void
+    ) -> some View {
+        self
+    }
+}
+#endif

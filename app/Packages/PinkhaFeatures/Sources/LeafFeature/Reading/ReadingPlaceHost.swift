@@ -38,6 +38,7 @@ struct ReadingLayout: Equatable {
 final class ReadingPause {
     /// The scrolling came to rest.
     fileprivate(set) var note: () -> Void = {}
+    fileprivate(set) var goToTop: (_ animated: Bool) -> Void = { _ in }
     /// The list is being put somewhere. Its rows take their height
     /// meanwhile, and must take it at once: text sliding into place would be
     /// seen as the page moving.
@@ -97,6 +98,7 @@ final class ReadingPlaceController: UIViewController {
         let isLaidOutAgain = new.layout != host.layout
         host = new
         new.pause.note = { [weak self] in self?.save() }
+        new.pause.goToTop = { [weak self] in self?.goToTop(animated: $0) }
         if isLaidOutAgain { hold(for: 0.6) }
     }
 
@@ -211,6 +213,12 @@ final class ReadingPlaceController: UIViewController {
         isPlacing = true
         UIView.performWithoutAnimation { _ = ruler.go(to: settling.place) }
         isPlacing = false
+    }
+
+    private func goToTop(animated: Bool) {
+        guard let list else { return }
+        settling = nil
+        list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: animated)
     }
 
     // MARK: - Noting it

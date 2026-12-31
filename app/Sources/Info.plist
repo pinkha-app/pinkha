@@ -91,7 +91,10 @@
         </dict>
     </array>
     <key>UILaunchScreen</key>
-    <dict/>
+    <dict>
+        <key>UIColorName</key>
+        <string>LaunchNight</string>
+    </dict>
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>
@@ -159,5 +162,8 @@
 			<string>Any</string>
 		</dict>
 	</dict>
+	<!-- One Pinkha in the Dock, whatever opens it. Ignored by iOS. -->
+	<key>LSMultipleInstancesProhibited</key>
+	<true/>
 </dict>
 </plist>

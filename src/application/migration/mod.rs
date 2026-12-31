@@ -32,6 +32,7 @@ mod plan;
 mod report;
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
@@ -39,6 +40,7 @@ use crate::application::error::PinkhaError;
 use crate::domain::book::Book;
 use crate::domain::leaf::Leaf;
 use crate::domain::shelf::Shelf;
+use crate::domain::video;
 
 pub use plan::{Plan, PlannedBook, PlannedLeaf, PlannedShelf, plan};
 pub use report::{
@@ -128,6 +130,8 @@ pub enum AssetKind {
 pub trait AssetSource {
     /// The bytes of a picture, `None` when the app's folder lacks it.
     fn read_asset(&self, kind: AssetKind, name: &str) -> Result<Option<Vec<u8>>, PinkhaError>;
+    /// Where the file is, `None` when the app's folder lacks it.
+    fn asset_file(&self, kind: AssetKind, name: &str) -> Option<PathBuf>;
 }
 
 // ---------------------------------------------------------------------------
@@ -195,6 +199,8 @@ pub trait VaultDestination {
     ) -> Result<(), PinkhaError>;
     fn compost(&self, kind: ItemKind, id: Uuid, deleted_at: &str) -> Result<(), PinkhaError>;
     fn put_asset(&self, name: &str, bytes: &[u8]) -> Result<AssetOutcome, PinkhaError>;
+    /// [`Self::put_asset`] from file to file.
+    fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetOutcome, PinkhaError>;
     /// The vault opened afresh — a new store, a new index — as the app
     /// would open it after switching.
     fn read_back(&self) -> Result<Box<dyn VaultReadBack + '_>, PinkhaError>;
@@ -578,25 +584,16 @@ pub fn migrate_library_to_vault(
     let total = count(plan.assets.len());
     let mut copied: Vec<String> = Vec::new();
     for (i, (kind, name)) in plan.assets.iter().enumerate() {
-        match assets.read_asset(*kind, name) {
-            Ok(Some(bytes)) => match destination.put_asset(name, &bytes) {
-                Ok(AssetOutcome::Written) => {
-                    report.assets.copied += 1;
-                    copied.push(name.clone());
-                }
-                Ok(AssetOutcome::AlreadyThere) => {
-                    report.assets.already_there += 1;
-                    copied.push(name.clone());
-                }
-                Ok(AssetOutcome::Different) => report.assets.different += 1,
-                Err(e) => skip(
-                    &mut report,
-                    &mut failed,
-                    ItemKind::Asset,
-                    asset_id(name),
-                    &e,
-                ),
-            },
+        match transfer(assets, destination, *kind, name) {
+            Ok(Some(AssetOutcome::Written)) => {
+                report.assets.copied += 1;
+                copied.push(name.clone());
+            }
+            Ok(Some(AssetOutcome::AlreadyThere)) => {
+                report.assets.already_there += 1;
+                copied.push(name.clone());
+            }
+            Ok(Some(AssetOutcome::Different)) => report.assets.different += 1,
             Ok(None) => report.assets.missing += 1,
             Err(e) => skip(
                 &mut report,
@@ -703,6 +700,26 @@ fn skip(
             reason: error_kind(error),
         });
     }
+}
+
+/// Copies one file; `None` when the app's folder lacks it. A video never
+/// passes through memory.
+fn transfer(
+    assets: &dyn AssetSource,
+    destination: &dyn VaultDestination,
+    kind: AssetKind,
+    name: &str,
+) -> Result<Option<AssetOutcome>, PinkhaError> {
+    if video::is_video(name) {
+        return assets
+            .asset_file(kind, name)
+            .map(|source| destination.copy_asset(name, &source))
+            .transpose();
+    }
+    assets
+        .read_asset(kind, name)?
+        .map(|bytes| destination.put_asset(name, &bytes))
+        .transpose()
 }
 
 /// An asset's id for the report: its name is `<uuid>.<ext>`; any other name

@@ -34,6 +34,7 @@
 //! [`BookRepository`]: crate::application::book_repository::BookRepository
 //! [`ShelfRepository`]: crate::application::shelf_repository::ShelfRepository
 
+mod assets;
 pub mod backup;
 mod books;
 pub mod fs;
@@ -42,6 +43,7 @@ mod index;
 mod leaves;
 mod lens;
 mod links;
+mod mirror;
 pub mod paths;
 mod refresh;
 mod scan;
@@ -57,11 +59,12 @@ use yaml_rust2::Yaml;
 
 use crate::application::error::PinkhaError;
 use crate::domain::leaf::{Block, BlockContent, InlineStyle, InlineText};
-use crate::domain::pdf;
 use crate::domain::tag;
+use crate::domain::{pdf, video};
 use crate::infrastructure::vault::VaultFormatError;
 use crate::infrastructure::vault::dates::WallClockZone;
 
+pub use assets::{AssetArrivals, AssetCatchUp, AssetFetch, DeviceFolders};
 pub use backup::{CaptureState, CapturedFile, ItemKind, RestoreReport};
 pub use fs::{
     DirEntry, Download, EntryKind, FileStat, Fingerprint, MemoryFileSystem, ReadOutcome,
@@ -84,6 +87,13 @@ pub struct MarkdownVaultStore {
     cache: Option<Arc<dyn VaultFileSystem>>,
     zone: Box<dyn StoreZone>,
     index: Mutex<Index>,
+    /// Answers what the index alone knows (lists, titles, paths). A refresh
+    /// holds `index` for as long as iCloud takes to hand the files over; the
+    /// app draws its lists from the main thread and must not wait for that.
+    reader: Option<Mutex<Index>>,
+    /// The same for what also reads files (a leaf, a book): apart from
+    /// `reader`, so that a file slow to come does not hold the lists.
+    file_reader: Option<Mutex<Index>>,
     /// Per leaf, the fingerprint of the text the last `load` served (§ 4.3
     /// of PHASE-2-VAULT-APP): what the editor's model was built from. A
     /// `save` whose file no longer holds that text is a conflict.
@@ -147,6 +157,8 @@ impl MarkdownVaultStore {
             cache,
             zone,
             index: Mutex::new(Index::open(index_path)?),
+            reader: Index::open_reader(index_path)?.map(Mutex::new),
+            file_reader: Index::open_reader(index_path)?.map(Mutex::new),
             served: Mutex::new(std::collections::HashMap::new()),
         };
         store.with(|vault| vault.refresh(None).map(|_| ()))?;
@@ -217,11 +229,11 @@ impl MarkdownVaultStore {
     /// The live leaves whose file iCloud holds unresolved versions of
     /// (PHASE-2-VAULT-APP § 4.2), as of the last refresh.
     pub fn conflicted_leaves(&self) -> Result<Vec<Uuid>, PinkhaError> {
-        self.with(|vault| {
+        self.read(|index| {
             let mut out = Vec::new();
-            for (path, row) in vault.index.files_within("")? {
+            for (path, row) in index.files_within("")? {
                 if row.has_conflicts
-                    && let Some(leaf) = vault.index.leaf_at(&path)?
+                    && let Some(leaf) = index.leaf_at(&path)?
                     && leaf.place == index::Place::Live
                 {
                     out.push(leaf.id);
@@ -238,9 +250,8 @@ impl MarkdownVaultStore {
         query: &str,
     ) -> Result<Vec<crate::domain::leaf::LeafMeta>, PinkhaError> {
         let folded = crate::application::text_fold::fold_query(query);
-        self.with(|vault| {
-            Ok(vault
-                .index
+        self.read(|index| {
+            Ok(index
                 .search_live_leaves(&folded)?
                 .iter()
                 .map(index::LeafRecord::meta)
@@ -252,10 +263,9 @@ impl MarkdownVaultStore {
     /// others, from what the index knew, but not readable until they
     /// download (PHASE-2 § 3.2). The app greys them out.
     pub fn unavailable_leaves(&self) -> Result<Vec<Uuid>, PinkhaError> {
-        self.with(|vault| {
-            Ok(vault
-                .index
-                .leaves(index::Place::Live)?
+        self.read(|index| {
+            Ok(index
+                .leaves(Place::Live)?
                 .into_iter()
                 .filter(|r| !r.available)
                 .map(|r| r.id)
@@ -265,17 +275,28 @@ impl MarkdownVaultStore {
 
     /// The vault path of a leaf, live or composted: for tests and tooling.
     pub fn leaf_path(&self, id: Uuid) -> Result<Option<String>, PinkhaError> {
-        self.with(|vault| Ok(vault.index.leaf(id)?.map(|r| r.path)))
+        self.read(|index| Ok(index.leaf(id)?.map(|r| r.path)))
     }
 
     /// The vault folder of a shelf, live or composted.
     pub fn shelf_path(&self, id: Uuid) -> Result<Option<String>, PinkhaError> {
-        self.with(|vault| Ok(vault.index.shelf(id)?.map(|r| r.path)))
+        self.read(|index| Ok(index.shelf(id)?.map(|r| r.path)))
     }
 
     /// The vault folder of a book, live or composted.
     pub fn book_path(&self, id: Uuid) -> Result<Option<String>, PinkhaError> {
-        self.with(|vault| Ok(vault.index.book(id)?.map(|r| r.path)))
+        self.read(|index| Ok(index.book(id)?.map(|r| r.path)))
+    }
+
+    /// Reads the index without waiting for a refresh or a write under way:
+    /// the answer is the last committed state, this store's finished writes
+    /// included. For work that touches no file and changes nothing.
+    fn read<T>(
+        &self,
+        work: impl FnOnce(&Index) -> Result<T, PinkhaError>,
+    ) -> Result<T, PinkhaError> {
+        let index = self.reader.as_ref().unwrap_or(&self.index);
+        work(&index.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     fn with<T>(
@@ -283,6 +304,40 @@ impl MarkdownVaultStore {
         work: impl FnOnce(&Vault<'_>) -> Result<T, PinkhaError>,
     ) -> Result<T, PinkhaError> {
         let index = self.index.lock().unwrap_or_else(|e| e.into_inner());
+        self.view(&index, |vault| {
+            let outcome = work(vault);
+            // What Pinkha wrote is known by its bytes, not yet by its date. A
+            // failure here costs only a reread at the next refresh.
+            let _ = vault.note_touches(vault.lens.take_touches());
+            // A leaf Pinkha rewrote from the text it served (a pin, a rename…)
+            // is still served; one that had changed elsewhere stays in conflict.
+            let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
+            for (id, before, after) in vault.written.take() {
+                if served.get(&id) == Some(&before) {
+                    served.insert(id, after);
+                }
+            }
+            outcome.map_err(vault_error)
+        })
+    }
+
+    /// Tries `work` without waiting for a refresh under way, for a read that
+    /// finds everything as the index knows it. `None` when it did not — a
+    /// file changed elsewhere, moved, or an error to report properly: the
+    /// caller goes through [`MarkdownVaultStore::with`], which may write.
+    fn peek<T>(
+        &self,
+        work: impl FnOnce(&Vault<'_>) -> Result<Option<T>, PinkhaError>,
+    ) -> Option<T> {
+        let index = self.file_reader.as_ref()?;
+        let index = index.lock().unwrap_or_else(|e| e.into_inner());
+        // One transaction: every query sees the same committed state.
+        self.view(&index, |vault| index.attempt(|| work(vault)))
+            .ok()
+            .flatten()
+    }
+
+    fn view<T>(&self, index: &Index, work: impl FnOnce(&Vault<'_>) -> T) -> T {
         let lens = Lens::new(self.fs.as_ref());
         let (cache, passages_dir): (&dyn VaultFileSystem, &str) = match &self.cache {
             Some(cache) => (cache.as_ref(), links::CACHE_PASSAGES_DIR),
@@ -294,7 +349,7 @@ impl MarkdownVaultStore {
             cache,
             passages_dir,
             zone: self.zone.as_ref(),
-            index: &index,
+            index,
             schemas: Default::default(),
             remembered: Default::default(),
             misses: Default::default(),
@@ -303,19 +358,7 @@ impl MarkdownVaultStore {
             guard: Default::default(),
             written: Default::default(),
         };
-        let outcome = work(&vault);
-        // What Pinkha wrote is known by its bytes, not yet by its date. A
-        // failure here costs only a reread at the next refresh.
-        let _ = vault.note_touches(lens.take_touches());
-        // A leaf Pinkha rewrote from the text it served (a pin, a rename…)
-        // is still served; one that had changed elsewhere stays in conflict.
-        let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
-        for (id, before, after) in vault.written.take() {
-            if served.get(&id) == Some(&before) {
-                served.insert(id, after);
-            }
-        }
-        outcome.map_err(vault_error)
+        work(&vault)
     }
 
     /// Loads a leaf **for the editor** (PHASE-2-VAULT-APP § 4.3): the text
@@ -324,6 +367,10 @@ impl MarkdownVaultStore {
     /// something else. Loads made by the use cases themselves do not serve:
     /// each of them reads the file fresh and is not the editor's model.
     pub fn load_for_editing(&self, id: Uuid) -> Result<crate::domain::leaf::Leaf, PinkhaError> {
+        if let Some((leaf, fingerprint)) = self.peek(|v| v.load_known_leaf(id)) {
+            self.serve(id, Some(fingerprint));
+            return Ok(leaf);
+        }
         let (leaf, fingerprint) = self.with(|v| {
             let leaf = v.load_leaf(id)?;
             Ok((leaf, v.index.leaf(id)?.map(|r| r.fingerprint)))
@@ -480,6 +527,7 @@ pub(crate) fn body_text(blocks: &[Block]) -> String {
             BlockContent::Raw { markdown } => markdown.clone(),
             BlockContent::Embed { url } => url.clone(),
             BlockContent::Pdf { file, .. } => pdf::title(file).to_string(),
+            BlockContent::Video { file, .. } => video::title(file).to_string(),
             BlockContent::Verse { reference, .. } => reference.clone(),
             BlockContent::Divider
             | BlockContent::Breadcrumb

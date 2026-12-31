@@ -116,6 +116,7 @@ public struct BookListView: View {
             Color(.secondarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
+        .pinkhaHoverCard(cornerRadius: 12, lifts: false)
         .padding(.horizontal, 16)
     }
 }
@@ -246,6 +247,7 @@ private struct PublishDatePickerSheet: View {
                            selection: $selected,
                            displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
+                    .accentCalendar()
                 Section {
                     Button(role: .destructive) {
                         onDone(nil)
@@ -261,10 +263,10 @@ private struct PublishDatePickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.tint(.primary)
+                    Button("Cancel") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onDone(selected) }
+                    Button("Save") { onDone(selected) }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -421,14 +423,7 @@ private struct ListRow: View {
         if !chips.isEmpty {
             HStack(spacing: 6) {
                 ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in
-                    Text(chip.label)
-                        .font(.pinkha(.caption).weight(.medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(chip.color.opacity(0.18),
-                                    in: Capsule(style: .continuous))
-                        .foregroundStyle(chip.color)
-                        .lineLimit(1)
+                    OptionPill(chip.label, color: chip.color, size: .small).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -458,22 +453,20 @@ private struct ListRow: View {
     }
 
     /// Chips harvested from the entry's multi-select properties — first
-    /// 4 max so the row doesn't blow up. Color is derived from a stable
-    /// hash of the chip label so the same tag always renders the same
-    /// hue across sessions (Notion behaviour).
-    private var inlineChips: [(label: String, color: Color)] {
-        var out: [(String, Color)] = []
+    /// 4 max so the row doesn't blow up.
+    private var inlineChips: [(label: String, color: OptionColor)] {
+        var out: [(String, OptionColor)] = []
         for prop in properties {
             if case .selectionMultiple = prop.propertyType,
                case .selectionMultiple(let values) = entry.values[prop.id] ?? .empty {
                 for v in values {
-                    out.append((v, color(for: v)))
+                    out.append((v, prop.color(of: v)))
                     if out.count >= 4 { return out }
                 }
             } else if case .selection = prop.propertyType,
                       case .selection(let v) = entry.values[prop.id] ?? .empty,
                       let v, !v.isEmpty {
-                out.append((v, color(for: v)))
+                out.append((v, prop.color(of: v)))
                 if out.count >= 4 { return out }
             }
         }
@@ -504,15 +497,5 @@ private struct ListRow: View {
         let bare = DateFormatter()
         bare.dateFormat = "yyyy-MM-dd"
         return bare.date(from: s)
-    }
-
-    /// Stable label-→color hash. 8 hues = the same palette the block
-    /// highlighter uses (kept in sync with `AppSettings.AccentChoice`)
-    /// so chips feel native to the app rather than randomised.
-    private func color(for label: String) -> Color {
-        let palette: [Color] = [.pink, .purple, .blue, .teal, .green, .yellow, .orange, .red]
-        var h: UInt32 = 5381
-        for c in label.unicodeScalars { h = (h &* 33) &+ c.value }
-        return palette[Int(h) % palette.count]
     }
 }

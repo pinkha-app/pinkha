@@ -40,7 +40,7 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
 
 - **Blocks**: text, six heading levels, quote, callout, to-do (open, in progress, done, cancelled), bulleted and
   numbered lists, code, table, formula, Mermaid diagram, comment, footnote, divider, sub-page, embedded book, web embed, passage of another leaf, image,
-  PDF, verse. Blocks nest.
+  PDF, video, verse. Blocks nest.
 - **Inline styles**: bold, italic, underline, strikethrough, links, nine
   colours, highlight, formulas, inline notes, and comments that no shared or published leaf shows. Block colour too.
 - **Markdown shortcuts while typing**: `# ` to `###### ` `> ` `!! ` `[ ] ` `- ` `* ` `1. ` `---`, three backticks for a code block, `` `code` `` for inline code. `| a | b |` then Return starts a table. `[text](url)` makes a link, `![text](url)` a picture, `[^1]` a footnote, `==text==` a highlight (`==🔴text==` for a colour), `#word` a tag, `[!warning] ` a callout with a title, `$x^2$` a formula, `$$` one on its own lines, `%%text%%` a comment, `%%` then Return one on its own lines, `^[text]` an inline note. Undo gives the typed characters back.
@@ -74,10 +74,12 @@ Full mapping and the action verbs (*take*, *bind*, *shelve*…):
   gallery, list), each with its own filters and sort. The Books tab sorts
   them like the Library: by hand, name, creation, last change, or the date
   their latest page was published.
+- **Properties in the leaf**: a leaf of a book shows its properties under its
+  title and edits them there. The book chooses which: always, when filled, never.
 - **Turning pages**: inside a book, swipe to the previous or next leaf. Give a
   book a next book, and the swipe goes on into it.
 - **Shelves** nest. Leaves can be pinned, sorted by hand or by date.
-- **Recents**: every leaf you open is kept as a card showing its page where you
+- **Desk**: every leaf you open is kept as a card showing its page where you
   stopped reading. Cards live in groups; swipe one away, carry it to another
   place, pin it, select several across groups, sort them by book or by last
   opened. A leaf opens again at the exact line, in each group at its own.

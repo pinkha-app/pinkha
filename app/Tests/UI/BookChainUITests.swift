@@ -36,7 +36,8 @@ final class BookChainUITests: XCTestCase {
     private func openSettings(of book: String, in app: XCUIApplication) {
         selectTab("Books", in: app)
         tap(labelled(book, app.staticTexts), book)
-        tap(labelled("Properties", app.buttons), "the book's settings")
+        tap(labelled("Book options", app.buttons), "the book's menu")
+        tap(labelled("Properties…", app.buttons), "the book's settings")
         XCTAssertTrue(app.navigationBars["Properties"].waitForExistence(timeout: 5))
         // The section is the last one: a first swipe may only raise the sheet.
         for _ in 0..<4 where !entry("Previous book", in: app).isHittable { app.swipeUp() }

@@ -191,6 +191,12 @@ pub fn compare_book(expected: &Book, actual: &Book) -> Comparison {
         .or_else(|| check(expected.next_book_id == actual.next_book_id, "next_book_id"))
         .or_else(|| {
             check(
+                expected.hides_properties_in_leaves == actual.hides_properties_in_leaves,
+                "hides_properties_in_leaves",
+            )
+        })
+        .or_else(|| {
+            check(
                 expected.published_at_source == actual.published_at_source,
                 "published_at_source",
             )

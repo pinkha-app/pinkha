@@ -27,6 +27,8 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
     case image(file: String, caption: [InlineTextFfi], width: ImageWidthFfi)
     /// A PDF kept with the pictures. Mirrors Rust `BlockContent::Pdf`.
     case pdf(PDFFfi)
+    /// A video file, beside the pictures.
+    case video(file: String, width: ImageWidthFfi)
     /// Verses of the ONT Bible. Mirrors Rust `BlockContent::Verse`.
     /// `reference` is the passage in the ONT site's form
     /// (`bereshit/bereshit-1?v=1-3`); `passage` is the text last fetched,
@@ -53,7 +55,7 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
     case unknown(JSONValueFfi)
 
     private enum K: String, CodingKey {
-        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Pdf, Verse, Table, Footnote, Callout, Math, Comment, Raw
+        case Text, Heading, Quote, Todo, BulletedListItem, NumberedListItem, Code, Divider, Breadcrumb, Book, Leaf, Embed, Image, Pdf, Video, Verse, Table, Footnote, Callout, Math, Comment, Raw
     }
     private struct PayloadHeading: Codable { let level: Int; let text: [InlineTextFfi] }
     private struct PayloadQuote:   Codable { let icon: String?; let text: [InlineTextFfi] }
@@ -62,6 +64,11 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
     private struct PayloadDb:      Codable { let id: String }
     private struct PayloadLeaf:    Codable { let id: String }
     private struct PayloadEmbed:   Codable { let url: String }
+    private struct PayloadVideo:   Codable {
+        let file: String
+        let width: ImageWidthFfi.Step?
+        let pixels: Int?
+    }
     private struct PayloadImage:   Codable {
         let file: String
         let caption: [InlineTextFfi]?
@@ -104,6 +111,10 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
             return
         }
         if let v = try? c.decode(PDFFfi.self,          forKey: .Pdf)              { self = .pdf(v); return }
+        if let v = try? c.decode(PayloadVideo.self,    forKey: .Video)            {
+            self = .video(file: v.file, width: v.pixels.map(ImageWidthFfi.init(pixels:)) ?? ImageWidthFfi(step: v.width ?? .full))
+            return
+        }
         if let v = try? c.decode(PayloadVerse.self,    forKey: .Verse)            { self = .verse(reference: v.reference, passage: v.passage); return }
         if let v = try? c.decode(TableFfi.self,        forKey: .Table)            { self = .table(v); return }
         if let v = try? c.decode(PayloadFootnote.self, forKey: .Footnote)         { self = .footnote(label: v.label, text: v.text); return }
@@ -160,6 +171,9 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
                                       pixels: width.freePixels), forKey: .Image)
         case .pdf(let pdf):
             var c = encoder.container(keyedBy: K.self); try c.encode(pdf, forKey: .Pdf)
+        case .video(let file, let width):
+            var c = encoder.container(keyedBy: K.self)
+            try c.encode(PayloadVideo(file: file, width: width.nearestStep, pixels: width.freePixels), forKey: .Video)
         case .verse(let reference, let passage):
             var c = encoder.container(keyedBy: K.self)
             try c.encode(PayloadVerse(reference: reference, passage: passage), forKey: .Verse)
@@ -195,6 +209,7 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
         case .code(_, let t), .comment(let t): return t
         case .math(let tex):            return tex
         case .pdf(let pdf):             return pdf.title
+        case .video(let file, _):       return videoTitle(file: file)
         case .image(_, let s, _):       return s.map(\.content).joined()
         case .footnote(_, let s):       return s.map(\.content).joined()
         case .table(let table):
@@ -232,7 +247,7 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
         switch self {
         case .text, .heading, .quote, .callout, .todo, .bulletedListItem, .numberedListItem, .code, .math, .comment:
             return true
-        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .pdf, .verse, .table, .footnote, .raw, .unknown:
+        case .divider, .breadcrumb, .book, .leaf, .embed, .image, .pdf, .video, .verse, .table, .footnote, .raw, .unknown:
             return false
         }
     }
@@ -283,7 +298,7 @@ public enum BlockContentFfi: Codable, Equatable, Sendable {
     public var isNavigationTarget: Bool {
         switch self {
         // A verse's link and glosses open on tap, locked or not.
-        case .leaf, .embed, .verse, .pdf: return true
+        case .leaf, .embed, .verse, .pdf, .video: return true
         default:            return false
         }
     }

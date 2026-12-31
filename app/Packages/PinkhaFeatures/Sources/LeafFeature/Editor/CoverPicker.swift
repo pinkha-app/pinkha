@@ -57,7 +57,7 @@ public struct CoverPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                    Button { dismiss() } label: { Image(systemName: "xmark") }.macGlassButton()
                         .tint(.primary)
                         .accessibilityLabel("Cancel")
                 }
@@ -68,7 +68,7 @@ public struct CoverPickerSheet: View {
         }
         .presentationDetents([.large])
         .pinkhaSoftScrollEdges()
-        .task { recents = await Self.recentCovers() }
+        .task { recents = await RecentCovers.offered() }
         .onDisappear { afterClosing?() }
     }
 
@@ -77,13 +77,6 @@ public struct CoverPickerSheet: View {
         if let choice { RecentCovers.remember(choice) }
         onPick(choice)
         dismiss()
-    }
-
-    private static func recentCovers() async -> [String] {
-        await Task.detached(priority: .userInitiated) {
-            guard let directory = try? CoverImageStorage.directory() else { return [] }
-            return RecentCovers.list(limit: 8, in: directory)
-        }.value
     }
 
     private func source(_ title: LocalizedStringKey, systemImage: String,
@@ -154,11 +147,13 @@ struct RemoveButton: View {
 }
 
 /// A picture of the covers folder, decoded at the size it is shown.
-private struct LocalCoverThumbnail: View {
-    let name: String
+public struct LocalCoverThumbnail: View {
+    private let name: String
     @State private var picture: UIImage?
 
-    var body: some View {
+    public init(name: String) { self.name = name }
+
+    public var body: some View {
         Color.pinkhaFillTertiary
             .overlay {
                 if let picture { Image(uiImage: picture).resizable().scaledToFill() }

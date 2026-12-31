@@ -351,7 +351,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Toggle("", isOn: $bold)
                         .labelsHidden()
                         .accessibilityLabel("Bold")
-                        .tint(.green)
+                        .accentSwitch()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -519,7 +519,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     Toggle("", isOn: $customLayoutEnabled)
                         .labelsHidden()
                         .accessibilityLabel("Customize")
-                        .tint(.green)
+                        .accentSwitch()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -616,7 +616,7 @@ public struct ReaderThemeCustomizationSheet: View {
             Toggle("", isOn: $justify)
                 .labelsHidden()
                 .accessibilityLabel("Justify Text")
-                .tint(.green)
+                .accentSwitch()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
