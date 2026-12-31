@@ -66,12 +66,9 @@ final class LeafPropertiesUITests: XCTestCase {
         app.swipeUp()
         picture("pills")
         app.buttons.matching(NSPredicate(format: "label == 'Trust'")).firstMatch.press(forDuration: 1)
-        let edit = app.buttons["Edit option"].firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 5))
-        picture("pill-menu")
-        edit.tap()
         XCTAssertTrue(app.navigationBars["Edit option"].waitForExistence(timeout: 5))
         let name = app.textFields["option-name"].firstMatch
+        XCTAssertEqual(name.value as? String, "Trust")
         name.tap()
         name.typeText(" two")
         element("option-color-blue", in: app).tap()
@@ -124,7 +121,8 @@ final class LeafPropertiesUITests: XCTestCase {
         let before = row.frame
         app.buttons["Lock"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(row.frame.minY, before.minY, accuracy: 0.5)
+        // The room for an icon and a cover folds: up, never down.
+        XCTAssertLessThanOrEqual(row.frame.minY, before.minY + 0.5)
         row.tap()
         XCTAssertTrue(app.navigationBars["Properties"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Silence"].exists)

@@ -211,22 +211,23 @@ private struct OptionPicker: View {
         WrappingRow {
             ForEach(options, id: \.self) { option in
                 let isOn = selected.contains(option)
-                Button {
-                    Haptic.tap()
-                    toggle(option)
-                } label: {
-                    OptionPill(option, color: property.color(of: option), isTicked: isOn)
-                        .opacity(isOn || selected.isEmpty ? 1 : 0.6)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-                .contextMenu {
-                    if actions != nil {
-                        Button("Edit option", systemImage: "pencil") {
-                            draft = OptionDraft(option: option, color: property.color(of: option))
-                        }
+                // Gestures, not a button with a context menu: a list row
+                // shows one menu for all of its content, the first pill's.
+                OptionPill(option, color: property.color(of: option), isTicked: isOn)
+                    .opacity(isOn || selected.isEmpty ? 1 : 0.75)
+                    .contentShape(Capsule())
+                    .onTapGesture {
+                        Haptic.tap()
+                        toggle(option)
                     }
-                }
+                    .onLongPressGesture(minimumDuration: 0.4) { edit(option) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: option))
+                    .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { toggle(option) }
+                    .accessibilityActions {
+                        if actions != nil { Button("Edit option") { edit(option) } }
+                    }
             }
             if actions != nil {
                 Button { draft = OptionDraft(option: nil) } label: {
@@ -246,6 +247,12 @@ private struct OptionPicker: View {
         .sheet(item: $draft) { draft in
             if let actions { OptionEditorSheet(draft, others: options, actions: actions) }
         }
+    }
+
+    private func edit(_ option: String) {
+        guard actions != nil else { return }
+        Haptic.soft()
+        draft = OptionDraft(option: option, color: property.color(of: option))
     }
 
     private var selected: [String] {
