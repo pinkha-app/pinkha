@@ -869,19 +869,53 @@
         }
       }
     },
-    "Bear's book is at:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/book.sqlite": {
+    "In the panel, press ⇧⌘G and paste:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bear's book is at:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/book.sqlite"
+            "value": "In the panel, press ⇧⌘G and paste:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le livre de Bear se trouve à :\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/book.sqlite"
+            "value": "Dans le panneau, tapez ⇧⌘G et collez :\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data"
+          }
+        }
+      }
+    },
+    "No Bear database in this folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Bear database in this folder."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune base Bear dans ce dossier."
+          }
+        }
+      }
+    },
+    "On a Mac, Bear keeps it at:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/database.sqlite": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a Mac, Bear keeps it at:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/database.sqlite"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur un Mac, Bear la range ici :\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/database.sqlite"
           }
         }
       }
@@ -1240,19 +1274,36 @@
         }
       }
     },
-    "Choose book.sqlite…": {
+    "Choose Bear’s “Application Data” folder…": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose book.sqlite…"
+            "value": "Choose Bear’s “Application Data” folder…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisir book.sqlite…"
+            "value": "Choisir le dossier « Application Data » de Bear…"
+          }
+        }
+      }
+    },
+    "Choose database.sqlite…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose database.sqlite…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir database.sqlite…"
           }
         }
       }
