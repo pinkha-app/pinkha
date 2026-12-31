@@ -9,7 +9,7 @@ import PackageDescription
 // Library↔Leaf cycle that previously blocked the multi-target split.
 let package = Package(
     name: "PinkhaComposer",
-    platforms: [.iOS("26.0"), .macOS("14.0")],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "PinkhaComposer", targets: ["PinkhaComposer"])
     ],

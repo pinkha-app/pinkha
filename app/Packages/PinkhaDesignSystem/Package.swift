@@ -7,7 +7,7 @@ import PackageDescription
 // FFI types like PropertyValueFfi in PropertyInputRow.
 let package = Package(
     name: "PinkhaDesignSystem",
-    platforms: [.iOS("26.0"), .macOS("14.0")],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "PinkhaDesignSystem", targets: ["PinkhaDesignSystem"])
     ],

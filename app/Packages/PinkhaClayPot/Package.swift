@@ -7,7 +7,7 @@ import PackageDescription
 // compiles these same files on the Mac to draw the logo.
 let package = Package(
     name: "PinkhaClayPot",
-    platforms: [.iOS("26.0"), .macOS("14.0")],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "PinkhaClayPot", targets: ["PinkhaClayPot"])
     ],
