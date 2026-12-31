@@ -52,7 +52,7 @@ public struct NotionColorsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.tint(.primary)
+                    Button("Done") { dismiss() }.macGlassButton().tint(.primary)
                 }
             }
             .onChange(of: oauth.token) { _, newToken in

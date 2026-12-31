@@ -96,10 +96,10 @@ public struct OptionEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.tint(.primary)
+                    Button("Cancel") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: save).tint(.primary).disabled(trimmed.isEmpty || isTaken)
+                    Button("Done", action: save).macGlassButton().tint(.primary).disabled(trimmed.isEmpty || isTaken)
                 }
             }
         }

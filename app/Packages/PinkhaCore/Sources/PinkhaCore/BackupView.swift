@@ -57,7 +57,7 @@ public struct BackupView: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("Close") { dismiss() }.macGlassButton()
                 }
             }
             .disabled(restoring)

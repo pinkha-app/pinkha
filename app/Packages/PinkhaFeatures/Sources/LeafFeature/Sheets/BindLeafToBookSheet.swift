@@ -71,6 +71,7 @@ public struct BindLeafToBookSheet: View {
                     Button(action: { dismiss() }) {
                         Image(systemName: "xmark")
                     }
+                        .macGlassButton()
                     .tint(.primary)
                     .accessibilityLabel("Cancel")
                 }
@@ -82,6 +83,7 @@ public struct BindLeafToBookSheet: View {
                             Image(systemName: "checkmark")
                         }
                     }
+                        .macGlassButton()
                     .accessibilityLabel(isMove ? "Move" : "Save")
                     .accessibilityIdentifier("bind-confirm")
                     .disabled(picked == nil || saving)

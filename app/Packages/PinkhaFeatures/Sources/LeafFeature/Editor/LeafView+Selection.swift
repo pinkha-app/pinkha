@@ -158,6 +158,7 @@ extension LeafView {
                 Haptic.toggle()
                 leaveSelection()
             } label: { Image(systemName: "checkmark") }
+                .macGlassButton()
                 .tint(.primary)
                 .accessibilityLabel("Done")
         }

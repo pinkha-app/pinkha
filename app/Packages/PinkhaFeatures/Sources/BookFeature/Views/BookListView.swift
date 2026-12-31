@@ -261,10 +261,10 @@ private struct PublishDatePickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.tint(.primary)
+                    Button("Cancel") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onDone(selected) }
+                    Button("Save") { onDone(selected) }.macGlassButton()
                 }
             }
         }

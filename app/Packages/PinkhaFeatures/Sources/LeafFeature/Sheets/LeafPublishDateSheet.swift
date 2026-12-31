@@ -68,7 +68,7 @@ public struct LeafPublishDateSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.macGlassButton()
                         .tint(.primary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -77,6 +77,7 @@ public struct LeafPublishDateSheet: View {
                         onSave(ISO8601DateFormatter.fullRfc.string(from: selected))
                         dismiss()
                     }
+                        .macGlassButton()
                 }
             }
         }
