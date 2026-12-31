@@ -73,5 +73,10 @@ for copy in "$PRODUCTS/Pinkha.app" \
     rm -rf "$copy"
 done
 
+# `ditto` keeps the build's old folder date, and macOS keeps drawing the icon it
+# cached under that date.
+touch "$APP"
+"$LSREGISTER" -f "$APP"
+
 open ${BEHIND[@]+"${BEHIND[@]}"} "$APP" --args "$@"
 echo "✓ Pinkha is open."
