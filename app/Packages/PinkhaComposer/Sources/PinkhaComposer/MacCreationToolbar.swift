@@ -48,12 +48,24 @@ private struct CreationButtons: View {
     @Environment(PinkhaStore.self) private var store
 
     var body: some View {
-        let context = composer.currentContext
-        button("New Leaf", help: "New leaf (⌘N)", action: composer.openNewLeaf)
-        button("New Book", help: "New book (⇧⌘N)", action: composer.openNewBook)
-            .disabled(!context.acceptsNewBook)
-        button("New Shelf", help: "New shelf (⌥⌘N)", action: composer.openNewShelf)
-            .disabled(!context.acceptsNewShelf)
+        // Beside an open leaf, shelf or book the bar cuts any word of ours
+        // (« +… ») and keeps icons whole: one « + » there, its menu written
+        // out, as on the iPhone (Gloire's choice, 2026-12-31).
+        if case .root = composer.currentContext {
+            button("+ Leaf", spokenAs: "New Leaf", help: "New leaf (⌘N)",
+                   action: composer.openNewLeaf)
+            button("+ Book", spokenAs: "New Book", help: "New book (⇧⌘N)",
+                   action: composer.openNewBook)
+            button("+ Shelf", spokenAs: "New Shelf", help: "New shelf (⌥⌘N)",
+                   action: composer.openNewShelf)
+        } else {
+            Menu {
+                CreationChoices(composer: composer)
+            } label: {
+                Label("Create", systemImage: "plus")
+            }
+            .tint(.primary)
+        }
         moreMenu
     }
 
@@ -65,10 +77,14 @@ private struct CreationButtons: View {
     /// label style (`.titleAndIcon`, a custom view, a plain style — tried on
     /// the Mac build, 2026-12-24; `windowToolbarLabelStyle` does not exist on
     /// iOS). A word alone stays a word. The tooltip names the shortcut.
-    private func button(_ title: LocalizedStringKey, help: LocalizedStringKey,
+    /// « + Leaf », not « New Leaf »: beside a leaf's own buttons the long names
+    /// were cut to « N… » in a small window (Gloire's choice, 2026-12-31).
+    private func button(_ title: LocalizedStringKey, spokenAs name: LocalizedStringKey,
+                        help: LocalizedStringKey,
                         action: @escaping () -> Void) -> some View {
         Button(action: action) { ToolbarWord(title) }
             .help(Text(help))
+            .accessibilityLabel(Text(name))
     }
 
     /// What Settings lists under « Library », within reach on the Mac.

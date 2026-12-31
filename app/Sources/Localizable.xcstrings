@@ -13693,6 +13693,39 @@
           }
         }
       }
+    },
+    "+ Leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ Feuille"
+          }
+        }
+      }
+    },
+    "+ Book": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ Livre"
+          }
+        }
+      }
+    },
+    "+ Shelf": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ Étagère"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
