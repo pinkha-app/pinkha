@@ -5,6 +5,9 @@ import PinkhaCore
 /// The Mac's sidebar (#636). The system's draws its labels at 13 pt and
 /// ignores their font; this one follows the app's text size.
 ///
+/// Its sections look like the iPhone's tab bar: filled icons, and the one
+/// shown in the accent colour.
+///
 /// Folded, it keeps a narrow strip: the button that opens it again, and the
 /// sections as icons, so nothing is out of reach.
 ///
@@ -58,19 +61,23 @@ struct MacSidebar: View {
             composer.selectedTab = section.tab
             hasKeyboard = true
         } label: {
-            HStack(spacing: MacTextSize.metric(10)) {
+            HStack(spacing: MacTextSize.metric(12)) {
+                // One square for all, so that wide and narrow symbols keep
+                // the labels on a line.
                 Image(systemName: symbol)
-                    .frame(width: MacTextSize.metric(26))
+                    .symbolVariant(.fill)
+                    .font(.pinkha(.title2).weight(section == .search ? .bold : .regular))
+                    .frame(width: MacTextSize.metric(34), height: MacTextSize.metric(32))
                 if composer.showsSidebar {
                     Text(section.title)
+                        .font(.pinkha(.body).weight(isSelected ? .semibold : .regular))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
             }
-            .font(.pinkha(.body).weight(isSelected ? .semibold : .regular))
-            .foregroundStyle(.primary)
-            .padding(.vertical, MacTextSize.metric(7))
-            .padding(.horizontal, MacTextSize.metric(8))
+            .foregroundStyle(isSelected ? AnyShapeStyle(settings.accentColor) : AnyShapeStyle(.primary))
+            .padding(.vertical, MacTextSize.metric(6))
+            .padding(.horizontal, MacTextSize.metric(composer.showsSidebar ? 8 : 5))
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 isSelected ? Color.primary.opacity(0.12) : .clear,
