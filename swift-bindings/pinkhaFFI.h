@@ -893,6 +893,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_from_notion(uint64_t ptr, Ru
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_leaf_bundle(uint64_t ptr, RustBuffer source_path, RustBuffer covers_dir, RustBuffer images_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_NOTION_OPTION_COLORS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_NOTION_OPTION_COLORS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_notion_option_colors(uint64_t ptr, RustBuffer token, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_NOTION_PAGE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_IMPORT_NOTION_PAGE
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_import_notion_page(uint64_t ptr, RustBuffer token, RustBuffer page_id, RustBuffer covers_dir, int8_t update_existing, RustCallStatus *_Nonnull out_status
@@ -2660,6 +2665,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_import_from_notion(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_LEAF_BUNDLE
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_import_leaf_bundle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_NOTION_OPTION_COLORS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_IMPORT_NOTION_OPTION_COLORS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_import_notion_option_colors(void
     
 );
 #endif

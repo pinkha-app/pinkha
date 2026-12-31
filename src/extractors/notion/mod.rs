@@ -11,6 +11,7 @@ pub mod client;
 pub(crate) mod diagnostics;
 pub mod mapper;
 mod mentions;
+pub mod option_colors;
 mod reimport;
 use self::reimport::{Claim, Reimport, claim_leaf};
 pub mod schema;

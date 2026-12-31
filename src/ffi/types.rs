@@ -66,6 +66,13 @@ pub struct ShelfMetaFfi {
     pub manual_order: Option<i32>,
 }
 
+/// What [`super::PinkhaApi::import_notion_option_colors`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotionColorsFfi {
+    pub options: u32,
+    pub unmatched: Vec<String>,
+}
+
 /// Summary of a completed import operation, returned to Swift.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ImportResultFfi {

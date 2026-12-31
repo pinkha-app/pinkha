@@ -533,6 +533,7 @@ private struct ContentSheets: ViewModifier {
             }
         case .duplicates: DuplicatesView().environment(store)
         case .notion: NotionImportView(api: store.api) { store.load() }
+        case .notionColors: NotionColorsView(api: store.api)
         case .bear: BearImportView(api: store.api) { store.load() }
         case .craftTextBundle: CraftTextBundleImportView(api: store.api) { store.load() }
         case .craftCombined: CraftCombinedImportView(api: store.api) { store.load() }

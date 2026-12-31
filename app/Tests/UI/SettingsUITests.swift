@@ -47,6 +47,16 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Compost"].waitForExistence(timeout: 5))
     }
 
+    func testTheColorsOfNotionHaveTheirScreen() {
+        let app = openSettings()
+        let row = app.buttons["settings-notion-colors"]
+        reach(row, in: app)
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Couleurs de Notion"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["notion-colors-bring"].exists)
+        keep("notion-colors")
+    }
+
     /// Light or Dark rebuilds the sheet: the reader must stay on the page.
     func testChoosingDarkStaysOnThePage() {
         let app = openSettings()
