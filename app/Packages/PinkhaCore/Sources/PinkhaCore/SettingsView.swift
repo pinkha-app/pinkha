@@ -53,6 +53,7 @@ public struct SettingsView: View {
         // Without this line, flipping the picker repaints the rest
         // of the app but leaves this sheet stuck on whatever scheme
         // was current when it appeared.
+        .macNeutralRowIcons()
         .preferredColorScheme(settings.appearance.colorScheme)
         // `.preferredColorScheme(nil)` (for `.system`) doesn't release
         // a previously-forced scheme inside a sheet — SwiftUI caches

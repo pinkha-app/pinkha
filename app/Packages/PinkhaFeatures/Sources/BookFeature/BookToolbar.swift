@@ -120,6 +120,7 @@ public struct BookToolbarView: View {
             .padding(.horizontal, 4)
             .contentShape(Rectangle())
         }
+        .macMenuRow()
     }
 
     // ── Action cluster (search / sort / filter) ──────────────────────────────
@@ -193,6 +194,7 @@ public struct BookToolbarView: View {
         // explicitly (label foregroundStyle + pre-baked checkmark).
         .tint(.primary)
         .accessibilityLabel("Sort by date")
+        .macMenuRow()
     }
 
     /// One row of the date-sort menu — checkmark when the active sort
