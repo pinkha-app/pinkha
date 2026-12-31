@@ -130,6 +130,7 @@ jobs:
       build: ${{ steps.numeros.outputs.build }}
       canal: ${{ steps.numeros.outputs.canal }}
       groupe: ${{ steps.numeros.outputs.groupe }}
+      mac: ${{ steps.mac.outcome }}
 
     steps:
       # Avant le checkout : rien de la branche visée n'a encore tourné.
@@ -431,6 +432,48 @@ jobs:
             -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}"
 
+      # ## Le Mac — éteint tant que la variable du dépôt `DELIVER_MAC` ne vaut
+      # pas `yes`
+      #
+      # Après l'envoi de l'iPhone et sans pouvoir le faire échouer : le job
+      # `distribuer-mac` dira, lui, que le Mac n'est pas parti. Pas pour
+      # l'App Store : `soumettre` ne connaît encore qu'iOS.
+      #
+      # `ARCHS=arm64` : le cœur Rust n'a pas de tranche Intel pour Catalyst.
+      # L'installeur est signé par un certificat à part ; sans lui, Xcode en
+      # créerait un sur le quota partagé avec ONT.
+      - name: Le Mac, archive et envoi
+        id: mac
+        if: vars.DELIVER_MAC == 'yes' && steps.numeros.outputs.canal != 'appstore'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          identites="$(security find-identity -v)"
+          if [[ "$identites" != *'"3rd Party Mac Developer Installer: '* ]]; then
+            echo "::error::Certificat « 3rd Party Mac Developer Installer » absent du trousseau."
+            exit 1
+          fi
+          cle=(-allowProvisioningUpdates
+               -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8"
+               -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}"
+               -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}")
+          xcodebuild archive -quiet \
+            -project app/Pinkha.xcodeproj \
+            -scheme PinkhaRelease \
+            -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -archivePath "$RUNNER_TEMP/PinkhaMac.xcarchive" \
+            ARCHS=arm64 \
+            "${cle[@]}"
+          cp "$RUNNER_TEMP/export.plist" "$RUNNER_TEMP/export-mac.plist"
+          plutil -insert installerSigningCertificate -string "3rd Party Mac Developer Installer" \
+            "$RUNNER_TEMP/export-mac.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/PinkhaMac.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export-mac.plist" \
+            -exportPath "$RUNNER_TEMP/export-mac" \
+            "${cle[@]}"
+
       - name: Reprendre la clé et les secrets
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8" app/Config/Secrets.xcconfig
@@ -488,6 +531,36 @@ jobs:
         run: |
           NOTES="$(python3 .github/scripts/updates.py)"
           pommier beta "$BUILD" --group "$GROUPE" --notes "$NOTES"
+
+  # Le même build, pour le Mac. Un job à part : un refus du Mac se voit, et
+  # n'enlève rien aux testeurs de l'iPhone.
+  distribuer-mac:
+    needs: livrer
+    if: vars.DELIVER_MAC == 'yes' && needs.livrer.outputs.canal != 'appstore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Le Mac est parti
+        if: needs.livrer.outputs.mac != 'success'
+        run: |
+          echo "::error::Le build Mac n'a pas été envoyé (voir l'étape « Le Mac, archive et envoi »)."
+          exit 1
+      - uses: actions/checkout@v7
+      - name: pommier
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
+        with:
+          version: 1.1.0
+      - name: Rattacher au groupe, et demander la revue s'il est externe
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          POMMIER_APP: com.gloiiire.pinkha
+          BUILD: ${{ needs.livrer.outputs.build }}
+          GROUPE: ${{ needs.livrer.outputs.groupe }}
+        run: |
+          NOTES="$(python3 .github/scripts/updates.py)"
+          pommier beta "$BUILD" --platform macos --group "$GROUPE" --notes "$NOTES"
 
   # ── La revue de l'App Store ───────────────────────────────────────────────
   #

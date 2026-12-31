@@ -2127,6 +2127,28 @@ pour l'appareil ne s'annonce pas. Les notes des testeurs gardent tout.
 **Avant de promouvoir vers `beta-test`, ajouter une entrée** : sans entrée
 neuve, la livraison s'arrête avant de compiler. L'app y dit « vous ».
 
+### Le Mac chez les testeurs : prêt, éteint (2026-12-31, #765)
+
+`livraison.yml` sait archiver et envoyer l'app Mac (Catalyst) après celle de
+l'iPhone, sous le même numéro de build. Rien ne part tant que la variable du
+dépôt **`DELIVER_MAC`** ne vaut pas `yes`. Un échec du Mac n'arrête pas
+l'iPhone : c'est le job `distribuer-mac` qui le signale. L'App Store n'est pas
+couvert (`soumettre` reste iOS seul).
+
+- **App Sandbox, en Release seulement** (`PinkhaMac.entitlements`) : Apple
+  l'exige. `run-on-mac.sh` installe un Debug, sans sandbox.
+- **`container-migration.plist`** fait passer `Application Support/Pinkha` dans
+  le conteneur au premier lancement. La doc d'Apple dit « copie » ; mesuré en
+  VM, c'est un **déplacement** : une app sans sandbox lancée ensuite ne trouve
+  plus la bibliothèque locale. `run-on-mac.sh` refuse déjà de remplacer une app
+  qu'il n'a pas signée : ne pas contourner ce refus.
+- **Signets de dossier** : `.withSecurityScope` sur Mac, jamais
+  `.minimalBookmark` (« cannot be used with scoped bookmarks »).
+- Éprouvé en VM signé ad hoc, donc **sans iCloud** ni export du `.pkg` : ces
+  deux-là se vérifient au premier envoi.
+- À la main avant d'allumer : ajouter la plateforme macOS à la fiche App Store
+  Connect. Le certificat « 3rd Party Mac Developer Installer » est déjà là.
+
 ### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
 **Depuis le 2026-12-10, les appels à App Store Connect passent par
