@@ -137,7 +137,6 @@ public extension LeafViewModel {
             cover = doc.cover
             icon = doc.icon
             locked = (doc.locked ?? false) || isLockedByReading
-            accentColor = doc.accentColor
             textDirection = doc.textDirection
             theme = doc.theme
             hasOwnReaderSettings = doc.readerSettings != nil

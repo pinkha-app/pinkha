@@ -588,7 +588,7 @@ private struct SelectionPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onSelect(selected) }.macGlassButton()
+                    Button("Cancel") { onSelect(selected) }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -632,7 +632,7 @@ private struct MultiSelectPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { onDone(Array(current)) }.macGlassButton()
+                    Button("Done") { onDone(Array(current)) }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -658,6 +658,7 @@ private struct DatePickerSheet: View {
                 DatePicker("Date", selection: $selected.date,
                            displayedComponents: selected.hasTime ? [.date, .hourAndMinute] : .date)
                     .datePickerStyle(.graphical)
+                    .accentCalendar()
                 if hasInitial {
                     Button(role: .destructive) { onDone(nil) } label: {
                         Label("Clear date", systemImage: "xmark.circle")
@@ -670,10 +671,10 @@ private struct DatePickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.macGlassButton()
+                    Button("Cancel") { dismiss() }.tint(.primary).macGlassButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { onDone(selected) }.macGlassButton()
+                    Button("Done") { onDone(selected) }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -827,7 +828,7 @@ public struct AddColumnSheet: View {
                         .accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { commit() } label: { Image(systemName: "checkmark") }.macGlassButton()
+                    Button { commit() } label: { Image(systemName: "checkmark") }.tint(.primary).macGlassButton()
                         .accessibilityLabel("Add")
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }

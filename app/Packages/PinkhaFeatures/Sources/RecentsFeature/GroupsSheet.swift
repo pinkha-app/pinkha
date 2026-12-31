@@ -52,6 +52,7 @@ struct GroupsSheet: View {
                     }
                 }
             }
+            .tint(.primary)
             .alert(
                 "Rename group",
                 isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
@@ -81,7 +82,7 @@ struct GroupsSheet: View {
                     if isEditing {
                         Button(role: .confirm) { withAnimation { isEditing = false } }.macGlassButton()
                     } else {
-                        Button("Edit") { withAnimation { isEditing = true } }.macGlassButton()
+                        Button("Edit") { withAnimation { isEditing = true } }.tint(.primary).macGlassButton()
                     }
                 }
                 if !isEditing {

@@ -78,7 +78,10 @@ public struct OptionPill: View {
         .foregroundStyle(Color(uiColor: .label))
         .padding(.horizontal, size == .small ? 8 : 12)
         .padding(.vertical, size == .small ? 3 : 6)
-        .background(color.fill, in: Capsule(style: .continuous))
+        // A radius of its own, not half the height: a name on two lines would
+        // turn a capsule into an egg.
+        .background(color.fill, in: .rect(cornerRadius: size == .small ? PinkhaRadius.xs : PinkhaRadius.s,
+                                          style: .continuous))
     }
 }
 

@@ -239,7 +239,7 @@ public final class PinkhaStore {
                 _ = try api?.createLeaf(title: "Seeded Leaf 1")
             }
             if isUITest, args.contains("--ui-test-pinned"), let api {
-                for (title, icon) in [("Pinned wave", "🌊"), ("Pinned scroll", "📜"), ("Pinned plain", nil)] {
+                for (title, icon) in [("Pinned wave", "🌊"), ("Pinned scroll", "📜"), ("Pinned plain, with a name too long for a single line", nil)] {
                     let id = try api.createLeaf(title: title)
                     try api.updateLeafIcon(id: id, icon: icon)
                     try api.setLeafPinned(id: id, pinned: true)
@@ -312,7 +312,7 @@ public final class PinkhaStore {
         _ = try add("Name", #""Title""#)
         _ = try add("__pinkha_page__", #""Text""#)
         let publication = try add("Publication", #""Date""#)
-        let topics = try add("Topics", #"{"SelectionMultiple":["Time","Trust","Silence","Listening"]}"#)
+        let topics = try add("Topics", #"{"SelectionMultiple":["Time","Trust","Silence","Listening to the still small voice"]}"#)
         _ = try add("Mood", #"{"Selection":["Calm","Bright"]}"#)
         let summary = try add("Summary", #""Text""#)
         _ = try add("Rating", #""Number""#)

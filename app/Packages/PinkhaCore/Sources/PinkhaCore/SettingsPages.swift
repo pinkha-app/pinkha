@@ -103,6 +103,7 @@ struct AppearanceSettingsPage: View {
                 Text("Off (default): the app rotates between portrait and landscape with the device. On: stays in portrait whatever the device does — handy on iPhone while reading in bed.")
             }
         }
+        .tint(.primary)
     }
 
     /// Compact swatch row — one tappable circle per accent option.
@@ -207,6 +208,7 @@ struct ReadingSettingsPage: View {
                 Text("When you open a leaf from search, the rest of the page is blurred. Turn this on to also paint a soft tint behind the matched block.")
             }
         }
+        .tint(.primary)
     }
 }
 
@@ -249,6 +251,7 @@ struct LockingSettingsPage: View {
                     Text("Reader mode comes by itself as soon as a leaf is locked, or opened locked. The glasses button brings the controls back and unlocks the leaf.")
                 }
         }
+        .tint(.primary)
     }
 }
 
@@ -288,5 +291,6 @@ struct WritingSettingsPage: View {
                 Text("On (default): embedded links load a title, image and icon from the site itself. Off: an embed shows only its address, and opening a leaf makes no network request.")
             }
         }
+        .tint(.primary)
     }
 }

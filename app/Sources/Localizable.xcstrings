@@ -13616,16 +13616,6 @@
         }
       }
     },
-    "Unlock to change the properties.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déverrouillez pour modifier les propriétés."
-          }
-        }
-      }
-    },
     "Not ticked": {
       "localizations": {
         "fr": {
@@ -14094,6 +14084,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reconnectez-vous s’il manque un livre."
+          }
+        }
+      }
+    },
+    "Unlock the leaf to change its properties.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the leaf to change its properties."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouillez la feuille pour modifier ses propriétés."
+          }
+        }
+      }
+    },
+    "The book is locked: you can choose an option, not change the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The book is locked: you can choose an option, not change the list."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le livre est verrouillé : vous pouvez choisir une option, pas modifier la liste."
+          }
+        }
+      }
+    },
+    "Delete this leaf?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this leaf?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer cette feuille ?"
           }
         }
       }

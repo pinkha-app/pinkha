@@ -27,6 +27,7 @@ public struct BookFilterSheet: View {
                     }
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
@@ -47,6 +48,7 @@ public struct BookFilterSheet: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .tint(.primary)
                 }
             }
         }

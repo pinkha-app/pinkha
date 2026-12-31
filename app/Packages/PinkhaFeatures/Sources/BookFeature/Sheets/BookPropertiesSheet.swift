@@ -65,6 +65,7 @@ public struct BookPropertiesSheet: View {
 
                 BookChainSection(vm: vm)
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .onAppear(perform: vm.loadBookLinks)
             .navigationTitle("Properties")
@@ -78,6 +79,7 @@ public struct BookPropertiesSheet: View {
                     Button { showAddColumn = true } label: {
                         Image(systemName: "plus")
                     }
+                    .tint(.primary)
                 }
             }
             .sheet(isPresented: $showAddColumn) {

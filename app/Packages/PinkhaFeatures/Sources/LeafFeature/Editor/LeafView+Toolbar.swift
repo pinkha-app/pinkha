@@ -9,17 +9,10 @@ import PinkhaComposer
 
 public extension LeafView {
 
-    /// Resolves the accent the editor should paint with. A per-doc
-    /// `accentColor` overrides the app-wide setting; `nil` (the default
-    /// for any pre-existing doc) inherits from `AppSettings`. Computed
-    /// fresh on every body re-eval so flipping the per-doc choice
-    /// repaints the toolbar / chrome immediately.
-    var effectiveAccentColor: Color {
-        if let name = vm.accentColor {
-            return Color(uiColor: uiColorFromName(name))
-        }
-        return settings.accentColor
-    }
+    /// The accent the editor paints with: the app's. A leaf could once have
+    /// its own; the choice is gone from its menu (#730), so a color chosen
+    /// then is kept in the leaf but no longer drawn.
+    var effectiveAccentColor: Color { settings.accentColor }
 
     /// Resolved Books-style theme — per-doc override wins, otherwise
     /// the global setting. Drives the editor's background colour,
@@ -209,17 +202,14 @@ public extension LeafView {
             LeafOverflowMenuButton(
                 isLocked: vm.locked,
                 isPinned: isPinned,
-                accentColorName: vm.accentColor,
                 textDirection: vm.textDirection,
                 theme: vm.theme,
                 settingsThemeLabel: settings.theme.labelString,
                 availableThemes: AppSettings.Theme.allCases.map { ($0.rawValue, $0.labelString) },
-                accentPalette: BlockColorOption.palette,
                 onToggleLock: { withAnimation(ReaderMode.motion) { vm.saveLocked(!vm.locked) } },
                 onTogglePin: {
                     store.setLeafPinned(leafId: vm.leafId, pinned: !isPinned)
                 },
-                onSetAccent: { vm.saveAccentColor($0) },
                 onSetTextDirection: { vm.saveTextDirection($0) },
                 onSetTheme: { vm.saveTheme($0) },
                 onShowPublishDate: { showingPublishDateSheet = true },
@@ -236,6 +226,7 @@ public extension LeafView {
                 offersPublishing: publishing?.offersPublishing ?? false,
                 isPublished: isPublishedToWeb,
                 onShowPublish: { showingPublishSheet = true },
+                onDelete: { isConfirmingDeletion = true },
                 onMenuOpen: { isOverflowMenuOpen = true },
                 onMenuClose: { isOverflowMenuOpen = false }
             )

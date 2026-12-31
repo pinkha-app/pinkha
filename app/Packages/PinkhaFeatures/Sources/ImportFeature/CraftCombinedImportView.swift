@@ -43,13 +43,13 @@ public struct CraftCombinedImportView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        if !isDone { Button("Cancel") { dismiss() }.macGlassButton() }
+                        if !isDone { Button("Cancel") { dismiss() }.tint(.primary).macGlassButton() }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         if isDone {
-                            Button("Done") { onDone(); dismiss() }.macGlassButton().fontWeight(.semibold)
+                            Button("Done") { onDone(); dismiss() }.tint(.primary).macGlassButton().fontWeight(.semibold)
                         } else {
-                            importButton.macGlassButton()
+                            importButton.tint(.primary).macGlassButton()
                         }
                     }
                 }
@@ -175,6 +175,7 @@ public struct CraftCombinedImportView: View {
                 }
             }
         }
+        .tint(.primary)
         .scrollDismissesKeyboard(.interactively)
     }
 

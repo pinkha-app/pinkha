@@ -55,12 +55,13 @@ public struct PublishLeafSheet: View {
                 }
                 actionsSection
             }
+            .tint(.primary)
             .listSectionSpacing(.compact)
             .navigationTitle("Publish to the web")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.macGlassButton()
+                    Button("Done") { dismiss() }.tint(.primary).macGlassButton()
                         .disabled(isWorking)
                 }
             }

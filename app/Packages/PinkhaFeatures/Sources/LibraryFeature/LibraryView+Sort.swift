@@ -161,6 +161,7 @@ extension LibraryView {
             }
         } label: {
             LibrarySortMenuLabel(groupBy: groupBy)
+                .symbolEffect(.bounce, value: arrivals)
         }
         // Neutral chrome — the sort icon shouldn't pick up the
         // TabView's accent color (per the .tint(.primary) convention

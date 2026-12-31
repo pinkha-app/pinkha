@@ -51,7 +51,7 @@ struct LeafInsertionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }.macGlassButton()
+                    Button { dismiss() } label: { Image(systemName: "xmark") }.tint(.primary).macGlassButton()
                         .accessibilityLabel("Cancel")
                 }
             }

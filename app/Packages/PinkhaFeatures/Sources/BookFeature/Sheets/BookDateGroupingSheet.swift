@@ -67,6 +67,7 @@ public struct BookDateGroupingSheet: View {
                     }
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Group by date")
             .navigationBarTitleDisplayMode(.inline)

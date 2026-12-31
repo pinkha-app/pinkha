@@ -48,6 +48,9 @@ public struct NotionColorsView: View {
                 result
                 connection
             }
+            // On the form, as in Settings: on a button, the icon of its label
+            // keeps the accent.
+            .tint(.primary)
             .navigationTitle("Notion colors")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

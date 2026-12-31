@@ -175,7 +175,7 @@ public struct ShelfView: View {
                     showingNewSubShelf = true
                 } label: {
                     Label("New sub-shelf", systemImage: "books.vertical.fill")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color(uiColor: .label))
                 }
             } header: {
                 ShelvesSectionHeader(
@@ -217,6 +217,7 @@ public struct ShelfView: View {
         .tint(selection.isActive ? settings.accentColor : .primary)
         .environment(\.editMode, $selection.editMode)
         .macCreationToolbar()
+        .floatingAction(isShown: !selection.isActive) { CreationMenu() }
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.large)
         // « Done » takes the place of the way back, as on the home.
@@ -237,7 +238,6 @@ public struct ShelfView: View {
                         SelectionModeButton(selection: $selection, showsIconOnly: true)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) { CreationMenu() }
                 ToolbarItem(placement: .topBarTrailing) { shelfMenu }
             }
         }
@@ -478,7 +478,7 @@ public struct ShelfRow: View {
             if let icon = shelf.icon, !icon.isEmpty {
                 IconView(icon: icon, textStyle: .title3).frame(width: 28)
             } else {
-                Image(systemName: "books.vertical").foregroundStyle(.tint).frame(width: 28)
+                Image(systemName: "books.vertical").foregroundStyle(Color(uiColor: .label)).frame(width: 28)
             }
             Text(shelf.name)
         }
@@ -645,9 +645,9 @@ public struct ShelvesSectionView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "books.vertical.fill")
                         .font(.pinkha(.title3))
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color(uiColor: .label))
                         .frame(width: 28)
-                    Text("New Shelf").foregroundStyle(.tint)
+                    Text("New Shelf").foregroundStyle(Color(uiColor: .label))
                 }
             }
         } header: {

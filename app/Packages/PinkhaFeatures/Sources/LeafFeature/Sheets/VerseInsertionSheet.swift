@@ -46,14 +46,16 @@ struct VerseInsertionSheet: View {
                     passagePicker
                 }
             }
+            .tint(.primary)
             .navigationTitle("Quote La Bible ONT")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.macGlassButton()
+                    Button("Cancel") { dismiss() }.tint(.primary).macGlassButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Insert") { Task { await insert() } }
+                        .tint(.primary)
                         .disabled(reference == nil || inserting)
                 }
             }

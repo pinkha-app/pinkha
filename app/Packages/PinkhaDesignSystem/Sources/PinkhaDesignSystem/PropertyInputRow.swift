@@ -181,6 +181,7 @@ private struct DateField: View {
                             value = .date(written.stored)
                         }
                     ), displayedComponents: read.hasTime ? [.date, .hourAndMinute] : .date)
+                        .accentCalendar()
                         .labelsHidden()
                 } else {
                     Text(verbatim: stored)

@@ -41,6 +41,7 @@ struct ColumnInfoView: View {
                 options(summary)
             }
         }
+        .tint(.primary)
         .navigationTitle(property.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $draft) { draft in
