@@ -9,7 +9,7 @@ import PackageDescription
 // touching the package layout.
 let package = Package(
     name: "PinkhaFFI",
-    platforms: [.iOS("26.0"), .macOS("14.0")],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "PinkhaFFI", targets: ["PinkhaFFI"])
     ],

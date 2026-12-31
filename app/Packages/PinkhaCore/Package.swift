@@ -9,7 +9,7 @@ import PackageDescription
 // feature-layer types are untangled in a follow-up slice.
 let package = Package(
     name: "PinkhaCore",
-    platforms: [.iOS("26.0"), .macOS("14.0")],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "PinkhaCore", targets: ["PinkhaCore"])
     ],
