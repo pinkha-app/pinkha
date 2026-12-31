@@ -9,7 +9,9 @@ public struct IconButtonStyle: ButtonStyle {
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.5 : 1)
+        configuration.label
+            .opacity(configuration.isPressed ? 0.5 : 1)
+            .pinkhaHoverControl(cornerRadius: 12, outset: 4)
     }
 }
 
@@ -36,6 +38,7 @@ public struct HeaderActionButtonStyle: ButtonStyle {
             .contentShape(.rect)
             .padding(.vertical, -Self.reach)
             .opacity(configuration.isPressed ? 0.5 : 1)
+            .pinkhaHoverControl()
     }
 }
 

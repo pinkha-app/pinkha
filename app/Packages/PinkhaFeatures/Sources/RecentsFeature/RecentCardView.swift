@@ -146,6 +146,7 @@ struct RecentCardView: View {
                 }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: PinkhaRadius.page))
+                .pinkhaHoverCard(cornerRadius: PinkhaRadius.page)
         }
         .buttonStyle(.plain)
     }

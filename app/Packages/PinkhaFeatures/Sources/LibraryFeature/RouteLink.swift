@@ -46,25 +46,14 @@ struct RouteLink<Label: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
-            .listRowBackground(background(isCurrent: isCurrent))
+            .pinkhaHoverRow(isOpen: isCurrent, cardRadius: cardRadius)
             .listRowSeparator(isCard ? .hidden : .automatic)
         } else {
             NavigationLink(value: route) { label }
-                .listRowBackground(background(isCurrent: false))
+                .pinkhaHoverRow(cardRadius: cardRadius)
                 .listRowSeparator(isCard ? .hidden : .automatic)
         }
     }
 
-    /// `nil` leaves the row its system background.
-    private func background(isCurrent: Bool) -> AnyView? {
-        let current = Color.primary.opacity(isCurrent ? 0.16 : 0)
-        if isCard {
-            return AnyView(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                    .overlay(current, in: .rect(cornerRadius: 20, style: .continuous))
-                    .padding(.vertical, 3))
-        }
-        return isCurrent ? AnyView(current) : nil
-    }
+    private var cardRadius: CGFloat? { isCard ? 20 : nil }
 }

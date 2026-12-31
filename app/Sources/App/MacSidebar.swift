@@ -78,6 +78,7 @@ struct MacSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pinkhaHoverControl(cornerRadius: MacTextSize.metric(8), outset: 0)
         .help(Text(section.title))
         .accessibilityLabel(Text(section.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -100,6 +101,7 @@ struct MacSidebar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pinkhaHoverControl(cornerRadius: MacTextSize.metric(8), outset: 0)
         .help(foldTitle)
         .accessibilityLabel(foldTitle)
         .padding(.top, MacTextSize.metric(6))

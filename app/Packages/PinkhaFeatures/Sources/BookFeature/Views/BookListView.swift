@@ -116,6 +116,7 @@ public struct BookListView: View {
             Color(.secondarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
+        .pinkhaHoverCard(cornerRadius: 12, lifts: false)
         .padding(.horizontal, 16)
     }
 }

@@ -844,6 +844,7 @@ public struct LibraryView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .pinkhaHoverControl()
             .accessibilityLabel(Text("Pinned"))
             .accessibilityValue(pinnedCollapsed ? Text("Collapsed") : Text("Expanded"))
             .accessibilityHint(Text("Shows or hides the pinned leaves"))
@@ -890,6 +891,7 @@ public struct LibraryView: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
+            .pinkhaHoverControl(cornerRadius: 14, outset: 5)
             }
         }
     }
