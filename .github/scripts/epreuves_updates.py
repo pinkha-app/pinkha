@@ -30,6 +30,12 @@ class Updates(unittest.TestCase):
         entries[0]["highlights"][0]["title"]["en"] = ""
         self.assertTrue(updates.problems(entries))
 
+    def test_an_unknown_platform_on_a_line_is_refused(self):
+        for platforms in (["mac"], []):
+            entries = copy.deepcopy(self.entries)
+            entries[0]["highlights"][0]["platforms"] = platforms
+            self.assertTrue(updates.problems(entries), platforms)
+
     def test_two_entries_for_one_delivery_are_refused(self):
         self.assertTrue(updates.problems([self.entries[0], *self.entries]))
 

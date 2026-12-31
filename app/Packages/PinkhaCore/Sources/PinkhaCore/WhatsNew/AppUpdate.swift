@@ -7,6 +7,8 @@ public struct AppUpdate: Decodable, Identifiable, Sendable, Equatable {
         public let symbol: String
         let title: Wording
         let text: Wording
+        /// Missing for a line every device has.
+        let platforms: [String]?
         public var id: String { title.en }
     }
 
@@ -29,7 +31,20 @@ public struct AppUpdate: Decodable, Identifiable, Sendable, Equatable {
     /// Every beta is a « 1.0 »: only the date tells two of them apart.
     public var id: String { [channel, version, date ?? ""].joined(separator: " ") }
 
-    static let all = load(from: .main)
+    static let all = load(from: .main).compactMap { $0.kept(on: thisPlatform) }
+
+    #if targetEnvironment(macCatalyst) || os(macOS)
+    private static let thisPlatform = "macos"
+    #else
+    private static let thisPlatform = "ios"
+    #endif
+
+    /// The update as `platform` sees it: nil when none of it is for that device.
+    func kept(on platform: String) -> AppUpdate? {
+        let lines = highlights.filter { $0.platforms?.contains(platform) ?? true }
+        guard !lines.isEmpty else { return nil }
+        return AppUpdate(channel: channel, version: version, date: date, highlights: lines)
+    }
 
     /// What this copy of the app brings. The file goes from newest to oldest.
     public static var newest: AppUpdate? { all.first }
