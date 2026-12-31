@@ -95,6 +95,9 @@ public final class Composer {
     /// its button and by View ▸ Hide Sidebar.
     public var showsSidebar = true
 
+    /// A leaf of the Library fills the window: the sidebar goes too (#703).
+    public var pageFillsWindow = false
+
     // NavigationStack path lives back in `LibraryView.@State` because
     // `NavigationStack(path: $model.path)` is buggy in iOS — it doesn't
     // visibly pop when the binding is mutated, while `@State` does.

@@ -61,7 +61,18 @@ public struct LeafContextMenuContent: View {
         self.onAttachToBook = onAttachToBook
     }
 
+    @Environment(\.routeOpener) private var opener
+
     public var body: some View {
+        if let opener, UIDevice.current.userInterfaceIdiom == .mac {
+            Section {
+                ForEach(PageOpenMode.allCases) { mode in
+                    Button { opener.open(.leaf(doc.id), mode) } label: {
+                        Label(mode.label, systemImage: mode.symbol)
+                    }
+                }
+            }
+        }
         // ⚠️ Per-button `.tint(.primary)` (and `.tint(.red)` on the
         // destructive action) is the established Pinkha norm for menu
         // icons — without it iOS paints the SF Symbols in the

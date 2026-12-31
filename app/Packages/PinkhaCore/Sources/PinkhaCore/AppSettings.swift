@@ -232,6 +232,34 @@ extension Font.Weight {
 ///    soft accent tint behind the matched block in addition to blurring
 ///    the rest of the doc. Off by default; some users prefer the
 ///    cleaner blur-only look.
+/// How the Mac opens a leaf picked in the list: Notion's three ways (#703).
+public enum PageOpenMode: String, CaseIterable, Identifiable, Sendable {
+    /// Beside the list, which stays.
+    case side
+    /// In a dialog over what was being read.
+    case center
+    /// Over the whole window: no list, no sidebar.
+    case full
+
+    public var id: String { rawValue }
+
+    public var label: LocalizedStringKey {
+        switch self {
+        case .side:   return "Side Peek"
+        case .center: return "Center Peek"
+        case .full:   return "Full Page"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .side:   return "rectangle.righthalf.inset.filled"
+        case .center: return "rectangle.center.inset.filled"
+        case .full:   return "rectangle.inset.filled"
+        }
+    }
+}
+
 /// How a leaf of a book turns to the previous or next leaf of that book.
 public enum BookPageTurn: String, CaseIterable, Identifiable, Sendable {
     /// Apple Books' page curl: the fold follows where the edge is grabbed.
@@ -694,6 +722,7 @@ public final class AppSettings {
     private let linkPreviewsKey          = "pinkha.settings.linkPreviewsEnabled"
     private let bookPageTurnKey          = "pinkha.settings.bookPageTurn"
     private let libraryBackendKey        = "pinkha.settings.libraryBackend"
+    private let pageOpenModeKey          = "pinkha.settings.pageOpenMode"
 
     /// Which library the app opens: the classic one by default, a vault of
     /// Markdown files on opt-in (Settings › Advanced, PHASE-2-VAULT-APP
@@ -711,6 +740,12 @@ public final class AppSettings {
     public var bookPageTurn: BookPageTurn {
         didSet {
             UserDefaults.standard.set(bookPageTurn.rawValue, forKey: bookPageTurnKey)
+        }
+    }
+
+    public var pageOpenMode: PageOpenMode {
+        didSet {
+            UserDefaults.standard.set(pageOpenMode.rawValue, forKey: pageOpenModeKey)
         }
     }
 
@@ -1032,6 +1067,8 @@ public final class AppSettings {
             .flatMap { try? JSONDecoder().decode(RecentsClosing.self, from: $0) } ?? RecentsClosing()
         self.bookPageTurn = BookPageTurn(
             rawValue: UserDefaults.standard.string(forKey: bookPageTurnKey) ?? "") ?? .slide
+        self.pageOpenMode = PageOpenMode(
+            rawValue: UserDefaults.standard.string(forKey: pageOpenModeKey) ?? "") ?? .side
         self.libraryBackend = LibraryBackend(
             storageValue: UserDefaults.standard.string(forKey: libraryBackendKey))
     }
@@ -1061,5 +1098,6 @@ public final class AppSettings {
         showsRecentsTab           = true
         recentsClosing            = RecentsClosing()
         bookPageTurn              = .slide
+        pageOpenMode              = .side
     }
 }
