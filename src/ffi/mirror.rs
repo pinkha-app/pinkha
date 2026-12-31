@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::application::mirror_use_cases;
+use crate::application::error::PinkhaError as CoreError;
+use crate::application::mirror_use_cases::{self, HeldRecents};
+use crate::application::recents_repository::RecentsRepository;
 use crate::domain::mirror::Here;
 
 use super::validation::{MAX_JSON_BYTES, parse_uuid};
@@ -16,6 +18,19 @@ pub struct MirrorFfi {
     pub forgotten_preferences: Vec<String>,
     /// The Desk or a place in it changed: read the Recents again.
     pub desk_changed: bool,
+}
+
+impl HeldRecents for PinkhaApi {
+    fn hold<T>(
+        &self,
+        work: impl FnOnce(&dyn RecentsRepository) -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
+        let slot = self.recents_slot();
+        let store = slot.as_ref().ok_or_else(|| {
+            CoreError::InvalidOperation("open_recents was not called on this API".to_string())
+        })?;
+        work(store)
+    }
 }
 
 impl PinkhaApi {
@@ -51,8 +66,7 @@ impl PinkhaApi {
             is_reference,
             now: chrono::Utc::now().timestamp_millis(),
         };
-        let outcome =
-            self.with_recents(|recents| mirror_use_cases::mirror(store, recents, &local, here))?;
+        let outcome = mirror_use_cases::mirror(store, self, &local, here)?;
         Ok(MirrorFfi {
             preferences: outcome.preferences.into_iter().collect(),
             forgotten_preferences: outcome.forgotten_preferences,

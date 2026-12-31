@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::sync::Mutex;
 
 use super::*;
 use crate::infrastructure::sqlite_recents_store::SqliteRecentsStore;
@@ -19,10 +20,41 @@ impl MirrorFiles for Folder {
     }
 }
 
+impl HeldRecents for Mutex<SqliteRecentsStore> {
+    fn hold<T>(
+        &self,
+        work: impl FnOnce(&dyn RecentsRepository) -> Result<T, PinkhaError>,
+    ) -> Result<T, PinkhaError> {
+        work(&*self.lock().expect("desk"))
+    }
+}
+
+/// A folder that fails the exchange if a file is touched while the Desk is
+/// held: the screen would wait as long as iCloud takes.
+struct Watching<'a> {
+    folder: &'a Folder,
+    desk: &'a Mutex<SqliteRecentsStore>,
+}
+
+impl MirrorFiles for Watching<'_> {
+    fn read_all(&self) -> Result<Vec<(String, String)>, PinkhaError> {
+        assert!(self.desk.try_lock().is_ok(), "read with the Desk held");
+        self.folder.read_all()
+    }
+
+    fn write(&self, name: &str, contents: &str) -> Result<(), PinkhaError> {
+        assert!(
+            self.desk.try_lock().is_ok(),
+            "{name} written with the Desk held"
+        );
+        self.folder.write(name, contents)
+    }
+}
+
 struct Device {
     name: &'static str,
     is_reference: bool,
-    desk: SqliteRecentsStore,
+    desk: Mutex<SqliteRecentsStore>,
     preferences: BTreeMap<String, String>,
 }
 
@@ -31,26 +63,40 @@ impl Device {
         Self {
             name,
             is_reference,
-            desk: SqliteRecentsStore::new(":memory:").expect("store"),
+            desk: Mutex::new(SqliteRecentsStore::new(":memory:").expect("store")),
             preferences: BTreeMap::new(),
         }
     }
 
     fn open(&self, leaf: Uuid, now: i64) -> Uuid {
-        let mut recents = self.desk.load().expect("load");
+        let desk = self.desk.lock().expect("desk");
+        let mut recents = desk.load().expect("load");
         let card = recents.open(leaf, &now_text(now));
-        self.desk.save(&recents).expect("save");
+        desk.save(&recents).expect("save");
         card
     }
 
     fn close(&self, card: Uuid) {
-        let mut recents = self.desk.load().expect("load");
+        let desk = self.desk.lock().expect("desk");
+        let mut recents = desk.load().expect("load");
         recents.close(card);
-        self.desk.save(&recents).expect("save");
+        desk.save(&recents).expect("save");
+    }
+
+    fn recents(&self) -> Recents {
+        self.desk.lock().expect("desk").load().expect("load")
+    }
+
+    fn save_place(&self, card: Uuid, leaf: Uuid, place: Option<&ReadingPlace>) {
+        self.desk
+            .lock()
+            .expect("desk")
+            .save_place(card, leaf, place)
+            .expect("place");
     }
 
     fn leaves(&self) -> Vec<Uuid> {
-        self.desk.load().expect("load").groups()[0]
+        self.recents().groups()[0]
             .cards
             .iter()
             .map(|card| card.leaf_id)
@@ -63,7 +109,11 @@ impl Device {
             is_reference: self.is_reference,
             now,
         };
-        let outcome = mirror(folder, &self.desk, &self.preferences, here).expect("mirror");
+        let files = Watching {
+            folder,
+            desk: &self.desk,
+        };
+        let outcome = mirror(&files, &self.desk, &self.preferences, here).expect("mirror");
         self.preferences.extend(outcome.preferences.clone());
         for name in &outcome.forgotten_preferences {
             self.preferences.remove(name);
@@ -127,32 +177,18 @@ fn the_place_in_a_leaf_follows_and_so_does_going_back_to_the_top() {
         block: None,
         shift: 120.0,
     };
-    mac.desk
-        .save_place(card, leaf, Some(&place))
-        .expect("place");
+    mac.save_place(card, leaf, Some(&place));
     mac.exchange(&folder, 4_000);
     phone.exchange(&folder, 5_000);
     assert_eq!(
-        phone
-            .desk
-            .load()
-            .expect("load")
-            .card(card)
-            .and_then(RecentCard::place),
+        phone.recents().card(card).and_then(RecentCard::place),
         Some(&place)
     );
 
-    phone.desk.save_place(card, leaf, None).expect("place");
+    phone.save_place(card, leaf, None);
     phone.exchange(&folder, 6_000);
     mac.exchange(&folder, 7_000);
-    assert_eq!(
-        mac.desk
-            .load()
-            .expect("load")
-            .card(card)
-            .and_then(RecentCard::place),
-        None
-    );
+    assert_eq!(mac.recents().card(card).and_then(RecentCard::place), None);
 }
 
 #[test]
