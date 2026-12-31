@@ -55,12 +55,13 @@ public struct PublishLeafSheet: View {
                 }
                 actionsSection
             }
+            .tint(.primary)
             .listSectionSpacing(.compact)
             .navigationTitle("Publish to the web")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.tint(.primary).macGlassButton()
                         .disabled(isWorking)
                 }
             }
@@ -164,6 +165,7 @@ public struct PublishLeafSheet: View {
                     }
                     .disabled(center.availability != .ready)
                     .accessibilityIdentifier("publish-subpages")
+                    .accentSwitch()
                 }
                 Button(publication == nil ? LocalizedStringKey("Publish") : LocalizedStringKey("Update page")) {
                     Task { await publish() }

@@ -11,6 +11,7 @@ pub mod client;
 pub(crate) mod diagnostics;
 pub mod mapper;
 mod mentions;
+pub mod option_colors;
 mod reimport;
 use self::reimport::{Claim, Reimport, claim_leaf};
 pub mod schema;
@@ -48,8 +49,8 @@ const IMPORT_CONCURRENCY: usize = 3;
 
 use self::client::NotionClient;
 use self::mapper::{
-    extract_book_id, map_block, map_block_color, map_property_type, map_property_value, table_rows,
-    with_table_rows,
+    extract_book_id, map_block, map_block_color, map_option_colors, map_property_type,
+    map_property_value, table_rows, with_table_rows,
 };
 use self::schema::NotionPagePropValue;
 
@@ -439,8 +440,10 @@ impl Extractor for NotionExtractor {
                 ];
                 for (notion_name, def) in &schema.properties {
                     if def.type_ != "title" {
-                        all_properties
-                            .push(Property::new(notion_name.clone(), map_property_type(def)));
+                        all_properties.push(Property {
+                            option_colors: map_option_colors(def),
+                            ..Property::new(notion_name.clone(), map_property_type(def))
+                        });
                     }
                 }
                 // Thread Notion's `created_time` (when present) so the home
@@ -497,6 +500,12 @@ impl Extractor for NotionExtractor {
                     continue;
                 }
                 let id = ensure(notion_name, map_property_type(def))?;
+                book_use_cases::adopt_option_colors(
+                    &uow,
+                    pinkha_book_id,
+                    id,
+                    map_option_colors(def),
+                )?;
                 prop_map.insert(notion_name.clone(), id);
             }
             (name_prop_id, page_prop_id, prop_map)

@@ -24,22 +24,35 @@ struct SteadyScrollEdges: View, @MainActor Animatable {
     /// whatever animation the band's frame is in: the band itself has to move
     /// a little at every frame.
     var controlsShare: CGFloat
+    /// 0 once the top bar has gathered into its lock, 1 when it is spread.
+    var topBarShare: CGFloat
 
-    var animatableData: CGFloat {
-        get { controlsShare }
-        set { controlsShare = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(controlsShare, topBarShare) }
+        set { (controlsShare, topBarShare) = (newValue.first, newValue.second) }
     }
 
-    var body: some View { EdgeBands(bottomBarsShare: ReaderChromeMotion.blurShare(at: controlsShare)) }
+    var body: some View {
+        EdgeBands(bottomBarsShare: ReaderChromeMotion.blurShare(at: controlsShare), topBarShare: topBarShare)
+    }
+
+    /// Where the band at the top stands: over the spread bar, or as far up as
+    /// the status bar once the bar is gathered. It slides rather than shrinks:
+    /// the system wants some glass in it.
+    static func topBand(over bar: CGRect, share: CGFloat) -> CGRect {
+        bar.offsetBy(dx: 0, dy: -bar.height * (1 - min(max(share, 0), 1)))
+    }
 }
 
 private struct EdgeBands: UIViewRepresentable {
     let bottomBarsShare: CGFloat
+    let topBarShare: CGFloat
 
     func makeUIView(context: Context) -> EdgeHolder { EdgeHolder() }
 
     func updateUIView(_ holder: EdgeHolder, context: Context) {
         holder.bottomBarsShare = bottomBarsShare
+        holder.topBarShare = topBarShare
         holder.setNeedsLayout()
     }
 
@@ -55,6 +68,9 @@ private struct EdgeBands: UIViewRepresentable {
 
         var bottomBarsShare: CGFloat = 1 {
             didSet { if bottomBarsShare != oldValue { settleBottom() } }
+        }
+        var topBarShare: CGFloat = 1 {
+            didSet { if topBarShare != oldValue { settleTop() } }
         }
         private let top = EdgeBand(edge: .top)
         private let bottom = EdgeBand(edge: .bottom)
@@ -83,10 +99,19 @@ private struct EdgeBands: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             guard window != nil else { return }
-            // A retracted bar keeps its frame.
-            if let bar = navigationController?.navigationBar { top.frame = convert(bar.bounds, from: bar) }
-            top.stand(over: nearestList)
+            settleTop()
             settleBottom()
+        }
+
+        private func settleTop() {
+            guard window != nil else { return }
+            if let bar = navigationController?.navigationBar {
+                UIView.performWithoutAnimation {
+                    top.frame = SteadyScrollEdges.topBand(over: convert(bar.bounds, from: bar), share: topBarShare)
+                    top.layoutIfNeeded()
+                }
+            }
+            top.stand(over: nearestList)
         }
 
         private func settleBottom() {

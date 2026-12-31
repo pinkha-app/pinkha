@@ -26,6 +26,7 @@ public struct InboxView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .macReadablePage(startsAtLeading: true)
             .macCreationToolbar()
             .navigationTitle("Inbox")
             .navigationBarTitleDisplayMode(.large)

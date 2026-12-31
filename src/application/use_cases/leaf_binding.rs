@@ -156,7 +156,7 @@ fn landing_cells(
     for home in homes {
         for row in home.rows_of_leaf(leaf_id) {
             for column in home.properties.iter().filter(|p| carries_a_cell(p)) {
-                let Some(value) = row.values.get(&column.id).filter(|v| holds_something(v)) else {
+                let Some(value) = row.values.get(&column.id).filter(|v| v.holds_something()) else {
                     continue;
                 };
                 match target.properties.iter().find(|p| same_column(p, column)) {
@@ -189,23 +189,6 @@ fn same_column(a: &Property, b: &Property) -> bool {
         (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
     };
     same_type && a.name.trim().to_lowercase() == b.name.trim().to_lowercase()
-}
-
-/// An unticked box reads the same as no cell at all.
-fn holds_something(value: &PropertyValue) -> bool {
-    match value {
-        PropertyValue::Empty | PropertyValue::Selection(None) | PropertyValue::Checkbox(false) => {
-            false
-        }
-        PropertyValue::Title(runs) => runs.iter().any(|run| !run.content.is_empty()),
-        PropertyValue::Text(text)
-        | PropertyValue::Date(text)
-        | PropertyValue::Url(text)
-        | PropertyValue::Selection(Some(text)) => !text.is_empty(),
-        PropertyValue::SelectionMultiple(options) => !options.is_empty(),
-        PropertyValue::Relation(rows) => !rows.is_empty(),
-        PropertyValue::Number(_) | PropertyValue::Checkbox(true) => true,
-    }
 }
 
 /// An option that came with the leaf becomes one the new book offers;

@@ -75,19 +75,39 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     private static var lift: CGFloat { GroupSwitcherMetrics.lift }
     private static var minimumLensWidth: CGFloat { GroupSwitcherMetrics.minimumLensWidth }
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
-    @State private var widths: [String: CGFloat] = [:]
+    /// The names' own widths, before any is cut short.
+    @State private var fullWidths: [String: CGFloat] = [:]
+    private var widths: [String: CGFloat] { fullWidths.mapValues { min($0, longestName) } }
     @State private var trackWidth: CGFloat = 0
     /// The group the finger started from: the row is measured from it while
     /// the current one changes under the lens.
     @State private var anchor: String?
 
-    /// Grows with the reader's text, up to what the capsule holds.
-    @ScaledMetric(relativeTo: .title3) private var nameSize: CGFloat = 21.3
+    /// One size whatever the reader's text: the capsule has one height.
+    private static var nameSize: CGFloat { 21.3 }
 
     private let height: CGFloat = Self.barHeight
     static var barHeight: CGFloat { GroupSwitcherMetrics.barHeight }
 
     private var isScrubbing: Bool { isExpanded }
+
+    /// Falls back by itself when the menu takes the finger over, where
+    /// `onEnded` is never called.
+    @GestureState private var isTouched = false
+
+    private func letGoIfCancelled() {
+        guard isLensShown else { return }
+        gestureNumber += 1
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
+            isLensShown = false
+            glassLift = 1
+            scrollDX = nil
+            anchor = nil
+            heldOffset = nil
+            if !isSelecting { isExpanded = false; holdsCenter = false }
+        }
+        isSwitching = false
+    }
 
     private let buttonDiameter: CGFloat = Self.buttonDiameter
     static var buttonDiameter: CGFloat { GroupSwitcherMetrics.buttonDiameter }
@@ -162,6 +182,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             .contextMenu { capsuleMenu().tint(.primary) }
             .onAppear { trackWidth = box.size.width }
             .onAppear { if isSelecting { isExpanded = true; holdsCenter = true } }
+            // A group made or gone moves every name: the offset held for the
+            // finger that has left would take the capsule off its names.
+            .onChange(of: recents.groups.map(\.id)) { heldOffset = nil }
+            .onChange(of: isTouched) { _, touched in if !touched { letGoIfCancelled() } }
             .onChange(of: isSelecting) { _, selecting in followSelection(selecting) }
             .onChange(of: box.size.width) { _, new in trackWidth = new }
         }
@@ -178,23 +202,41 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     private var labelGap: CGFloat { spacing.xxl }
 
+    /// A longer name is cut short: its lens would cover the two buttons.
+    private var longestName: CGFloat {
+        guard barWidth > 0 else { return .infinity }
+        return max(Self.barHeight, maxCapsuleWidth - 2 * spacing.l)
+    }
+
     private func labelStyle(isCurrent: Bool, isInLens: Bool) -> AnyShapeStyle {
         if isLensShown { return isInLens ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
         return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
+    }
+
+    private func name(of group: RecentGroupFfi) -> some View {
+        Text(verbatim: group.title)
+            .font(.system(size: Self.nameSize, weight: .semibold))
+            .lineLimit(1)
     }
 
     private func labels(measured: Bool) -> some View {
         HStack(spacing: labelGap) {
             ForEach(recents.groups, id: \.id) { group in
                 let isCurrent = group.id == recents.current.id
-                Text(verbatim: group.title)
-                    .font(.system(size: min(nameSize, 28), weight: .semibold))
+                let isTooLong = (fullWidths[group.id] ?? 0) > longestName
+                name(of: group)
                     .foregroundStyle(labelStyle(isCurrent: isCurrent, isInLens: !measured))
-                    .lineLimit(1)
+                    .frame(width: isTooLong ? longestName : nil)
                     .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                        guard measured, widths[group.id] != width else { return }
-                        widths[group.id] = width
+                    .background {
+                        if measured {
+                            name(of: group)
+                                .fixedSize()
+                                .hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                                    fullWidths[group.id] = width
+                                }
+                        }
                     }
             }
         }
@@ -277,6 +319,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     private func gestures(width: CGFloat, base: CGFloat, offset: CGFloat, capsuleMinX: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouched) { _, touched, _ in touched = true }
             .onChanged { value in
                 if !isLensShown && scrollDX == nil {
                     gestureNumber += 1
@@ -304,6 +347,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 if scrollDX == nil {
                     let touched = nearest(to: value.location.x - capsuleMinX - offset)
                     if touched == recents.current.id {
+                        heldOffset = nil
                         manageGroups()
                     } else {
                         let tap = Animation.spring(duration: 0.32, bounce: 0)

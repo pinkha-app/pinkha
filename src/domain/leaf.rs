@@ -128,6 +128,14 @@ pub enum BlockContent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         height: Option<NonZeroU32>,
     },
+    /// A video, kept where pictures are. Its bytes only ever go from file to
+    /// file: one can be larger than memory.
+    Video {
+        file: String,
+        /// Stored beside `file`, as for an image.
+        #[serde(flatten)]
+        width: ImageWidth,
+    },
     /// Verses of the ONT Bible. `reference` is the passage in the site's
     /// own form (`bereshit/bereshit-1?v=1-3`, see [`VerseReference`]);
     /// `passage` is the text as last fetched, so the block reads offline.
@@ -183,6 +191,7 @@ impl BlockContent {
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Pdf { .. }
+            | Self::Video { .. }
             | Self::Verse { .. }
             | Self::Raw { .. } => vec![],
         }
@@ -210,6 +219,7 @@ impl BlockContent {
             | Self::Leaf { .. }
             | Self::Embed { .. }
             | Self::Pdf { .. }
+            | Self::Video { .. }
             | Self::Verse { .. }
             | Self::Raw { .. } => vec![],
         }

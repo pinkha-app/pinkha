@@ -276,6 +276,8 @@ pub struct NotionSelectConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct NotionSelectOption {
     pub name: String,
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 // ── Query response ────────────────────────────────────────────────────────────

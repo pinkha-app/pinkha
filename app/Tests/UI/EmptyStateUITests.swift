@@ -20,16 +20,16 @@ final class EmptyStateUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.byLabel("No leaves").waitForExistence(timeout: 8))
     }
 
-    func testFabStillPresentInEmptyState() {
+    func testThePlusIsThereInEmptyState() {
         let app = launchClean()
-        let fab = app.buttons["createLeafFAB"]
+        let fab = app.buttons["create-menu"]
         XCTAssertTrue(fab.waitForExistence(timeout: 5))
         XCTAssertTrue(fab.isHittable)
     }
 
     func testEmptyStateHasHelpText() {
         let app = launchClean()
-        let helpText = app.staticTexts.byLabelContaining("Tap Leaf below")
+        let helpText = app.staticTexts.byLabelContaining("Tap +")
         XCTAssertTrue(helpText.waitForExistence(timeout: 8))
     }
 }

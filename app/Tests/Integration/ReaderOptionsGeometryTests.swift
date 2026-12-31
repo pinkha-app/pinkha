@@ -449,7 +449,7 @@ struct ReaderOptionsGeometryTests {
 
             let text = try #require(view.attributedText)
             let string = text.string as NSString
-            #expect(!string.contains("Text…"), "the placeholder stayed")
+            #expect(!string.contains("Write here…"), "the placeholder stayed")
             let typed = string.range(of: "typed").location
             let more = string.range(of: "more").location
             let letter = text.attributes(at: typed, effectiveRange: nil)

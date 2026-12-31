@@ -27,12 +27,13 @@ public struct BookFilterSheet: View {
                     }
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }.tint(.primary)
+                    Button("Done") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -47,6 +48,7 @@ public struct BookFilterSheet: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .tint(.primary)
                 }
             }
         }

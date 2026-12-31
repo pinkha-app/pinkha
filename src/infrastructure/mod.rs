@@ -1,4 +1,5 @@
 pub mod book_store;
+pub mod bundle_videos;
 pub mod json_store;
 pub mod library_file;
 pub mod migration;

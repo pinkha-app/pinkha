@@ -25,6 +25,14 @@ public enum RecentCovers {
         defaults.set(Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) }), forKey: pickedKey)
     }
 
+    /// What every place that picks a cover offers.
+    public static func offered() async -> [String] {
+        await Task.detached(priority: .userInitiated) {
+            guard let directory = try? CoverImageStorage.directory() else { return [] }
+            return list(limit: 8, in: directory)
+        }.value
+    }
+
     /// File names, as a leaf or a book stores them. Reads the disk: call it
     /// off the main thread.
     public static func list(limit: Int, in directory: URL, defaults: UserDefaults = .standard) -> [String] {

@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import PinkhaCore
 import SwiftUI
 import UIKit
 
@@ -29,7 +30,8 @@ public struct SortMenuOption: View {
         Label {
             Text(label)
         } icon: {
-            if isSelected {
+            // The Mac's menu draws the check mark itself (`MenuChoice`).
+            if isSelected && !Platform.isMac {
                 Image(uiImage: Self.tintedSymbol("checkmark", color: UIColor(accent)))
             } else {
                 Image(systemName: systemImage)
@@ -44,6 +46,28 @@ public struct SortMenuOption: View {
         let configuration = UIImage.SymbolConfiguration(textStyle: .body)
         let base = UIImage(systemName: name, withConfiguration: configuration) ?? UIImage()
         return base.withTintColor(color, renderingMode: .alwaysOriginal)
+    }
+}
+
+/// A row of a menu of choices. The Mac's menus draw no icons, so a check
+/// mark drawn as one is invisible there: only a toggle gets the system's own.
+public struct MenuChoice<RowLabel: View>: View {
+    private let isSelected: Bool
+    private let select: () -> Void
+    private let label: RowLabel
+
+    public init(isSelected: Bool, select: @escaping () -> Void, @ViewBuilder label: () -> RowLabel) {
+        self.isSelected = isSelected
+        self.select = select
+        self.label = label()
+    }
+
+    public var body: some View {
+        if Platform.isMac {
+            Toggle(isOn: Binding(get: { isSelected }, set: { _ in select() })) { label }
+        } else {
+            Button(action: select) { label }
+        }
     }
 }
 
@@ -68,7 +92,7 @@ public struct SortMenuSections<Key: SortMenuKey>: View {
     public var body: some View {
         Section("Sort by") {
             ForEach(Key.allCases) { option in
-                Button { key = option } label: {
+                MenuChoice(isSelected: key == option) { key = option } label: {
                     SortMenuOption(label: option.label, systemImage: option.systemImage,
                                    isSelected: key == option, accent: accent)
                 }
@@ -76,11 +100,11 @@ public struct SortMenuSections<Key: SortMenuKey>: View {
         }
         if showsOrder {
             Section("Order") {
-                Button { ascending = true } label: {
+                MenuChoice(isSelected: ascending) { ascending = true } label: {
                     SortMenuOption(label: "Ascending", systemImage: "arrow.up",
                                    isSelected: ascending, accent: accent)
                 }
-                Button { ascending = false } label: {
+                MenuChoice(isSelected: !ascending) { ascending = false } label: {
                     SortMenuOption(label: "Descending", systemImage: "arrow.down",
                                    isSelected: !ascending, accent: accent)
                 }

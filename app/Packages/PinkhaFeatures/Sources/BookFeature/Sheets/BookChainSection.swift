@@ -60,6 +60,7 @@ private struct LinkedBookPicker: View {
                 linkedFrom
             }
         }
+        .tint(.primary)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: vm.linkedBookId(at: end)) { dismiss() }

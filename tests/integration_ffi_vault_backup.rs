@@ -60,6 +60,12 @@ impl VaultFiles for Host {
     ) -> Result<(), VaultIoError> {
         self.files.write_atomic(path, contents, expected)
     }
+    fn copy_in(&self, source: String, path: String) -> Result<(), VaultIoError> {
+        self.files.copy_in(source, path)
+    }
+    fn copy_out(&self, path: String, destination: String) -> Result<(), VaultIoError> {
+        self.files.copy_out(path, destination)
+    }
     fn create_dir_all(&self, path: String) -> Result<(), VaultIoError> {
         self.files.create_dir_all(path)
     }
@@ -612,6 +618,14 @@ impl VaultFiles for Counted {
     ) -> Result<(), VaultIoError> {
         self.note("write_atomic");
         self.files.write_atomic(path, contents, expected)
+    }
+    fn copy_in(&self, source: String, path: String) -> Result<(), VaultIoError> {
+        self.note("copy_in");
+        self.files.copy_in(source, path)
+    }
+    fn copy_out(&self, path: String, destination: String) -> Result<(), VaultIoError> {
+        self.note("copy_out");
+        self.files.copy_out(path, destination)
     }
     fn create_dir_all(&self, path: String) -> Result<(), VaultIoError> {
         self.note("create_dir_all");

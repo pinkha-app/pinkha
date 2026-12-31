@@ -7,7 +7,9 @@ use std::sync::OnceLock;
 
 use crate::extractors::{ExtractorError, ImportResult};
 
-use super::types::{ImportResultFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi};
+use super::types::{
+    ImportResultFfi, NotionColorsFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,
+};
 use super::validation::validate_string;
 use super::{PinkhaApi, PinkhaError};
 
@@ -165,6 +167,24 @@ impl PinkhaApi {
             }
         }
         Ok(found)
+    }
+
+    /// Gives the options of every book the colour they have at Notion, on a
+    /// classic library as on a folder of files. No leaf is read or written.
+    pub fn import_notion_option_colors(
+        &self,
+        token: String,
+    ) -> Result<NotionColorsFfi, PinkhaError> {
+        validate_string(&token, "token")?;
+        let found = tokio_runtime()
+            .block_on(
+                crate::extractors::notion::option_colors::import_option_colors(&token, &self.uow()),
+            )
+            .map_err(extractor_err_to_ffi)?;
+        Ok(NotionColorsFfi {
+            options: found.options,
+            unmatched: found.unmatched,
+        })
     }
 
     /// Imports a single standalone Notion page (and its nested

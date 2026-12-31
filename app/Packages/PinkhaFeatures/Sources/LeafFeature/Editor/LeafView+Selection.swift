@@ -24,6 +24,7 @@ extension LeafView {
             editMode = .inactive
             selectedBlocks.removeAll()
             skippedBlockCount = 0
+            copiedBlockCount = 0
         }
         endDrag()
     }
@@ -33,6 +34,7 @@ extension LeafView {
         withAnimation(.easeInOut(duration: 0.15)) {
             selectedBlocks = BlockSelection.toggling(id, in: selectedBlocks, blocks: vm.blocks)
             skippedBlockCount = 0
+            copiedBlockCount = 0
         }
     }
 
@@ -41,9 +43,19 @@ extension LeafView {
         withAnimation(.easeInOut(duration: 0.2)) {
             guard let outcome = vm.editBlocks(selectedBlocks, action) else { return }
             skippedBlockCount = Int(outcome.skipped)
+            copiedBlockCount = 0
             // The copies are what one goes on to move or recolour.
             if action == .duplicate { selectedBlocks = Set(outcome.createdIds) }
             selectedBlocks.formIntersection(vm.blocks.map(\.id))
+        }
+    }
+
+    func copySelection() {
+        guard vm.copyBlocks(selectedBlocks) else { return }
+        Haptic.success()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            skippedBlockCount = 0
+            copiedBlockCount = selectedBlocks.count
         }
     }
 
@@ -146,6 +158,7 @@ extension LeafView {
                 Haptic.toggle()
                 leaveSelection()
             } label: { Image(systemName: "checkmark") }
+                .macGlassButton()
                 .tint(.primary)
                 .accessibilityLabel("Done")
         }

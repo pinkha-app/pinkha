@@ -23,6 +23,7 @@
 //! `PinkhaApi` (§ 1.5).
 
 use std::io;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -124,6 +125,8 @@ pub trait VaultFiles: Send + Sync + std::fmt::Debug {
         contents: Vec<u8>,
         expected_fingerprint: Option<String>,
     ) -> Result<(), VaultIoError>;
+    fn copy_in(&self, source: String, path: String) -> Result<(), VaultIoError>;
+    fn copy_out(&self, path: String, destination: String) -> Result<(), VaultIoError>;
     fn create_dir_all(&self, path: String) -> Result<(), VaultIoError>;
     fn list(&self, dir: String) -> Result<Vec<VaultWalkEntry>, VaultIoError>;
     fn walk(&self, dir: String) -> Result<Vec<VaultWalkEntry>, VaultIoError>;
@@ -300,7 +303,7 @@ impl VaultFileSystem for ForeignFileSystem {
                         read.path
                     ))),
                 },
-                path: read.path,
+                path: paths::composed(&read.path),
             })
             .collect())
     }
@@ -318,6 +321,18 @@ impl VaultFileSystem for ForeignFileSystem {
         )?)
     }
 
+    fn copy_in(&self, source: &Path, path: &str) -> io::Result<()> {
+        let source = source.to_str().ok_or(io::ErrorKind::InvalidFilename)?;
+        Ok(self.files.copy_in(source.to_string(), path.to_string())?)
+    }
+
+    fn copy_out(&self, path: &str, destination: &Path) -> io::Result<()> {
+        let destination = destination.to_str().ok_or(io::ErrorKind::InvalidFilename)?;
+        Ok(self
+            .files
+            .copy_out(path.to_string(), destination.to_string())?)
+    }
+
     fn create_dir_all(&self, path: &str) -> io::Result<()> {
         Ok(self.files.create_dir_all(path.to_string())?)
     }
@@ -328,7 +343,7 @@ impl VaultFileSystem for ForeignFileSystem {
             .list(dir.to_string())?
             .into_iter()
             .map(|entry| DirEntry {
-                name: paths::file_name(&entry.path).to_string(),
+                name: paths::composed(paths::file_name(&entry.path)),
                 kind: entry.stat.kind.into(),
             })
             .collect())
@@ -344,7 +359,7 @@ impl VaultFileSystem for ForeignFileSystem {
             .walk(dir.to_string())?
             .into_iter()
             .map(|entry| WalkEntry {
-                path: entry.path,
+                path: paths::composed(&entry.path),
                 stat: entry.stat.into(),
             })
             .collect())
@@ -432,6 +447,18 @@ impl<F: VaultFileSystem + std::fmt::Debug> VaultFiles for LocalVaultFiles<F> {
         let expected = expected_fingerprint.map(Fingerprint::from_hex);
         self.inner
             .write_atomic_if(&path, &contents, expected.as_ref())
+            .map_err(|e| VaultIoError::from_io(&e, &path))
+    }
+
+    fn copy_in(&self, source: String, path: String) -> Result<(), VaultIoError> {
+        self.inner
+            .copy_in(Path::new(&source), &path)
+            .map_err(|e| VaultIoError::from_io(&e, &path))
+    }
+
+    fn copy_out(&self, path: String, destination: String) -> Result<(), VaultIoError> {
+        self.inner
+            .copy_out(&path, Path::new(&destination))
             .map_err(|e| VaultIoError::from_io(&e, &path))
     }
 
@@ -624,6 +651,12 @@ mod tests {
                 _: Vec<u8>,
                 _: Option<String>,
             ) -> Result<(), VaultIoError> {
+                Ok(())
+            }
+            fn copy_in(&self, _: String, _: String) -> Result<(), VaultIoError> {
+                Ok(())
+            }
+            fn copy_out(&self, _: String, _: String) -> Result<(), VaultIoError> {
                 Ok(())
             }
             fn create_dir_all(&self, _: String) -> Result<(), VaultIoError> {

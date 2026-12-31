@@ -20,6 +20,7 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::path::Path;
 use std::sync::Mutex;
 
 use super::fs::{
@@ -180,6 +181,25 @@ impl VaultFileSystem for Lens<'_> {
             size: contents.len() as u64,
         });
         Ok(())
+    }
+
+    fn copy_in(&self, source: &Path, path: &str) -> io::Result<()> {
+        self.forget();
+        let fingerprint = Fingerprint::of_file(source)?;
+        let size = std::fs::metadata(source)?.len();
+        self.inner.copy_in(source, path)?;
+        self.parents_of(path);
+        self.touched(Touch::Wrote {
+            path: path.to_string(),
+            fingerprint,
+            size,
+        });
+        Ok(())
+    }
+
+    /// A read: nothing in the vault changes, so nothing is forgotten.
+    fn copy_out(&self, path: &str, destination: &Path) -> io::Result<()> {
+        self.inner.copy_out(path, destination)
     }
 
     fn create_dir_all(&self, path: &str) -> io::Result<()> {

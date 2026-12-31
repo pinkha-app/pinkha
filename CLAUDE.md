@@ -63,7 +63,7 @@ cd crates/chaqaq && cargo publish
 
 ## Architecture (Clean Architecture côté Rust + multi-target SwiftPM côté Swift)
 
-Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 6 packages SwiftPM (11 targets).
+Le repo est un **Cargo workspace** avec trois crates Rust + une application Swift modulaire en 7 packages SwiftPM (12 targets).
 
 ### Vue d'ensemble
 
@@ -79,7 +79,7 @@ pinkha/
 └── app/                     Application iOS SwiftUI
     ├── project.yml          Config xcodegen
     ├── Pinkha.xcodeproj/    Généré
-    ├── Packages/            6 packages SwiftPM (11 targets) (cf. section dédiée)
+    ├── Packages/            7 packages SwiftPM (12 targets) (cf. section dédiée)
     └── Sources/
         ├── App/             Composition root uniquement (PinkhaApp, ContentView, AppDelegate, SplashView, Composer+QuickActions)
         ├── Assets.xcassets
@@ -140,11 +140,11 @@ src/
 
 Règle de dépendance : `infrastructure` → `application` → `domain`. Le domaine ne sait rien du stockage.
 
-### Swift — `app/Packages/` (6 packages SwiftPM (11 targets))
+### Swift — `app/Packages/` (7 packages SwiftPM (12 targets))
 
-L'application iOS est éclatée en **6 packages SwiftPM (11 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
+L'application iOS est éclatée en **7 packages SwiftPM (12 targets)** avec un DAG enforced par le compilateur. Le target Xcode `Pinkha` ne contient plus que la composition root (`App/`) + les ressources.
 
-#### Packages plateforme (5)
+#### Packages plateforme (6)
 
 ```
 PinkhaFFI                   wrappe pinkha.xcframework (binaryTarget) + miroirs Codable des types Rust
@@ -156,7 +156,7 @@ PinkhaCore                  utilitaires cross-cutting (dépend PinkhaFFI)
   ├─ AppSettings.swift              @Observable @MainActor (accent, appearance, recentCount, hapticsEnabled, theme, rotationLock)
   ├─ PinkhaStore.swift              @Observable @MainActor — owner du PinkhaApi + ListItems + recents
   ├─ WorkspaceItem.swift            enum Leaf | Book (nom conservé pour éviter le conflit SwiftUI.LibraryItem)
-  ├─ SettingsView.swift             sheet préférences app-wide
+  ├─ SettingsView.swift             liste des réglages par sujet + outils de la bibliothèque ; pages dans SettingsPages.swift et RecentsSettingsPage.swift
   ├─ Resilience.swift               tryCatch(into:), errorAlert, PinkhaError userMessage/isRecoverable
   ├─ Keychain.swift                 wrapper kSecAttrAccessibleWhenUnlockedThisDeviceOnly (tokens Notion)
   ├─ Observability.swift            wrapper Sentry (start/capture/captureAsEvent)
@@ -164,7 +164,7 @@ PinkhaCore                  utilitaires cross-cutting (dépend PinkhaFFI)
   ├─ CoversDirectory.swift          CoverImageStorage (FS helpers pour images de cover)
   ├─ ISO8601DateFormatter+FullRfc.swift   formatter RFC 3339 partagé (round-trip Rust ↔ Swift)
   ├─ Vault/                         mode vault (phase 2, opt-in, Réglages › Avancé) : CoordinatedVaultFiles (trait étranger VaultFiles sous NSFileCoordinator), VaultRegistry (vaults.json, bookmarks, index/caches hors du vault), VaultOpener, LibraryBackend, écrans « accès perdu » — cf. utilities/docs/PHASE-2-VAULT-APP.md
-  └─ UIKit/                         bridges UIKit : SafariSwitcher, UIKitContextMenu, TabSnapshotCache, GlobalKeyboardDismissPan
+  └─ UIKit/                         bridges UIKit : UIKitContextMenu, GlobalKeyboardDismissPan
 
 PinkhaDesignSystem          composants UI réutilisables (dépend PinkhaCore + PinkhaFFI)
   ├─ SectionHeader.swift            label uppercase semibold avec kerning
@@ -187,6 +187,13 @@ PinkhaRichText              éditeur chaqaq-backed (dépend PinkhaCore + DesignS
 PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
   ├─ Composer.swift                  @Observable @MainActor (sheets, createMode, CreationContext, Notification.Name, TabKind, PendingChildPage)
   └─ StandaloneStyle.swift           type partagé Leaf/Library (cover, icon, theme, publishedAt, customCoverData)
+
+PinkhaClayPot               le pot de l'icône en 3D (aucune dépendance Pinkha — PinkhaCore, où vit SettingsView, dépend de lui)
+  ├─ PotProfile / PotMesh            profil en coupe tourné autour de l'axe : vraie paroi, vraie lèvre, occlusion calculée
+  ├─ PotClayShader / PotClay         couleur, relief, rugosité cuits sur le GPU au chargement (aucune image embarquée)
+  ├─ PotStudio                       RealityKit `RealityRenderer` : lumière fixe, caméra fixe, une image à la demande
+  ├─ PotMotion                       doigt, inertie, retour en place — logique pure, testée
+  └─ PotSurface / ClayPotView / ClayPotScreen   la couche Metal et les vues ; aucune image demandée quand rien ne bouge
 ```
 
 #### Package features (PinkhaFeatures, 6 targets)
@@ -194,7 +201,7 @@ PinkhaComposer              orchestrator composition (dépend PinkhaCore + FFI)
 ```
 PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← {LibraryFeature, SearchFeature, ImportFeature} ; LeafFeature ← RecentsFeature
   ├─ LeafFeature            éditeur de leaf
-  │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, ExpandingBlockFAB
+  │   ├─ Editor/LeafView, LeafViewModel (+ Persistence/Blocks/TitleCover/Undo), LeafView+Toolbar, LeafView+BlockCallbacks, LeafTitle, LeafDecor, LeafViewHelpers, EditableBlock, ActionRepeater, EmojiPicker, LeafReadingLock
   │   ├─ Blocks/BlockRows, BlockRowsExtra, EmbedRowView, EmbedMetadata
   │   ├─ Sheets/BindLeafToBookSheet, LeafPublishDateSheet
   │   ├─ Paging/OpenedLeaf (seule porte d'entrée), LeafPager, LeafPageOrder, PageSlideGeometry, PageEdgeGesture, PageCurlSession, LeafPageSurface   tourner les pages d'un Book
@@ -207,10 +214,10 @@ PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← 
   │
   ├─ LibraryFeature         ← LeafFeature + BookFeature
   │   ├─ LibraryView, LibraryView+Sort, LibraryRow, LibraryEmptyState
-  │   ├─ RecentStrip, AllLeavesSwitcher
+  │   ├─ RecentStrip
   │   ├─ ShelfView, ShelvesSectionView, ShelfRow
   │   ├─ CompostView (anciennement TrashView, struct gardée TrashView pour l'instant)
-  │   ├─ InboxView, CreateBubble, CreateLeafSheet
+  │   ├─ InboxView, CreateLeafSheet (le menu « + » est `CreationMenu`, dans PinkhaComposer)
   │   └─ PinkhaStore+Composer.swift   overloads createNote(in:Composer.CreationContext, style:StandaloneStyle), createNoteInBook, applyStandaloneStyle
   │
   ├─ ImportFeature          ← (indépendant — aucune dep feature)
@@ -228,6 +235,23 @@ PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← 
       └─ SearchView         hits leaves + books + shelves, NavigationLink direct vers Leaf/Book/Shelf
 ```
 
+### Mac natif, en cours (#707)
+
+L'app Mac actuelle est la version iPad (Mac Catalyst). Elle est remplacée
+paquet par paquet par une app SwiftUI/AppKit, et reste utilisable entre-temps.
+**Portés : `PinkhaFFI`, `PinkhaClayPot`, `PinkhaCore`** — la CI les compile
+pour `platform=macOS`.
+
+- **Les différences techniques vivent dans
+  `PinkhaCore/PlatformTypes.swift`** : `PlatformFont`, `PlatformImage`,
+  `Platform.isMac` / `copy` / `keepingAwake`, `inlineNavigationTitle()`,
+  `Color.page`. Ajouter l'adaptateur là plutôt qu'un `#if` dans une vue.
+- Un choix de dessin différent sur Mac reste, lui, visible dans la vue.
+- Tester le Mac par `Platform.isMac`, pas par `userInterfaceIdiom`, qui
+  n'existe pas en natif.
+- Ne sont pas encore en natif : le pot d'argile, les images d'essai des tests
+  d'interface.
+
 ### `app/Sources/` — app target
 
 ```
@@ -235,8 +259,8 @@ app/Sources/
 ├── App/
 │   ├── PinkhaApp.swift              @main — bootstrap @Observable Composer/AppSettings/TabManager/PinkhaStore
 │   ├── AppDelegate.swift            @UIApplicationDelegateAdaptor, drainage Quick Actions
-│   ├── ContentView.swift            TabView 5 onglets : Library | Books | Recents | Inbox | Search ; orchestre les sheets et alertes globales
-│   ├── SplashView.swift             écran d'ouverture (fade-in du logo)
+│   ├── ContentView.swift            TabView 5 onglets : Library | Desk | Books | Inbox | Search ; orchestre les sheets et alertes globales
+│   ├── SplashView.swift             écran d'ouverture (le pot 3D sort du noir)
 │   └── Composer+QuickActions.swift  extension qui lit AppDelegate.pendingShortcutType (app-side car AppDelegate ne peut pas vivre en package)
 ├── Assets.xcassets
 ├── Info.plist + InfoPlist.xcstrings
@@ -273,7 +297,7 @@ Toute la logique d'édition inline vit ici. Seule dépendance : `serde`.
 
 ### `domain/leaf.rs`
 Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkha-spécifiques :
-- `BlockContent` — **21 variants** : Text, Heading { level, text }, Quote { icon, text }, Callout { kind, title, fold }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Pdf { file, page, height }, Verse, Table, Footnote, Math { tex }, Comment { text }, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq).
+- `BlockContent` — **22 variants** : Text, Heading { level, text }, Quote { icon, text }, Callout { kind, title, fold }, Divider, Todo { done, text }, Breadcrumb, Book { id }, BulletedListItem, NumberedListItem, Code, Leaf { id }, Embed, Image, Pdf { file, page, height }, Video { file, width }, Verse, Table, Footnote, Math { tex }, Comment { text }, Raw { markdown } (Markdown du vault que Pinkha ne sait pas lire, réécrit octet pour octet ; `InlineStyle::Raw` est son pendant en ligne, dans chaqaq).
 - `Block { id: Uuid, content: BlockContent, children: Vec<Block>, color, background_color, text_direction }` — nœud récursif
 - `Leaf { id, cover, icon, title: Vec<InlineText>, blocks: Vec<Block>, shelf_id, parent_leaf_id, locked, created_at, accent_color, text_direction, theme, published_at, pinned_at, manual_order }` — **15 champs**
 - `LeafMeta { id, cover, icon, title, updated_at, created_at, published_at, shelf_id, parent_leaf_id, pinned_at, manual_order }` — vue légère sans blocks pour `list()`, construite **depuis les colonnes SQLite** (pas depuis le blob JSON)
@@ -285,7 +309,7 @@ Re-exporte `InlineStyle` et `InlineText` depuis chaqaq. Définit les types pinkh
 
 > ⚠️ Les champs dénormalisés (`shelf_id`, `parent_leaf_id`, `icon`, `pinned_at`, `manual_order`, `published_at`, `cover`, `title`) existent **à la fois** dans la colonne SQLite indexée et dans le blob JSON `data`. Tout mutateur qui n'écrit que la colonne sera écrasé au prochain `save()` (qui sérialise depuis le blob). Utiliser `json_set(data, '$.champ', …)` dans le même `UPDATE` — cf. `move_to_shelf`, `set_pinned`, `set_manual_order`. Cette classe de bug a déjà shippé deux fois.
 
-> **Icônes : emoji ou SF Symbol, dans le même champ.** `icon` (leaf, book, shelf, callout) vaut soit un emoji, soit `sf:<nom>` (`sf:book.closed.fill`). Côté Rust : `SYMBOL_ICON_PREFIX` / `is_symbol_icon` (`domain/leaf.rs`) — l'export Markdown omet une icône `sf:`. Côté Swift : `IconKind.parse` (PinkhaCore, pour que le `SafariSwitcher` UIKit y ait accès) et **`IconView`** (PinkhaDesignSystem) pour tout affichage. Ne jamais réécrire `Text(icon)` : un symbole s'y afficherait comme `sf:…` en toutes lettres. Un nom inconnu de l'OS retombe sur `doc`.
+> **Icônes : emoji ou SF Symbol, dans le même champ.** `icon` (leaf, book, shelf, callout) vaut soit un emoji, soit `sf:<nom>` (`sf:book.closed.fill`). Côté Rust : `SYMBOL_ICON_PREFIX` / `is_symbol_icon` (`domain/leaf.rs`) — l'export Markdown omet une icône `sf:`. Côté Swift : `IconKind.parse` (PinkhaCore, pour que le `SafariSwitcher` UIKit y ait accès) et **`IconView`** (PinkhaDesignSystem) pour tout affichage. Ne jamais réécrire `Text(icon)` : un symbole s'y afficherait comme `sf:…` en toutes lettres. Un nom inconnu de l'OS retombe sur `doc`. Le **pot d'argile** (#672) s'écrit `sf:pinkha.pot` : Rust, les fichiers du coffre et les anciennes versions le prennent pour un symbole, et rien n'a eu à changer chez eux. Son image `PotIcon` se refait par `render-clay-pot.sh glyph`.
 
 ### `domain/parser.rs` / `rich_text.rs` / `editor.rs` / `commands.rs`
 Re-exports depuis `chaqaq` ; `parser.rs` y ajoute la liste des couleurs de Pinkha.
@@ -404,10 +428,12 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 - `textViewDidChange` → `save()` à chaque frappe → burst undo VM-side, persist SQLite différé au flush du burst (1 write par burst, pas par caractère).
 
 **ContentView** (`app/Sources/App/`) :
-- 5 onglets iOS 26 `TabView` + `Tab` : Library | Books | Recents | Inbox | Search.
+- 5 onglets iOS 26 `TabView` + `Tab` : Library | Desk | Books | Inbox | Search. Le Bureau se coupe dans les réglages.
+- La barre d'onglets ne se replie jamais, et rien n'est posé au-dessus d'elle (décision du 2026-12-30). On crée par le « + » en haut.
+- Une feuille ouverte depuis Récents s'ouvre dans l'onglet Library : `composer.pendingLanding`, sous l'animation de `CardOpeningStage`.
 - Délègue le rendu à `LibraryView`, `BooksHomeView`, `InboxView`, `SearchView` (chacun dans son feature target).
 - Owner de `Composer`, `AppSettings`, `TabManager`, `PinkhaStore` via `@State`/`@StateObject`.
-- Hoste les sheets globaux (create, import, all-leaves switcher, trash, settings, attach-to-book).
+- Hoste les sheets globaux (create, import, trash, settings, attach-to-book).
 
 **LeafView + LeafViewModel** (`LeafFeature/Editor/`) :
 - `EditableBlock : Identifiable, Equatable` — modèle en mémoire : `id`, `content: BlockContentFfi`, `spans: [InlineTextFfi]`, `done: Bool`, `color/backgroundColor/textDirection`.
@@ -420,7 +446,7 @@ Cf. `import_from_notion` comme référence — les futurs extractors qui font de
 
 **Undo / redo unifié** :
 - `UndoManager` natif, `levelsOfUndo = 1000` (aligné sur la capacité du back Rust).
-- 2 UI synchronisées : pill glass en bas-gauche (clavier fermé) + boutons dans la toolbar clavier (clavier ouvert).
+- 2 UI synchronisées : pill glass en bas à droite (clavier fermé) + boutons dans la toolbar clavier (clavier ouvert).
 - `canUndoProvider`/`canRedoProvider` = closures live qui lisent `vm.canUndo`/`vm.canRedo` → toujours frais à chaque `updateUIView` / `textViewDidChange` / `didChangeSelection`.
 - `vm.canUndo = undoMgr.canUndo || !blockBurstAnchor.isEmpty` — le bouton s'allume aussi quand un burst de typing est pending.
 - Toutes les ops VM enregistrent leur inverse : add/delete/move block, toggle todo, change icon, convert content, save title, save cover, frappe.
@@ -506,6 +532,32 @@ fixe une taille pour un lancement sans l'écrire (captures).
   - les boutons à icône de la barre ne gardent que l'icône, quel que soit le
     style de libellé.
 
+### Le pot d'argile : RealityKit, et le logo sort des mêmes sources (#652)
+
+SceneKit est déprécié sur toutes les plateformes depuis la 26.0 : le pot est en
+RealityKit. `RealityRenderer` plutôt que `RealityView`, parce qu'il ne dessine
+que lorsqu'on le lui demande — un pot immobile ou caché ne coûte rien — et
+qu'il sait dessiner hors écran sur le Mac.
+
+`utilities/scripts/render-clay-pot.sh logo|icon|sheet` compile donc les sources
+de l'app pour en tirer un PNG transparent, une icône candidate comparée à
+l'actuelle, ou huit vues. Il n'écrit **jamais** dans `app/Pinkha.icon` : l'icône
+part chez les testeurs, la changer est une décision de l'auteur.
+
+**L'écran d'ouverture finit comme il commence, dans le noir** (#664, #685) : un
+rayon fait le tour du pot de gauche à droite (`PotOpening`, une fonction pure et
+symétrique), la lumière habituelle monte derrière lui et repart avant lui. L'app
+sort ensuite de ce noir ; ne pas la faire apparaître sur le pot éclairé, la fin
+paraît coupée. Ce fondu vit dans `OpeningView`, pas dans `PinkhaApp` : une
+animation lancée depuis un `@State` de l'`App` n'atteint pas les vues de la
+fenêtre, et l'app apparaissait d'une image à l'autre. À vérifier au film, aucun
+test ne le voit. Le noir cache le temps de fabrication du pot ; pas prêt en 1,2 s,
+ou avec Réduire les animations, c'est une image fixe (`LaunchPot`, tirée par
+`render-clay-pot.sh still`) qui apparaît puis
+s'efface. L'écran est noir **aussi en mode
+clair**, comme le `UILaunchScreen` qui le précède (`LaunchNight`) : sinon un
+éclair blanc. `render-clay-pot.sh opening` dessine l'animation en douze images.
+
 ### Polices du lecteur
 
 Les thèmes Tranquille et Calme utilisent **Newsreader** et **Playfair
@@ -555,7 +607,69 @@ certains écrans, dont les listes à en-têtes de section collants.
   Son test `aSheetDoesNotInheritItFromTheRoot` échouera le jour où iOS
   propagera le style aux feuilles : les copies par feuille pourront partir.
 
+### Au défilement, la barre d'une feuille se rassemble en son cadenas (#666, #670)
+
+Sur iPhone, défiler vers le bas ne laisse en haut que le cadenas, ouvert ou
+fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
+(2026-12-30) : verrouiller sans devoir d'abord remonter.
+
+| pièce | rôle |
+|---|---|
+| `BarGathering` | la règle, pure et testée : 6 pt vers le bas, 20 vers le haut, le haut de la feuille déploie toujours |
+| `BarGatherer` | la suit sans redessiner la feuille : SwiftUI ne voit que `isGathered`, et seulement quand il change |
+| `documentToolbar` | vide la barre dès que le rassemblement commence, la remplit dès qu'il se défait |
+| `navigationBarBackButtonHidden` | retire le bouton retour, tant que la barre est rassemblée |
+| `GatheringControls` | dessine le mouvement **sur la page**, à la place exacte de la barre : un seul cadenas, une seule taille — celle du texte du lecteur, comme la barre —, le même chemin dans les deux sens (#690) |
+| `BarCurtain` | masque la barre pendant qu'elle se vide ou se remplit (0,6 s), à son propre rythme |
+| `.toolbarVisibility(.visible)` | garde la barre en place quand elle est vide |
+| `SteadyScrollEdges.topBand` | remonte le flou de 54 pt, dès que la barre est vide |
+
+- **Pourquoi ne pas laisser faire le système.** Son verre gonfle en voyageant,
+  et le cadenas avec lui : 18 % de trop, puis un rétrécissement à l'arrivée
+  (mesuré image par image). Au retour, c'était un cadenas fondu dans un autre.
+  Les places de la barre sont **figées** au moment où la page prend la main
+  (`placesAtRest`) : la barre les bouge pendant qu'elle se règle. Les autres
+  boutons sont **par-dessus** le verre, pas dedans : le verre ne rend pas une
+  opacité intermédiaire.
+- **Pourquoi le cadenas quitte la barre.** Tout ce que la barre contient, verre
+  ou non, appelle le flou de la barre entière : texte net à partir de 146 pt,
+  quoi que fasse notre bande. Barre vide : 94 pt.
+- **Une barre vide doit rester visible.** SwiftUI retire une barre vide, et UIKit
+  ne compte plus une barre d'opacité 0 : dans les deux cas la zone sûre perd
+  54 pt, la page saute d'autant, le saut passe pour une remontée, la barre se
+  rouvre et se referme sans fin (journal du 2026-12-30 : un tour toutes les
+  0,6 s, sous le doigt). `.toolbarVisibility(.visible)` l'empêche ; ne pas le retirer.
+
+- La minimisation du **système** ne sait pas épargner un élément (vérifié dans
+  le SDK 27.3) : sur iPhone la barre reste donc en `.never`. iPad et Mac gardent
+  celle du système.
+- **Rien ne bouge dans la mise en page** : ni hauteur de barre, ni zone sûre, ni
+  marge. La boucle décrite juste dessous n'a rien à se mettre sous la dent.
+- **Une hauteur corrigée n'est pas un défilement.** La liste devine la hauteur
+  des rangées jamais dessinées : une feuille rouverte à mi-parcours en a
+  plusieurs écrans au-dessus. En y remontant, `contentOffset` et la hauteur
+  totale sautent ensemble de 30 à 180 pt sans que rien ne bouge à l'écran ;
+  pris pour une descente, chaque saut refermait la barre (une trentaine de
+  bascules pour une remontée, vidéo de l'auteur du 2026-12-31). `BarGathering`
+  ne décide rien sur une image où la hauteur change. `--ui-test-uneven-leaf`
+  reproduit ce cas ; les feuilles aux paragraphes égaux, non.
+- **Éprouver la barre avec un texte agrandi** (`simctl ui … content_size
+  extra-extra-large`) : ses icônes suivent la taille du texte.
+- Seul un défilement mené par le **doigt** (élan compris) rassemble : UIKit
+  défile aussi pour montrer le curseur, et une recherche pour montrer un bloc.
+- Le rebond du bas ne compte pas comme une remontée.
+- Avec VoiceOver, la barre reste déployée. En plein texte et pendant une
+  sélection aussi.
+- Masquer le bouton retour coupe les gestes de retour **du système** ;
+  `BackSwipeEdge` (#651) y répond alors, sans que la page suive le doigt. Le
+  fondre par son opacité ne marche pas : le verre de toute la barre est un seul
+  calque, et il reste un disque vide (opacité, `isHidden` et échelle du calque
+  essayées).
+
 ### Minimisation de la barre de navigation : figer la zone sûre
+
+*Sur iPhone la barre d'une feuille ne se minimise plus (section précédente) ;
+ceci vaut pour l'iPad, et explique pourquoi le modificateur reste.*
 
 `LeafNavBarMinimizationModifier` applique
 `.toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)`. Il **doit**
@@ -869,7 +983,7 @@ Ce qui est établi et ce qui ne l'est pas :
 - SwiftUI ignore les notifications de clavier fabriquées : inutile d'essayer
   d'en poster pour simuler le défaut.
 
-### Feuilles verrouillées : deux réglages, éteints par défaut (#532)
+### Feuilles verrouillées : trois réglages, éteints par défaut (#532, #649)
 
 - **Verrouiller en quittant** (`locksLeafOnLeaving`) : dès que la feuille quitte
   l'écran (retour, page tournée, autre onglet, sous-page) et au passage en
@@ -887,9 +1001,32 @@ Ce qui est établi et ce qui ne l'est pas :
   et un mode lecture demandé à la main ne touche pas au cadenas. Entre deux
   pages verrouillées, `lockedLeafArrived` passe aussitôt la main à la page
   affichée : c'est elle qu'on déverrouille, jamais celle qu'on vient de quitter.
+- **Verrouiller en lisant** (`locksLeafWhileReading`, délai `readingLockDelay`) :
+  `LeafReadingLock.swift`. La feuille se verrouille quand rien n'a été écrit et
+  que ni clavier, ni feuille modale, ni menu n'a été ouvert pendant ce délai.
+  **Tout toucher de l'écran relance le délai entier** (#671), et il ne part
+  qu'une fois la feuille arrivée : `isCovered` compte la transition et la carte
+  qui grandit (`PageCurtain`), sinon 500 ms passaient pendant l'ouverture. Ce verrou **reste en mémoire**
+  (`isLockedByReading`) : lire ne change ni la date ni le fichier d'une feuille,
+  et n'entre pas dans l'annulation. Un double tap sur le texte l'ouvre, sort du
+  plein texte et pose le curseur sous le doigt ; le verrou que le lecteur a posé
+  lui-même l'ignore. Ouvert par le cadenas ou les lunettes, il ne se referme pas
+  avant qu'on ait défilé du doigt, écrit ou quitté la feuille (`staysOpen`) :
+  le délai entier part de ce premier défilement (#691).
+  Après le double tap, elle reste ouverte jusqu'au début de la frappe : le
+  premier clavier peut venir plus tard que le délai.
+  Les rangées verrouillées ne reçoivent aucun toucher : le double tap vit sur la
+  vue hôte, qui retrouve le texte sous le point.
 - Le feuilletage en *curl* monte la page suivante dès le début du geste.
   `PageGlimpse` dit qu'elle n'est qu'entrevue : rien ne se verrouille ni ne passe
   en plein texte tant que la page n'est pas tournée.
+
+**L'en-tête d'une feuille verrouillée se referme** (#687) : la place des boutons
+de couverture et d'icône revient au texte, qui monte avec le verrou. Tout ce qui
+change `vm.locked` sous les yeux du lecteur le fait dans
+`withAnimation(ReaderMode.motion)`, sinon la page saute. Plus bas dans la
+feuille, l'en-tête hors de l'écran ne déplace pas les mots qu'on lit
+(`testTheTextStaysPutWhileTheLockClosesAndOpensFurtherDown`).
 
 ### Mode lecture : les barres s'effacent sur place, elles ne partent pas (#568)
 
@@ -898,8 +1035,9 @@ coup, sans animation, la zone sûre bouge et le texte avec, et le flou des bords
 disparaît. Comme aucune zone sûre ne change, la boucle du gel décrite plus haut
 n'a rien à se mettre sous la dent.
 
-- **En haut**, la barre de navigation reste et ne garde qu'un bouton,
-  `readerToolbar`, là où se tenait « … ». C'est un élément de la barre, pas un
+- **En haut**, la barre de navigation reste et ne garde que le retour et
+  `readerToolbar`, là où se tenait « … ». **Ne pas masquer le bouton retour** :
+  `navigationBarBackButtonHidden` coupe aussi les gestes de retour du système. C'est un élément de la barre, pas un
   bouton flottant : le système le place sur tout appareil, et rétrécit le groupe
   en lui puis l'en fait ressortir. Elle ne se minimise pas en plein texte :
   c'est la sortie.
@@ -950,7 +1088,9 @@ courbe lue à l'envers. La pilule d'annulation et le crayon font le même geste.
 **Le flou du haut est là tout le temps** (`SteadyScrollEdges`), feuille ordinaire
 comprise. Il suivait la barre : 156 pt sous la barre ouverte, 102 une fois
 qu'elle s'est rétractée. Une `UIScrollEdgeElementContainerInteraction` se tient à
-la place de la barre ouverte et ne part jamais. Il lui faut le cadre de la barre
+la place de la barre ouverte et ne part jamais. Quand la barre se rassemble en son
+cadenas, elle **glisse** de 54 pt vers le haut (156 → 102), image par image, et
+redescend avec les contrôles ; en plein texte elle reste haute. Il lui faut le cadre de la barre
 **et du verre** à plus de 0,01 d'opacité : une étiquette, une image ou un bouton
 ne suffisent pas (douze configurations mesurées). Elle ne touche aucun inset.
 
@@ -1076,8 +1216,25 @@ Invariants :
   l'a thémée.
 - Le geste vit en UIKit sur la vue hôte et fait **attendre** les actions de
   balayage des rangées (Indent / Outdent / Delete) — jamais le défilement de
-  la liste. Le geste de retour système est coupé sur ces leaves (comme dans
-  ONT) ; le bouton retour reste.
+  la liste.
+- **D'où part un glissement, et ce qu'il fait** (#649, #651), écrit dans
+  `PageEdge` :
+
+  | départ | vers la droite | vers la gauche |
+  |---|---|---|
+  | bord gauche (44 pt) | page d'avant ; retour s'il n'y en a pas | — |
+  | milieu, feuille verrouillée | retour | page d'après |
+  | milieu, feuille ouverte | Indent | Outdent / Delete |
+  | bord droit (24 pt) | — | page d'après |
+
+  Le geste de retour système n'est coupé que s'il y a une page avant.
+- **Sur une feuille ouverte, les rangées mangeaient le retour**, même parti du
+  bord : `_UISwipeActionPanGestureRecognizer` commence 70 ms après celui du
+  système et l'annule. `BackSwipeEdge` le fait attendre sur 44 pt.
+- **Le retour système refuse aussi un geste vif, ou qui monte un peu**, même
+  sur une feuille verrouillée (mesuré : 2 500 pt/s, pente −0,4). S'il n'est
+  pas parti, `BackSwipeEdge` revient au lever
+  du doigt. Au-delà de 30° environ, c'est un défilement.
 - La leaf publie son papier et son encre (`LeafPageSurfaceKey`) : seul endroit
   où son thème résolu est connu.
 - Ouverte depuis la Library, la leaf arrive par la transition **zoom** : le
@@ -1139,9 +1296,8 @@ mégaoctets.
 > façon fiable l'environnement de la vue qui la présente ; sans cette ligne le
 > bouton d'export reste grisé et la liste des instantanés vide, silencieusement.
 >
-> La sauvegarde vit dans le menu « … » de la Library, entre « Import from… »
-> et « Compost » (choix de l'auteur, 2026-12-01) — plus dans les Réglages.
-> Le menu est ancré en bas : l'ordre du code se lit de bas en haut.
+> La sauvegarde vit dans Réglages → Bibliothèque, avec l'import, le compost et
+> les doublons (choix de l'auteur, 2026-12-30 : le menu « … » n'existe plus).
 
 **Pourquoi cette fonctionnalité existe.** Le 2026-09-02, la base d'un appareil
 réel s'est retrouvée vide du jour au lendemain : fichier de 4 Ko, zéro ligne,
@@ -1240,7 +1396,7 @@ réutilise jamais un fichier existant — sinon annuler dans la même seconde
 
 `inspect_snapshot(path)` ouvre un instantané **en lecture seule** (pas de
 `-wal` qui irait se synchroniser dans iCloud) et rend ses compteurs :
-la vue Backup (`BackupView`, menu « … » de la Library) affiche « Empty » sur les instantanés vides et ne
+la vue Backup (`BackupView`, Réglages → Bibliothèque) affiche « Empty » sur les instantanés vides et ne
 les laisse pas restaurer. Les fichiers iCloud passent par une lecture
 coordonnée (`SnapshotCatalog.withLocalFile`), qui télécharge un fantôme
 avant de le lire.
@@ -1471,6 +1627,26 @@ vivent dans `Application Support/Pinkha/Images/` (`ImageStorage`).
 - Reste à faire : purger les fichiers d'images dont le bloc n'existe plus
   (au vidage du Compost), et importer les images Notion/Craft.
 
+### Blocs vidéo : de fichier à fichier (#649)
+
+`BlockContent::Video { file, width }`, `![[clip.mp4]]` dans le vault. Le fichier
+vit à côté des images (`VideoStorage`), sous le nom qu'il avait suivi de huit
+chiffres hexadécimaux, comme un PDF. MP4, MOV et M4V : ce qu'iOS lit **et**
+qu'Obsidian montre.
+
+- **Une vidéo ne passe jamais entière en mémoire** : copie de fichier à
+  l'insertion, `copy_in` (`VaultFiles`) à la migration, morceaux de 48 Ko en
+  base 64 dans le `.pinkha` (`bundle_videos.rs`, champ `videos`, version 12).
+- **Le `.pinkha` reste sous 256 Mo** : une vidéo qui le ferait dépasser ne part
+  pas. `export_leaf_bundle` rend son nom, et l'app le dit avant d'envoyer.
+- **Jamais de lieu**, comme les images : une vidéo qui en porte un est recopiée
+  sans lui et sans réencodage (`AVMetadataItemFilter.forSharing()`), ou refusée.
+- **Rien ne se lance seul** : une image fixe, puis le lecteur du système au
+  toucher (`VideoRowView`).
+- Sur le web et sur papier, une vidéo est son nom.
+- Une version antérieure garde `![[clip.mp4]]` octet pour octet dans un vault ;
+  dans une bibliothèque SQLite, elle refuse d'ouvrir la feuille, sans l'abîmer.
+
 ### Migration vers le vault : prouvée avant d'être proposée (#485)
 
 `migrate_library_to_vault` (`application/migration/`, FFI sur le `PinkhaApi`
@@ -1491,7 +1667,15 @@ Détail et normalisations : `utilities/docs/VAULT-FORMAT.md` § 21.
   instantané d'origine ; l'outil recopie de toute façon le fichier avant de
   l'ouvrir.
 
-### Onglet Recents : cartes, groupes et place de lecture (2026-12-23, #590)
+### Le Bureau (Desk) : cartes, groupes et place de lecture (2026-12-23, #590)
+
+**L'onglet s'appelle Desk / Bureau depuis le 2026-12-30** (#665) : les feuilles
+sont posées sur le bureau, on les en enlève. Le code garde `Recents` partout
+(types, `recents.db`, `Composer.TabKind.recents`) : c'est le même objet.
+
+**L'ordre est un état du groupe, pas une action** (`RecentGroup.order`, colonne
+`sort_order`) : `LastOpened` par défaut, `Book`, ou `ByHand`, où un glisser fait
+passer. Il est appliqué à la lecture (`seen_from`), jamais en Swift.
 
 Une **carte** est une feuille gardée ouverte ; les cartes vivent dans des
 **groupes**. Règle centrale : *jamais deux cartes pour la même feuille dans un
@@ -1545,6 +1729,20 @@ page d'une carte redessinée hors écran). Quatre règles, chacune tenue par
 - **Les rangées cachées ne comptent pas** : un encadré replié n'a pas de
   rangée pour ses blocs ; `ReadingPlaceRuler` reçoit donc `hidden`.
 
+**Une carte rouvre toujours sa feuille à neuf (#669).** Le `path` de la
+Bibliothèque dit avec quelle feuille une page a été ouverte, pas laquelle elle
+montre : tourner une page (`LeafPager.position`) ou ouvrir une sous-page
+(`pushedLeaf`) ne le change pas. Comparer `path.last` à la feuille demandée
+laissait donc l'autre à l'écran. `clear()` vide
+donc d'abord le `path`, puis la feuille est remise un tour plus tard : reposée
+aussitôt, SwiftUI ne voit aucun changement, et changer l'`.id` de la page ne
+retire pas la sous-page posée dessus (essayé). Ne pas remettre
+de raccourci « elle est déjà ouverte ».
+
+« Marquer comme en lecture » n'existe pas dans le tri par dernière ouverture :
+la feuille lue y est la première, car marquer ou revenir à une feuille met à
+jour `opened_at` (`RecentGroup::read`).
+
 ### Partager une feuille : une copie, pas un lien (2026-12-10)
 
 « Partager » du menu « … » envoyait `pinkha://leaf/<id>` — un lien qui ne
@@ -1571,6 +1769,35 @@ et leurs couvertures en base 64. « Partager en texte » envoie du Markdown.
   avant `connect()` et avant que `LibraryView` écoute `pendingOpenLeaf` —
   d'où l'attente avant d'ouvrir la copie.
 - Aucun serveur, aucun compte : la fiche App Privacy ne change pas.
+
+### Copier des blocs (#649)
+
+`copy_blocks` rend trois choses, que `LeafViewModel.copyBlocks` pose sur **un
+seul** élément du presse-papiers : le JSON des blocs (type
+`com.gloiiire.pinkha.blocks`, que seul Pinkha lit), leur Markdown, et le
+fichier quand il n'y a qu'une image, un PDF ou une vidéo.
+
+- `copy_blocks` écarte les enfants non sélectionnés, comme « Dupliquer » :
+  l'appelant passe les identifiants de tout le sous-arbre.
+- **Un texte à côté d'un fichier l'emporte** au collage (`BlocksPasteboard`).
+- Demander les **types** du presse-papiers n'affiche pas l'avis de collage
+  d'iOS ; lire son contenu, si.
+
+### Capture « Page entière » (#649)
+
+L'éditeur de captures d'iOS demande un PDF à
+`UIScreenshotServiceDelegate`. `ScreenshotPages` est ce délégué : un par scène,
+que la scène **retient** (le service ne le tient que faiblement), et à qui la
+feuille à l'écran dit ce qu'elle peut imprimer (`LeafScreenshotHost`).
+
+- La page vient de Rust : `printable_page`, le rendu de la page publiée avec
+  `Medium::Paper` — papier clair, pas de pied de page, liens non publiés
+  gardés, commentaires retirés. `LeafPrinter` la fait paginer par WebKit.
+- **Les images ne voyagent pas dans le HTML** : la page les demande à
+  `/picture/<fichier>`, et chacune est décodée à sa taille d'impression.
+- **La complétion est toujours appelée**, échec et dépassement compris : sinon
+  l'éditeur attend.
+- L'endroit visible est rendu en coordonnées PDF, origine **en bas à gauche**.
 
 ### Publier une feuille sur le web (phase 5, 2026-12-16)
 
@@ -1629,6 +1856,69 @@ dans `crates/publish-api`, serveur dans `server/api`.
   n'écrit jamais dans le vrai trousseau synchronisé. « Dépublier » doit rester
   visible sans défiler au cran `.medium` (vérifié par le test UI).
 
+### Images, PDF et vidéos suivent le vault (#659)
+
+En mode vault, les fichiers vivent à deux endroits : les dossiers plats de
+l'appareil (`Pinkha/Covers`, `Pinkha/Images`), que toutes les vues lisent, et
+`_assets/` du vault, que porte iCloud. Le Rust fait le travail
+(`share_asset`, `catch_up_assets`, `fetch_missing_assets`,
+`asset_device_name`) ; `VaultAssets` (PinkhaCore) dit seulement quand.
+
+- **Partage** : chaque `save` d'`ImageStorage`, `VideoStorage` et
+  `CoverImageStorage` appelle `VaultAssets.share` — un seul point, pas un
+  par site d'appel.
+- **Rattrapage** à chaque ouverture et retour dans l'app, dérivé des
+  références de l'index (version 16 : il retient les fichiers de chaque
+  feuille) : une liste de `_assets/`, aucune marque « fait ». Couvre ce
+  qu'aucun `save` n'a vu (imports, `.pinkha`, couvertures restaurées).
+- **Arrivée** : `fetch_missing_assets` ramène en une passe les couvertures et
+  images de moins de 20 Mo (`VaultAssets.largestBroughtUnseen`) ; tant
+  qu'iCloud télécharge, nouvelles passes espacées (5 s → 320 s, ~10 min)
+  puis plus rien jusqu'au retour dans l'app. Les **vidéos et fichiers plus
+  gros** ne viennent que quand leur rangée s'affiche (`VaultAssets.bring`,
+  dans la `.task` de la rangée : la quitter arrête les essais) — jamais
+  téléchargés ni dupliqués sans être vus. En réseau limité (tout cellulaire
+  — `isExpensive` —, partage de connexion, Économiseur de données), la
+  rangée attend un toucher (« Download from iCloud »). Le moniteur réseau
+  démarre à l'ouverture du vault ; tant qu'il n'a pas répondu (borne
+  d'1 s), le réseau compte comme limité. Les rangées relisent quand
+  `VaultAssets.arrivals.generation` bouge, et affichent « In iCloud, not
+  downloaded yet » au lieu d'un spinner (`MissingFile.swift`).
+- **Jamais rien d'effacé ni de remplacé** dans `_assets/` : même nom, autre
+  contenu → les deux restent, compté vers Sentry sans nom de fichier.
+- Une image nommée par un chemin du vault (`Dossier/photo.png`, Obsidian) est
+  rangée à plat sous `vault-<fnv64>-photo.png` ; `..`, `/…`, `\` refusés.
+- **Aucune copie sous le verrou de l'index.** Seule la liste des noms se lit
+  sous `MarkdownVaultStore::with` ; hachage et copie coordonnée se font
+  après, sur le système de fichiers nu. `_assets/` à la racine n'est jamais
+  indexé : il n'y a pas de « touches » à noter. Tenu sous le verrou, le
+  premier passage après une conversion (des centaines de fichiers, une
+  vidéo) gelait tous les appels du fil principal — testé par un système de
+  fichiers dont la copie attend (`library_answers_during`).
+- **Un fichier en erreur n'arrête pas la passe** : compté dans `failed`,
+  journalisé par Swift, réessayé au passage suivant. Seul un vault
+  injoignable (liste de `_assets/` refusée) arrête tout.
+
+### Le miroir iPhone ↔ Mac (#733)
+
+L'app du Mac est un miroir de l'app iOS : les données voyagent par la
+bibliothèque en fichiers, et **ce que l'appareil montre** par son dossier
+`_sync/` (cf. `utilities/docs/VAULT-FORMAT.md` § 2.8). Rust décide
+(`domain/mirror.rs`, `application/mirror_use_cases.rs`), Swift lit et écrit
+`UserDefaults` (`MirroredPreferences`) et rythme les échanges
+(`DeviceMirroring` : à l'ouverture, quand les fichiers changent, toutes les
+5 s à l'écran, au départ).
+
+> **Un nouveau réglage voyage s'il commence par `pinkha.settings.`,
+> `leaves.`, `pinned.`, `shelves.` ou `books.`** — sinon l'ajouter à
+> `MirroredPreferences`, ou le préfixer `pinkha.mac.` s'il est propre à un
+> appareil. Et un réglage gardé dans un `@State` doit se relire quand
+> `store.mirroredPreferencesGeneration` change.
+
+La fermeture automatique des cartes du Desk attend le premier échange
+(`mirrorIsCurrent`) : un appareil qui revient jugerait un Desk périmé, et sa
+fermeture, plus récente, gagnerait sur les autres.
+
 ### Relevé au lancement (`LaunchCensus`)
 
 À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**
@@ -1682,7 +1972,7 @@ jamais le sien mélangé à l'autre :
   lit chaque fichier sous coordination, d'où `BackgroundAssertion`
   (`beginBackgroundTask`) autour de lui dans `ContentView`.
 - **Sauvegarde** (`VaultBackupView` + `VaultBackupModel`, `PinkhaCore/Vault/`) :
-  l'entrée « Backup » du menu « … » reste visible en mode vault et ouvre
+  l'entrée « Backup » des réglages reste visible en mode vault et ouvre
   cette vue (injection explicite `.environment(store)`, comme `BackupView`).
   Liste des instantanés, plus récent d'abord, avec leurs chiffres ; « Empty »
   et les instantanés sans octets ne se restaurent pas. « Restore missing
@@ -1816,6 +2106,23 @@ ontbible.com/corpus/manifeste.json   schema 2, contrat 4, ETag, cache 5 min
 - Le test `the_live_corpus_reads` (`#[ignore]`) lit le vrai corpus : à lancer à
   la main après un préavis de l'ONT.
 
+### Mises à jour : `app/updates.json`, une entrée par envoi (2026-12-31)
+
+Un seul fichier, en français et en anglais, de la plus récente à la plus
+ancienne. Trois lecteurs :
+
+- **l'app** : `WhatsNewAtLaunch` montre l'entrée la plus récente une fois, à la
+  première ouverture après une mise à jour ; elle reste dans les Réglages. Qui
+  vient d'installer Pinkha ne voit rien. Toutes les bêtas s'appellent « 1.0 » :
+  c'est la **date** qui les distingue ;
+- **les testeurs** : `livraison.yml` en tire leurs notes (`updates.py`). Avant,
+  c'était le message de fusion, que `pommier beta` coupe à la première ligne
+  vide : ils n'en lisaient que le titre ;
+- **le site** : pinkha.app/updates (dépôt `landing-page`).
+
+**Avant de promouvoir vers `beta-test`, ajouter une entrée** : sans entrée
+neuve, la livraison s'arrête avant de compiler. L'app y dit « vous ».
+
 ### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
 **Depuis le 2026-12-10, les appels à App Store Connect passent par
@@ -1901,7 +2208,7 @@ relecture du **brouillon** de fiche dans `fiche.py`.
 ### Récents : les cartes vivent dans leur propre fichier
 
 `recents.db`, à côté de `pinkha.db` (ou `recents-vault-<clé>.db` pour un
-coffre), avec **sa propre** `PRAGMA user_version` (1). Pas de table dans la
+coffre), avec **sa propre** `PRAGMA user_version` (2). Pas de table dans la
 base de la bibliothèque : les cartes sont l'état d'un appareil, pas du
 contenu, elles n'ont rien à faire dans un instantané ni dans un coffre — et
 elles existent pour les deux sortes de bibliothèque.
@@ -1944,7 +2251,7 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
 - **XCFramework** : `pinkha.xcframework` compilé (ios-arm64, ios-arm64-simulator, macos-arm64)
 - **Projet Xcode** : `app/Pinkha.xcodeproj` généré par xcodegen
 - **UI SwiftUI** :
-  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Books | Recents | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
+  - **Tab bar 5 onglets** (iOS 26 `TabView` + `Tab`) : Library | Desk | Books | Inbox | Search. La bulle Search détachée exige **`.tabViewSearchActivation(.searchTabSelection)`** sur le TabView : depuis iOS 27 ce traitement est le « prominent tab », réservé aux onglets dont `UISearchTab.automaticallyActivatesSearch` vaut `true` (défaut `NO`). `Tab(role: .search)` **seul ne détache pas**.
   - **Notes** : salutation dynamique, strip horizontale "Récents" (5 derniers docs, cards Apple Music style), liste complète avec swipe-to-delete, FAB `square.and.pencil`
   - **Bases** : placeholder (backend Notion complet côté Rust, UI à venir)
   - **Recherche** : `searchable` SwiftUI + `api.searchLeaves(query:)` FFI, résultats en temps réel
@@ -1957,10 +2264,10 @@ Ce qui est **fait** — backend Rust + UI SwiftUI :
   - Menu `/` : change le type du bloc, filtré à la frappe (français et anglais, sans accents)
   - Enter → nouveau bloc, Shift+Enter / Return toolbar → saut de ligne dans le bloc, drag & drop, swipe-to-delete, dismiss clavier par swipe
   - Focus automatique sur le bloc créé OU réinséré via undo
-  - Undo/redo unifié (1000 niveaux) : pill bas-gauche + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
+  - Undo/redo unifié (1000 niveaux) : pill en bas à droite + boutons toolbar, burst typing 300 ms style Notes, focus auto sur block réinséré
   - Perf : persist SQLite différé au flush burst, cache spans par bloc, cache état boutons undo
 - **CI** : GitHub Actions `cargo test` sur push/PR vers app-store/beta-test/dev (`macos-15`). Swift job suspendu en attendant Xcode 26 sur les runners
-- **Architecture modulaire Swift** : 6 packages SwiftPM (11 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
+- **Architecture modulaire Swift** : 7 packages SwiftPM (12 targets) avec un DAG enforced par le compilateur (cf. section Architecture). L'app target ne contient plus que le composition root (`App/` + `Resources/`).
 - **Vocabulaire métier "Library/Leaf/Book/Shelf/Compost"** appliqué à tout le code (Rust + Swift + SQLite tables + i18n EN/FR + docs). Cf. `utilities/docs/VOCABULARY.md`.
 - **Sécurité repo** : branches protégées (PR obligatoire, force-push bloqué, suppression bloquée, Rust CI requise), Secret Scanning + Push Protection, Dependabot Alerts + Security Updates, Dependabot config mensuelle pour Cargo + Actions, job CI `cargo-audit --deny warnings` (scan CVE à chaque PR)
 - **Stockage secrets** : `Keychain.swift` (wrapper minimal `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, jamais synchronisé iCloud) pour les tokens d'API. Token Notion persisté après import réussi seulement. OAuth2 client secret JAMAIS embarqué dans le binaire iOS — `NotionOAuth2.tokenProxyUrl` pointe vers un backend proxy qui détient le secret.
@@ -2008,6 +2315,33 @@ Quand une opération doit toucher plusieurs domaines (Leaf + Book), le module `b
 - **Une feuille n'est que dans un livre** (décision de l'auteur, 2026-12-23 ; #544 abandonné). `bind_leaf_to_book` (`use_cases/leaf_binding.rs`, FFI `attach_leaf_to_book`) la **déplace** : les deux livres sont écrits ensemble (`save_together`, une transaction sur SQLite), les cellules suivent par nom et type de colonne, et l'ancienne rangée est écartée (`deleted_at`) sans être détruite : elle resservira si la feuille revient. Relier deux fois au même livre rend la rangée existante. `preview_leaf_binding` dit avant ce qui ne suivra pas ; `books_of_leaf` dit où est la feuille (deux livres possibles seulement pour des données anciennes : on garde et on montre les deux).
 - **Côté Swift**, tout renommage poste `Composer.docTitleChangedNotification` ; `ContentView` recharge le store, sans quoi la Library garde l'ancien nom quand on y passe depuis une feuille restée ouverte dans l'onglet Books. Un `BookView` **à l'écran** relit ses rangées à chaque `store.loadGeneration`.
 - Migrations SQLite v21 (titres coupés, repris de la rangée) **puis** v22 (noms des rangées, repris des feuilles) : l'ordre est obligatoire.
+
+### Les propriétés d'une feuille, sous son titre (#673)
+Une feuille d'un livre montre sa rangée sous son titre : icône, nom, valeur,
+puis « N de plus ». Un toucher ouvre `LeafPropertiesSheet`, où tout s'édite, les
+cases vides comprises. Verrouillée, elle montre les mêmes lignes au même endroit
+(le texte ne doit pas bouger quand le verrou se ferme) et la feuille de
+propriétés est en lecture seule.
+
+- **Une lecture, en Rust** : `leaf_properties(leaf_id)` rend la rangée du livre le
+  plus ancien, colonnes calculées et noms des relations compris, et dit lesquelles
+  se montrent. Ni la colonne Titre ni `__pinkha_page__` n'en sont. Lue **dans**
+  `LeafViewModel.load()` : plus tard, elle pousserait le texte. `StillPage` (les
+  photos de cartes) dessine les mêmes lignes.
+- **Une case s'écrit seule** : `update_entry_value` relit la rangée et n'y change
+  qu'une valeur, puis passe par `update_entry_propagating_title`. `update_entry`
+  remplace toute la rangée : une feuille ouverte depuis longtemps effacerait ce
+  qui a changé ailleurs.
+- **Réglage du livre**, dans sa feuille « Propriétés » : `Book.hides_properties_in_leaves`
+  et, par colonne, `Property.in_leaf` (toujours, si remplie par défaut, jamais).
+  Dans le blob en SQLite, dans le `.base` en vault ; l'index du vault n'en porte
+  rien (`INDEX_VERSION` 17 le note).
+- **« Publié »** ne s'affiche que si aucune colonne ne le dit déjà
+  (`published_at_source`), et sur une feuille volante seulement si la date a été
+  posée à la main.
+- **`PropertyDate`** (PinkhaCore) est la seule façon de lire et d'écrire une case
+  de date. Les anciens éditeurs ne lisaient que le jour : une date de Notion avec
+  une heure s'affichait comme aujourd'hui, et l'heure se perdait.
 
 ### `published_at` (Leaf + Entry)
 Tous deux exposent `published_at: String` user-éditable, distinct de `created_at` (immuable). Empty string = "follow `created_at`" (sentinel traité côté `SortSource::Published`). SQLite tient une colonne dédiée (backfill = `created_at` à la migration). UI : sheet `LeafPublishDateSheet` (overflow menu du leaf) + `PublishDatePickerSheet` (context menu d'une row de Book) + `SortSource::Published` dans le `sortMenu` côté Book + `SortKey.publishedAt` dans `LibraryView+Sort`. Use cases : `update_leaf_published_at`, `update_entry_published_at`. FFI tronque à 64 bytes (taille RFC 3339).

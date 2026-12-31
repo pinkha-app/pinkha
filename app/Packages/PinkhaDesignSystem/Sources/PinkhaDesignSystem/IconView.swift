@@ -1,7 +1,8 @@
 import SwiftUI
 import PinkhaCore
 
-/// Draws a stored icon — an emoji, or an SF Symbol stored as `sf:<name>`
+/// Draws a stored icon — an emoji, an SF Symbol stored as `sf:<name>`, or the
+/// clay pot
 /// (see `IconKind`). Every screen that shows a leaf, book, shelf or callout
 /// icon goes through here, so both kinds render the same way everywhere.
 ///
@@ -46,6 +47,12 @@ public struct IconView: View {
             Text(verbatim: emoji).font(font)
         case .symbol(let name):
             symbol(IconKind.resolvedSymbolName(name))
+        case .own(let own):
+            // The room of an emoji, whatever the text size.
+            Text(verbatim: "🏺").font(font).hidden()
+                .overlay { Image(own.assetName).resizable().scaledToFit() }
+                .accessibilityElement()
+                .accessibilityLabel(Text(own.label))
         case .none:
             EmptyView()
         }

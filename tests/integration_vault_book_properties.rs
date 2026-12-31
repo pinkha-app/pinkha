@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone};
 use pinkha::domain::book::{
     Aggregate, Book, DateGranularity, DateGrouping, DateGroupingSource, Filter, FilterCondition,
-    Order, Property, PropertyType, PropertyValue, Sort, View, ViewType,
+    Order, Property, PropertyType, PropertyValue, ShownInLeaf, Sort, View, ViewType,
 };
 use pinkha::domain::leaf::InlineText;
 use pinkha::infrastructure::vault::book_format::obsidian::normalise;
@@ -148,7 +148,27 @@ fn columns() -> impl Strategy<Value = Vec<Property>> {
                         .clone(),
                 },
             };
-            properties.push(Property { id, name, type_ });
+            let in_leaf = [
+                ShownInLeaf::WhenFilled,
+                ShownInLeaf::Always,
+                ShownInLeaf::Never,
+            ][name.len() % 3];
+            // Every other option has a colour.
+            let option_colors = match &type_ {
+                PropertyType::Selection(o) | PropertyType::SelectionMultiple(o) => o
+                    .iter()
+                    .step_by(2)
+                    .map(|option| (option.clone(), "blue".to_string()))
+                    .collect(),
+                _ => Default::default(),
+            };
+            properties.push(Property {
+                id,
+                name,
+                type_,
+                in_leaf,
+                option_colors,
+            });
         }
         properties
     })
@@ -338,6 +358,7 @@ fn books() -> impl Strategy<Value = Book> {
                 // The last active view travels in `pinkha.active_view`;
                 // half the books remember one.
                 active_view_id: views.last().map(|v| v.id).filter(|_| locked),
+                hides_properties_in_leaves: locked,
                 next_book_id: manual_order.map(|n| Uuid::from_u128(n as u128)),
                 views,
             },

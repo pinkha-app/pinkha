@@ -279,6 +279,52 @@ public final class CoordinatedVaultFiles: VaultFiles, ICloudConflictSweeping, @u
         }
     }
 
+    public func copyIn(source: String, path: String) throws {
+        let url = try resolve(path)
+        let coordinator = makeCoordinator()
+        try coordinateWrite(coordinator, url, options: [], path: path) { target in
+            let fileManager = FileManager.default
+            guard !fileManager.fileExists(atPath: target.path) else { throw VaultIoError.AlreadyExists(path: path) }
+            let folder = target.deletingLastPathComponent()
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            // A copy cut short never has the name a leaf looks for.
+            let unfinished = folder.appendingPathComponent(".pinkha-tmp-\(UUID().uuidString)")
+            do {
+                try fileManager.copyItem(at: URL(fileURLWithPath: source), to: unfinished)
+                try fileManager.moveItem(at: unfinished, to: target)
+            } catch {
+                try? fileManager.removeItem(at: unfinished)
+                throw error
+            }
+        }
+    }
+
+    /// The vault's file to a file of the device — a picture another device
+    /// shared (#659). Read under coordination like `read`; a placeholder is
+    /// not read, its download is asked for (`NotDownloaded`). Copied through
+    /// a temporary name, so the device never holds half a file under the
+    /// name it looks for, and never over a file already there.
+    public func copyOut(path: String, destination: String) throws {
+        let url = try resolve(path)
+        let target = URL(fileURLWithPath: destination)
+        let fileManager = FileManager.default
+        guard !fileManager.fileExists(atPath: target.path) else { throw VaultIoError.AlreadyExists(path: path) }
+        try checkReadable(path, at: url, ghostCheck: .askICloud)
+        let coordinator = makeCoordinator()
+        try coordinateRead(coordinator, url, options: .withoutChanges, path: path) { source in
+            let folder = target.deletingLastPathComponent()
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            let unfinished = folder.appendingPathComponent(".pinkha-tmp-\(UUID().uuidString)")
+            do {
+                try fileManager.copyItem(at: source, to: unfinished)
+                try fileManager.moveItem(at: unfinished, to: target)
+            } catch {
+                try? fileManager.removeItem(at: unfinished)
+                throw error
+            }
+        }
+    }
+
     public func createDirAll(path: String) throws {
         let url = try resolve(path)
         let lock = path.isEmpty ? url : url.deletingLastPathComponent()

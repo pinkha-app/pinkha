@@ -5,11 +5,19 @@ import PinkhaCore
 /// The Mac's sidebar (#636). The system's draws its labels at 13 pt and
 /// ignores their font; this one follows the app's text size.
 ///
+/// Its sections look like the iPhone's tab bar: filled icons, and the one
+/// shown in the accent colour.
+///
 /// Folded, it keeps a narrow strip: the button that opens it again, and the
 /// sections as icons, so nothing is out of reach.
+///
+/// A click on a section gives it the keyboard: the up and down arrows then
+/// move through the sections. Text being edited keeps its arrows.
 struct MacSidebar: View {
     @Bindable var composer: Composer
     let hasInboxNotification: Bool
+    @Environment(AppSettings.self) private var settings
+    @FocusState private var hasKeyboard: Bool
 
     private typealias Section = PinkhaCommands.Section
 
@@ -17,7 +25,7 @@ struct MacSidebar: View {
         VStack(alignment: .leading, spacing: MacTextSize.metric(2)) {
             foldButton
                 .padding(.bottom, MacTextSize.metric(10))
-            ForEach(Section.allCases, id: \.self) { section in
+            ForEach(Section.shown(withRecents: settings.showsRecentsTab), id: \.self) { section in
                 row(section)
             }
             Spacer(minLength: 0)
@@ -27,6 +35,21 @@ struct MacSidebar: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.background.secondary)
         .animation(.snappy(duration: 0.25), value: composer.showsSidebar)
+        // `onMoveCommand`, the Mac's own, does not exist under Catalyst.
+        .focusable()
+        .focused($hasKeyboard)
+        // The pill already marks where the arrows are.
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]) else {
+                return .ignored
+            }
+            composer.selectedTab = Section.tab(
+                press.key == .upArrow ? -1 : 1,
+                from: composer.selectedTab,
+                withRecents: settings.showsRecentsTab)
+            return .handled
+        }
     }
 
     // Drawn rather than a `List`: on the Mac the sidebar list style is a
@@ -36,20 +59,25 @@ struct MacSidebar: View {
         let symbol = section == .inbox && hasInboxNotification ? "tray.badge.fill" : section.systemImage
         return Button {
             composer.selectedTab = section.tab
+            hasKeyboard = true
         } label: {
-            HStack(spacing: MacTextSize.metric(10)) {
+            HStack(spacing: MacTextSize.metric(12)) {
+                // One square for all, so that wide and narrow symbols keep
+                // the labels on a line.
                 Image(systemName: symbol)
-                    .frame(width: MacTextSize.metric(26))
+                    .symbolVariant(.fill)
+                    .font(.pinkha(.title2).weight(section == .search ? .bold : .regular))
+                    .frame(width: MacTextSize.metric(34), height: MacTextSize.metric(32))
                 if composer.showsSidebar {
                     Text(section.title)
+                        .font(.pinkha(.body).weight(isSelected ? .semibold : .regular))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
             }
-            .font(.pinkha(.body).weight(isSelected ? .semibold : .regular))
-            .foregroundStyle(.primary)
-            .padding(.vertical, MacTextSize.metric(7))
-            .padding(.horizontal, MacTextSize.metric(8))
+            .foregroundStyle(isSelected ? AnyShapeStyle(settings.accentColor) : AnyShapeStyle(.primary))
+            .padding(.vertical, MacTextSize.metric(6))
+            .padding(.horizontal, MacTextSize.metric(composer.showsSidebar ? 8 : 5))
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 isSelected ? Color.primary.opacity(0.12) : .clear,
@@ -57,6 +85,7 @@ struct MacSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pinkhaHoverControl(cornerRadius: MacTextSize.metric(8), outset: 0)
         .help(Text(section.title))
         .accessibilityLabel(Text(section.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -79,6 +108,7 @@ struct MacSidebar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pinkhaHoverControl(cornerRadius: MacTextSize.metric(8), outset: 0)
         .help(foldTitle)
         .accessibilityLabel(foldTitle)
         .padding(.top, MacTextSize.metric(6))

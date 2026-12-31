@@ -7,7 +7,7 @@ import PinkhaDesignSystem
 
 // ── Leaf view ─────────────────────────────────────────────────────────────
 
-/// Full-screen leaf editor: cover + icon, title, block list, FAB, undo/redo pill.
+/// Full-screen leaf editor: cover + icon, title, block list, undo/redo pill.
 public struct LeafView: View {
     /// `@Bindable` (not `@State`) because the VM is owned by `TabManager`
     /// — LeafView is recreated on every push but the VM lives for as
@@ -34,11 +34,6 @@ public struct LeafView: View {
     /// parent-doc chain (`parentLeafId` is on the metadata, not on
     /// the active VM).
     @Environment(PinkhaStore.self) var store
-    /// Tracks whether the iOS 26 bottom accessory is rendered inline
-    /// (collapsed into the tab bar) or expanded above it. Drives the
-    /// floating-button bottom padding so the visual gap to the
-    /// accessory bar stays consistent in both modes.
-    @Environment(\.tabViewBottomAccessoryPlacement) var accessoryPlacement
     /// Pops the editor when the title-bubble menu confirms a delete.
     @Environment(\.dismiss) var dismiss
     /// Drives the flush-on-background below.
@@ -48,20 +43,21 @@ public struct LeafView: View {
     @Environment(\.dynamicTypeSize) var textSize
     @State var readingPause = ReadingPause()
     @State var showingBlockPicker = false
-    /// The image sources dialog (Photos, camera, Files, paste).
-    @State var showingImageInsertion = false
-    @State var showingPDFInsertion = false
-    /// The passage picker for a verse of La Bible ONT.
-    @State var showingVerseInsertion = false
+    @State var insertion = BlockInsertion()
     @State var editMode: EditMode = .inactive
     @State var focusTitle = false
     @State var titleFocusOffset: Int? = nil
     @State var titleInNavBar = false
+    @State var barGatherer = BarGatherer()
+    /// What the bar's buttons leave of it is the title's.
+    @State var pageWidth: CGFloat?
     @State var documentIcon: String?
     @State var recentEmojis: [String]
     @State var selectedBlocks: Set<String> = []
     /// Selected blocks the last action could not apply to.
     @State var skippedBlockCount = 0
+    /// How many the last action copied: nothing else on screen shows it.
+    @State var copiedBlockCount = 0
     /// The block held by the finger, and all those that move with it.
     @State var draggedBlock: String?
     @State var carriedBlocks: Set<String> = []
@@ -71,18 +67,13 @@ public struct LeafView: View {
     /// `LeafView` whenever this becomes non-nil — the mention link
     /// resolves to an internal navigation rather than an external URL open.
     @State var pushedLeaf: PushedLeaf? = nil
-    /// Drives the morphing block FAB on the right. When true, the
-    /// pencil button has stretched into the quick-insert capsule;
-    /// the UndoRedoPill on the left hides itself to give the morph
-    /// room to breathe.
-    @State var blockFABExpanded: Bool = false
     /// `true` while the toolbar's overflow `…` Menu popover is on
     /// screen. iOS 26 dims the popover whenever a `.glassEffect()`
-    /// overlay is visible underneath it (FAB + UndoRedoPill in our
+    /// overlay is visible underneath it (UndoRedoPill in our
     /// layout). Driven by an invisible `Color.clear` placed at the
     /// top of the Menu's content — its `onAppear` / `onDisappear`
     /// fire on present / dismiss. While `true`, `overlayButtons`
-    /// hides the FAB + UndoRedoPill so the popover renders bright.
+    /// hides the UndoRedoPill so the popover renders bright.
     @State var isOverflowMenuOpen: Bool = false
     /// Bible-Strong-style spotlight: when the doc is opened from a search
     /// hit, the matched block stays sharp while the rest of the page is
@@ -108,12 +99,15 @@ public struct LeafView: View {
     /// from the immutable creation timestamp. Triggered from the
     /// overflow menu in the toolbar.
     @State var showingPublishDateSheet = false
+    @State var isConfirmingDeletion = false
+    @State var showingProperties = false
     /// Presents the "Add to a book" sheet — picks a target DB
     /// and edits its row's property values for this leaf.
     /// Triggered from the overflow menu in the toolbar.
     @State var showingAttachToBookSheet = false
     /// Publishing to the web. Optional: previews and tests that build a
     /// `LeafView` without it simply get no Publish entry.
+    @Environment(RecentsModel.self) var recents: RecentsModel?
     @Environment(PublishCenter.self) var publishing: PublishCenter?
     @State var showingPublishSheet = false
     /// PRO-62 : "Themes & settings" sheet (text size + theme grid +
@@ -248,10 +242,18 @@ public struct LeafView: View {
                 }
             }
 
-            SteadyScrollEdges(controlsShare: readerMode.isActive ? 0 : 1).ignoresSafeArea()
+            SteadyScrollEdges(
+                controlsShare: readerMode.isActive ? 0 : 1,
+                topBarShare: barGatherer.blurShare
+            ).ignoresSafeArea()
+
+            gatheringControls
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
+        .modifier(LockWhileReadingModifier(
+            vm: vm, glimpse: glimpse, isBusy: isSelecting || isOverflowMenuOpen || keyboardVisible))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .environment(\.leafPaper, leafPaper)
         .sheet(item: $editedFormula) { FormulaSheet(edit: $0) }
         .sheet(item: $openedTag) { tag in
@@ -548,7 +550,7 @@ public struct LeafView: View {
         // the "Add cover / Add icon" placeholders (when neither is
         // set) are part of the leaf layout, not interactive nav
         // chrome. Reader mode strips toolbar, tab bar, undo/redo,
-        // FAB, AddBlockButton — the document content stays.
+        // AddBlockButton — the document content stays.
         LeafDecorView(
             cover: vm.cover, icone: vm.icon, recentEmojis: recentEmojis,
             verrouille: vm.locked,
@@ -584,9 +586,18 @@ public struct LeafView: View {
             .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
             .moveDisabled(true).deleteDisabled(true)
 
+        if let properties = vm.properties, !properties.showsNothing {
+            LeafPropertyRows(
+                properties: properties,
+                ink: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant),
+                onOpen: { showingProperties = true },
+                onOpenPublishDate: { if vm.locked { showingProperties = true } else { showingPublishDateSheet = true } })
+                .modifier(LeafPropertyRowsChrome())
+        }
+
         // DIAGNOSTIC PRO-61 bisect step 2 : re-enable the two
         // NON-glass list rows (EmptyEditorState + AddBlockButton)
-        // while keeping the FAB + UndoRedoPill glass overlays
+        // while keeping the UndoRedoPill glass overlay
         // disabled (in LeafView+Toolbar.swift overlayButtons).
         // If menu stays bright, confirms it's the glass overlays
         // that trigger the popover dim.
@@ -599,7 +610,10 @@ public struct LeafView: View {
 
         blockRows
 
-        AddBlockButton { showingBlockPicker = true }
+        AddBlockButton {
+            insertion.isAtEnd = true
+            showingBlockPicker = true
+        }
             // Its row stays: it is the room under the last block, and the
             // text at the end of a leaf would move without it.
             .opacity(offersNewBlock ? 1 : 0)
@@ -624,6 +638,11 @@ public struct LeafView: View {
 
     private var offersNewBlock: Bool { !vm.locked && !readerMode.isActive && !isSelecting }
 
+    private struct ScrolledTo: Equatable {
+        let offset: CGFloat
+        let end: CGFloat
+    }
+
     /// About three lines of body text.
     private static let roomUnderCaret: CGFloat = 72
 
@@ -634,9 +653,14 @@ public struct LeafView: View {
         // `contentMargins`, and a scroll of our own would fight UIKit's.
         .safeAreaPadding(.bottom, keyboardVisible ? Self.roomUnderCaret : 0)
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
-        .onScrollGeometryChange(for: CGFloat.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top
-        } action: { _, offset in
+        .onScrollGeometryChange(for: ScrolledTo.self) { geo in
+            ScrolledTo(
+                offset: geo.contentOffset.y + geo.contentInsets.top,
+                end: geo.contentSize.height + geo.contentInsets.bottom + geo.contentInsets.top
+                    - geo.containerSize.height)
+        } action: { _, place in
+            let offset = place.offset
+            if !readerMode.isActive, !isSelecting { barGatherer.scrolled(to: offset, end: place.end) }
             // `onScrollGeometryChange` fires every frame while the
             // user drags. Unconditionally calling `withAnimation`
             // opens a SwiftUI transaction even when the bool flag
@@ -694,26 +718,40 @@ public struct LeafView: View {
         // what Mail does. Forcing `.dark` colorScheme on covered docs
         // used to make symbols white-on-white over light cover images.
         .toolbarBackground(.automatic, for: .navigationBar)
+        // Gathered, the bar is empty, and SwiftUI takes an empty bar away: the
+        // safe area loses its 54 pt, the page jumps by as much, that reads as a
+        // scroll up, and the bar opens and gathers again, for ever.
+        .toolbarVisibility(BarGatherer.isOffered ? .visible : .automatic, for: .navigationBar)
         .modifier(MacCoverUnderBar(hasCover: vm.cover != nil))
         .toolbar {
             if readerMode.isActive { readerToolbar }
             else if isSelecting { selectionToolbar }
             else { documentToolbar }
         }
-        .navigationBarBackButtonHidden(readerMode.isActive)
         // Reader mode : the tab bar and the create bubble fade out where they
-        // stand, and the navigation bar gives up its items but one
-        // (`readerToolbar`). Never `.toolbar(.hidden)`: it takes the bars out
+        // stand, and the navigation bar gives up its items but the way back
+        // and the way out (`readerToolbar`). Hiding the back button turned off
+        // the system's back swipes with it. Never `.toolbar(.hidden)`: it takes the bars out
         // of the layout, so the text moves, the blur they cast on both edges
         // goes with them, and nothing can animate it.
         .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
+        .background(barCurtain.frame(width: 0, height: 0))
+        // Its glass belongs to the whole bar: fading the button leaves an empty
+        // disc. This turns off the system's back swipes while the bar is
+        // gathered, and `BackSwipeEdge` answers in their place.
+        .navigationBarBackButtonHidden(barGatherer.isGathered)
         // iOS 27 opt-in: the nav bar auto-minimises when the user scrolls
         // down through a long doc (Safari-style) and restores when they
         // reverse direction. iOS 26 falls back to the fixed nav bar (no-op).
+        // On iPhone the leaf gathers its bar itself, to keep the lock
+        // (`BarGathering`): the system cannot spare one item.
         // Never taken off, not even in reader mode: that rebuilt the list
         // and sent the reader back to the top of the leaf. The bar stays open
         // there: it holds the way out.
-        .modifier(LeafNavBarMinimizationModifier(staysExpanded: isSelecting || readerMode.isActive))
+        .modifier(LeafNavBarMinimizationModifier(
+            staysExpanded: BarGatherer.isOffered || isSelecting || readerMode.isActive))
+        .onChange(of: readerMode.isActive || isSelecting) { barGatherer.spread() }
+        .onChange(of: reduceMotion, initial: true) { barGatherer.reducesMotion = reduceMotion }
         // Dims the home indicator while reading.
         .persistentSystemOverlays(readerMode.isActive ? .hidden : .automatic)
         // Per-doc accent overrides the global setting for the whole
@@ -787,7 +825,7 @@ public struct LeafView: View {
         // 0-sized) so its hosting VC's `viewWillDisappear` fires
         // exactly when the editor is still on screen for the final
         // frame.
-        .background(LeafSnapshotHook(leafId: vm.leafId).frame(width: 0, height: 0))
+        .background(BackSwipeEdge(isReadOnly: vm.locked) { dismiss() }.frame(width: 0, height: 0))
         .background(ReadingPlaceHost(
             vm: vm, session: readingSession, glimpse: glimpse,
             opensElsewhere: scrollToBlockId != nil,
@@ -795,7 +833,12 @@ public struct LeafView: View {
             pause: readingPause,
             onLeaving: photograph
         ).frame(width: 0, height: 0))
-        .onScrollPhaseChange { _, phase in if phase == .idle { readingPause.note() } }
+        .background(LeafScreenshotHost(vm: vm).frame(width: 0, height: 0))
+        .onScrollPhaseChange { _, phase in
+            barGatherer.isFingerDriven = phase == .interacting || phase == .decelerating
+            if phase == .interacting { vm.staysOpen = false }
+            if phase == .idle { readingPause.note() }
+        }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popToDocNotification)) { note in
             // Breadcrumb tapped an ancestor. We need to clear
@@ -904,9 +947,12 @@ public struct LeafView: View {
             if phase == .background { lockIfLeft() }
         }
         .onDisappear {
-            vm.flushAllBursts()
-            vm.saveTitle()
-            lockIfLeft()
+            // A deleted leaf was written before it left: nothing to add.
+            if !vm.isDeleted {
+                vm.flushAllBursts()
+                vm.saveTitle()
+                lockIfLeft()
+            }
             // Only reset the creation context to `.root` if it still
             // points at this doc. When the user pushes a sub-page,
             // SwiftUI may fire B.onAppear (set `.leaf(B)`)
@@ -931,31 +977,9 @@ public struct LeafView: View {
             vm.addChildLeafBlock(childLeafId: pending.childLeafId)
             composer.pendingChildPage = nil
         }
-        .imageInsertion(
-            isPresented: $showingImageInsertion,
-            onPicked: { picked in
-                let afterId = vm.activeBlockId
-                Task { await vm.addImage(picked, afterId: afterId) }
-            },
-            onError: { vm.errorMessage = $0 }
-        )
-        .pdfInsertion(
-            isPresented: $showingPDFInsertion,
-            onPicked: { source in
-                let afterId = vm.activeBlockId
-                Task { await vm.addPDF(source, afterId: afterId) }
-            },
-            onError: { vm.errorMessage = $0 }
-        )
-        .sheet(isPresented: $showingBlockPicker) {
-            BlockPickerSheet { type in insertBlock(type) }
-        }
-        .sheet(isPresented: $showingVerseInsertion) {
-            VerseInsertionSheet(api: vm.api) { content in
-                vm.addVerse(content, afterId: vm.activeBlockId)
-            }
-            .presentationDetents([.medium, .large])
-        }
+        .modifier(BlockInsertionChoosers(
+            vm: vm, insertion: $insertion, isChoosingKind: $showingBlockPicker,
+            onKind: { insertBlock($0, atEnd: insertion.isAtEnd) }, onLeafCreated: store.load))
         // The corpus may have changed since the verses were quoted. Rust
         // fetches at most the manifest (cached five minutes) unless a book
         // actually changed.
@@ -992,7 +1016,14 @@ public struct LeafView: View {
                 vm.seedPreviewParity(paragraphSpacing: UITestParitySeed.paragraphSpacing)
             }
             if UITestBlockKindsSeed.isRequested { await vm.seedEveryBlockKind() }
+            if UITestVideoSeed.isRequested { await vm.seedVideos() }
         }
+        .sheet(isPresented: $showingProperties, onDismiss: store.load) {
+            LeafPropertiesSheet(vm: vm)
+                .presentationDetents([.medium, .large])
+        }
+        // The leaf bound, moved or unbound, or its book's settings changed.
+        .onChange(of: store.loadGeneration) { vm.refreshProperties() }
         .sheet(isPresented: $showingPublishDateSheet) {
             LeafPublishDateSheet(
                 createdAt: vm.createdAt,
@@ -1028,6 +1059,12 @@ public struct LeafView: View {
         )) {
             Button("OK") { vm.errorMessage = nil }
         } message: { Text(vm.errorMessage ?? "") }
+        .alert("Delete this leaf?", isPresented: $isConfirmingDeletion) {
+            Button("Delete", role: .destructive, action: deleteAndLeave)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It will move to the trash.")
+        }
         // Vault mode: the editor-versus-disk choice, and iCloud's conflict
         // versions (PHASE-2-VAULT-APP § 4).
         .modifier(LeafConflictModifier(vm: vm, store: store))

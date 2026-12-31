@@ -35,10 +35,13 @@ public extension LeafViewModel {
             // A note comes with its mark: `addFootnote(in:)`.
             case .footnote: return nil
             case .divider:  content = .divider
+            // `addNewChildLeaf(title:afterId:)`, `addLeafReference(to:afterId:)`.
+            case .leaf:     return nil
             // Images come with a file: `addImage(_:afterId:)`.
             case .image:    return nil
             // Same: `addPDF(_:afterId:)`.
             case .pdf:      return nil
+            case .video:    return nil
             // Verses come with a passage: `addVerse(_:afterId:)`.
             case .verse:    return nil
             }
@@ -122,7 +125,7 @@ public extension LeafViewModel {
                 let prepared = try VaultImageEncoder.prepare(picked.data, fileExtension: picked.fileExtension)
                 return try ImageStorage.save(prepared.data, fileExtension: prepared.fileExtension)
             }.value
-            try insertNewBlock(.image(file: file, caption: [], width: .full), afterId: afterId)
+            activeBlockId = try insertNewBlock(.image(file: file, caption: [], width: .full), afterId: afterId)
         } catch { report(error) }
     }
 
@@ -133,7 +136,14 @@ public extension LeafViewModel {
                 defer { if scoped { source.stopAccessingSecurityScopedResource() } }
                 return try ImageStorage.savePDF(from: source)
             }.value
-            try insertNewBlock(.pdf(PDFFfi(file: file)), afterId: afterId)
+            activeBlockId = try insertNewBlock(.pdf(PDFFfi(file: file)), afterId: afterId)
+        } catch { report(error) }
+    }
+
+    func addVideo(_ source: URL, afterId: String?) async {
+        do {
+            let file = try await VideoStorage.save(from: source)
+            activeBlockId = try insertNewBlock(.video(file: file, width: .full), afterId: afterId)
         } catch { report(error) }
     }
 
@@ -153,6 +163,24 @@ public extension LeafViewModel {
             blockSnapshots[newId] = snapshotOf(newBlock)
             undoMgr.registerUndo(withTarget: self) { vm in vm.deleteBlock(id: newId) }
         } catch { report(error) }
+    }
+
+    /// A new leaf nested in this one, and the block that leads to it.
+    func addNewChildLeaf(title: String, afterId: String?) -> Bool {
+        do {
+            let child = try api.createLeaf(title: title)
+            try api.updateLeafParent(leafId: child, newParentLeafId: leafId)
+            activeBlockId = try insertNewBlock(.leaf(id: child), afterId: afterId)
+            return true
+        } catch {
+            report(error)
+            return false
+        }
+    }
+
+    /// A block that leads to a leaf, which stays where it is filed.
+    func addLeafReference(to id: String, afterId: String?) {
+        do { activeBlockId = try insertNewBlock(.leaf(id: id), afterId: afterId) } catch { report(error) }
     }
 
     /// Number of rows immediately after `index` that are descendants of the

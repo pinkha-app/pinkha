@@ -8,7 +8,7 @@ use pinkha::ffi::LocalVaultFiles;
 use pinkha::infrastructure::vault::store::MemoryFileSystem;
 use pinkha::{
     BlockPlaceFfi, PinkhaApi, PinkhaError, ReadingPlaceFfi, RecentChangeFfi, RecentGroupFfi,
-    RecentOrderFfi, RecentsFfi,
+    RecentOrderFfi, RecentsExpiryFfi, RecentsFfi,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -305,7 +305,7 @@ fn restoring_a_backup_keeps_the_cards() {
     // Undone the way it was done: the leaf is back, and so is its card.
     api.restore_library(restored.safety_copy_path, folder.path("safety"))
         .expect("undo");
-    assert_eq!(titles(&api.recents().expect("recents")), ["Old", "New"]);
+    assert_eq!(titles(&api.recents().expect("recents")), ["New", "Old"]);
 }
 
 #[test]
@@ -359,7 +359,8 @@ fn sorting_by_book_follows_each_book_s_own_order() {
 fn every_change_answers_with_the_tab_as_it_is_after() {
     let folder = Folder::new();
     let api = classic(&folder);
-    for title in ["A", "B", "C", "D"] {
+    // The last opened comes first.
+    for title in ["D", "C", "B", "A"] {
         let id = leaf(&api, title);
         api.open_recent(id).expect("open");
     }
@@ -509,4 +510,62 @@ fn three_hundred_cards_answer_in_one_short_crossing() {
     .expect("move");
     println!("300 cards: read {read:?}, change {:?}", start.elapsed());
     assert_eq!(recents.groups[0].cards.len(), 300);
+}
+
+#[test]
+fn cards_close_by_themselves_and_the_leaf_on_screen_stays() {
+    let folder = Folder::new();
+    for api in [classic(&folder), vault(&folder)] {
+        let read = api.create_leaf("Read".into()).expect("leaf");
+        let idle = api.create_leaf("Idle".into()).expect("leaf");
+        for leaf in [&idle, &read] {
+            api.open_recent(leaf.clone()).expect("open");
+        }
+        let kept = |expiry, reading: Option<&String>| {
+            let after = api
+                .expire_recents(expiry, reading.cloned())
+                .expect("expire");
+            current(&after).cards.len()
+        };
+        let far = RecentsExpiryFfi::EachIdle { seconds: u64::MAX };
+        assert_eq!(kept(far, None), 2, "a delay longer than time is never");
+        let now = RecentsExpiryFfi::EachIdle { seconds: 0 };
+        assert_eq!(kept(now, Some(&read)), 1);
+        let later = RecentsExpiryFfi::OpenedBefore {
+            instant: "2999-01-01T04:55:00+01:00".into(),
+        };
+        assert_eq!(kept(later, None), 0);
+        assert_eq!(api.recents().expect("kept").groups[0].cards.len(), 0);
+        let malformed = RecentsExpiryFfi::OpenedBefore {
+            instant: "4:55".into(),
+        };
+        assert!(matches!(
+            api.expire_recents(malformed, None),
+            Err(PinkhaError::InvalidOperation { .. })
+        ));
+    }
+}
+
+#[test]
+fn a_leaf_opened_again_goes_first_until_a_card_is_moved_by_hand() {
+    let folder = Folder::new();
+    let api = classic(&folder);
+    let (a, b, c) = (leaf(&api, "A"), leaf(&api, "B"), leaf(&api, "C"));
+    for id in [&a, &b, &c, &a] {
+        api.open_recent(id.clone()).expect("open");
+    }
+    let recents = api.recents().expect("recents");
+    assert_eq!(current(&recents).order, RecentOrderFfi::LastOpened);
+    assert_eq!(titles(&recents), ["A", "C", "B"]);
+
+    let last = current(&recents).cards[2].id.clone();
+    let moved = api
+        .change_recents(RecentChangeFfi::Move {
+            card_id: last,
+            destination: 0,
+        })
+        .expect("move");
+    assert_eq!(current(&moved).order, RecentOrderFfi::ByHand);
+    api.open_recent(c).expect("open");
+    assert_eq!(titles(&api.recents().expect("recents")), ["B", "A", "C"]);
 }

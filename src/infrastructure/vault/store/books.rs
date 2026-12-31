@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::index::{BookRecord, EntryAlias, LeafRecord, Place};
+use super::index::{BookRecord, EntryAlias, Index, LeafRecord, Place};
 use super::paths::{self, BASE_EXTENSION, out_of_compost};
 use super::write::RowWrite;
 use super::{MarkdownVaultStore, Vault, format_error, now, plain};
@@ -59,6 +59,30 @@ fn mark_deleted(
     Ok(yaml::emit(
         &crate::infrastructure::vault::book_format::obsidian::normalise(&tree),
     ))
+}
+
+fn book_metas(
+    index: &Index,
+    mut records: Vec<BookRecord>,
+    by_deletion: bool,
+) -> Result<Vec<BookMeta>, PinkhaError> {
+    if by_deletion {
+        records.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+    }
+    records.iter().map(|r| book_meta(index, r)).collect()
+}
+
+/// A record's metadata, its publication date read from its rows: the
+/// rows in the same place as the book (a discarded row of a live book
+/// sits in the compost, and publishes nothing).
+fn book_meta(index: &Index, record: &BookRecord) -> Result<BookMeta, PinkhaError> {
+    let dates = index.row_dates(record.id, record.place)?;
+    let mut meta = record.meta();
+    meta.published_at = latest_publication(
+        &record.created_at,
+        dates.iter().map(|(p, c)| (p.as_str(), c.as_str())),
+    );
+    Ok(meta)
 }
 
 impl Vault<'_> {
@@ -530,30 +554,6 @@ impl Vault<'_> {
         self.index.set_entry_aliases(id, &[])
     }
 
-    fn book_metas(
-        &self,
-        mut records: Vec<BookRecord>,
-        by_deletion: bool,
-    ) -> Result<Vec<BookMeta>, PinkhaError> {
-        if by_deletion {
-            records.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
-        }
-        records.iter().map(|r| self.book_meta(r)).collect()
-    }
-
-    /// A record's metadata, its publication date read from its rows: the
-    /// rows in the same place as the book (a discarded row of a live book
-    /// sits in the compost, and publishes nothing).
-    fn book_meta(&self, record: &BookRecord) -> Result<BookMeta, PinkhaError> {
-        let dates = self.index.row_dates(record.id, record.place)?;
-        let mut meta = record.meta();
-        meta.published_at = latest_publication(
-            &record.created_at,
-            dates.iter().map(|(p, c)| (p.as_str(), c.as_str())),
-        );
-        Ok(meta)
-    }
-
     /// Writes `pinkha.order` in each book's `.base` — only in those whose
     /// order changes (§ 17: a `.base` is written only when its meaning
     /// does; dragging one book does not rewrite every other).
@@ -657,7 +657,7 @@ fn with_pinkha_key(
 
 impl BookRepository for MarkdownVaultStore {
     fn find_by_notion_id(&self, notion_id: &str) -> Result<Option<Uuid>, PinkhaError> {
-        self.with(|v| v.index.live_book_by_notion_id(notion_id))
+        self.read(|index| index.live_book_by_notion_id(notion_id))
     }
 
     fn save(&self, db: &Book) -> Result<(), PinkhaError> {
@@ -669,22 +669,25 @@ impl BookRepository for MarkdownVaultStore {
     }
 
     fn load(&self, id: Uuid) -> Result<Book, PinkhaError> {
-        self.with(|v| v.load_book(id))
+        match self.peek(|v| v.load_book(id).map(Some)) {
+            Some(book) => Ok(book),
+            None => self.with(|v| v.load_book(id)),
+        }
     }
 
     /// A leaf's file is in one folder, so in one book at most (§ 9.8).
     fn candidate_books_for_leaf(&self, leaf_id: Uuid) -> Result<Vec<BookMeta>, PinkhaError> {
-        self.with(|v| {
-            let book = match v.index.leaf(leaf_id)?.and_then(|leaf| leaf.book_id) {
-                Some(id) => v.index.book(id)?.filter(|b| b.place == Place::Live),
+        self.read(|index| {
+            let book = match index.leaf(leaf_id)?.and_then(|leaf| leaf.book_id) {
+                Some(id) => index.book(id)?.filter(|b| b.place == Place::Live),
                 None => None,
             };
-            v.book_metas(book.into_iter().collect(), false)
+            book_metas(index, book.into_iter().collect(), false)
         })
     }
 
     fn list_meta(&self) -> Result<Vec<BookMeta>, PinkhaError> {
-        self.with(|v| v.book_metas(v.index.books(Place::Live)?, false))
+        self.read(|index| book_metas(index, index.books(Place::Live)?, false))
     }
 
     fn cells_kept_by_leaf(
@@ -707,7 +710,7 @@ impl BookRepository for MarkdownVaultStore {
     }
 
     fn list_deleted(&self) -> Result<Vec<BookMeta>, PinkhaError> {
-        self.with(|v| v.book_metas(v.index.books(Place::Compost)?, true))
+        self.read(|index| book_metas(index, index.books(Place::Compost)?, true))
     }
 
     fn restore(&self, id: Uuid) -> Result<(), PinkhaError> {

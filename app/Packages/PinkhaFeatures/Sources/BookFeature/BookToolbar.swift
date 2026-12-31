@@ -1,18 +1,20 @@
+import PinkhaDesignSystem
 import SwiftUI
 import PinkhaCore
 
-/// Notion-style toolbar pinned above the book body. Five action
+/// Notion-style toolbar pinned above the book body. Four action
 /// surfaces, left-to-right :
 /// 1. **View picker** — dropdown listing every named view (the active
 ///    one is shown ; tap = switch). Also lets the user create / rename
 ///    / delete views.
 /// 2. **Search** — toggles an inline search field. Filters entries
 ///    case-insensitively as the user types.
-/// 3. **Filter** — opens a sheet to add / remove per-property filters
-///    on the active view.
-/// 4. **Sliders** — opens a sheet to reorder / hide properties.
-/// 5. **Add** — split button : tap the "+" creates a blank entry, tap
+/// 3. **Sort** and **Filter** — the active view's order and filters.
+/// 4. **Add** — split button : tap the "+" creates a blank entry, tap
 ///    the chevron opens the quick-add menu (presets, future feature).
+///
+/// The book's settings — its columns, its date grouping — are in the « … »
+/// menu at the top of the page (`BookOptionsMenu`).
 public struct BookToolbarView: View {
     @Bindable var vm: BookViewModel
     @Binding var searchVisible: Bool
@@ -25,8 +27,6 @@ public struct BookToolbarView: View {
     @Environment(AppSettings.self) private var settings
 
     @State private var showFilterSheet = false
-    @State private var showPropertiesSheet = false
-    @State private var showDateGroupingSheet = false
 
     public var body: some View {
         VStack(spacing: 8) {
@@ -38,6 +38,10 @@ public struct BookToolbarView: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 8)
+            // Past this size the view's name shrank to "…" and the icons
+            // touched. The bar stops growing where the system's bars do,
+            // like Recents' (`largestTextInBars`).
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
             if searchVisible {
                 searchField
@@ -50,14 +54,6 @@ public struct BookToolbarView: View {
             BookFilterSheet(vm: vm)
                 .presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $showPropertiesSheet) {
-            BookPropertiesSheet(vm: vm)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showDateGroupingSheet) {
-            BookDateGroupingSheet(vm: vm)
-                .presentationDetents([.medium, .large])
-        }
     }
 
     // ── View picker ──────────────────────────────────────────────────────────
@@ -66,14 +62,14 @@ public struct BookToolbarView: View {
         let accent = settings.accentColor
         return Menu {
             ForEach(vm.views) { view in
-                Button {
+                MenuChoice(isSelected: vm.activeViewId == view.id) {
                     Haptic.tap()
                     vm.activateView(id: view.id)
                 } label: {
                     Label {
                         HStack {
                             Text(view.name)
-                            if vm.activeViewId == view.id {
+                            if vm.activeViewId == view.id && !Platform.isMac {
                                 Spacer()
                                 Image(systemName: "checkmark")
                             }
@@ -124,9 +120,11 @@ public struct BookToolbarView: View {
             .padding(.horizontal, 4)
             .contentShape(Rectangle())
         }
+        .macMenuRow()
+        .pinkhaHoverControl()
     }
 
-    // ── Action cluster (search / filter / properties) ────────────────────────
+    // ── Action cluster (search / sort / filter) ──────────────────────────────
 
     private var actionButtons: some View {
         HStack(spacing: 4) {
@@ -143,21 +141,6 @@ public struct BookToolbarView: View {
                        active: !vm.filters.isEmpty,
                        accessibility: "Filters") {
                 showFilterSheet = true
-            }
-            // Date grouping — distinct from the existing groupBy menu
-            // (which targets Select / Checkbox columns). Mirrors the
-            // sort menu's accent-when-active pattern so the user can
-            // spot a configured grouping without opening the sheet.
-            iconButton(systemImage: "calendar",
-                       active: vm.dateGrouping != nil,
-                       accessibility: "Group by date",
-                       activeColor: settings.accentColor) {
-                showDateGroupingSheet = true
-            }
-            iconButton(systemImage: "slider.horizontal.3",
-                       active: false,
-                       accessibility: "Properties") {
-                showPropertiesSheet = true
             }
         }
     }
@@ -212,6 +195,8 @@ public struct BookToolbarView: View {
         // explicitly (label foregroundStyle + pre-baked checkmark).
         .tint(.primary)
         .accessibilityLabel("Sort by date")
+        .macMenuRow()
+        .pinkhaHoverControl(outset: 0)
     }
 
     /// One row of the date-sort menu — checkmark when the active sort
@@ -221,7 +206,7 @@ public struct BookToolbarView: View {
     private func dateSortRow(_ title: LocalizedStringKey, icon: String,
                              kind: BookViewModel.DateSortKind,
                              ascending: Bool) -> some View {
-        Button {
+        MenuChoice(isSelected: vm.isDateSort(kind, ascending: ascending)) {
             Haptic.tap()
             vm.setDateSort(kind, ascending: ascending)
         } label: {
@@ -233,7 +218,7 @@ public struct BookToolbarView: View {
                 // Menu). Unselected rows keep their icon neutral via the
                 // .tint(.primary) on the Menu — same vocabulary as the
                 // sort menu in LibraryView+Sort.
-                if vm.isDateSort(kind, ascending: ascending) {
+                if vm.isDateSort(kind, ascending: ascending) && !Platform.isMac {
                     Image(uiImage: Self.tintedSymbol(
                         "checkmark", color: UIColor(settings.accentColor)))
                 } else {
@@ -271,6 +256,7 @@ public struct BookToolbarView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pinkhaHoverControl(outset: 0)
         .accessibilityLabel(accessibility)
     }
 
@@ -314,6 +300,7 @@ public struct BookToolbarView: View {
             .pinkhaHidesMacMenuIndicator()
         }
         .background(settings.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .pinkhaHoverCard(cornerRadius: 10)
     }
 
     // ── Search field (inline, shown when search is active) ───────────────────

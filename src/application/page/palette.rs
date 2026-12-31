@@ -167,6 +167,13 @@ pub struct Scheme {
     pub dark: bool,
 }
 
+/// What is printed is dark on white, whatever the theme.
+pub const PAPER: Scheme = Scheme {
+    page: Rgb::hex(0xFFFFFF),
+    text: Rgb::hex(0x1C1C1E),
+    dark: false,
+};
+
 /// A text colour: its value on light and dark pages, and the vivid hue
 /// (Apple's system colour) its background tint is mixed from.
 struct TextColour {

@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::application::recents_repository::RecentsRepository;
 use crate::application::recents_use_cases::{self, RecentReading, RecentsView};
 use crate::domain::recents::{
-    BlockPlace, ReadingPlace, RecentCard, RecentOrder, Recents, ResolvedPlace,
+    BlockPlace, ReadingPlace, RecentCard, RecentOrder, Recents, RecentsExpiry, ResolvedPlace,
 };
 use crate::infrastructure::sqlite_recents_store::SqliteRecentsStore;
 
@@ -34,6 +34,7 @@ pub struct RecentGroupFfi {
     pub is_main: bool,
     pub cards: Vec<RecentCardFfi>,
     pub active_card_id: Option<String>,
+    pub order: RecentOrderFfi,
 }
 
 /// A leaf kept open. `is_pinned` is the card's own pin, not the leaf's.
@@ -91,8 +92,28 @@ pub struct RecentPageFfi {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecentOrderFfi {
-    Book,
     LastOpened,
+    Book,
+    ByHand,
+}
+
+impl From<RecentOrder> for RecentOrderFfi {
+    fn from(order: RecentOrder) -> Self {
+        match order {
+            RecentOrder::LastOpened => Self::LastOpened,
+            RecentOrder::Book => Self::Book,
+            RecentOrder::ByHand => Self::ByHand,
+        }
+    }
+}
+
+/// See [`RecentsExpiry`]. `instant` is RFC 3339.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecentsExpiryFfi {
+    OpenedBefore { instant: String },
+    AllIdle { seconds: u64 },
+    AllAged { seconds: u64 },
+    EachIdle { seconds: u64 },
 }
 
 /// A change to the cards or the groups. Without a group in its name, it
@@ -253,11 +274,35 @@ impl PinkhaApi {
         .map(recents_to_ffi)
     }
 
-    /// Sorts the current group once; the cards can be moved again after.
+    /// Closes the cards whose time has come, in every group, and returns the
+    /// tab as it is after. `reading_leaf_id` is the leaf on screen, if any:
+    /// its card stays.
+    pub fn expire_recents(
+        &self,
+        expiry: RecentsExpiryFfi,
+        reading_leaf_id: Option<String>,
+    ) -> Result<RecentsFfi, PinkhaError> {
+        let expiry = expiry_from_ffi(expiry)?;
+        let reading = reading_leaf_id.as_deref().map(parse_uuid).transpose()?;
+        self.with_recents(|store| {
+            recents_use_cases::expire_recents(
+                &self.uow(),
+                store,
+                expiry,
+                reading,
+                chrono::Utc::now(),
+            )
+        })
+        .map(recents_to_ffi)
+    }
+
+    /// Chooses the order the current group keeps, until another is chosen
+    /// or a card is moved by hand.
     pub fn sort_recents(&self, order: RecentOrderFfi) -> Result<RecentsFfi, PinkhaError> {
         let order = match order {
             RecentOrderFfi::Book => RecentOrder::Book,
             RecentOrderFfi::LastOpened => RecentOrder::LastOpened,
+            RecentOrderFfi::ByHand => RecentOrder::ByHand,
         };
         self.with_recents(|store| recents_use_cases::arrange_recents(&self.uow(), store, order))
             .map(recents_to_ffi)
@@ -295,7 +340,7 @@ impl PinkhaApi {
         work(store).map_err(PinkhaError::from)
     }
 
-    fn recents_slot(&self) -> std::sync::MutexGuard<'_, Option<SqliteRecentsStore>> {
+    pub(super) fn recents_slot(&self) -> std::sync::MutexGuard<'_, Option<SqliteRecentsStore>> {
         self.recents.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -310,7 +355,7 @@ fn parsed(change: RecentChangeFfi) -> Result<Change, PinkhaError> {
     Ok(match change {
         Ask::Activate { card_id } => {
             let card = parse_uuid(&card_id)?;
-            Box::new(move |recents| recents.activate(card))
+            Box::new(move |recents| recents.activate(card, &now()))
         }
         Ask::Close { card_id } => {
             let card = parse_uuid(&card_id)?;
@@ -399,6 +444,29 @@ fn parsed(change: RecentChangeFfi) -> Result<Change, PinkhaError> {
     })
 }
 
+fn expiry_from_ffi(expiry: RecentsExpiryFfi) -> Result<RecentsExpiry, PinkhaError> {
+    // Longer than time itself is « never »: the longest delay there is.
+    let delay = |seconds: u64| {
+        i64::try_from(seconds)
+            .ok()
+            .and_then(chrono::TimeDelta::try_seconds)
+            .unwrap_or(chrono::TimeDelta::MAX)
+    };
+    Ok(match expiry {
+        RecentsExpiryFfi::OpenedBefore { instant } => {
+            let at = chrono::DateTime::parse_from_rfc3339(&instant).map_err(|error| {
+                PinkhaError::InvalidOperation {
+                    detail: format!("instant: {error}"),
+                }
+            })?;
+            RecentsExpiry::OpenedBefore(at.with_timezone(&chrono::Utc))
+        }
+        RecentsExpiryFfi::AllIdle { seconds } => RecentsExpiry::AllIdle(delay(seconds)),
+        RecentsExpiryFfi::AllAged { seconds } => RecentsExpiry::AllAged(delay(seconds)),
+        RecentsExpiryFfi::EachIdle { seconds } => RecentsExpiry::EachIdle(delay(seconds)),
+    })
+}
+
 /// Microseconds: two leaves opened one right after the other have an order.
 fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
@@ -427,6 +495,7 @@ fn recents_to_ffi(view: RecentsView) -> RecentsFfi {
                 is_main: group.is_main(),
                 cards: group.visible_cards().filter_map(card_to_ffi).collect(),
                 active_card_id: group.active_card().map(|card| card.id.to_string()),
+                order: group.order.into(),
             })
             .collect(),
     }

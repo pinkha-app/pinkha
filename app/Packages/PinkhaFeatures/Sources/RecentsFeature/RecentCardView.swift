@@ -30,6 +30,8 @@ struct RecentCardView: View {
     @Environment(CardPictures.self) private var pictures: CardPictures?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
+    /// A little under `.subheadline`: a card is known by its page first.
+    @ScaledMetric(relativeTo: .subheadline) private var scaledTitleSize: CGFloat = 14
     private var spacing = PinkhaSpacing()
     @ScaledMetric(relativeTo: .caption) private var markDiameter: CGFloat = 28
 
@@ -105,19 +107,24 @@ struct RecentCardView: View {
 
     // MARK: - The title
 
+    /// The Mac has no Dynamic Type: its text follows `MacTextSize`.
+    private var titleSize: CGFloat {
+        UIDevice.current.userInterfaceIdiom == .mac ? MacTextSize.metric(scaledTitleSize) : scaledTitleSize
+    }
+
     private var title: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: isMarkedActive ? "book.fill" : "doc.text")
                 .font(.pinkha(.caption))
                 .foregroundStyle(accent)
             if let icon = card.leaf.icon {
-                IconView(icon: icon, textStyle: .subheadline)
+                IconView(icon: icon, size: titleSize)
             }
             Text(verbatim: card.displayTitle)
                 .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                 .truncationMode(.tail)
         }
-        .font(.pinkha(.subheadline).weight(isMarkedActive ? .bold : .semibold))
+        .font(.system(size: titleSize, weight: isMarkedActive ? .bold : .semibold))
         .foregroundStyle(isMarkedActive ? AnyShapeStyle(accent) : AnyShapeStyle(.primary))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isMarkedActive)
         .padding(.horizontal, spacing.xs)
@@ -139,6 +146,7 @@ struct RecentCardView: View {
                 }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: PinkhaRadius.page))
+                .pinkhaHoverCard(cornerRadius: PinkhaRadius.page)
         }
         .buttonStyle(.plain)
     }

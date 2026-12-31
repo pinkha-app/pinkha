@@ -17,6 +17,10 @@ import Foundation
 public enum LibraryRoute: Hashable, Codable {
     case leaf(String)
     case shelf(String)
+    /// Only beside the list, on the iPad and the Mac. A book pushed by a
+    /// destination of its own took the place of the wide column's stack, and
+    /// no leaf opened after it (#677). In a single stack it is still pushed so.
+    case book(String)
 }
 
 extension [LibraryRoute] {

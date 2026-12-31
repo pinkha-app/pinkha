@@ -36,11 +36,24 @@ extension Binding where Value == RowSelection {
 /// « Select », then « Done ».
 struct SelectionModeButton: View {
     @Binding var selection: RowSelection
+    /// A bar with four buttons has no room for the word at large text sizes.
+    var showsIconOnly = false
 
     var body: some View {
-        Button(selection.isActive ? "Done" : "Select") {
+        Button {
             withAnimation(.easeInOut(duration: 0.2)) { selection.toggleMode() }
+        } label: {
+            if showsIconOnly {
+                Label(
+                    selection.isActive ? "Done" : "Select",
+                    systemImage: selection.isActive ? "checkmark.circle.fill" : "checkmark.circle")
+            } else {
+                Text(selection.isActive ? "Done" : "Select")
+            }
         }
+        .macGlassButton()
+        // The Mac's bar squeezes the word to « S… » otherwise.
+        .fixedSize()
         .tint(.primary)
         .accessibilityIdentifier("selection-mode")
     }

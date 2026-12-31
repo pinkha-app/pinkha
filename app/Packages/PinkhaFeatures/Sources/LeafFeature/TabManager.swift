@@ -37,15 +37,6 @@ public final class TabManager {
     /// to dirty-mark this map.
     @ObservationIgnored private var vmCache: [String: LeafViewModel] = [:]
 
-    /// LIFO stack of recently-closed tab leafIds (Safari pattern). The
-    /// `...` menu in the switcher exposes "Undo close" while this is
-    /// non-empty, popping the latest entry back into `openTabs`.
-    ///
-    /// Capped so a frantic close-all spree doesn't keep VMs alive
-    /// forever — older closes age out silently.
-    public private(set) var recentlyClosed: [String] = []
-    @ObservationIgnored private let recentlyClosedCapacity = 10
-
     /// MRU list of every leafId the user has *opened* this session (or
     /// across sessions thanks to `persist()`). Unlike `openTabs`, an
     /// entry stays here after the tab is closed — the home's "Recent"
@@ -60,6 +51,13 @@ public final class TabManager {
     @ObservationIgnored private var libraryScope: String?
     private var persistenceKey: String { scoped("com.pinkha.openTabs.v1") }
     private var recentlyViewedKey: String { scoped("com.pinkha.recentlyViewed.v1") }
+    /// Where the Recent strip of the open library is kept, for the mirror.
+    public var recentlyViewedStorageKey: String { recentlyViewedKey }
+
+    /// Another device's strip was written there.
+    public func reloadRecentlyViewed() {
+        recentlyViewed = UserDefaults.standard.array(forKey: recentlyViewedKey) as? [String] ?? []
+    }
 
     private func scoped(_ key: String) -> String {
         libraryScope.map { "\(key).\($0)" } ?? key
@@ -73,7 +71,6 @@ public final class TabManager {
         libraryScope = scope
         openTabs.removeAll()
         vmCache.removeAll()
-        recentlyClosed.removeAll()
         recentlyViewed = UserDefaults.standard.array(forKey: recentlyViewedKey) as? [String] ?? []
     }
 
@@ -93,7 +90,7 @@ public final class TabManager {
     public func open(leafId: String, api: PinkhaApi) -> LeafViewModel {
         if let cached = vmCache[leafId] { return cached }
         let vm = LeafViewModel(leafId: leafId, api: api)
-        // Eager load on first creation. Without this, when `closeAll()`
+        // Eager load on first creation. Without this, when something
         // wipes the cache while a LeafView is still on the nav
         // stack, the navigationDestination's next evaluation hands the
         // editor a fresh empty VM whose `.onAppear` (and thus `load()`)
@@ -134,67 +131,21 @@ public final class TabManager {
         persist()
     }
 
-    /// Bumps an existing tab to the top of the MRU list — call only
-    /// from explicit user actions (tap on a card in the switcher),
-    /// never during a view body render.
-    public func bringToFront(leafId: String) {
-        guard let idx = openTabs.firstIndex(where: { $0.leafId == leafId }) else { return }
-        let tab = openTabs.remove(at: idx)
-        openTabs.insert(tab, at: 0)
-        persist()
-    }
-
-    /// Removes the tab from the list and drops the VM reference so
-    /// the doc's working memory is released. Pushes the leafId onto
-    /// `recentlyClosed` so an "Undo" affordance can restore it. Safe
-    /// to call on a `leafId` that isn't currently a tab — no-op then.
-    public func close(leafId: String) {
-        guard openTabs.contains(where: { $0.leafId == leafId }) else { return }
+    /// The leaf's last card in Recents is gone: its working memory goes with
+    /// it, locked first if the reader asked for it.
+    public func cardClosed(leafId: String, locking: Bool, api: PinkhaApi?) {
+        if locking, let api { open(leafId: leafId, api: api).lockOnLeaving() }
         openTabs.removeAll { $0.leafId == leafId }
         vmCache[leafId] = nil
-        // Push onto the undo stack — dedupe to keep the latest only.
-        recentlyClosed.removeAll { $0 == leafId }
-        recentlyClosed.append(leafId)
-        if recentlyClosed.count > recentlyClosedCapacity {
-            recentlyClosed.removeFirst(recentlyClosed.count - recentlyClosedCapacity)
-        }
         persist()
     }
 
-    /// Wipes every tab — used by the "Close all" affordance in the
-    /// switcher's bottom toolbar. All closed docs go onto the undo
-    /// stack so a misplaced tap can still be recovered.
     /// Files of the vault changed elsewhere (PHASE-2-VAULT-APP § 3.5): the
     /// open editors of those leaves reload, unless the user is typing.
     public func vaultFilesChanged(leafIds: Set<String>) {
         for (id, vm) in vmCache where leafIds.contains(id) {
             vm.reloadAfterExternalChange()
         }
-    }
-
-    public func closeAll() {
-        let closed = openTabs.map(\.leafId)
-        openTabs.removeAll()
-        vmCache.removeAll()
-        for id in closed {
-            recentlyClosed.removeAll { $0 == id }
-            recentlyClosed.append(id)
-        }
-        if recentlyClosed.count > recentlyClosedCapacity {
-            recentlyClosed.removeFirst(recentlyClosed.count - recentlyClosedCapacity)
-        }
-        persist()
-    }
-
-    /// Reopens the most recently closed tab — Safari's "Undo close
-    /// tab" gesture. Pops from `recentlyClosed`, recreates the VM via
-    /// `markOpened`, and the doc lands back at the top of the
-    /// switcher's MRU list. No-op when the stack is empty.
-    @discardableResult
-    public func reopenLastClosed(api: PinkhaApi) -> String? {
-        guard let leafId = recentlyClosed.popLast() else { return nil }
-        markOpened(leafId: leafId, api: api)
-        return leafId
     }
 
     private func persist() {

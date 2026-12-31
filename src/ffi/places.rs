@@ -1,8 +1,8 @@
 //! Links to a place in a leaf, and PDF files, on the [`PinkhaApi`] facade.
 
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::pdf;
 use crate::domain::place::{self, LeafLink};
+use crate::domain::{pdf, video};
 
 use super::validation::{parse_uuid, to_json};
 use super::{LeafLinkFfi, PinkhaApi, PinkhaError};
@@ -37,6 +37,16 @@ pub fn pdf_title(file: String) -> String {
 /// The file name a PDF is kept under, from the one it came with.
 pub fn fresh_pdf_name(original: String) -> String {
     pdf::fresh_name(&original)
+}
+
+/// The name a video is shown under, from its file's.
+pub fn video_title(file: String) -> String {
+    video::title(&file).to_string()
+}
+
+/// The file name a video is kept under, from the one it came with.
+pub fn fresh_video_name(original: String) -> String {
+    video::fresh_name(&original)
 }
 
 impl PinkhaApi {

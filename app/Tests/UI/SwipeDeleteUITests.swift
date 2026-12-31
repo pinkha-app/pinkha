@@ -31,4 +31,45 @@ final class SwipeDeleteUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts.byLabel("Seeded Leaf 2").exists)
         }
     }
+
+    func testALeafIsDeletedFromItsOwnMenu() {
+        let app = launchWithSeed()
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        keep("library")
+        app.buttons["create-menu"].tap()
+        XCTAssertTrue(app.buttons["create-leaf"].waitForExistence(timeout: 3))
+        keep("create-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)).tap()
+        XCTAssertTrue(app.buttons["create-leaf"].waitForNonExistence(timeout: 3))
+
+        row.tap()
+        let options = app.buttons["Leaf options"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 8))
+        options.tap()
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Accent color"].exists)
+        for _ in 0..<3 where !delete.isHittable { app.swipeUp() }
+        keep("leaf-menu")
+        delete.tap()
+        let question = app.alerts["Delete this leaf?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        keep("question")
+        question.buttons["Delete"].tap()
+
+        XCTAssertTrue(app.staticTexts.byLabel("Seeded Leaf 2").waitForExistence(timeout: 5), "back on the list")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        app.buttons["Books"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["New Book"].firstMatch.waitForExistence(timeout: 5))
+        keep("books")
+    }
+
+    private func keep(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
 }

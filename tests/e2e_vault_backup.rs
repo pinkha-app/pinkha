@@ -317,6 +317,12 @@ impl VaultFiles for Timed {
             self.files.write_atomic(path, contents, expected)
         })
     }
+    fn copy_in(&self, source: String, path: String) -> Result<(), VaultIoError> {
+        self.time("copy_in", || self.files.copy_in(source, path))
+    }
+    fn copy_out(&self, path: String, destination: String) -> Result<(), VaultIoError> {
+        self.time("copy_out", || self.files.copy_out(path, destination))
+    }
     fn create_dir_all(&self, path: String) -> Result<(), VaultIoError> {
         self.time("create_dir_all", || self.files.create_dir_all(path))
     }

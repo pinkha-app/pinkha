@@ -57,10 +57,23 @@ private struct VaultFixture {
         try plist.write(to: stub)
     }
 
-    func openApi(presenter: NSFilePresenter? = nil) throws -> PinkhaApi {
-        try PinkhaApi.openVault(
+    /// `device` names another index beside the first: another device
+    /// opening the same vault.
+    func openApi(presenter: NSFilePresenter? = nil, device: String = "index") throws -> PinkhaApi {
+        let index = index.deletingLastPathComponent().appendingPathComponent("\(device).db")
+        return try PinkhaApi.openVault(
             files: CoordinatedVaultFiles(root: root, presenter: presenter),
-            indexPath: index.path, cacheDir: cache.path)
+            indexPath: index.path, cacheDir: cache.appendingPathComponent(device).path)
+    }
+
+    /// A device's own folders of covers and pictures, outside the vault.
+    func deviceFolders(_ device: String) throws -> (covers: URL, images: URL) {
+        let covers = base.appendingPathComponent("\(device)/Covers", isDirectory: true)
+        let images = base.appendingPathComponent("\(device)/Images", isDirectory: true)
+        for dir in [covers, images] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return (covers, images)
     }
 
     func cleanUp() { try? FileManager.default.removeItem(at: base) }
@@ -443,5 +456,99 @@ struct CoordinatedVaultFilesTests {
         #expect(try api.vaultUnavailableLeaves() == [away.id])
         #expect(try api.vaultCensus().liveLeaves == 2)
         #expect(throws: PinkhaError.NotDownloaded(path: "Away.md")) { _ = try api.getLeafJson(id: away.id) }
+    }
+
+    // MARK: - Pictures follow the vault (#659)
+
+    @Test func copyOutBringsAVaultFileToTheDeviceAndNeverReplacesOne() throws {
+        let vault = try VaultFixture()
+        defer { vault.cleanUp() }
+        try vault.write("_assets/rose.png", "png bytes")
+        let files = CoordinatedVaultFiles(root: vault.root)
+        let destination = try vault.deviceFolders("phone").images.appendingPathComponent("rose.png")
+
+        try files.copyOut(path: "_assets/rose.png", destination: destination.path)
+        #expect(try Data(contentsOf: destination) == Data("png bytes".utf8))
+
+        try vault.write("_assets/rose.png", "other bytes")
+        #expect(throws: VaultIoError.AlreadyExists(path: "_assets/rose.png")) {
+            try files.copyOut(path: "_assets/rose.png", destination: destination.path)
+        }
+        #expect(try Data(contentsOf: destination) == Data("png bytes".utf8), "the device's file is kept")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: destination.deletingLastPathComponent().path)
+        #expect(leftovers == ["rose.png"], "no temporary file is left behind")
+    }
+
+    @Test func copyOutOfAPlaceholderAsksICloudAndWritesNothing() throws {
+        let vault = try VaultFixture()
+        defer { vault.cleanUp() }
+        try vault.placeholder("_assets/far.png")
+        let destination = try vault.deviceFolders("mac").images.appendingPathComponent("far.png")
+        #expect(throws: VaultIoError.NotDownloaded(path: "_assets/far.png")) {
+            try CoordinatedVaultFiles(root: vault.root)
+                .copyOut(path: "_assets/far.png", destination: destination.path)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    @Test func aPictureSharedOnOneDeviceReachesTheOtherThroughTheFfi() throws {
+        let vault = try VaultFixture()
+        defer { vault.cleanUp() }
+        let phone = try vault.openApi(device: "phone")
+        let phoneFolders = try vault.deviceFolders("phone")
+        let leafId = try phone.createLeaf(title: "Garden")
+        let source = phoneFolders.images.appendingPathComponent("rose.png")
+        try Data("png bytes of a rose".utf8).write(to: source)
+        _ = try phone.addBlock(leafId: leafId, blockContentJson: #"{"Image":{"file":"rose.png"}}"#)
+        #expect(try phone.shareAsset(name: "rose.png", sourcePath: source.path) == .written)
+        #expect(try vault.text("_assets/rose.png") == "png bytes of a rose")
+
+        let mac = try vault.openApi(device: "mac")
+        let macFolders = try vault.deviceFolders("mac")
+        let arrivals = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path,
+                                                  maxBytes: VaultAssets.largestBroughtUnseen)
+        #expect(arrivals.fetched == 1)
+        #expect(try Data(contentsOf: macFolders.images.appendingPathComponent("rose.png"))
+                == Data("png bytes of a rose".utf8))
+        let again = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path,
+                                                  maxBytes: VaultAssets.largestBroughtUnseen)
+        #expect(again.fetched == 0, "what is there is not fetched again")
+    }
+
+    @Test func aVideoWaitsForItsRowInsteadOfComingWithThePictures() async throws {
+        let vault = try VaultFixture()
+        defer { vault.cleanUp() }
+        let phone = try vault.openApi(device: "phone")
+        let phoneFolders = try vault.deviceFolders("phone")
+        let leafId = try phone.createLeaf(title: "Trip")
+        let source = phoneFolders.images.appendingPathComponent("trip.mov")
+        try Data("a video".utf8).write(to: source)
+        _ = try phone.addBlock(leafId: leafId, blockContentJson: #"{"Video":{"file":"trip.mov"}}"#)
+        #expect(try phone.shareAsset(name: "trip.mov", sourcePath: source.path) == .written)
+
+        let mac = try vault.openApi(device: "mac")
+        let macFolders = try vault.deviceFolders("mac")
+        let pass = try mac.fetchMissingAssets(coversDir: macFolders.covers.path, imagesDir: macFolders.images.path,
+                                              maxBytes: VaultAssets.largestBroughtUnseen)
+        #expect(pass.deferred == 1 && pass.fetched == 0)
+        let video = macFolders.images.appendingPathComponent("trip.mov")
+        #expect(!FileManager.default.fileExists(atPath: video.path), "never downloaded unseen")
+        // Its row shown: fetched on its own.
+        #expect(try mac.fetchAsset(file: "trip.mov", destinationPath: video.path) == .fetched)
+        #expect(try Data(contentsOf: video) == Data("a video".utf8))
+    }
+
+    @Test func theCatchUpSharesWhatNoSaveShared() throws {
+        let vault = try VaultFixture()
+        defer { vault.cleanUp() }
+        let phone = try vault.openApi(device: "phone")
+        let folders = try vault.deviceFolders("phone")
+        let leafId = try phone.createLeaf(title: "Imported")
+        try Data("cover".utf8).write(to: folders.covers.appendingPathComponent("sky.jpg"))
+        try phone.updateLeafCover(id: leafId, cover: "sky.jpg")
+
+        let report = try phone.catchUpAssets(coversDir: folders.covers.path, imagesDir: folders.images.path)
+        #expect(report.copied == 1)
+        #expect(try vault.text("_assets/sky.jpg") == "cover")
     }
 }

@@ -9,9 +9,7 @@ import BookFeature
 // ── Tab 1: Library (unified) ──────────────────────────────────────────
 
 /// Home screen for the Library tab — shows leaves and books in a unified list.
-/// All creation / import / trash actions live in the global CreateBubble
-/// hosted by `ContentView.tabViewBottomAccessory`, so this view focuses on
-/// presenting the library content. Sibling files in this shelf own the
+/// Creating is the `+` of its bar; imports, trash and backup are in Settings. Sibling files in this shelf own the
 /// recent strip (`RecentStrip.swift`) and the list row (`LibraryRow.swift`).
 public struct LibraryView: View {
     public init(store: PinkhaStore) {
@@ -29,6 +27,16 @@ public struct LibraryView: View {
     /// not visibly pop when `path.removeAll()` is called from outside.
     /// External mutations route through `Composer.popHomeNotification`.
     @State private var path: [LibraryRoute] = []
+    /// The leaf shown in a dialog over the rest (#703).
+    @State private var peeked: PeekedPage?
+    /// What to open once that dialog is gone.
+    @State private var afterPeek: (route: LibraryRoute, mode: PageOpenMode)?
+    /// What the creation buttons aimed at under the dialog.
+    @State private var contextUnderPeek: Composer.CreationContext = .root
+    /// The column a window too narrow for two shows.
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    /// The Mac's list and page together, which bounds the list's width.
+    @State private var macColumnsWidth: Double = 0
     @State private var listVisibility: NavigationSplitViewVisibility = {
         // A screenshot of the folded list (#636).
         let args = ProcessInfo.processInfo.arguments
@@ -220,8 +228,9 @@ public struct LibraryView: View {
                     zoomNamespace: docZoom,
                     onDisappear: { store.load() },
                     onOpenLeaf: { leafId in
-                        path.append(.leaf(leafId))
+                        if Self.opensBeside { open(.leaf(leafId)) } else { path.append(.leaf(leafId)) }
                     },
+                    onOpenBook: Self.opensBeside ? { open(.book($0)) } : nil,
                     onRenameLeaf: { doc in
                         renameDraft = doc.titlePlain
                         renamingDoc = doc
@@ -290,7 +299,9 @@ public struct LibraryView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             if !store.items.isEmpty {
-                SelectionModeButton(selection: $selection)
+                // The Mac's list column is too narrow for the words: « S… », « Te… ».
+                SelectionModeButton(
+                    selection: $selection)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -350,6 +361,7 @@ public struct LibraryView: View {
         .databaseDeleteDialog(pending: $pendingBookDeletion, store: store)
         .shelfDeleteDialog(pending: $pendingShelfDeletion, store: store)
         .toolbar { toolbarContent }
+        .floatingAction(isShown: !selection.isActive) { CreationMenu() }
         // Settings is presented by ContentView (`composer.showingSettings`),
         // so that ⌘, opens it from any section.
         //
@@ -393,6 +405,11 @@ public struct LibraryView: View {
                 OpenedLeaf(leafId: leafId, api: api, onDisappear: store.load)
                     .navigationTransition(.zoom(sourceID: leafId, in: docZoom))
             }
+        case .book(let bookId):
+            if let api = store.api {
+                BookView(bookId: bookId, api: api, onDisappear: store.load)
+                    .navigationTransition(.zoom(sourceID: bookId, in: docZoom))
+            }
         case .shelf(let shelfId):
             if let shelf = store.listShelves().first(where: { $0.id == shelfId }) {
                 ShelfView(store: store, shelf: shelf)
@@ -402,8 +419,8 @@ public struct LibraryView: View {
     }
 
     /// iPhone: one stack, as before. iPad and Mac: the list beside what it
-    /// opened (`NavigationSplitView`). A link in the list sets the detail
-    /// column's stack; a link inside the detail pushes onto it — so `path`
+    /// opened (`NavigationSplitView`). A row of the list sets the detail
+    /// column's stack (`RouteLink`); a link inside the detail pushes onto it — so `path`
     /// keeps meaning « what is open », and everything that writes it
     /// (`pendingOpenLeaf`, the switcher, the breadcrumbs) works unchanged.
     /// A narrow iPad window folds the two columns back into one stack.
@@ -411,36 +428,161 @@ public struct LibraryView: View {
     /// The idiom never changes while the app runs: this branch is taken once.
     @ViewBuilder
     private var navigationRoot: some View {
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if !Self.opensBeside {
             NavigationStack(path: $path) {
                 stackContent
                     .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
             }
+        } else if Platform.isMac {
+            // Not `NavigationSplitView`: the Mac draws its first column as a
+            // sidebar, which strips the iPhone's cards off the list.
+            HStack(spacing: 0) {
+                if listVisibility != .detailOnly {
+                    ResizableListColumn(sharedWidth: macColumnsWidth) { NavigationStack { listColumn } }
+                        .transition(.move(edge: .leading))
+                }
+                detailColumn
+            }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { macColumnsWidth = $0 }
         } else {
-            NavigationSplitView(columnVisibility: $listVisibility) {
-                stackContent
-                    .modifier(MacListToggle(visibility: $listVisibility, column: .list))
+            NavigationSplitView(columnVisibility: $listVisibility, preferredCompactColumn: $compactColumn) {
+                listColumn
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
-                NavigationStack(path: $path) {
-                    // The creation buttons go over the wide column, where
-                    // they have room; the pages it opens carry their own.
-                    LibraryDetailPlaceholder()
-                        .macCreationToolbar()
-                        .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
-                        .navigationDestination(for: LibraryRoute.self) { route in
-                            destination(for: route)
-                                .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
-                                // On the Mac the list stays beside the page:
-                                // a « back » to the empty placeholder means
-                                // nothing. Deeper pages keep theirs. A narrow
-                                // iPad folds into one stack and needs it.
-                                .navigationBarBackButtonHidden(
-                                    UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
-                        }
-                }
+                detailColumn
             }
         }
+    }
+
+    private var listColumn: some View {
+        stackContent
+            // While rows are being selected, a tap is the list's.
+            .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open(_:as:)))
+            .modifier(MacListToggle(visibility: $listVisibility, column: .list))
+    }
+
+    private var detailColumn: some View {
+        NavigationStack(path: $path) {
+            // The creation buttons go over the wide column, where
+            // they have room; the pages it opens carry their own.
+            LibraryDetailPlaceholder()
+                .macCreationToolbar()
+                .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
+                .navigationDestination(for: LibraryRoute.self) { route in
+                    destination(for: route)
+                        .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
+                        .toolbar { openModeItem(for: route, current: composer.pageFillsWindow ? .full : .side) }
+                        // On the Mac the list stays beside the page:
+                        // a « back » to the empty placeholder means
+                        // nothing. Deeper pages keep theirs. A narrow
+                        // iPad folds into one stack and needs it.
+                        .navigationBarBackButtonHidden(
+                            UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
+                }
+        }
+    }
+
+    /// The iPad and the Mac: what the list opens stands beside it.
+    private static var opensBeside: Bool { UIDevice.current.userInterfaceIdiom != .phone }
+
+    /// Opens a page from the list that stands beside it. Only a leaf has
+    /// more than one way to open, and only on the Mac.
+    private func open(_ route: LibraryRoute, as asked: PageOpenMode? = nil) {
+        let mode = isLeafOnMac(route) ? asked ?? settings.pageOpenMode : .side
+        // Its page puts the creation context back to the root as it leaves: what
+        // comes next opens after it, or the word buttons come back cut.
+        if peeked != nil {
+            if mode != .center || peeked?.route != route {
+                afterPeek = (route, mode)
+                peeked = nil
+            }
+            return
+        }
+        Task { @MainActor in
+            if mode == .center {
+                // One editor for a leaf at a time.
+                if path.contains(route) { await clear() }
+                fillWindow(false)
+                contextUnderPeek = composer.currentContext
+                peeked = PeekedPage(route: route)
+                return
+            }
+            if path.first == route && path.count > 1 { await clear() }
+            if path.first != route { show([route]) }
+            fillWindow(mode == .full)
+            compactColumn = .detail
+        }
+    }
+
+    private func peekDismissed() {
+        composer.currentContext = contextUnderPeek
+        guard let next = afterPeek else { return }
+        afterPeek = nil
+        open(next.route, as: next.mode)
+    }
+
+    private func isLeafOnMac(_ route: LibraryRoute) -> Bool {
+        guard UIDevice.current.userInterfaceIdiom == .mac, case .leaf = route else { return false }
+        return true
+    }
+
+    private func fillWindow(_ fills: Bool) {
+        guard composer.pageFillsWindow != fills else { return }
+        composer.pageFillsWindow = fills
+        withAnimation { listVisibility = fills ? .detailOnly : .all }
+    }
+
+    /// The button on an open leaf that switches between the three ways.
+    @ToolbarContentBuilder
+    private func openModeItem(for route: LibraryRoute, current: PageOpenMode) -> some ToolbarContent {
+        if isLeafOnMac(route) {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    ForEach(PageOpenMode.allCases) { mode in
+                        Toggle(isOn: Binding(get: { mode == current }, set: { _ in open(route, as: mode) })) {
+                            Label(mode.label, systemImage: mode.symbol)
+                        }
+                    }
+                } label: {
+                    Label("Open As", systemImage: current.symbol)
+                }
+                .tint(.primary)
+            }
+        }
+    }
+
+    private func centerPeek(_ page: PeekedPage) -> some View {
+        NavigationStack {
+            destination(for: page.route)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(role: .close) { peeked = nil }.macGlassButton()
+                    }
+                    openModeItem(for: page.route, current: .center)
+                }
+        }
+        .environment(store)
+        .environment(composer)
+        .environment(settings)
+        .environment(tabManager)
+        .pinkhaMacPageSheet()
+    }
+
+    private func show(_ routes: [LibraryRoute]) {
+        var unseen = Transaction()
+        unseen.disablesAnimations = true
+        withTransaction(unseen) { path = routes }
+    }
+
+    /// Takes the open pages out before a leaf is opened in their place.
+    ///
+    /// `path` says which leaf a page was opened with, not which one it shows:
+    /// its pages turn, and a sub-page covers it, without the path knowing. A
+    /// leaf put in where it already was would change nothing on screen.
+    private func clear(downTo pages: [LibraryRoute] = []) async {
+        guard path != pages else { return }
+        show(pages)
+        try? await Task.sleep(for: .milliseconds(50))
     }
 
     /// Takes off the page a double tap pushed twice, once both are in.
@@ -458,6 +600,14 @@ public struct LibraryView: View {
 
     public var body: some View {
         navigationRoot
+        .sheet(item: $peeked, onDismiss: peekDismissed, content: centerPeek)
+        .onChange(of: listVisibility) { _, visibility in
+            // The list's button brings the window back to its three columns.
+            if visibility != .detailOnly { composer.pageFillsWindow = false }
+        }
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty { fillWindow(false) }
+        }
         .task(id: path) { await dropRepeats() }
         .onChange(of: composer.pendingOpenLeaf) { _, newValue in
             // Wait for the create sheet to finish dismissing before
@@ -466,15 +616,25 @@ public struct LibraryView: View {
             guard let leafId = newValue else { return }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(250))
+                if path.last == .leaf(leafId) { await clear(downTo: path.dropLast()) }
                 path.append(.leaf(leafId))
                 composer.pendingOpenLeaf = nil
+            }
+        }
+        // Not the wait above: no sheet is leaving, and a card is already
+        // growing over what happens here.
+        .onChange(of: composer.pendingLanding) { _, leafId in
+            guard let leafId else { return }
+            Task { @MainActor in
+                await clear()
+                show([.leaf(leafId)])
+                composer.pendingLanding = nil
             }
         }
         .onChange(of: validPathKey) { _, _ in pruneStalePath() }
         .onReceive(NotificationCenter.default.publisher(
             for: Composer.popHomeNotification)) { _ in
-            // Switcher's ✓ button posted this after dismissing with
-            // zero tabs left. Direct @State mutation actually pops the
+            // Recents asks for the home. Direct @State mutation actually pops the
             // NavigationStack (a $model.path binding wouldn't).
             path.removeAll()
         }
@@ -488,14 +648,13 @@ public struct LibraryView: View {
             path = Array(path.prefix(idx + 1))
         }
         .onChange(of: path) { oldPath, newPath in
-            // Mark every newly-pushed leaf as "open" in the switcher.
+            // Mark every newly-pushed leaf as open.
             // We do it here (in response to an explicit path change),
             // NOT inside the NavigationLink destination — that closure
             // is re-evaluated every time SwiftUI re-renders the body,
-            // which would re-add tabs the user just closed via the
-            // switcher. Shelves don't have a tab representation, so
+            // which would re-add leaves just closed. Shelves don't have a tab representation, so
             // we skip them.
-            if newPath.count > oldPath.count, let api = store.api {
+            if let api = store.api {
                 for route in newPath where !oldPath.contains(route) {
                     if case .leaf(let leafId) = route {
                         tabManager.markOpened(leafId: leafId, api: api)
@@ -568,8 +727,8 @@ public struct LibraryView: View {
             Section {
                 if !pinnedCollapsed {
                 ForEach(sortedPinnedLeaves, id: \.id) { doc in
-                    NavigationLink(value: LibraryRoute.leaf(doc.id)) {
-                        LibraryRow(item: .leaf(doc), store: store)
+                    RouteLink(route: .leaf(doc.id), isCard: true) {
+                        LibraryRow(item: .leaf(doc), store: store, style: .card)
                     }
                     .matchedTransitionSource(id: doc.id, in: docZoom)
                     .leafContextMenu(
@@ -594,6 +753,8 @@ public struct LibraryView: View {
                 pinnedSectionHeader
             }
             .onChange(of: pinnedCollapsed) { _, folded in pinnedCollapsedStored = folded }
+            // Written by another device's mirror.
+            .onChange(of: pinnedCollapsedStored) { _, folded in pinnedCollapsed = folded }
         }
     }
 
@@ -682,6 +843,7 @@ public struct LibraryView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .pinkhaHoverControl()
             .accessibilityLabel(Text("Pinned"))
             .accessibilityValue(pinnedCollapsed ? Text("Collapsed") : Text("Expanded"))
             .accessibilityHint(Text("Shows or hides the pinned leaves"))
@@ -690,7 +852,7 @@ public struct LibraryView: View {
             Menu {
                 Section("Sort by") {
                     ForEach(PinnedSortKey.allCases) { key in
-                        Button {
+                        MenuChoice(isSelected: pinnedSortKey == key) {
                             pinnedSortKeyRaw = key.rawValue
                         } label: {
                             pickerOption(
@@ -707,13 +869,13 @@ public struct LibraryView: View {
                 // direction and a silent reverse would be surprising.
                 if pinnedSortKey != .manual {
                     Section("Order") {
-                        Button { pinnedSortAsc = true } label: {
+                        MenuChoice(isSelected: pinnedSortAsc) { pinnedSortAsc = true } label: {
                             pickerOption(label: "Ascending",
                                          systemImage: "arrow.up",
                                          isSelected: pinnedSortAsc)
                         }
                         .tint(.primary)
-                        Button { pinnedSortAsc = false } label: {
+                        MenuChoice(isSelected: !pinnedSortAsc) { pinnedSortAsc = false } label: {
                             pickerOption(label: "Descending",
                                          systemImage: "arrow.down",
                                          isSelected: !pinnedSortAsc)
@@ -728,6 +890,7 @@ public struct LibraryView: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
+            .pinkhaHoverControl(cornerRadius: 14, outset: 5)
             }
         }
     }
@@ -752,12 +915,13 @@ public struct LibraryView: View {
         let docs = store.allLeaves.map(\.id).joined(separator: ",")
         let shvs = store.shelves.map(\.id).joined(separator: ",")
         let tabs = tabManager.openTabs.map(\.leafId).joined(separator: ",")
-        return "\(docs)|\(shvs)|\(tabs)"
+        let books = store.books.map(\.id).joined(separator: ",")
+        return "\(docs)|\(shvs)|\(tabs)|\(books)"
     }
 
     /// Drops any leaf or shelf on the nav stack that's either been
     /// deleted from the store (bulk Delete All / Empty Trash) or
-    /// removed from the open-tabs list (switcher's "Close all tabs").
+    /// closed from Recents.
     /// Without this the user stays on a destination for an entity they
     /// just declared gone — leaves render as a blank "Untitled" because
     /// the VM's `load` has nothing to fetch ; shelves throw the
@@ -768,11 +932,14 @@ public struct LibraryView: View {
         // mounted on the stack — those are still valid pages.
         let docs = Set(store.allLeaves.map(\.id))
         let shvs = Set(store.shelves.map(\.id))
+        let books = Set(store.books.map(\.id))
         let tabs = Set(tabManager.openTabs.map(\.leafId))
+        if case .leaf(let id) = peeked?.route, !docs.contains(id) { peeked = nil }
         path = path.filter { route in
             switch route {
             case .leaf(let id):  return docs.contains(id) && tabs.contains(id)
             case .shelf(let id): return shvs.contains(id)
+            case .book(let id):  return books.contains(id)
             }
         }
     }
@@ -823,7 +990,7 @@ public struct LibraryView: View {
     func itemRow(_ item: WorkspaceItem, api: PinkhaApi) -> some View {
         switch item {
         case .leaf(let doc):
-            NavigationLink(value: LibraryRoute.leaf(doc.id)) {
+            RouteLink(route: .leaf(doc.id)) {
                 LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
             }
             .matchedTransitionSource(id: doc.id, in: docZoom)
@@ -849,9 +1016,15 @@ public struct LibraryView: View {
                 LeafCardPreview(doc: doc)
             }
         case .book(let db):
-            NavigationLink(destination: BookView(bookId: db.id, api: api,
-                                                    onDisappear: store.load)) {
-                LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+            if Self.opensBeside {
+                RouteLink(route: .book(db.id)) {
+                    LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+                }
+            } else {
+                NavigationLink(destination: BookView(bookId: db.id, api: api,
+                                                        onDisappear: store.load)) {
+                    LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+                }
             }
         }
     }
@@ -870,9 +1043,16 @@ public struct LibraryView: View {
     }
 }
 
+/// A page shown in a dialog over the rest.
+private struct PeekedPage: Identifiable {
+    let route: LibraryRoute
+    var id: LibraryRoute { route }
+}
+
 /// The Mac's button that folds the list column (#636). The system's toggle
 /// wears the same sidebar icon as the button that folds the app's own
-/// sidebar, beside it; this one says what it folds.
+/// sidebar, beside it; this one shows a panel with its rows (Gloire's choice,
+/// 2026-12-31), for the list it folds.
 ///
 /// It sits where the system's did: over the list while the list shows,
 /// over the page once it is folded, so it is always there to bring it back.
@@ -909,7 +1089,7 @@ private struct MacListToggle: ViewModifier {
         Button {
             withAnimation { visibility = isListHidden ? .all : .detailOnly }
         } label: {
-            Label(title, systemImage: "list.bullet")
+            Label(title, systemImage: "sidebar.squares.leading")
         }
         .help(title)
     }

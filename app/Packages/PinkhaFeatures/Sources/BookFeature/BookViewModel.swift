@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
 import PinkhaComposer
 import LeafFeature
 
@@ -33,6 +34,8 @@ public final class BookViewModel {
 
     var titlePlain: String = ""
     var descriptionPlain: String = ""
+    /// The description as written, styles and all — what its editor shows.
+    var descriptionSpans: [InlineTextFfi] = []
     var cover: String?
     var icon: String?
     /// Read-only flag — propagated from the persisted `Book.locked`.
@@ -58,6 +61,9 @@ public final class BookViewModel {
     /// mirrors `Book.published_at_source`. `nil` = publish dates
     /// follow `created_at` unless overridden per row.
     private(set) var publishedAtSource: String? = nil
+
+    /// The leaves of the book show none of its columns (#673).
+    private(set) var hidesPropertiesInLeaves = false
 
     /// Which entry-level date the active sort is keyed by, if any.
     /// `.none` when no date sort is active (either column sort or
@@ -165,10 +171,12 @@ public final class BookViewModel {
     private func applyDB(_ db: BookFfi) {
         titlePlain       = db.title.map(\.content).joined()
         descriptionPlain = db.description.map(\.content).joined()
+        descriptionSpans = db.description
         cover            = db.cover
         icon             = db.icon
         locked           = db.locked
         publishedAtSource = db.publishedAtSource
+        hidesPropertiesInLeaves = db.hidesPropertiesInLeaves
         pagePropertyId   = db.properties.first(where: { $0.name == pagePropName })?.id
 
         var allViews = db.views ?? []
@@ -364,13 +372,26 @@ public final class BookViewModel {
         titlePlain = trimmed
     }
 
-    func saveDescription(_ plain: String) {
+    /// Saves the description as its editor holds it: the runs go to Rust
+    /// as they are, so a colour or a literal `*` survive.
+    func saveDescription(_ spans: [InlineTextFfi]) {
         guard !locked else { return }
         let result: ()? = tryCatch(into: &errorMessage) {
-            try api.updateBookDescription(id: bookId, description: plain)
+            let json = String(decoding: try JSONEncoder().encode(spans), as: UTF8.self)
+            try api.updateBookDescriptionJson(id: bookId, descriptionJson: json)
         }
         guard result != nil else { return }
-        descriptionPlain = plain
+        descriptionSpans = spans.filter { !$0.content.isEmpty }
+        descriptionPlain = descriptionSpans.map(\.content).joined()
+    }
+
+    /// Saves a description draft only if it says something the book does
+    /// not: the header calls this on blur, but also on the ways out where
+    /// blur may never come — leaving the book, the app leaving the
+    /// foreground. A locked book keeps what it has.
+    func commitDescriptionDraft(_ draft: [InlineTextFfi]) {
+        guard !locked, draft.filter({ !$0.content.isEmpty }) != descriptionSpans else { return }
+        saveDescription(draft)
     }
 
     func saveCover(_ identifier: String?) {
@@ -515,8 +536,39 @@ public final class BookViewModel {
             try api.renameProperty(bookId: bookId, propertyId: id, newName: name)
         }
         if let i = properties.firstIndex(where: { $0.id == id }) {
-            properties[i] = PropertyFfi(id: id, name: name, propertyType: properties[i].propertyType)
+            properties[i].name = name
         }
+    }
+
+    func moveProperties(from places: IndexSet, to place: Int) {
+        var moved = properties
+        moved.move(fromOffsets: places, toOffset: place)
+        guard tryCatch(into: &errorMessage, {
+            try api.reorderProperties(bookId: bookId, propertyIds: moved.map(\.id))
+        }) != nil else { return }
+        properties = moved
+    }
+
+    /// Edits the options of a column. The rows are read again: they hold the
+    /// options by name.
+    func optionActions(for column: String) -> OptionActions {
+        func write(_ change: () throws -> Void) {
+            tryCatch(into: &errorMessage) { try change() }
+            load()
+        }
+        return OptionActions(
+            add: { [api, bookId] name, color in
+                write { try api.addPropertyOption(bookId: bookId, propertyId: column, name: name, color: color) }
+            },
+            update: { [api, bookId] option, name, color in
+                write {
+                    try api.updatePropertyOption(bookId: bookId, propertyId: column, option: option,
+                                                 newName: name, color: color)
+                }
+            },
+            delete: { [api, bookId] option in
+                write { try api.deletePropertyOption(bookId: bookId, propertyId: column, option: option) }
+            })
     }
 
     func deleteProperty(id: String) {
@@ -529,6 +581,16 @@ public final class BookViewModel {
         properties.removeAll { $0.id == id }
         for i in entries.indices { entries[i].values.removeValue(forKey: id) }
         if groupByPropertyId == id { groupByPropertyId = nil }
+    }
+
+    /// What a column holds, computed by Rust over the rows on disk. `nil`
+    /// when the read fails; the error goes to the alert.
+    func columnSummary(propertyId: String) -> ColumnSummaryFfi? {
+        var summary: ColumnSummaryFfi?
+        tryCatch(into: &errorMessage) {
+            summary = try api.columnSummary(bookId: bookId, propertyId: propertyId)
+        }
+        return summary
     }
 
     // ── Grouping ─────────────────────────────────────────────────────────────
@@ -838,6 +900,21 @@ public final class BookViewModel {
                 return true
             }
             return false
+        }
+    }
+
+    func setHidesPropertiesInLeaves(_ hidden: Bool) {
+        tryCatch(into: &errorMessage) {
+            try api.setPropertiesHiddenInLeaves(bookId: bookId, hidden: hidden)
+            hidesPropertiesInLeaves = hidden
+        }
+    }
+
+    func setProperty(id: String, inLeaf shown: ShownInLeafFfi) {
+        guard let index = properties.firstIndex(where: { $0.id == id }) else { return }
+        tryCatch(into: &errorMessage) {
+            try api.setPropertyInLeaf(bookId: bookId, propertyId: id, shown: shown)
+            properties[index].inLeaf = shown
         }
     }
 

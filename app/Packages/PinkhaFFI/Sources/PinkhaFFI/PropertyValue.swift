@@ -3,7 +3,7 @@ import SwiftUI
 
 // PropertyValue — the tagged enum cells store at runtime.
 
-public enum PropertyValueFfi: Codable, Equatable {
+public enum PropertyValueFfi: Codable, Equatable, Sendable {
     case title([InlineTextFfi])
     case text(String)
     case number(Double)

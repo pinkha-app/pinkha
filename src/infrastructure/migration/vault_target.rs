@@ -8,6 +8,7 @@
 //! instead of refusing a non-empty folder) and whether it was verified.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use uuid::Uuid;
@@ -141,6 +142,16 @@ pub fn destination_state(fs: &dyn VaultFileSystem) -> Result<DestinationState, P
     })
 }
 
+impl From<AssetWrite> for AssetOutcome {
+    fn from(write: AssetWrite) -> Self {
+        match write {
+            AssetWrite::Written => Self::Written,
+            AssetWrite::AlreadyThere => Self::AlreadyThere,
+            AssetWrite::Different => Self::Different,
+        }
+    }
+}
+
 impl VaultDestination for VaultTarget {
     fn state(&self) -> Result<DestinationState, PinkhaError> {
         destination_state(self.fs.as_ref())
@@ -226,11 +237,11 @@ impl VaultDestination for VaultTarget {
     }
 
     fn put_asset(&self, name: &str, bytes: &[u8]) -> Result<AssetOutcome, PinkhaError> {
-        Ok(match self.store()?.import_asset(name, bytes)? {
-            AssetWrite::Written => AssetOutcome::Written,
-            AssetWrite::AlreadyThere => AssetOutcome::AlreadyThere,
-            AssetWrite::Different => AssetOutcome::Different,
-        })
+        Ok(self.store()?.import_asset(name, bytes)?.into())
+    }
+
+    fn copy_asset(&self, name: &str, source: &Path) -> Result<AssetOutcome, PinkhaError> {
+        Ok(self.store()?.copy_asset(name, source)?.into())
     }
 
     fn read_back(&self) -> Result<Box<dyn VaultReadBack + '_>, PinkhaError> {

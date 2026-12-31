@@ -16,7 +16,7 @@ import PackageDescription
 // Sources/ tree. Currently in-place: LeafFeature.
 let package = Package(
     name: "PinkhaFeatures",
-    platforms: [.iOS("26.0"), .macOS("14.0")],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "LeafFeature",    targets: ["LeafFeature"]),
         .library(name: "BookFeature",    targets: ["BookFeature"]),
@@ -53,6 +53,7 @@ let package = Package(
                 .product(name: "PinkhaFFI",          package: "PinkhaFFI"),
                 .product(name: "PinkhaCore",         package: "PinkhaCore"),
                 .product(name: "PinkhaDesignSystem", package: "PinkhaDesignSystem"),
+                .product(name: "PinkhaRichText",     package: "PinkhaRichText"),
                 .product(name: "PinkhaComposer",     package: "PinkhaComposer")
             ],
             path: "Sources/BookFeature"

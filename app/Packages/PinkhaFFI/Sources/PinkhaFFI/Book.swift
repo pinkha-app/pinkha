@@ -36,10 +36,14 @@ public struct BookFfi: Codable {
     /// The book reopens on it; `nil` or a vanished id means the default view.
     public var activeViewId: String?
 
+    /// The leaves of the book show none of its columns.
+    public var hidesPropertiesInLeaves: Bool
+
     enum CodingKeys: String, CodingKey {
         case id, title, cover, icon, description, locked, properties, entries, views
         case publishedAtSource = "published_at_source"
         case activeViewId = "active_view_id"
+        case hidesPropertiesInLeaves = "hides_properties_in_leaves"
     }
 
     public init(from decoder: Decoder) throws {
@@ -55,6 +59,7 @@ public struct BookFfi: Codable {
         views       = try c.decodeIfPresent([ViewFfi].self, forKey: .views)
         publishedAtSource = try c.decodeIfPresent(String.self, forKey: .publishedAtSource)
         activeViewId = try c.decodeIfPresent(String.self, forKey: .activeViewId)
+        hidesPropertiesInLeaves = try c.decodeIfPresent(Bool.self, forKey: .hidesPropertiesInLeaves) ?? false
     }
 
     public init(
@@ -68,8 +73,10 @@ public struct BookFfi: Codable {
         entries: [EntryFfi],
         views: [ViewFfi]? = nil,
         publishedAtSource: String? = nil,
-        activeViewId: String? = nil
+        activeViewId: String? = nil,
+        hidesPropertiesInLeaves: Bool = false
     ) {
+        self.hidesPropertiesInLeaves = hidesPropertiesInLeaves
         self.activeViewId = activeViewId
         self.id          = id
         self.title       = title

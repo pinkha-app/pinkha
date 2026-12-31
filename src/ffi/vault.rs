@@ -7,6 +7,7 @@ use crate::application::book_repository::BookRepository;
 use crate::application::repository::LeafRepository;
 use crate::application::shelf_repository::ShelfRepository;
 use crate::domain::leaf::Leaf;
+use crate::infrastructure::vault::store::paths::composed;
 
 use super::types::LibraryCensusFfi;
 use super::validation::{parse_json, parse_uuid, validate_string};
@@ -34,6 +35,8 @@ impl PinkhaApi {
                 validate_string(path, "path")?;
             }
         }
+        // The host's paths, spelt as the index holds them.
+        let paths = paths.map(|p| p.iter().map(|p| composed(p)).collect::<Vec<_>>());
         Ok(ids(store.refresh(paths.as_deref())?))
     }
 

@@ -174,11 +174,11 @@ struct StillPageContent: Sendable {
     let cover: String?
     let icon: String?
     let isLocked: Bool
-    let accent: String?
     let direction: String?
     let theme: String?
     let settings: LeafReaderSettings
     let blocks: [EditableBlock]
+    let properties: LeafProperties?
     let place: ResolvedPlaceFfi?
 
     /// The rows of the callouts that open closed.
@@ -212,7 +212,7 @@ struct StillPageContent: Sendable {
             theme: theme, isDark: theme.effectiveColorScheme(darkVariant: dark).map { $0 == .dark } ?? dark,
             paper: theme.effectiveBackgroundColor(darkVariant: dark) ?? Color.pinkhaSurface(dark: dark),
             ink: theme.effectiveForegroundColor(darkVariant: dark),
-            accent: accent.map { Color(uiColor: uiColorFromName($0)) } ?? settings.accentColor)
+            accent: settings.accentColor)
     }
 }
 
@@ -239,9 +239,10 @@ struct StillPage: View {
             return StillPageContent(
                 id: leaf.id,
                 title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
-                isLocked: leaf.locked ?? false, accent: leaf.accentColor, direction: leaf.textDirection,
+                isLocked: leaf.locked ?? false, direction: leaf.textDirection,
                 theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
-                blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0), place: page.place)
+                blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0),
+                properties: try? LeafProperties.read(leafId: leaf.id, api: api), place: page.place)
         }.value
     }
 
@@ -261,6 +262,11 @@ struct StillPage: View {
                 .disabled(true)
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
+
+            if let properties = page.properties, !properties.showsNothing {
+                LeafPropertyRows(properties: properties, ink: look.ink, onOpen: {}, onOpenPublishDate: {})
+                    .modifier(LeafPropertyRowsChrome())
+            }
 
             ForEach(Array(page.blocks.enumerated()), id: \.element.id) { index, block in
                 if !hidden.contains(block.id) {
@@ -299,9 +305,7 @@ struct StillPage: View {
         callbacks.accentColor = look.accent
         callbacks.themeForegroundColor = look.ink
         callbacks.effectiveTextDirection = block.textDirection ?? page.direction
-        callbacks.resolveChildLeaf = { [api] child in
-            (try? api.getLeafMeta(id: child)).map { (title: $0.titlePlain, icon: $0.icon) }
-        }
+        callbacks.resolveLinkedLeaf = { [api, leaf = page.id] in LinkedLeaf(id: $0, shownIn: leaf, api: api) }
         return callbacks
     }
 }

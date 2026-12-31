@@ -59,6 +59,55 @@ public struct ShelfView: View {
     private var subShelfSortKey: LibraryView.ShelfSortKey {
         LibraryView.ShelfSortKey(rawValue: subShelfSortKeyRaw) ?? .manual
     }
+    /// How this shelf's leaves are sorted and grouped: the Library's « All »
+    /// menu, kept per shelf. A shelf nobody has sorted yet follows the
+    /// Library's choice.
+    @State private var leafSortKey: LibraryView.SortKey = .updatedAt
+    @State private var leafSortAscending = false
+    @State private var leafGroupBy: LibraryView.GroupBy = .none
+    private var leafSortDefaultsKey: String { "shelf.leaves.sortKey.\(shelf.id)" }
+    private var leafSortAscDefaultsKey: String { "shelf.leaves.sortAsc.\(shelf.id)" }
+    private var leafGroupByDefaultsKey: String { "shelf.leaves.groupBy.\(shelf.id)" }
+    private func loadLeafSort() {
+        let defaults = UserDefaults.standard
+        let library = (key: defaults.string(forKey: "leaves.sortKey"),
+                       ascending: defaults.bool(forKey: "leaves.sortAsc"),
+                       groupBy: defaults.string(forKey: "leaves.groupBy"))
+        leafSortKey = (defaults.string(forKey: leafSortDefaultsKey) ?? library.key)
+            .flatMap(LibraryView.SortKey.init(rawValue:)) ?? .updatedAt
+        leafSortAscending = defaults.object(forKey: leafSortAscDefaultsKey) == nil
+            ? library.ascending
+            : defaults.bool(forKey: leafSortAscDefaultsKey)
+        leafGroupBy = (defaults.string(forKey: leafGroupByDefaultsKey) ?? library.groupBy)
+            .flatMap(LibraryView.GroupBy.init(rawValue:)) ?? .none
+    }
+    private var leafSortBindings: (key: Binding<LibraryView.SortKey>,
+                                   ascending: Binding<Bool>,
+                                   groupBy: Binding<LibraryView.GroupBy>) {
+        let defaults = UserDefaults.standard
+        return (
+            Binding(get: { leafSortKey }, set: {
+                leafSortKey = $0
+                defaults.set($0.rawValue, forKey: leafSortDefaultsKey)
+            }),
+            Binding(get: { leafSortAscending }, set: {
+                leafSortAscending = $0
+                defaults.set($0, forKey: leafSortAscDefaultsKey)
+            }),
+            Binding(get: { leafGroupBy }, set: {
+                leafGroupBy = $0
+                defaults.set($0.rawValue, forKey: leafGroupByDefaultsKey)
+            })
+        )
+    }
+    private func leafGroups(_ docs: [LeafMetaFfi]) -> [LibraryView.ItemGroup] {
+        let sorted = LibraryOrdering.sorted(docs.map(WorkspaceItem.leaf), by: leafSortKey,
+                                            ascending: leafSortAscending, api: store.api,
+                                            recentlyViewed: tabManager.recentlyViewed)
+        return LibraryOrdering.grouped(sorted, by: leafGroupBy, ascending: leafSortAscending,
+                                       recentlyViewed: tabManager.recentlyViewed)
+    }
+
     private func loadSubShelfSortKey() {
         if let saved = UserDefaults.standard.string(forKey: subShelfSortDefaultsKey) {
             subShelfSortKeyRaw = saved
@@ -126,7 +175,7 @@ public struct ShelfView: View {
                     showingNewSubShelf = true
                 } label: {
                     Label("New sub-shelf", systemImage: "books.vertical.fill")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color(uiColor: .label))
                 }
             } header: {
                 ShelvesSectionHeader(
@@ -139,50 +188,37 @@ public struct ShelfView: View {
             }
 
             // ── Leaves ─────────────────────────────────────────────────
-            Section {
-                if docs.isEmpty {
+            if docs.isEmpty {
+                Section {
                     Text("No leaves in this shelf yet.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 24)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                } else if store.api != nil {
-                    ForEach(docs, id: \.id) { doc in
-                        NavigationLink(value: LibraryRoute.leaf(doc.id)) {
-                            LibraryRow(item: .leaf(doc), store: store)
+                } header: {
+                    SectionHeader(title: "Leaves")
+                }
+            } else if store.api != nil {
+                ForEach(leafGroups(docs)) { group in
+                    Section {
+                        ForEach(group.items) { item in
+                            if case .leaf(let doc) = item { leafRow(doc) }
                         }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                store.delete(id: doc.id)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            .tint(.red)
-                        }
-                        .leafContextMenu(
-                            doc: doc,
-                            store: store,
-                            onRename: {
-                                shelfLeafRenameDraft = doc.titlePlain
-                                shelfLeafRenaming = doc
-                            },
-                            onAttachToBook: {
-                                shelfLeafAttachId = doc.id
-                            }
-                        )
+                    } header: {
+                        SectionHeader(title: group.title.map { LocalizedStringKey($0) } ?? "Leaves")
                     }
                 }
-            } header: {
-                SectionHeader(title: "Leaves")
             }
         }
         .listStyle(.insetGrouped)
+        .macReadablePage(startsAtLeading: true)
         // The selection circles, readable: same as on the home. Out of
         // selection the shelf stays neutral.
         .tint(selection.isActive ? settings.accentColor : .primary)
         .environment(\.editMode, $selection.editMode)
         .macCreationToolbar()
+        .floatingAction(isShown: !selection.isActive) { CreationMenu() }
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.large)
         // « Done » takes the place of the way back, as on the home.
@@ -198,7 +234,10 @@ public struct ShelfView: View {
                 }
             } else {
                 if !docs.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) { SelectionModeButton(selection: $selection) }
+                    ToolbarItem(placement: .topBarTrailing) { leafSortMenu }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SelectionModeButton(selection: $selection, showsIconOnly: true)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) { shelfMenu }
             }
@@ -206,6 +245,12 @@ public struct ShelfView: View {
         .onAppear {
             composer.currentContext = .shelf(id: shelf.id)
             loadSubShelfSortKey()
+            loadLeafSort()
+        }
+        // Another device's sort choices were written meanwhile.
+        .onChange(of: store.mirroredPreferencesGeneration) {
+            loadSubShelfSortKey()
+            loadLeafSort()
         }
         .onDisappear {
             // Same guard as LeafView.onDisappear : SwiftUI may
@@ -270,6 +315,46 @@ public struct ShelfView: View {
                 showingEmojiPicker = false
             }
         }
+    }
+
+    private func leafRow(_ doc: LeafMetaFfi) -> some View {
+        NavigationLink(value: LibraryRoute.leaf(doc.id)) {
+            LibraryRow(item: .leaf(doc),
+                       displayDateIso: LibraryOrdering.displayDate(of: .leaf(doc), sortedBy: leafSortKey),
+                       store: store)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                store.delete(id: doc.id)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            .tint(.red)
+        }
+        .leafContextMenu(
+            doc: doc,
+            store: store,
+            onRename: {
+                shelfLeafRenameDraft = doc.titlePlain
+                shelfLeafRenaming = doc
+            },
+            onAttachToBook: {
+                shelfLeafAttachId = doc.id
+            }
+        )
+    }
+
+    /// The Library's sort menu, for this shelf's leaves.
+    private var leafSortMenu: some View {
+        let bindings = leafSortBindings
+        return Menu {
+            LibrarySortMenuSections(sortKey: bindings.key, ascending: bindings.ascending,
+                                    groupBy: bindings.groupBy, accent: settings.accentColor)
+        } label: {
+            LibrarySortMenuLabel(groupBy: leafGroupBy)
+        }
+        .tint(.primary)
+        .accessibilityLabel("Sort and group")
     }
 
     /// The selection goes first: a list refuses an update whose selection still
@@ -399,7 +484,7 @@ public struct ShelfRow: View {
             if let icon = shelf.icon, !icon.isEmpty {
                 IconView(icon: icon, textStyle: .title3).frame(width: 28)
             } else {
-                Image(systemName: "books.vertical").foregroundStyle(.tint).frame(width: 28)
+                Image(systemName: "books.vertical").foregroundStyle(Color(uiColor: .label)).frame(width: 28)
             }
             Text(shelf.name)
         }
@@ -541,7 +626,7 @@ public struct ShelvesSectionView: View {
                 // Value-based push so the shelf lands in the parent
                 // `LibraryView`'s `path` — mandatory for the
                 // swipe-back fix.
-                NavigationLink(value: LibraryRoute.shelf(shelf.id)) {
+                RouteLink(route: .shelf(shelf.id)) {
                     ShelfRow(store: store, shelf: shelf) { target in
                         onDeleteRequest(target)
                     }
@@ -566,11 +651,12 @@ public struct ShelvesSectionView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "books.vertical.fill")
                         .font(.pinkha(.title3))
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color(uiColor: .label))
                         .frame(width: 28)
-                    Text("New Shelf").foregroundStyle(.tint)
+                    Text("New Shelf").foregroundStyle(Color(uiColor: .label))
                 }
             }
+            .pinkhaHoverRow()
         } header: {
             ShelvesSectionHeader(
                 title: "Shelves",
@@ -622,7 +708,7 @@ struct ShelvesSectionHeader: View {
             Menu {
                 Section("Sort by") {
                     ForEach(LibraryView.ShelfSortKey.allCases) { key in
-                        Button { onPick(key) } label: {
+                        MenuChoice(isSelected: sortKey == key) { onPick(key) } label: {
                             ShelfSortRow(label: key.label,
                                          systemImage: key.systemImage,
                                          isSelected: sortKey == key)
@@ -634,13 +720,13 @@ struct ShelvesSectionHeader: View {
                 // hand-dragged arrangement IS the order.
                 if sortKey != .manual {
                     Section("Order") {
-                        Button { onPickOrder(true) } label: {
+                        MenuChoice(isSelected: sortAsc) { onPickOrder(true) } label: {
                             ShelfSortRow(label: "Ascending",
                                          systemImage: "arrow.up",
                                          isSelected: sortAsc)
                         }
                         .tint(.primary)
-                        Button { onPickOrder(false) } label: {
+                        MenuChoice(isSelected: !sortAsc) { onPickOrder(false) } label: {
                             ShelfSortRow(label: "Descending",
                                          systemImage: "arrow.down",
                                          isSelected: !sortAsc)
@@ -655,6 +741,7 @@ struct ShelvesSectionHeader: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
+            .pinkhaHoverControl(cornerRadius: 14, outset: 5)
         }
     }
 }
@@ -672,7 +759,7 @@ private struct ShelfSortRow: View {
         Label {
             Text(label)
         } icon: {
-            if isSelected {
+            if isSelected && !Platform.isMac {
                 Image(uiImage: tintedSymbol("checkmark",
                                             color: UIColor(settings.accentColor)))
             } else {

@@ -12,19 +12,32 @@ pub struct PictureFolders {
     pub images: PathBuf,
 }
 
-impl AssetSource for PictureFolders {
-    fn read_asset(&self, kind: AssetKind, name: &str) -> Result<Option<Vec<u8>>, PinkhaError> {
+impl PictureFolders {
+    fn place(&self, kind: AssetKind, name: &str) -> Option<PathBuf> {
         if name.is_empty() || name.contains('/') || name.contains('\\') || name.starts_with('.') {
-            return Ok(None);
+            return None;
         }
         let folder = match kind {
             AssetKind::Cover => &self.covers,
             AssetKind::Image => &self.images,
         };
-        match std::fs::read(folder.join(name)) {
+        Some(folder.join(name))
+    }
+}
+
+impl AssetSource for PictureFolders {
+    fn read_asset(&self, kind: AssetKind, name: &str) -> Result<Option<Vec<u8>>, PinkhaError> {
+        let Some(place) = self.place(kind, name) else {
+            return Ok(None);
+        };
+        match std::fs::read(place) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
         }
+    }
+
+    fn asset_file(&self, kind: AssetKind, name: &str) -> Option<PathBuf> {
+        self.place(kind, name).filter(|place| place.is_file())
     }
 }

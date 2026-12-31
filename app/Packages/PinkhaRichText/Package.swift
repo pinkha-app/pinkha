@@ -9,7 +9,7 @@ import PackageDescription
 // other feature that needs an inline editor.
 let package = Package(
     name: "PinkhaRichText",
-    platforms: [.iOS("26.0"), .macOS("14.0")],
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "PinkhaRichText", targets: ["PinkhaRichText"])
     ],

@@ -23,7 +23,7 @@ public struct BookDateGroupingSheet: View {
     /// the active view's persisted config.
     @State private var source: DateGroupingSourceFfi? = nil
     @State private var granularity: DateGranularityFfi = .yearMonth
-    @State private var ascending: Bool = false
+    @State private var ascending = true
 
     public init(vm: BookViewModel) { self.vm = vm }
 
@@ -63,23 +63,17 @@ public struct BookDateGroupingSheet: View {
                             get: { !ascending },
                             set: { ascending = !$0 }
                         ))
-                        // Toggle takes its `on`-state colour from the
-                        // ambient tint. The sheet-wide .tint(.primary)
-                        // would render the track white on a near-white
-                        // grouped background — invisible. Override
-                        // explicitly with the user's accent so the
-                        // toggled state pops the same way it does in
-                        // Settings.
-                        .tint(settings.accentColor)
+                        .accentSwitch()
                     }
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Group by date")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }.tint(.primary)
+                    Button("Done") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 if source != nil {
                     ToolbarItem(placement: .destructiveAction) {
@@ -224,7 +218,7 @@ public struct BookDateGroupingSheet: View {
         } else {
             source = nil
             granularity = .yearMonth
-            ascending = false
+            ascending = true
         }
     }
 

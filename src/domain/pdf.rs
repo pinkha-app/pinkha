@@ -1,61 +1,17 @@
-//! The name of a PDF file. A picture is named by a UUID alone; a PDF is known
-//! by its name, so its file keeps it: `Report 2024-1f3a9c02.pdf`.
+//! The name of a PDF file.
 
-use uuid::Uuid;
+use super::named_file;
 
-const EXTENSION: &str = ".pdf";
-const MARK_LENGTH: usize = 8;
-const LONGEST_NAME: usize = 80;
+const EXTENSION: &str = "pdf";
 
 /// The name to show: no folder, no extension, no mark of ours.
 pub fn title(file: &str) -> &str {
-    let name = file.rsplit('/').next().unwrap_or(file);
-    let stem = match name.len().checked_sub(EXTENSION.len()) {
-        Some(at) if name.is_char_boundary(at) && name[at..].eq_ignore_ascii_case(EXTENSION) => {
-            &name[..at]
-        }
-        _ => name,
-    };
-    match stem.rsplit_once('-') {
-        Some((words, mark))
-            if !words.is_empty()
-                && mark.len() == MARK_LENGTH
-                && mark.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
-        {
-            words
-        }
-        _ => stem,
-    }
+    named_file::title(file, &[EXTENSION])
 }
 
-/// A name no other file has, from the one the PDF came with, and that both a
-/// file system and a wikilink can hold.
+/// A name no other file has, from the one the PDF came with.
 pub fn fresh_name(original: &str) -> String {
-    let words: String = title(original)
-        .chars()
-        .map(|c| match c {
-            '/' | '\\' | ':' | '#' | '^' | '[' | ']' | '|' | '%' | '*' | '?' | '"' | '<' | '>' => {
-                ' '
-            }
-            c if c.is_control() => ' ',
-            c => c,
-        })
-        .collect();
-    let mut name = String::new();
-    for word in words.split_whitespace() {
-        let word: String = word.chars().take(LONGEST_NAME).collect();
-        if name.chars().count() + word.chars().count() >= LONGEST_NAME && !name.is_empty() {
-            break;
-        }
-        if !name.is_empty() {
-            name.push(' ');
-        }
-        name.push_str(&word);
-    }
-    let name = name.trim_start_matches('.').trim_start();
-    let name = if name.is_empty() { "Document" } else { name };
-    let mark = Uuid::new_v4().simple().to_string();
-    format!("{name}-{}{EXTENSION}", &mark[..MARK_LENGTH])
+    named_file::fresh(title(original), EXTENSION, "Document")
 }
 
 #[cfg(test)]

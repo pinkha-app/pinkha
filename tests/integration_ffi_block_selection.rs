@@ -329,6 +329,48 @@ fn copies_can_be_edited_at_once() {
 }
 
 #[test]
+fn copied_blocks_are_pasted_into_another_leaf_as_they_were() {
+    for library in libraries() {
+        let source = seed(&library);
+        let before = read(&library, &source);
+        let every_block: Vec<String> = all(&before).into_iter().map(|(_, id)| id).collect();
+        let copied = library
+            .api
+            .copy_blocks(source.clone(), every_block)
+            .expect("copy");
+        assert_eq!(read(&library, &source), before, "{}", library.name);
+        assert_eq!(copied.file, None);
+        assert!(copied.text.contains("- Fruit"), "{}", copied.text);
+
+        let target = library.api.create_leaf("Other".into()).expect("leaf");
+        let line = library
+            .api
+            .add_block(target.clone(), json!({ "Text": [] }).to_string())
+            .expect("line");
+        let outcome = library
+            .api
+            .paste_copied_blocks(target.clone(), line, copied.blocks_json)
+            .expect("paste");
+        let pasted = read(&library, &target);
+        assert_eq!(pasted, blocks_of(&outcome), "{}", library.name);
+        assert_eq!(outline(&pasted), outline(&before));
+        let old = all(&before);
+        assert!(
+            all(&pasted)
+                .iter()
+                .all(|(_, id)| old.iter().all(|(_, other)| other != id)),
+            "{}: a pasted block has an id of its own",
+            library.name
+        );
+        library
+            .api
+            .restore_blocks(target.clone(), outcome.previous_blocks_json)
+            .expect("undo");
+        assert_eq!(all(&read(&library, &target)).len(), 1);
+    }
+}
+
+#[test]
 fn bad_input_is_refused() {
     for library in libraries() {
         let leaf = seed(&library);

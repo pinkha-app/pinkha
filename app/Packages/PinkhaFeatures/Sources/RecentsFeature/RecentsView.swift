@@ -8,8 +8,8 @@ import SwiftUI
 /// The leaves kept open, as cards, in groups that lie side by side.
 ///
 /// Rust says what the cards are (`RecentsModel`); this is where they are
-/// looked at, moved, put away and opened. A leaf opens here, in this tab's own
-/// stack, at the line it was left on.
+/// looked at, moved, put away and opened. A leaf opens in the Library, at the
+/// line it was left on.
 ///
 /// ## Two kinds of frames
 ///
@@ -45,13 +45,11 @@ public struct RecentsView: View {
     @FocusState private var isTitleFocused: Bool
 
     @State var isShowingGroups = false
-    @State var isShowingSettings = false
     /// `nil` outside of selection; it spans the groups.
     @State var selection: Set<String>?
 
     // Opening
-    @State var opening: Opening?
-    @State var path: [OpenedCard] = []
+    @State var stage = CardOpeningStage()
 
     // The held card
     @State var dragging: String?
@@ -85,23 +83,16 @@ public struct RecentsView: View {
         case duplicating(String)
     }
 
-    struct OpenedCard: Hashable { let card: String; let leaf: String }
-
     static let minimumCardWidth: CGFloat = 150
 
     public init() {}
 
     public var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             content
                 .background(Color.pinkhaGround.ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationTitle("Recents")
-                .navigationDestination(for: OpenedCard.self) { opened in
-                    if let api = store.api {
-                        OpenedLeaf(leafId: opened.leaf, api: api).onAppear(perform: uncover)
-                    }
-                }
+                .navigationTitle("Desk")
                 .alert("New group", isPresented: $isNamingGroup) {
                     TextField("Group name", text: $newGroupName)
                     Button("Create", action: createGroup)
@@ -118,12 +109,11 @@ public struct RecentsView: View {
                         },
                         openSettings: {
                             isShowingGroups = false
-                            isShowingSettings = true
+                            composer.showingSettings = true
                         })
                     // A sheet does not reliably inherit them (cf. BackupView).
                     .environment(recents).environment(settings)
                 }
-                .sheet(isPresented: $isShowingSettings) { SettingsView().environment(store).environment(settings) }
                 .errorAlert(message: Bindable(recents).errorMessage)
                 .sensoryFeedback(.success, trigger: copies) { _, _ in settings.hapticsEnabled }
         }
@@ -188,7 +178,6 @@ public struct RecentsView: View {
         }
         .safeAreaInset(edge: .bottom) { bottomBar.dynamicTypeSize(...Self.largestTextInBars) }
         .ignoresSafeArea(.keyboard, edges: isSearching ? [] : .bottom)
-        .overlay { OpeningSurface(opening: opening) }
         .overlay {
             DropCatcher(
                 isActive: dragging != nil,
@@ -230,6 +219,10 @@ public struct RecentsView: View {
             if !query.isEmpty { found = recents.matches(query) }
             photograph()
         }
+        .onChange(of: latest) { before, now in
+            guard before.group == now.group, now.openedAt > before.openedAt else { return }
+            pageScrolls[now.group]?.scrollTo(edge: .top)
+        }
         .onChange(of: look) { photograph() }
         .onChange(of: query) { _, query in
             withAnimation(reduceMotion ? nil : PinkhaMotion.default) { found = recents.matches(query) }
@@ -268,12 +261,25 @@ public struct RecentsView: View {
     /// Brings the pictures of the cards in sight up to date, a few pages at a
     /// time, while nothing moves.
     func photograph(after delay: Duration = .milliseconds(150)) {
-        guard let window = reach.window, let photographer, path.isEmpty else { return }
+        guard let window = reach.window, let photographer, composer.selectedTab == .recents else { return }
         let current = recents.current.cards
         let inSight = current.filter { reach.visible.contains($0.id) }
         photographer.photograph(
             inSight.isEmpty ? Array(current.prefix(12)) : inSight, in: window,
             studio: .init(settings: settings, ambient: ambient, store: store, textSize: textSize), after: delay)
+    }
+
+    private struct Latest: Equatable {
+        let group: String
+        let openedAt: String
+    }
+
+    /// The first card and when it was opened. A later one means that a leaf
+    /// was opened and went first: the reader, coming back, finds it without
+    /// scrolling. Closing the first card is not that: the next one is older.
+    private var latest: Latest {
+        let first = recents.current.cards.first { !$0.isPinned }
+        return Latest(group: recents.current.id, openedAt: first?.openedAt ?? "")
     }
 
     // MARK: - One group
@@ -302,7 +308,7 @@ public struct RecentsView: View {
                 .padding(.bottom, spacing.m)
 
                 if group.cards.isEmpty {
-                    hint("Leaves you open are kept here, next to the one you are reading.")
+                    hint("The leaves you open are laid here, next to the one you are reading.")
                 } else if found != nil && cards.isEmpty && pinned.isEmpty {
                     hint("No card has this in its title.")
                 }
@@ -507,7 +513,7 @@ enum CardsSpace { static let name = "recents-cards" }
 
 extension RecentGroupFfi {
     /// The main group carries the name of the tab, in the reader's language.
-    var title: String { isMain ? String(localized: "Recents") : name }
+    var title: String { isMain ? String(localized: "Desk") : name }
 }
 
 /// What the finger and the screen's own work need of the cards, and nothing

@@ -137,6 +137,8 @@ fichier**. Ouvrir un vault Obsidian de 3 000 notes ne réécrit rien.
 │   └── 3202ea4c-….png
 ├── .trash/                        le COMPOST, partagé avec la corbeille d'Obsidian (§ 2.5)
 │   └── Recettes/Ancienne recette.md
+├── _sync/                         le MIROIR entre appareils (§ 2.8)
+│   └── <appareil>.json
 ├── .pinkha/                       caches de Pinkha, reconstructibles
 │   └── passages/…json
 └── .obsidian/                     à Obsidian — jamais lu, jamais écrit
@@ -257,12 +259,35 @@ sauf la lecture hors ligne d'un verset jusqu'au prochain réseau.
 | `.obsidian/` | jamais lu, jamais écrit, jamais indexé |
 | `.trash/` | **le Compost**, partagé avec Obsidian : lu (quelle que soit sa disposition), jamais vivant, jamais dans la recherche |
 | `.pinkha/` | non indexé |
+| `_sync/` (à la racine) | non indexé : ce n'est pas une étagère (§ 2.8) |
 | tout autre chemin commençant par `.` | ignoré |
 | une note sans `id` | identifiant **provisoire** (§ 5.2) ; l'`id` s'écrit à la **première écriture** de Pinkha dans ce fichier, jamais à la lecture |
 | syntaxe inconnue | bloc brut, réécrit à l'identique (§ 6.8) |
 | clés de frontmatter inconnues | gardées telles quelles, dans leur ordre |
 | `.canvas`, `.pdf`, autres fichiers | ignorés (pas des feuilles), jamais déplacés |
 | un `.base` sans clé `pinkha:` | une base d'Obsidian : ignorée, jamais réécrite |
+
+### 2.8 `_sync/` — le miroir entre appareils
+
+> Décision de Gloire du 2026-12-31 : l'app du Mac est **un miroir de l'app
+> iOS**. Desk, position de lecture, tris, réglages, couleur d'accent, bande
+> Recent suivent d'un appareil à l'autre.
+
+- **Un fichier par appareil**, `<uuid de l'appareil>.json`, écrit par lui
+  seul : iCloud n'a jamais deux versions d'un même fichier à départager.
+  Écrit seulement quand son contenu change.
+- Des **valeurs nommées** (`desk`, `place:<carte>:<feuille>`,
+  `preference:<clé UserDefaults>`), chacune datée. Par nom, **le dernier
+  changement gagne** (`domain/mirror.rs`).
+- **L'iPhone est la référence.** À la première rencontre, le Mac prend tout
+  ce qu'il a, oublie ce que l'iPhone n'a jamais réglé (retour à la valeur par
+  défaut), et garde son ancien Desk dans `<uuid>.set-aside.json`. L'iPhone
+  n'accepte rien d'un appareil qui ne l'a pas encore lu.
+- Ce qui voyage : les clés `pinkha.settings.`, `leaves.`, `pinned.`,
+  `shelves.`, `books.`, les emojis récents, le papier des PDF, la bande
+  Recent. Ce qui reste : l'emplacement de la bibliothèque et `pinkha.mac.*`
+  (largeur de la liste).
+- Visible, et non caché : iCloud ne signale rien des fichiers cachés.
 
 ---
 
@@ -537,6 +562,7 @@ son `id`.
 | `Embed { url }` | **O5** | |
 | `Image { file, caption, width }` | **O6** | |
 | `Pdf { file, page, height }` | `![[_assets/nom.pdf#page=3&height=400]]` | § 25.9 |
+| `Video { file, width }` | `![[_assets/nom.mp4]]`, `![[_assets/nom.mp4\|480]]` | § 25.9 |
 | `Verse { reference, passage }` | **O4** | |
 | `Comment { text }` | `%%` … `%%`, chacun sur sa ligne | § 25.6 |
 | *(inconnu)* | bloc brut | § 6.8 |
@@ -864,11 +890,13 @@ pinkha:
   notion_id: "…"
   order: 2                        # manual_order : l'ordre Manuel de l'onglet Livres (§ 22)
   next_book: d741d561-…           # next_book_id : le livre suivant, par id (§ 23)
+  hides_properties_in_leaves: true  # seulement si vrai : les feuilles du livre ne montrent aucune propriété (#673)
   schema:                         # Book.properties, dans l'ordre des colonnes
     - id: 9cf40adb-…
       name: Statut
       type: selection             # title | text | number | selection | selection_multiple
       options: [À lire, En cours, Lu]   #   | date | checkbox | url | relation | rollup
+      in_leaf: always             # always | never ; absent = quand la case est remplie (#673)
     - id: b16c2704-…
       name: Auteur
       type: relation
@@ -2743,7 +2771,13 @@ défaut.
 - Un nom qu'aucun wikilien ne peut tenir (`|`, `[`, `#`…) passe par le marqueur
   `<!-- pinkha:pdf file="…" -->`.
 
+**Une vidéo** (#649) est `Video { file, width }` : un fichier `.mp4`, `.mov` ou
+`.m4v`, nommé comme un PDF, et large comme une image (`|240`, `|480`, `|n`).
+Un nom qu'aucun wikilien ne peut tenir passe par `<!-- pinkha:video … -->`.
+Une version de Pinkha qui ne connaît pas ce bloc garde sa ligne telle quelle.
+
 **Hors du vault.** Une page publiée ouvre ses propres liens à leur endroit ;
 l'intégration d'un passage y est un lien vers la page de sa feuille, si elle est
-publiée, et rien sinon ; un PDF y est son nom. Un fichier `.pinkha` emporte les
-PDF ; le texte partagé les nomme.
+publiée, et rien sinon ; un PDF ou une vidéo y est son nom. Un fichier `.pinkha`
+emporte les PDF, et les vidéos tant qu'il reste sous 256 Mo ; le texte partagé
+les nomme.

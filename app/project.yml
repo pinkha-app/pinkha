@@ -28,6 +28,8 @@ packages:
     from: "8.49.0"
   PinkhaFFI:
     path: Packages/PinkhaFFI
+  PinkhaClayPot:
+    path: Packages/PinkhaClayPot
   PinkhaCore:
     path: Packages/PinkhaCore
   PinkhaDesignSystem:
@@ -114,6 +116,9 @@ targets:
         buildPhase: resources
       - path: Resources/Diagrams/diagram.js
         buildPhase: resources
+      # Les mises à jour, lues aussi par le site et par la livraison.
+      - path: updates.json
+        buildPhase: resources
       # Ce que demandent les licences des bibliothèques de l'app.
       - path: Resources/Licenses/Mermaid.txt
         buildPhase: resources
@@ -147,6 +152,8 @@ targets:
     dependencies:
       - package: PinkhaFFI
         product: PinkhaFFI
+      - package: PinkhaClayPot
+        product: PinkhaClayPot
       - package: PinkhaCore
         product: PinkhaCore
       - package: PinkhaDesignSystem

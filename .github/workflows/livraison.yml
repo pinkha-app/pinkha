@@ -192,6 +192,18 @@ jobs:
             fi
           fi
 
+      # Sans entrée neuve, les testeurs reliraient les notes d'avant et l'écran
+      # « Nouveautés » ne s'ouvrirait pas. Refusé ici, avant de compiler.
+      - name: L'envoi aux testeurs a ses nouveautés
+        if: github.ref == 'refs/heads/beta-test' && github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch --quiet --depth 1 origin "$BEFORE"
+          git show "$BEFORE:app/updates.json" > "$RUNNER_TEMP/updates-before.json" 2>/dev/null \
+            || echo '[]' > "$RUNNER_TEMP/updates-before.json"
+          python3 .github/scripts/updates.py --newer-than "$RUNNER_TEMP/updates-before.json"
+
       - name: Le numéro, le canal et le groupe
         id: numeros
         run: |
@@ -470,10 +482,12 @@ jobs:
           POMMIER_APP: com.gloiiire.pinkha
           BUILD: ${{ needs.livrer.outputs.build }}
           GROUPE: ${{ needs.livrer.outputs.groupe }}
-          # Ce que les testeurs lisent avant d'installer : pommier n'en garde
-          # que le premier paragraphe — le reste s'adresse aux relecteurs.
-          NOTES: ${{ github.event.head_commit.message }}
-        run: pommier beta "$BUILD" --group "$GROUPE" --notes "$NOTES"
+        # Ce que les testeurs lisent : la dernière entrée de `app/updates.json`.
+        # Le message du commit de fusion servait avant : pommier s'arrête à la
+        # première ligne vide, les testeurs n'ont donc jamais lu que son titre.
+        run: |
+          NOTES="$(python3 .github/scripts/updates.py)"
+          pommier beta "$BUILD" --group "$GROUPE" --notes "$NOTES"
 
   # ── La revue de l'App Store ───────────────────────────────────────────────
   #

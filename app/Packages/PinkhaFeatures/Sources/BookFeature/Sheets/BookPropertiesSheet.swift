@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
 
 /// Sheet to manage properties (columns) : add, rename, delete, choose
 /// which one drives the active view's group-by. Mirror of the Notion
@@ -24,11 +25,15 @@ public struct BookPropertiesSheet: View {
                             vm.deleteProperty(id: prop.id)
                         }
                     }
+                    .onMove { vm.moveProperties(from: $0, to: $1) }
+                    .moveDisabled(vm.locked)
                 } header: {
                     Text("Columns")
                 } footer: {
-                    Text("Tap a row to rename. Title can't be deleted.")
+                    Text("Tap a column to rename it. Hold and drag it to change the order, in the book and in its leaves. The Title can’t be deleted.")
                 }
+
+                LeafDisplaySection(vm: vm)
 
                 if !dateProperties.isEmpty {
                     Section {
@@ -60,6 +65,7 @@ public struct BookPropertiesSheet: View {
 
                 BookChainSection(vm: vm)
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .onAppear(perform: vm.loadBookLinks)
             .navigationTitle("Properties")
@@ -67,12 +73,13 @@ public struct BookPropertiesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }.tint(.primary)
+                    Button("Done") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { showAddColumn = true } label: {
                         Image(systemName: "plus")
                     }
+                    .tint(.primary)
                 }
             }
             .sheet(isPresented: $showAddColumn) {
@@ -118,6 +125,46 @@ public struct BookPropertiesSheet: View {
     }
 }
 
+/// Which columns the leaves of the book show under their title.
+private struct LeafDisplaySection: View {
+    @Bindable var vm: BookViewModel
+
+    private var columns: [PropertyFfi] { vm.properties.filter { $0.propertyType != .title } }
+
+    var body: some View {
+        Section {
+            Toggle("Show properties in leaves", isOn: Binding(
+                get: { !vm.hidesPropertiesInLeaves },
+                set: { vm.setHidesPropertiesInLeaves(!$0) }))
+                .accessibilityIdentifier("show-properties-in-leaves")
+                .accentSwitch()
+            if !vm.hidesPropertiesInLeaves {
+                ForEach(columns) { column in
+                    Picker(selection: Binding(
+                        get: { column.inLeaf },
+                        set: { vm.setProperty(id: column.id, inLeaf: $0) })) {
+                        Text("Always").tag(ShownInLeafFfi.always)
+                        Text("When filled").tag(ShownInLeafFfi.whenFilled)
+                        Text("Never").tag(ShownInLeafFfi.never)
+                    } label: {
+                        HStack(spacing: 10) {
+                            PropertyIcon(column.propertyType)
+                            Text(verbatim: column.name).font(.pinkha(.body))
+                        }
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("in-leaf-\(column.name)")
+                }
+            }
+        } header: {
+            Text("In leaves")
+        } footer: {
+            Text("What a leaf of this book shows under its title. The other properties stay one tap away, behind “more”.")
+        }
+        .disabled(vm.locked)
+    }
+}
+
 private struct PropertyRow: View {
     let prop: PropertyFfi
     @Bindable var vm: BookViewModel
@@ -126,8 +173,7 @@ private struct PropertyRow: View {
 
     public var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: prop.propertyType.icon)
-                .foregroundStyle(.secondary)
+            PropertyIcon(prop.propertyType)
             Text(prop.name)
                 .font(.pinkha(.body))
             Spacer(minLength: 4)
@@ -136,6 +182,19 @@ private struct PropertyRow: View {
                     .font(.pinkha(.caption))
                     .foregroundStyle(.tertiary)
             }
+            // A link of its own, beside the name: a tap on the row renames.
+            NavigationLink {
+                ColumnInfoView(property: prop, vm: vm)
+            } label: {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel("Column info")
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
         .onTapGesture {
