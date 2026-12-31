@@ -164,6 +164,7 @@ public struct PublishLeafSheet: View {
                     }
                     .disabled(center.availability != .ready)
                     .accessibilityIdentifier("publish-subpages")
+                    .accentSwitch()
                 }
                 Button(publication == nil ? LocalizedStringKey("Publish") : LocalizedStringKey("Update page")) {
                     Task { await publish() }

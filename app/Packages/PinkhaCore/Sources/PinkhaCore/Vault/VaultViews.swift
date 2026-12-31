@@ -66,6 +66,7 @@ public struct VaultSettingsView: View {
                     set: { on in
                         if on { choosing = true } else { settings.libraryBackend = .classic }
                     }))
+                    .accentSwitch()
             } footer: {
                 Text("Your current library is not modified. Leaves created here will not appear in it before the migration.")
             }

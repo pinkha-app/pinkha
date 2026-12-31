@@ -133,6 +133,7 @@ private struct LeafDisplaySection: View {
                 get: { !vm.hidesPropertiesInLeaves },
                 set: { vm.setHidesPropertiesInLeaves(!$0) }))
                 .accessibilityIdentifier("show-properties-in-leaves")
+                .accentSwitch()
             if !vm.hidesPropertiesInLeaves {
                 ForEach(columns) { column in
                     Picker(selection: Binding(

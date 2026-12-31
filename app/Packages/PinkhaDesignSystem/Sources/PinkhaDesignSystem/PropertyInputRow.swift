@@ -48,6 +48,7 @@ public struct PropertyInputRow: View {
                 set: { value = .checkbox($0) }
             ))
             .labelsHidden()
+            .accentSwitch()
         case .url:
             UrlField(value: $value)
         case .date:

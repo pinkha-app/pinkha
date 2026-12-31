@@ -146,6 +146,7 @@ public struct DuplicatesView: View {
                 get: { included },
                 set: { plan.keep[key] = $0 ? group.members.first?.id : nil }
             ))
+            .accentSwitch()
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.title.isEmpty ? String(localized: "Untitled") : group.title)
