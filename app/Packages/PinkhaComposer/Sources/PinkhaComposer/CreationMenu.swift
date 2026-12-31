@@ -12,19 +12,28 @@ public struct CreationMenu: View {
 
     public var body: some View {
         if UIDevice.current.userInterfaceIdiom != .mac {
-            let context = composer.currentContext
             Menu {
-                Button("New Leaf", systemImage: "doc.badge.plus", action: composer.openNewLeaf)
-                    .accessibilityIdentifier("create-leaf")
-                Button("New Book", systemImage: "book.badge.plus", action: composer.openNewBook)
-                    .disabled(!context.acceptsNewBook)
-                Button("New Shelf", systemImage: "books.vertical", action: composer.openNewShelf)
-                    .disabled(!context.acceptsNewShelf)
+                CreationChoices(composer: composer)
             } label: {
                 Label("Create", systemImage: "plus")
             }
             .tint(.primary)
             .accessibilityIdentifier("create-menu")
         }
+    }
+}
+
+/// The choices of the « + » menu, on the iPhone, the iPad and the Mac.
+struct CreationChoices: View {
+    let composer: Composer
+
+    var body: some View {
+        let context = composer.currentContext
+        Button("New Leaf", systemImage: "doc.badge.plus", action: composer.openNewLeaf)
+            .accessibilityIdentifier("create-leaf")
+        Button("New Book", systemImage: "book.badge.plus", action: composer.openNewBook)
+            .disabled(!context.acceptsNewBook)
+        Button("New Shelf", systemImage: "books.vertical", action: composer.openNewShelf)
+            .disabled(!context.acceptsNewShelf)
     }
 }
