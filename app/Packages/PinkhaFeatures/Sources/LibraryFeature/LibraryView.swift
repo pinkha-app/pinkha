@@ -27,6 +27,12 @@ public struct LibraryView: View {
     /// not visibly pop when `path.removeAll()` is called from outside.
     /// External mutations route through `Composer.popHomeNotification`.
     @State private var path: [LibraryRoute] = []
+    /// The leaf shown in a dialog over the rest (#703).
+    @State private var peeked: PeekedPage?
+    /// What to open once that dialog is gone.
+    @State private var afterPeek: (route: LibraryRoute, mode: PageOpenMode)?
+    /// What the creation buttons aimed at under the dialog.
+    @State private var contextUnderPeek: Composer.CreationContext = .root
     /// The column a window too narrow for two shows.
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var listVisibility: NavigationSplitViewVisibility = {
@@ -431,7 +437,7 @@ public struct LibraryView: View {
             NavigationSplitView(columnVisibility: $listVisibility, preferredCompactColumn: $compactColumn) {
                 stackContent
                     // While rows are being selected, a tap is the list's.
-                    .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open))
+                    .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open(_:as:)))
                     .modifier(MacListToggle(visibility: $listVisibility, column: .list))
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
@@ -444,6 +450,7 @@ public struct LibraryView: View {
                         .navigationDestination(for: LibraryRoute.self) { route in
                             destination(for: route)
                                 .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
+                                .toolbar { openModeItem(for: route, current: composer.pageFillsWindow ? .full : .side) }
                                 // On the Mac the list stays beside the page:
                                 // a « back » to the empty placeholder means
                                 // nothing. Deeper pages keep theirs. A narrow
@@ -459,13 +466,87 @@ public struct LibraryView: View {
     /// The iPad and the Mac: what the list opens stands beside it.
     private static var opensBeside: Bool { UIDevice.current.userInterfaceIdiom != .phone }
 
-    /// Opens a page from the list that stands beside it.
-    private func open(_ route: LibraryRoute) {
+    /// Opens a page from the list that stands beside it. Only a leaf has
+    /// more than one way to open, and only on the Mac.
+    private func open(_ route: LibraryRoute, as asked: PageOpenMode? = nil) {
+        let mode = isLeafOnMac(route) ? asked ?? settings.pageOpenMode : .side
+        // Its page puts the creation context back to the root as it leaves: what
+        // comes next opens after it, or the word buttons come back cut.
+        if peeked != nil {
+            if mode != .center || peeked?.route != route {
+                afterPeek = (route, mode)
+                peeked = nil
+            }
+            return
+        }
         Task { @MainActor in
-            if path.first == route { await clear() }
-            show([route])
+            if mode == .center {
+                // One editor for a leaf at a time.
+                if path.contains(route) { await clear() }
+                fillWindow(false)
+                contextUnderPeek = composer.currentContext
+                peeked = PeekedPage(route: route)
+                return
+            }
+            if path.first == route && path.count > 1 { await clear() }
+            if path.first != route { show([route]) }
+            fillWindow(mode == .full)
             compactColumn = .detail
         }
+    }
+
+    private func peekDismissed() {
+        composer.currentContext = contextUnderPeek
+        guard let next = afterPeek else { return }
+        afterPeek = nil
+        open(next.route, as: next.mode)
+    }
+
+    private func isLeafOnMac(_ route: LibraryRoute) -> Bool {
+        guard UIDevice.current.userInterfaceIdiom == .mac, case .leaf = route else { return false }
+        return true
+    }
+
+    private func fillWindow(_ fills: Bool) {
+        guard composer.pageFillsWindow != fills else { return }
+        composer.pageFillsWindow = fills
+        withAnimation { listVisibility = fills ? .detailOnly : .all }
+    }
+
+    /// The button on an open leaf that switches between the three ways.
+    @ToolbarContentBuilder
+    private func openModeItem(for route: LibraryRoute, current: PageOpenMode) -> some ToolbarContent {
+        if isLeafOnMac(route) {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    ForEach(PageOpenMode.allCases) { mode in
+                        Toggle(isOn: Binding(get: { mode == current }, set: { _ in open(route, as: mode) })) {
+                            Label(mode.label, systemImage: mode.symbol)
+                        }
+                    }
+                } label: {
+                    Label("Open As", systemImage: current.symbol)
+                }
+                .tint(.primary)
+            }
+        }
+    }
+
+    private func centerPeek(_ page: PeekedPage) -> some View {
+        NavigationStack {
+            destination(for: page.route)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(role: .close) { peeked = nil }
+                    }
+                    openModeItem(for: page.route, current: .center)
+                }
+        }
+        .environment(store)
+        .environment(composer)
+        .environment(settings)
+        .environment(tabManager)
+        .pinkhaMacPageSheet()
     }
 
     private func show(_ routes: [LibraryRoute]) {
@@ -500,6 +581,14 @@ public struct LibraryView: View {
 
     public var body: some View {
         navigationRoot
+        .sheet(item: $peeked, onDismiss: peekDismissed, content: centerPeek)
+        .onChange(of: listVisibility) { _, visibility in
+            // The list's button brings the window back to its three columns.
+            if visibility != .detailOnly { composer.pageFillsWindow = false }
+        }
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty { fillWindow(false) }
+        }
         .task(id: path) { await dropRepeats() }
         .onChange(of: composer.pendingOpenLeaf) { _, newValue in
             // Wait for the create sheet to finish dismissing before
@@ -822,6 +911,7 @@ public struct LibraryView: View {
         let shvs = Set(store.shelves.map(\.id))
         let books = Set(store.books.map(\.id))
         let tabs = Set(tabManager.openTabs.map(\.leafId))
+        if case .leaf(let id) = peeked?.route, !docs.contains(id) { peeked = nil }
         path = path.filter { route in
             switch route {
             case .leaf(let id):  return docs.contains(id) && tabs.contains(id)
@@ -928,6 +1018,12 @@ public struct LibraryView: View {
         default:      return "Good evening."
         }
     }
+}
+
+/// A page shown in a dialog over the rest.
+private struct PeekedPage: Identifiable {
+    let route: LibraryRoute
+    var id: LibraryRoute { route }
 }
 
 /// The Mac's button that folds the list column (#636). The system's toggle

@@ -1,10 +1,12 @@
+import PinkhaCore
 import SwiftUI
 
 /// Opens a page beside the list, on the iPad and the Mac.
 struct RouteOpener {
     /// The page the wide column was opened with.
     let current: LibraryRoute?
-    let open: @MainActor (LibraryRoute) -> Void
+    /// `nil`: the way the settings say.
+    let open: @MainActor (LibraryRoute, PageOpenMode?) -> Void
 }
 
 extension EnvironmentValues {
@@ -26,7 +28,7 @@ struct RouteLink<Label: View>: View {
     var body: some View {
         if let opener {
             let isCurrent = opener.current == route
-            Button { opener.open(route) } label: {
+            Button { opener.open(route, nil) } label: {
                 label
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())

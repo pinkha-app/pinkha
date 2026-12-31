@@ -434,8 +434,11 @@ private struct SidebarOnWideScreens: ViewModifier {
             content
         case .mac:
             HStack(spacing: 0) {
-                MacSidebar(composer: composer, hasInboxNotification: hasInboxNotification)
-                Divider().ignoresSafeArea()
+                // Only where the full page is: another section keeps its sidebar.
+                if !(composer.pageFillsWindow && composer.selectedTab == .leaves) {
+                    MacSidebar(composer: composer, hasInboxNotification: hasInboxNotification)
+                    Divider().ignoresSafeArea()
+                }
                 content.tabViewStyle(.tabBarOnly)
             }
         default:
