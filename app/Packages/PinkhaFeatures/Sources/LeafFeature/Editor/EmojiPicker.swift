@@ -244,10 +244,10 @@ private struct IconGridCell: View {
         .onChange(of: tonesOpen) { _, open in
             if !open { swallowNextTap = false }
         }
-        .accessibilityLabel(cell.icon == IconKind.storedPot ? Text("Clay pot")
-                            : cell.icon.hasPrefix(IconCatalog.symbolPrefix)
+        .accessibilityLabel(OwnIcon(stored: cell.icon).map { Text($0.label) }
+                            ?? (cell.icon.hasPrefix(IconCatalog.symbolPrefix)
                             ? Text(String(cell.icon.dropFirst(IconCatalog.symbolPrefix.count)))
-                            : Text(cell.icon))
+                            : Text(cell.icon)))
         .accessibilityIdentifier("\(handle)-\(cell.family?.value ?? cell.icon)")
         .accessibilityActions {
             if cell.family != nil {
@@ -306,7 +306,7 @@ private struct PickerCell: View {
     var emojiSize: CGFloat = 30
 
     var body: some View {
-        if icon == IconKind.storedPot {
+        if OwnIcon(stored: icon) != nil {
             IconView(icon: icon, size: emojiSize)
         } else if icon.hasPrefix(IconCatalog.symbolPrefix) {
             Image(systemName: String(icon.dropFirst(IconCatalog.symbolPrefix.count)))

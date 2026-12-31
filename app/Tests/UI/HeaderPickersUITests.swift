@@ -66,19 +66,23 @@ final class HeaderPickersUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add icon"].firstMatch.waitForExistence(timeout: 5))
     }
 
-    func testTheClayPotIsAnIcon() {
+    func testTheClayPotIsAnIcon() { pickOwnIcon("pot") }
+
+    func testTheBibleIsAnIcon() { pickOwnIcon("bible") }
+
+    private func pickOwnIcon(_ name: String) {
         let app = openLeaf("Long Leaf")
         tap("Add icon", in: app)
-        XCTAssertTrue(app.buttons["icon-cell-sf:pinkha.pot"].firstMatch.waitForExistence(timeout: 8))
-        keep("pot-in-picker", app)
-        tap("icon-cell-sf:pinkha.pot", in: app)
+        XCTAssertTrue(app.buttons["icon-cell-sf:pinkha.\(name)"].firstMatch.waitForExistence(timeout: 8))
+        keep("\(name)-in-picker", app)
+        tap("icon-cell-sf:pinkha.\(name)", in: app)
         let icon = app.descendants(matching: .any)["leaf-icon"]
         XCTAssertTrue(icon.waitForExistence(timeout: 5))
-        XCTAssertEqual(icon.value as? String, "sf:pinkha.pot")
-        keep("pot-on-leaf", app)
+        XCTAssertEqual(icon.value as? String, "sf:pinkha.\(name)")
+        keep("\(name)-on-leaf", app)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.staticTexts.byLabel("Long Leaf").waitForExistence(timeout: 8))
-        keep("pot-in-library", app)
+        keep("\(name)-in-library", app)
     }
 
     func testABookPicksItsCoverAndIconTheSameWay() {
