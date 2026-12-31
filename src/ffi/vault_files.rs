@@ -303,7 +303,7 @@ impl VaultFileSystem for ForeignFileSystem {
                         read.path
                     ))),
                 },
-                path: read.path,
+                path: paths::composed(&read.path),
             })
             .collect())
     }
@@ -343,7 +343,7 @@ impl VaultFileSystem for ForeignFileSystem {
             .list(dir.to_string())?
             .into_iter()
             .map(|entry| DirEntry {
-                name: paths::file_name(&entry.path).to_string(),
+                name: paths::composed(paths::file_name(&entry.path)),
                 kind: entry.stat.kind.into(),
             })
             .collect())
@@ -359,7 +359,7 @@ impl VaultFileSystem for ForeignFileSystem {
             .walk(dir.to_string())?
             .into_iter()
             .map(|entry| WalkEntry {
-                path: entry.path,
+                path: paths::composed(&entry.path),
                 stat: entry.stat.into(),
             })
             .collect())

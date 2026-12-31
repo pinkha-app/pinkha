@@ -42,6 +42,13 @@ pub fn subpage_dir(leaf_path: &str) -> &str {
     leaf_path.strip_suffix(LEAF_EXTENSION).unwrap_or(leaf_path)
 }
 
+/// A name or a path as Pinkha holds it: composed (NFC). An iPhone lists file
+/// names decomposed (NFD) — `é` as `e` and an accent — and a title is read
+/// from a name. APFS opens either spelling, so composing is safe to send back.
+pub fn composed(path: &str) -> String {
+    path.nfc().collect()
+}
+
 /// How two names are compared for a collision (§ 3.4): NFC, then case folded.
 pub fn name_key(name: &str) -> String {
     name.nfc().collect::<String>().to_lowercase()
