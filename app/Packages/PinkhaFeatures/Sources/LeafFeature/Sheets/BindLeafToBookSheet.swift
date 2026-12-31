@@ -63,6 +63,7 @@ public struct BindLeafToBookSheet: View {
                     propertiesSection(of: picked.book)
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(isMove ? "Move to another book" : "Add to book")
             .navigationBarTitleDisplayMode(.inline)
@@ -83,7 +84,7 @@ public struct BindLeafToBookSheet: View {
                             Image(systemName: "checkmark")
                         }
                     }
-                        .macGlassButton()
+                        .tint(.primary).macGlassButton()
                     .accessibilityLabel(isMove ? "Move" : "Save")
                     .accessibilityIdentifier("bind-confirm")
                     .disabled(picked == nil || saving)

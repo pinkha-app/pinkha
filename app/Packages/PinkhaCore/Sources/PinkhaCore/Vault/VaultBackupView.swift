@@ -38,7 +38,7 @@ public struct VaultBackupView: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }.macGlassButton()
+                    Button("Close") { dismiss() }.tint(.primary).macGlassButton()
                 }
             }
         }
@@ -89,6 +89,7 @@ private struct VaultBackupList: View {
             if let restore = model.lastRestore { outcomeSection(restore) }
             snapshotsSection
         }
+        .tint(.primary)
         .disabled(model.restoring)
         .overlay {
             if model.restoring {

@@ -246,6 +246,7 @@ private struct PublishDatePickerSheet: View {
                            selection: $selected,
                            displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
+                    .accentCalendar()
                 Section {
                     Button(role: .destructive) {
                         onDone(nil)
@@ -264,7 +265,7 @@ private struct PublishDatePickerSheet: View {
                     Button("Cancel") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onDone(selected) }.macGlassButton()
+                    Button("Save") { onDone(selected) }.tint(.primary).macGlassButton()
                 }
             }
         }

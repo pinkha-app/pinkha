@@ -99,6 +99,7 @@ public struct LeafView: View {
     /// from the immutable creation timestamp. Triggered from the
     /// overflow menu in the toolbar.
     @State var showingPublishDateSheet = false
+    @State var isConfirmingDeletion = false
     @State var showingProperties = false
     /// Presents the "Add to a book" sheet — picks a target DB
     /// and edits its row's property values for this leaf.
@@ -946,9 +947,12 @@ public struct LeafView: View {
             if phase == .background { lockIfLeft() }
         }
         .onDisappear {
-            vm.flushAllBursts()
-            vm.saveTitle()
-            lockIfLeft()
+            // A deleted leaf was written before it left: nothing to add.
+            if !vm.isDeleted {
+                vm.flushAllBursts()
+                vm.saveTitle()
+                lockIfLeft()
+            }
             // Only reset the creation context to `.root` if it still
             // points at this doc. When the user pushes a sub-page,
             // SwiftUI may fire B.onAppear (set `.leaf(B)`)
@@ -1055,6 +1059,12 @@ public struct LeafView: View {
         )) {
             Button("OK") { vm.errorMessage = nil }
         } message: { Text(vm.errorMessage ?? "") }
+        .alert("Delete this leaf?", isPresented: $isConfirmingDeletion) {
+            Button("Delete", role: .destructive, action: deleteAndLeave)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It will move to the trash.")
+        }
         // Vault mode: the editor-versus-disk choice, and iCloud's conflict
         // versions (PHASE-2-VAULT-APP § 4).
         .modifier(LeafConflictModifier(vm: vm, store: store))

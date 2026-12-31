@@ -130,6 +130,31 @@ final class LeafPropertiesUITests: XCTestCase {
         picture("sheet-locked")
     }
 
+    func testALeafOfALockedBookStillChangesItsProperties() {
+        let app = launch()
+        let books = app.buttons.matching(NSPredicate(format: "label == 'Books'")).firstMatch
+        XCTAssertTrue(books.waitForExistence(timeout: 10))
+        books.tap()
+        app.staticTexts["Journal"].firstMatch.tap()
+        let lock = app.buttons["Lock"].firstMatch
+        XCTAssertTrue(lock.waitForExistence(timeout: 5))
+        lock.tap()
+        XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 5))
+        app.staticTexts["Tempo"].firstMatch.tap()
+        let more = element("leaf-properties-more", in: app)
+        XCTAssertTrue(more.waitForExistence(timeout: 8))
+        more.tap()
+        XCTAssertTrue(app.navigationBars["Properties"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Listening'")).firstMatch.tap()
+        picture("sheet-book-locked")
+        app.navigationBars["Properties"].buttons["Done"].tap()
+        let topics = element("leaf-property-Topics", in: app)
+        expectation(for: NSPredicate(format: "label CONTAINS 'Listening'"), evaluatedWith: topics)
+        waitForExpectations(timeout: 5)
+        picture("leaf-pill-on-two-lines")
+    }
+
     func testTheBookChoosesWhatItsLeavesShow() {
         let app = launch()
         let books = app.buttons.matching(NSPredicate(format: "label == 'Books'")).firstMatch

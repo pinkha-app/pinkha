@@ -23,13 +23,11 @@ public final class LeafViewModel {
     /// `locked` because the leaf was being read, not because its reader asked
     /// (« Lock a leaf while reading it »).
     var isLockedByReading = false
+    /// Sent to the Compost from its own menu, while still on screen.
+    var isDeleted = false
     /// The reader opened the lock themselves: reading does not close it again
     /// until the reader scrolls, has written something, or leaves the leaf.
     var staysOpen = false
-    /// Per-leaf accent color name (e.g. `"red"`). `nil` falls back
-    /// to the global accent from `AppSettings`. Mirrors
-    /// `Leaf.accent_color` from Rust; sync via `saveAccentColor`.
-    var accentColor: String? = nil
     /// Leaf-level writing direction (`"ltr"` / `"rtl"`). `nil`
     /// = system locale. Acts as the default for every block;
     /// `EditableBlock.textDirection` overrides per-block.

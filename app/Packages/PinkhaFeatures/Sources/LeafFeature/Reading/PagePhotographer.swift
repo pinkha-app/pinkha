@@ -174,7 +174,6 @@ struct StillPageContent: Sendable {
     let cover: String?
     let icon: String?
     let isLocked: Bool
-    let accent: String?
     let direction: String?
     let theme: String?
     let settings: LeafReaderSettings
@@ -213,7 +212,7 @@ struct StillPageContent: Sendable {
             theme: theme, isDark: theme.effectiveColorScheme(darkVariant: dark).map { $0 == .dark } ?? dark,
             paper: theme.effectiveBackgroundColor(darkVariant: dark) ?? Color.pinkhaSurface(dark: dark),
             ink: theme.effectiveForegroundColor(darkVariant: dark),
-            accent: accent.map { Color(uiColor: uiColorFromName($0)) } ?? settings.accentColor)
+            accent: settings.accentColor)
     }
 }
 
@@ -240,7 +239,7 @@ struct StillPage: View {
             return StillPageContent(
                 id: leaf.id,
                 title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
-                isLocked: leaf.locked ?? false, accent: leaf.accentColor, direction: leaf.textDirection,
+                isLocked: leaf.locked ?? false, direction: leaf.textDirection,
                 theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
                 blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0),
                 properties: try? LeafProperties.read(leafId: leaf.id, api: api), place: page.place)

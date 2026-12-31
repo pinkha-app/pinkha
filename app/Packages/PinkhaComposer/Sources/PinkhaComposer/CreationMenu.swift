@@ -4,22 +4,20 @@ import PinkhaCore
 
 /// The `+` of a screen that holds leaves: a new leaf, book or shelf, where
 /// the reader is (`Composer.currentContext`). The Mac has the same three as
-/// words in its toolbar (`macCreationToolbar`).
+/// words in its toolbar (`macCreationToolbar`). Shown by `floatingAction`.
 public struct CreationMenu: View {
     @Environment(Composer.self) private var composer
 
     public init() {}
 
     public var body: some View {
-        if UIDevice.current.userInterfaceIdiom != .mac {
-            Menu {
-                CreationChoices(composer: composer)
-            } label: {
-                Label("Create", systemImage: "plus")
-            }
-            .tint(.primary)
-            .accessibilityIdentifier("create-menu")
+        Menu {
+            CreationChoices(composer: composer)
+        } label: {
+            FloatingActionLabel("Create", systemImage: "plus")
         }
+        .tint(.primary)
+        .accessibilityIdentifier("create-menu")
     }
 }
 

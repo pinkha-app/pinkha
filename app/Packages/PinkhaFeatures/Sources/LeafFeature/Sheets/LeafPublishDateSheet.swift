@@ -35,6 +35,7 @@ public struct LeafPublishDateSheet: View {
                            selection: $selected,
                            displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
+                    .accentCalendar()
 
                 Section {
                     if let created = parseDate(createdAt) {
@@ -77,7 +78,7 @@ public struct LeafPublishDateSheet: View {
                         onSave(ISO8601DateFormatter.fullRfc.string(from: selected))
                         dismiss()
                     }
-                        .macGlassButton()
+                        .tint(.primary).macGlassButton()
                 }
             }
         }

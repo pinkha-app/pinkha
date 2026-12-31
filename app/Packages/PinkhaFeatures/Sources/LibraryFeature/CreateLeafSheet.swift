@@ -157,6 +157,7 @@ public struct CreateLeafSheet: View {
                     }
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -170,7 +171,7 @@ public struct CreateLeafSheet: View {
                         .accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { commit() } label: { Image(systemName: "checkmark") }.macGlassButton()
+                    Button { commit() } label: { Image(systemName: "checkmark") }.tint(.primary).macGlassButton()
                         .accessibilityLabel("Create")
                         .disabled(!canCommit)
                 }

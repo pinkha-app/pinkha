@@ -37,6 +37,7 @@ struct RecentsSettingsPage: View {
             Text("How many leaves appear in the horizontal strip at the top of the Library home. Bounded between 5 and 20.")
         }
         }
+        .tint(.primary)
     }
 
     @ViewBuilder
@@ -138,6 +139,7 @@ private struct DelayPage: View {
                 Section { DelayWheels(seconds: $seconds).id(Self.wheels) }
             }
         }
+        .tint(.primary)
         // The wheels open under « Custom », the last row: below the screen.
         .onChange(of: isCustom) { _, isCustom in
             guard isCustom else { return }

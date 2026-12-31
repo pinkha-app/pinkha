@@ -178,7 +178,7 @@ struct PDFReader: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }.macGlassButton()
+                        Button("Close", systemImage: "xmark") { dismiss() }.tint(.primary).macGlassButton()
                     }
                     if colorScheme == .dark {
                         ToolbarItem(placement: .primaryAction) {
@@ -186,7 +186,7 @@ struct PDFReader: View {
                         }
                     }
                     if let url = ImageStorage.url(for: pdf.file) {
-                        ToolbarItem(placement: .primaryAction) { ShareLink(item: url) }
+                        ToolbarItem(placement: .primaryAction) { ShareLink(item: url).tint(.primary) }
                     }
                 }
         }

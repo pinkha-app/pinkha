@@ -4,7 +4,8 @@ import PinkhaDesignSystem
 import PinkhaFFI
 
 /// Every property of the leaf's row, the empty ones included, each edited in
-/// place. Read only when the leaf or its book is locked.
+/// place. Read only when the leaf is locked. A locked book keeps its options
+/// as they are, not what its leaves say (#730).
 struct LeafPropertiesSheet: View {
     @Bindable var vm: LeafViewModel
     /// What was edited and is not written yet.
@@ -15,7 +16,8 @@ struct LeafPropertiesSheet: View {
     /// A pause in the typing: one write for a word, not one for a letter.
     private static let typingPause: Duration = .milliseconds(500)
 
-    private var isLocked: Bool { vm.locked || vm.properties?.row?.isLocked == true }
+    private var isLocked: Bool { vm.locked }
+    private var isBookLocked: Bool { vm.properties?.row?.isLocked == true }
 
     var body: some View {
         NavigationStack {
@@ -29,13 +31,18 @@ struct LeafPropertiesSheet: View {
                                 }
                             } else {
                                 PropertyInputRow(property: cell.property, value: draft(of: cell),
-                                                 computedText: cell.text() ?? "", optionActions: optionActions(for: cell))
+                                                 computedText: cell.text() ?? "",
+                                                 optionActions: isBookLocked ? nil : optionActions(for: cell))
                             }
                         }
                     } footer: {
                         if isLocked {
-                            Text("Unlock to change the properties.")
-                        } else if properties.cells.contains(where: \.isSelection) {
+                            Text("Unlock the leaf to change its properties.")
+                        } else if !properties.cells.contains(where: \.isSelection) {
+                            EmptyView()
+                        } else if isBookLocked {
+                            Text("The book is locked: you can choose an option, not change the list.")
+                        } else {
                             Text("Hold an option to rename it or change its color.")
                         }
                     }
@@ -44,6 +51,7 @@ struct LeafPropertiesSheet: View {
                     }
                 }
             }
+            .tint(.primary)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Properties")
             .navigationBarTitleDisplayMode(.inline)

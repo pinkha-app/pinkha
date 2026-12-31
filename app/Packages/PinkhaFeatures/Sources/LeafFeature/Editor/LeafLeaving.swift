@@ -25,6 +25,17 @@ extension LeafView {
         if settings.showsRecentsTab, recents?.holds(leaf: vm.leafId) == true { return }
         vm.lockOnLeaving()
     }
+
+    /// What is being typed is written first: the leaf can come back whole
+    /// from the Compost.
+    func deleteAndLeave() {
+        Haptic.warning()
+        vm.markDeleted()
+        let leaf = vm.leafId
+        let store = store
+        dismiss()
+        store.delete(id: leaf)
+    }
 }
 
 /// « Full text when locked »: reader mode, shortly after the leaf is locked

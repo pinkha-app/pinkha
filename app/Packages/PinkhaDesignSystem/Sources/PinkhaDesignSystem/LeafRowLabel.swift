@@ -7,7 +7,8 @@ public struct LeafRowLabel: View {
     public enum Style: Sendable {
         /// A line of a list: name and date.
         case row
-        /// A card of its own: the icon on a tile, the name alone.
+        /// A card of its own: the icon and the name, on one line so that every
+        /// card has the same height.
         case card
     }
 
@@ -33,6 +34,7 @@ public struct LeafRowLabel: View {
                     if title.isEmpty { Text("Untitled") } else { Text(verbatim: title) }
                 }
                 .font(.pinkha(.body).weight(.medium))
+                .lineLimit(style == .card ? 1 : nil)
                 if style == .row, let date = dateIso.flatMap(parsePinkhaDate) {
                     Text(date.formatted(.relative(presentation: .named, unitsStyle: .wide)))
                         .font(.pinkha(.caption))
@@ -47,17 +49,13 @@ public struct LeafRowLabel: View {
     private var iconSlot: some View {
         let side = MacTextSize.metric(34)
         if let icon, !icon.isEmpty {
-            IconView(icon: icon, textStyle: style == .card ? .title3 : .title2)
-                .frame(width: side, height: side)
-                .background(.secondary.opacity(style == .card ? 0.12 : 0), in: tile)
+            IconView(icon: icon, textStyle: .title2).frame(width: side, height: side)
         } else {
             Image(systemName: symbolWithoutIcon)
                 .font(.pinkha(.body).weight(.medium))
                 .foregroundStyle(.secondary)
                 .frame(width: side, height: side)
-                .background(.secondary.opacity(0.12), in: tile)
+                .background(.secondary.opacity(style == .row ? 0.12 : 0), in: .rect(cornerRadius: 8, style: .continuous))
         }
     }
-
-    private var tile: some Shape { .rect(cornerRadius: 8, style: .continuous) }
 }

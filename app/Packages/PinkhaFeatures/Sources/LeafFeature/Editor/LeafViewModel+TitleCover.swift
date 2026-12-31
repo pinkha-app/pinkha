@@ -60,7 +60,6 @@ public extension LeafViewModel {
     }
 
     /// Sets (or clears with `nil`) the per-leaf Books-style theme.
-    /// Same optimistic-then-FFI pattern as `saveAccentColor`.
     func saveTheme(_ newTheme: String?) {
         guard theme != newTheme else { return }
         let previous = theme
@@ -136,7 +135,7 @@ public extension LeafViewModel {
     }
 
     /// Sets (or clears with `nil`) the per-leaf writing direction.
-    /// Same pattern as `saveAccentColor` — optimistic UI update, then
+    /// Optimistic UI update, then
     /// FFI persist, then undo registration.
     func saveTextDirection(_ newDirection: String?) {
         guard textDirection != newDirection else { return }
@@ -150,25 +149,6 @@ public extension LeafViewModel {
         } catch {
             report(error)
             textDirection = previous
-        }
-    }
-
-    /// Sets (or clears with `nil`) the per-leaf accent color and
-    /// persists. Mutates the published value first so SwiftUI repaints
-    /// the chrome immediately, then registers the inverse on the undo
-    /// manager so cmd-Z restores the previous choice.
-    func saveAccentColor(_ newColor: String?) {
-        guard accentColor != newColor else { return }
-        let previous = accentColor
-        accentColor = newColor
-        do {
-            try api.updateLeafAccentColor(id: leafId, accentColor: newColor)
-            undoMgr.registerUndo(withTarget: self) { vm in
-                vm.saveAccentColor(previous)
-            }
-        } catch {
-            report(error)
-            accentColor = previous
         }
     }
 
@@ -201,6 +181,12 @@ public extension LeafViewModel {
     /// be: a refused save must be met by an editor the user can still act
     /// in. A leaf its reader locked is not written again. Not an undo step —
     /// nobody did it, and ↩︎ should bring back the last edit, not the lock.
+    func markDeleted() {
+        flushAllBursts()
+        saveTitle()
+        isDeleted = true
+    }
+
     func lockOnLeaving() {
         guard !locked || isLockedByReading else { return }
         flushAllBursts()
