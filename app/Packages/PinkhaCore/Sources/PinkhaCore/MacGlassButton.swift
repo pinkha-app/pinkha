@@ -39,16 +39,14 @@ public extension View {
 
 private struct NeutralIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Label {
-            configuration.title
-        } icon: {
-            // The system's size and column, which a style of our own loses.
+        // A row of our own: the system's size and column are lost with a
+        // custom style, and a nested `Label` leaves the word on the icon.
+        HStack(spacing: MacTextSize.metric(14)) {
             configuration.icon
                 .foregroundStyle(.primary)
                 .imageScale(.large)
-                .frame(width: MacTextSize.metric(26))
+                .frame(width: MacTextSize.metric(30))
+            configuration.title
         }
-        // Without it the label would take this very style again.
-        .labelStyle(.titleAndIcon)
     }
 }
