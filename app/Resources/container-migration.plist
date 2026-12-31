@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Read by macOS the first time the sandboxed Mac app opens: the library
+	  the app kept before the sandbox is copied into its container. Without
+	  it, that library looks empty.
+	-->
+	<key>Move</key>
+	<array>
+		<string>${ApplicationSupport}/Pinkha</string>
+	</array>
+</dict>
+</plist>
