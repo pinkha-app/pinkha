@@ -108,6 +108,7 @@ public struct CreateLeafSheet: View {
                 if api != nil && !availableBooks.isEmpty {
                     Section {
                         Toggle("Add to a book", isOn: $attachToBook)
+                            .accentSwitch()
                             .onChange(of: attachToBook) { _, isOn in
                                 Haptic.toggle()
                                 if !isOn {
@@ -424,6 +425,7 @@ public struct CreateLeafSheet: View {
         )) {
             Label("Custom publish date", systemImage: "paperplane")
         }
+        .accentSwitch()
         if let iso = standaloneStyle.publishedAt,
            let initial = ISO8601DateFormatter.fullRfc.date(from: iso) {
             DatePicker(

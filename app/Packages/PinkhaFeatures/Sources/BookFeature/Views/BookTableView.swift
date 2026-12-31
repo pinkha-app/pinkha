@@ -388,6 +388,7 @@ private struct CheckboxCell: View {
     public var body: some View {
         Toggle("", isOn: Binding(get: { isOn }, set: { value = .checkbox($0) }))
             .labelsHidden()
+            .accentSwitch()
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
     }
