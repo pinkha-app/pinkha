@@ -665,13 +665,13 @@ public struct BlockRowView: View {
     private func sizeSection(_ width: ImageWidthFfi, choose: @escaping (ImageWidthFfi) -> Void) -> some View {
         Section("Image size") {
             ForEach(ImageWidthFfi.steps, id: \.self) { step in
-                Button {
+                MenuChoice(isSelected: step == width) {
                     choose(step)
                 } label: {
                     Label {
                         Text(step.label)
                     } icon: {
-                        Image(uiImage: Self.neutralIcon(step == width ? "checkmark" : step.systemImage))
+                        Image(uiImage: Self.neutralIcon(step == width && !Platform.isMac ? "checkmark" : step.systemImage))
                     }
                 }
             }
@@ -714,11 +714,11 @@ public struct BlockRowView: View {
         if block.content.isTodo, let onSet = cb.onSetTaskState {
             Section("Task") {
                 ForEach(TaskState.allCases, id: \.self) { state in
-                    Button { onSet(state.rawValue) } label: {
+                    MenuChoice(isSelected: state.rawValue == block.taskState) { onSet(state.rawValue) } label: {
                         Label {
                             Text(state.label)
                         } icon: {
-                            Image(uiImage: Self.neutralIcon(state.rawValue == block.taskState ? "checkmark" : state.symbol))
+                            Image(uiImage: Self.neutralIcon(state.rawValue == block.taskState && !Platform.isMac ? "checkmark" : state.symbol))
                         }
                     }
                 }

@@ -10,7 +10,7 @@ struct RecentsSettingsPage: View {
         Form {
             Section {
                 Toggle("Desk tab", isOn: $settings.showsRecentsTab)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.showsRecentsTab) { _, _ in Haptic.toggle() }
             } footer: {
                 Text("The leaves you open are kept there as cards.")

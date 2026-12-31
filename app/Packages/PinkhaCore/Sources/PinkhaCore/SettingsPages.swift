@@ -86,7 +86,7 @@ struct AppearanceSettingsPage: View {
                         Text("Dark variant")
                     }
                 }
-                .tint(settings.accentColor)
+                .accentSwitch()
             } header: {
                 Text("Theme")
             } footer: {
@@ -95,7 +95,7 @@ struct AppearanceSettingsPage: View {
 
             Section {
                 Toggle("Lock rotation", isOn: $settings.rotationLocked)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.rotationLocked) { _, _ in Haptic.toggle() }
             } header: {
                 Text("Rotation")
@@ -177,7 +177,7 @@ struct ReadingSettingsPage: View {
 
             Section {
                 Toggle("Long-press gesture", isOn: $settings.readerLongPressEnabled)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.readerLongPressEnabled) { _, _ in Haptic.toggle() }
                 Picker(selection: $settings.readerLongPressFingerCount) {
                     Text("2 fingers").tag(2)
@@ -189,7 +189,7 @@ struct ReadingSettingsPage: View {
                 .disabled(!settings.readerLongPressEnabled)
                 .onChange(of: settings.readerLongPressFingerCount) { _, _ in Haptic.tap() }
                 Toggle("Hide status bar", isOn: $settings.readerHidesStatusBar)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.readerHidesStatusBar) { _, _ in Haptic.toggle() }
             } header: {
                 Text("Reader mode")
@@ -199,7 +199,7 @@ struct ReadingSettingsPage: View {
 
             Section {
                 Toggle("Tint focused block", isOn: $settings.spotlightTinted)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.spotlightTinted) { _, _ in Haptic.toggle() }
             } header: {
                 Text("Search spotlight")
@@ -218,7 +218,7 @@ struct LockingSettingsPage: View {
         Form {
                 Section {
                     Toggle("Lock while reading", isOn: $settings.locksLeafWhileReading)
-                        .tint(settings.accentColor)
+                        .accentSwitch()
                         .onChange(of: settings.locksLeafWhileReading) { _, _ in Haptic.toggle() }
                     if settings.locksLeafWhileReading {
                         Stepper(value: $settings.readingLockDelay, in: AppSettings.readingLockDelays, step: 250) {
@@ -231,7 +231,7 @@ struct LockingSettingsPage: View {
 
                 Section {
                     Toggle("Lock a leaf when leaving it", isOn: $settings.locksLeafOnLeaving)
-                        .tint(settings.accentColor)
+                        .accentSwitch()
                         .onChange(of: settings.locksLeafOnLeaving) { _, _ in Haptic.toggle() }
                 } footer: {
                     if settings.showsRecentsTab {
@@ -243,7 +243,7 @@ struct LockingSettingsPage: View {
 
                 Section {
                     Toggle("Full text when locked", isOn: $settings.readsLockedLeavesInFullText)
-                        .tint(settings.accentColor)
+                        .accentSwitch()
                         .onChange(of: settings.readsLockedLeavesInFullText) { _, _ in Haptic.toggle() }
                 } footer: {
                     Text("Reader mode comes by itself as soon as a leaf is locked, or opened locked. The glasses button brings the controls back and unlocks the leaf.")
@@ -260,7 +260,7 @@ struct WritingSettingsPage: View {
         Form {
             Section {
                 Toggle("Cursor follows accent", isOn: $settings.cursorFollowsAccent)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.cursorFollowsAccent) { _, _ in Haptic.toggle() }
             } header: {
                 Text("Text input")
@@ -270,7 +270,7 @@ struct WritingSettingsPage: View {
 
             Section {
                 Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.hapticsEnabled) { _, _ in Haptic.toggle() }
             } header: {
                 Text("Feedback")
@@ -280,7 +280,7 @@ struct WritingSettingsPage: View {
 
             Section {
                 Toggle("Link previews", isOn: $settings.linkPreviewsEnabled)
-                    .tint(settings.accentColor)
+                    .accentSwitch()
                     .onChange(of: settings.linkPreviewsEnabled) { _, _ in Haptic.toggle() }
             } header: {
                 Text("Privacy")

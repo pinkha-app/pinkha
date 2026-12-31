@@ -63,14 +63,7 @@ public struct BookDateGroupingSheet: View {
                             get: { !ascending },
                             set: { ascending = !$0 }
                         ))
-                        // Toggle takes its `on`-state colour from the
-                        // ambient tint. The sheet-wide .tint(.primary)
-                        // would render the track white on a near-white
-                        // grouped background — invisible. Override
-                        // explicitly with the user's accent so the
-                        // toggled state pops the same way it does in
-                        // Settings.
-                        .tint(settings.accentColor)
+                        .accentSwitch()
                     }
                 }
             }

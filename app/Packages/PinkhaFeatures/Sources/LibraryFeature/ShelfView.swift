@@ -701,7 +701,7 @@ struct ShelvesSectionHeader: View {
             Menu {
                 Section("Sort by") {
                     ForEach(LibraryView.ShelfSortKey.allCases) { key in
-                        Button { onPick(key) } label: {
+                        MenuChoice(isSelected: sortKey == key) { onPick(key) } label: {
                             ShelfSortRow(label: key.label,
                                          systemImage: key.systemImage,
                                          isSelected: sortKey == key)
@@ -713,13 +713,13 @@ struct ShelvesSectionHeader: View {
                 // hand-dragged arrangement IS the order.
                 if sortKey != .manual {
                     Section("Order") {
-                        Button { onPickOrder(true) } label: {
+                        MenuChoice(isSelected: sortAsc) { onPickOrder(true) } label: {
                             ShelfSortRow(label: "Ascending",
                                          systemImage: "arrow.up",
                                          isSelected: sortAsc)
                         }
                         .tint(.primary)
-                        Button { onPickOrder(false) } label: {
+                        MenuChoice(isSelected: !sortAsc) { onPickOrder(false) } label: {
                             ShelfSortRow(label: "Descending",
                                          systemImage: "arrow.down",
                                          isSelected: !sortAsc)
@@ -751,7 +751,7 @@ private struct ShelfSortRow: View {
         Label {
             Text(label)
         } icon: {
-            if isSelected {
+            if isSelected && !Platform.isMac {
                 Image(uiImage: tintedSymbol("checkmark",
                                             color: UIColor(settings.accentColor)))
             } else {

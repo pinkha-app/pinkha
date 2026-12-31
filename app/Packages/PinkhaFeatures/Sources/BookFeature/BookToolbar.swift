@@ -1,3 +1,4 @@
+import PinkhaDesignSystem
 import SwiftUI
 import PinkhaCore
 
@@ -61,14 +62,14 @@ public struct BookToolbarView: View {
         let accent = settings.accentColor
         return Menu {
             ForEach(vm.views) { view in
-                Button {
+                MenuChoice(isSelected: vm.activeViewId == view.id) {
                     Haptic.tap()
                     vm.activateView(id: view.id)
                 } label: {
                     Label {
                         HStack {
                             Text(view.name)
-                            if vm.activeViewId == view.id {
+                            if vm.activeViewId == view.id && !Platform.isMac {
                                 Spacer()
                                 Image(systemName: "checkmark")
                             }
@@ -201,7 +202,7 @@ public struct BookToolbarView: View {
     private func dateSortRow(_ title: LocalizedStringKey, icon: String,
                              kind: BookViewModel.DateSortKind,
                              ascending: Bool) -> some View {
-        Button {
+        MenuChoice(isSelected: vm.isDateSort(kind, ascending: ascending)) {
             Haptic.tap()
             vm.setDateSort(kind, ascending: ascending)
         } label: {
@@ -213,7 +214,7 @@ public struct BookToolbarView: View {
                 // Menu). Unselected rows keep their icon neutral via the
                 // .tint(.primary) on the Menu — same vocabulary as the
                 // sort menu in LibraryView+Sort.
-                if vm.isDateSort(kind, ascending: ascending) {
+                if vm.isDateSort(kind, ascending: ascending) && !Platform.isMac {
                     Image(uiImage: Self.tintedSymbol(
                         "checkmark", color: UIColor(settings.accentColor)))
                 } else {
