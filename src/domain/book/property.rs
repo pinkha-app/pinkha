@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::domain::leaf::InlineText;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -96,6 +98,26 @@ pub struct Property {
     /// written before #673.
     #[serde(default)]
     pub in_leaf: ShownInLeaf,
+    /// The colour of a selection's options, by option; one of
+    /// [`OPTION_COLORS`]. An option without a colour is not in it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub option_colors: BTreeMap<String, String>,
+}
+
+/// What an option can be coloured with: Notion's own list, whose default and
+/// grey are both « no colour » here.
+pub const OPTION_COLORS: [&str; 8] = [
+    "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red",
+];
+
+impl PropertyType {
+    /// The options of a selection, `None` for any other kind.
+    pub fn options_mut(&mut self) -> Option<&mut Vec<String>> {
+        match self {
+            Self::Selection(options) | Self::SelectionMultiple(options) => Some(options),
+            _ => None,
+        }
+    }
 }
 
 impl Property {
@@ -112,6 +134,7 @@ impl Property {
             name: name.into(),
             type_,
             in_leaf: ShownInLeaf::default(),
+            option_colors: BTreeMap::new(),
         }
     }
 }

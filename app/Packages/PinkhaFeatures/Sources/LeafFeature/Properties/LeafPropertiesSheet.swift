@@ -29,11 +29,15 @@ struct LeafPropertiesSheet: View {
                                 }
                             } else {
                                 PropertyInputRow(property: cell.property, value: draft(of: cell),
-                                                 computedText: cell.text() ?? "")
+                                                 computedText: cell.text() ?? "", optionActions: optionActions(for: cell))
                             }
                         }
                     } footer: {
-                        if isLocked { Text("Unlock to change the properties.") }
+                        if isLocked {
+                            Text("Unlock to change the properties.")
+                        } else if properties.cells.contains(where: \.isSelection) {
+                            Text("Hold an option to rename it or change its color.")
+                        }
                     }
                     if let date = properties.publishedAt {
                         Section { publishDate(date) }
@@ -93,6 +97,20 @@ struct LeafPropertiesSheet: View {
 
     private func draft(of cell: LeafProperties.Cell) -> Binding<PropertyValueFfi> {
         Binding(get: { drafts[cell.id] ?? cell.value }, set: { drafts[cell.id] = $0 })
+    }
+
+    /// The drafts are written first and forgotten: they name the options as
+    /// they were.
+    private func optionActions(for cell: LeafProperties.Cell) -> OptionActions {
+        func then(_ change: @escaping (LeafViewModel) -> Void) {
+            save()
+            drafts = [:]
+            change(vm)
+        }
+        return OptionActions(
+            add: { name, color in then { $0.addOption(name, color: color, to: cell.id) } },
+            update: { option, name, color in then { $0.updateOption(option, name: name, color: color, of: cell.id) } },
+            delete: { option in then { $0.deleteOption(option, of: cell.id) } })
     }
 
     private func save() {

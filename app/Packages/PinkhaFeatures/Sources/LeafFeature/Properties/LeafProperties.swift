@@ -51,6 +51,22 @@ struct LeafProperties: Equatable, Sendable {
 }
 
 extension LeafProperties.Cell {
+    var isSelection: Bool {
+        switch property.propertyType {
+        case .selection, .selectionMultiple: true
+        default: false
+        }
+    }
+
+    /// The options the row holds, to draw as pills.
+    var options: [String] {
+        switch value {
+        case .selection(let option?): option.isEmpty ? [] : [option]
+        case .selectionMultiple(let options): options
+        default: []
+        }
+    }
+
     /// The value as the reader reads it, `nil` when the cell is empty. A
     /// checkbox has no text.
     func text(locale: Locale = .current) -> String? {
@@ -68,6 +84,26 @@ extension LeafViewModel {
     func refreshProperties() {
         let read = try? LeafProperties.read(leafId: leafId, api: api)
         if read != properties { properties = read }
+    }
+
+    func addOption(_ name: String, color: String?, to column: String) {
+        changeOptions { try api.addPropertyOption(bookId: $0, propertyId: column, name: name, color: color) }
+    }
+
+    func updateOption(_ option: String, name: String, color: String?, of column: String) {
+        changeOptions {
+            try api.updatePropertyOption(bookId: $0, propertyId: column, option: option, newName: name, color: color)
+        }
+    }
+
+    func deleteOption(_ option: String, of column: String) {
+        changeOptions { try api.deletePropertyOption(bookId: $0, propertyId: column, option: option) }
+    }
+
+    private func changeOptions(_ change: (_ bookId: String) throws -> Void) {
+        guard let row = properties?.row else { return }
+        do { try change(row.bookId) } catch { report(error) }
+        refreshProperties()
     }
 
     /// Writes one cell of the leaf's row. Rust keeps the publish date in step

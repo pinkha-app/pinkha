@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
 import PinkhaComposer
 import LeafFeature
 
@@ -535,8 +536,39 @@ public final class BookViewModel {
             try api.renameProperty(bookId: bookId, propertyId: id, newName: name)
         }
         if let i = properties.firstIndex(where: { $0.id == id }) {
-            properties[i] = PropertyFfi(id: id, name: name, propertyType: properties[i].propertyType)
+            properties[i].name = name
         }
+    }
+
+    func moveProperties(from places: IndexSet, to place: Int) {
+        var moved = properties
+        moved.move(fromOffsets: places, toOffset: place)
+        guard tryCatch(into: &errorMessage, {
+            try api.reorderProperties(bookId: bookId, propertyIds: moved.map(\.id))
+        }) != nil else { return }
+        properties = moved
+    }
+
+    /// Edits the options of a column. The rows are read again: they hold the
+    /// options by name.
+    func optionActions(for column: String) -> OptionActions {
+        func write(_ change: () throws -> Void) {
+            tryCatch(into: &errorMessage) { try change() }
+            load()
+        }
+        return OptionActions(
+            add: { [api, bookId] name, color in
+                write { try api.addPropertyOption(bookId: bookId, propertyId: column, name: name, color: color) }
+            },
+            update: { [api, bookId] option, name, color in
+                write {
+                    try api.updatePropertyOption(bookId: bookId, propertyId: column, option: option,
+                                                 newName: name, color: color)
+                }
+            },
+            delete: { [api, bookId] option in
+                write { try api.deletePropertyOption(bookId: bookId, propertyId: column, option: option) }
+            })
     }
 
     func deleteProperty(id: String) {

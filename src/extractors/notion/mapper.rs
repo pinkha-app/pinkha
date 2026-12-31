@@ -2,10 +2,12 @@
 //
 // Pure mapping functions: no I/O, no side effects.
 
+use std::collections::BTreeMap;
+
 use super::schema::{
     NotionAnnotations, NotionBlock, NotionPagePropValue, NotionPropertyDef, NotionRichText,
 };
-use crate::domain::book::{Property, PropertyType, PropertyValue};
+use crate::domain::book::{OPTION_COLORS, Property, PropertyType, PropertyValue};
 use crate::domain::highlight;
 use crate::domain::leaf::{BlockContent, InlineStyle, InlineText};
 use crate::domain::table::{Cell, ColumnAlignment, Table};
@@ -336,6 +338,22 @@ pub fn map_property_type(def: &NotionPropertyDef) -> PropertyType {
         }
         _ => PropertyType::Text,
     }
+}
+
+/// The colours of a select's options. Notion's `default` and `gray` are an
+/// option without colour.
+pub fn map_option_colors(def: &NotionPropertyDef) -> BTreeMap<String, String> {
+    let config = def.select.as_ref().or(def.multi_select.as_ref());
+    config
+        .into_iter()
+        .flat_map(|config| &config.options)
+        .filter_map(|option| {
+            let color = option.color.as_deref()?;
+            OPTION_COLORS
+                .contains(&color)
+                .then(|| (option.name.clone(), color.to_string()))
+        })
+        .collect()
 }
 
 /// Converts a Notion page property value to a Pinkha `PropertyValue`.
@@ -985,6 +1003,23 @@ mod tests {
     }
 
     // ── Additional property value tests ───────────────────────────────────────
+
+    #[test]
+    fn options_bring_their_colours_and_the_default_brings_none() {
+        let def: NotionPropertyDef = serde_json::from_value(serde_json::json!({
+            "id": "a", "name": "Topics", "type": "multi_select",
+            "multi_select": {"options": [
+                {"name": "Time", "color": "purple"},
+                {"name": "Trust", "color": "default"},
+                {"name": "Silence", "color": "gray"},
+                {"name": "Listening"}
+            ]}
+        }))
+        .unwrap();
+        let colors = map_option_colors(&def);
+        assert_eq!(colors.len(), 1);
+        assert_eq!(colors["Time"], "purple");
+    }
 
     #[test]
     fn test_map_property_value_select_none() {

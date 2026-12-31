@@ -58,6 +58,53 @@ final class LeafPropertiesUITests: XCTestCase {
         picture("leaf-edited")
     }
 
+    func testAnOptionIsRenamedAndColouredFromTheLeaf() {
+        let app = launch()
+        openTempo(in: app)
+        element("leaf-property-Topics", in: app).tap()
+        XCTAssertTrue(app.navigationBars["Properties"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        picture("pills")
+        app.buttons.matching(NSPredicate(format: "label == 'Trust'")).firstMatch.press(forDuration: 1)
+        XCTAssertTrue(app.navigationBars["Edit option"].waitForExistence(timeout: 5))
+        let name = app.textFields["option-name"].firstMatch
+        XCTAssertEqual(name.value as? String, "Trust")
+        name.tap()
+        name.typeText(" two")
+        element("option-color-blue", in: app).tap()
+        picture("option-editor")
+        app.navigationBars["Edit option"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Edit option"].waitForNonExistence(timeout: 5))
+        picture("pills-edited")
+        app.navigationBars["Properties"].buttons["Done"].tap()
+        let topics = element("leaf-property-Topics", in: app)
+        expectation(for: NSPredicate(format: "label CONTAINS 'Trust two'"), evaluatedWith: topics)
+        waitForExpectations(timeout: 5)
+        picture("leaf-pills")
+    }
+
+    func testDraggingAColumnOfTheBookChangesTheOrder() {
+        let app = launch()
+        let books = app.buttons.matching(NSPredicate(format: "label == 'Books'")).firstMatch
+        XCTAssertTrue(books.waitForExistence(timeout: 10))
+        books.tap()
+        app.staticTexts["Journal"].firstMatch.tap()
+        let options = app.buttons["Book options"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        app.buttons["Properties…"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Properties"].waitForExistence(timeout: 5))
+        app.swipeUp(velocity: .slow)
+        app.swipeDown(velocity: .fast)
+        let mood = app.staticTexts["Mood"].firstMatch, publication = app.staticTexts["Publication"].firstMatch
+        XCTAssertGreaterThan(mood.frame.minY, publication.frame.minY)
+        picture("columns-before")
+        mood.press(forDuration: 1, thenDragTo: publication, withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectation(for: NSPredicate { _, _ in mood.frame.minY < publication.frame.minY }, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+        picture("columns-after")
+    }
+
     func testLargeTextStacksNamesAndValues() {
         let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         openTempo(in: app)
@@ -74,7 +121,8 @@ final class LeafPropertiesUITests: XCTestCase {
         let before = row.frame
         app.buttons["Lock"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(row.frame.minY, before.minY, accuracy: 0.5)
+        // The room for an icon and a cover folds: up, never down.
+        XCTAssertLessThanOrEqual(row.frame.minY, before.minY + 0.5)
         row.tap()
         XCTAssertTrue(app.navigationBars["Properties"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Silence"].exists)

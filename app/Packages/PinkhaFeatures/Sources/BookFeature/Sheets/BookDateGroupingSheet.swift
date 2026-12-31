@@ -23,7 +23,7 @@ public struct BookDateGroupingSheet: View {
     /// the active view's persisted config.
     @State private var source: DateGroupingSourceFfi? = nil
     @State private var granularity: DateGranularityFfi = .yearMonth
-    @State private var ascending: Bool = false
+    @State private var ascending = true
 
     public init(vm: BookViewModel) { self.vm = vm }
 
@@ -224,7 +224,7 @@ public struct BookDateGroupingSheet: View {
         } else {
             source = nil
             granularity = .yearMonth
-            ascending = false
+            ascending = true
         }
     }
 

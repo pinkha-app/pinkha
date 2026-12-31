@@ -1428,6 +1428,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func addProperty(bookId: String, propertyJson: String) throws 
     
     /**
+     * Adds an option to a selection column. `color` is null for none.
+     */
+    func addPropertyOption(bookId: String, propertyId: String, name: String, color: String?) throws 
+    
+    /**
      * Adds a view serialized as JSON.
      */
     func addView(bookId: String, viewJson: String) throws  -> String
@@ -1561,6 +1566,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func deleteLeaf(id: String) throws 
     
     func deleteProperty(bookId: String, propertyId: String) throws 
+    
+    /**
+     * Deletes an option from its column and from every row that holds it.
+     */
+    func deletePropertyOption(bookId: String, propertyId: String, option: String) throws 
     
     func deleteShelf(id: String) throws 
     
@@ -2100,6 +2110,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func reorderChildBlocks(leafId: String, parentId: String, order: [String]) throws 
     
     /**
+     * Puts the given columns in that order; the others keep their place.
+     */
+    func reorderProperties(bookId: String, propertyIds: [String]) throws 
+    
+    /**
      * « Apply to all leaves »: every leaf drops its own theme AND its own
      * reader settings, so it follows the app-wide default; returns how
      * many leaves had either.
@@ -2462,6 +2477,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     
     func updateLeafTitle(id: String, newTitle: String) throws 
     
+    /**
+     * Renames and colours an option, in every row that holds it.
+     */
+    func updatePropertyOption(bookId: String, propertyId: String, option: String, newName: String, color: String?) throws 
+    
     func updateShelfIcon(id: String, icon: String?) throws 
     
     func updateView(bookId: String, viewId: String, filtersJson: String, sortsJson: String) throws 
@@ -2630,6 +2650,21 @@ open func addProperty(bookId: String, propertyJson: String)throws   {try rustCal
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(propertyJson),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Adds an option to a selection column. `color` is null for none.
+     */
+open func addPropertyOption(bookId: String, propertyId: String, name: String, color: String?)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_add_property_option(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(propertyId),
+        FfiConverterString.lower(name),
+        FfiConverterOptionString.lower(color),uniffiCallStatus
     )
 }
 }
@@ -2990,6 +3025,20 @@ open func deleteProperty(bookId: String, propertyId: String)throws   {try rustCa
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(propertyId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Deletes an option from its column and from every row that holds it.
+     */
+open func deletePropertyOption(bookId: String, propertyId: String, option: String)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_delete_property_option(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(propertyId),
+        FfiConverterString.lower(option),uniffiCallStatus
     )
 }
 }
@@ -4374,6 +4423,19 @@ open func reorderChildBlocks(leafId: String, parentId: String, order: [String])t
 }
     
     /**
+     * Puts the given columns in that order; the others keep their place.
+     */
+open func reorderProperties(bookId: String, propertyIds: [String])throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_reorder_properties(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterSequenceString.lower(propertyIds),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * « Apply to all leaves »: every leaf drops its own theme AND its own
      * reader settings, so it follows the app-wide default; returns how
      * many leaves had either.
@@ -5280,6 +5342,22 @@ open func updateLeafTitle(id: String, newTitle: String)throws   {try rustCallWit
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(newTitle),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Renames and colours an option, in every row that holds it.
+     */
+open func updatePropertyOption(bookId: String, propertyId: String, option: String, newName: String, color: String?)throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_update_property_option(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(bookId),
+        FfiConverterString.lower(propertyId),
+        FfiConverterString.lower(option),
+        FfiConverterString.lower(newName),
+        FfiConverterOptionString.lower(color),uniffiCallStatus
     )
 }
 }
@@ -15853,6 +15931,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_add_property() != 40898) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_add_property_option() != 322) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_add_view() != 27188) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15932,6 +16013,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_delete_property() != 46469) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_delete_property_option() != 62203) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_delete_shelf() != 57679) {
@@ -16228,6 +16312,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_reorder_child_blocks() != 19826) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_reorder_properties() != 3591) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_reset_all_leaf_rendering() != 12802) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16424,6 +16511,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_leaf_title() != 12197) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_update_property_option() != 18385) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_update_shelf_icon() != 30646) {

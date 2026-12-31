@@ -250,7 +250,7 @@ private struct EntryRowView: View {
                 } else {
                     CellView(
                         value: binding,
-                        propertyType: prop.propertyType,
+                        property: prop,
                         width: columnWidth(prop.propertyType)
                     )
                 }
@@ -349,12 +349,12 @@ private struct TitleCell: View {
 
 private struct CellView: View {
     @Binding var value: PropertyValueFfi
-    let propertyType: PropertyTypeFfi
+    let property: PropertyFfi
     let width: CGFloat
 
     public var body: some View {
         Group {
-            switch propertyType {
+            switch property.propertyType {
             case .checkbox:
                 CheckboxCell(value: $value).frame(width: width)
             case .text:
@@ -364,9 +364,9 @@ private struct CellView: View {
             case .url:
                 UrlCell(value: $value).frame(width: width)
             case .selection(let options):
-                SelectionCell(value: $value, options: options).frame(width: width)
+                SelectionCell(value: $value, property: property, options: options).frame(width: width)
             case .selectionMultiple(let options):
-                MultiSelectCell(value: $value, options: options).frame(width: width)
+                MultiSelectCell(value: $value, property: property, options: options).frame(width: width)
             case .date:
                 DateCell(value: $value).frame(width: width)
             default:
@@ -452,6 +452,7 @@ private struct ReadOnlyCell: View {
 
 private struct SelectionCell: View {
     @Binding var value: PropertyValueFfi
+    let property: PropertyFfi
     let options: [String]
     @State private var showPicker = false
 
@@ -463,7 +464,7 @@ private struct SelectionCell: View {
     public var body: some View {
         Button { showPicker = true } label: {
             HStack(spacing: 0) {
-                if let s = selected { SelectionChip(label: s) } else { Color.clear }
+                if let s = selected { OptionPill(s, color: property.color(of: s), size: .small).lineLimit(1) } else { Color.clear }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
@@ -475,7 +476,7 @@ private struct SelectionCell: View {
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showPicker) {
-            SelectionPickerSheet(options: options, selected: selected) { pick in
+            SelectionPickerSheet(property: property, options: options, selected: selected) { pick in
                 value = .selection(pick)
                 showPicker = false
             }
@@ -486,6 +487,7 @@ private struct SelectionCell: View {
 
 private struct MultiSelectCell: View {
     @Binding var value: PropertyValueFfi
+    let property: PropertyFfi
     let options: [String]
     @State private var showPicker = false
 
@@ -503,7 +505,7 @@ private struct MultiSelectCell: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
-                        ForEach(selected, id: \.self) { SelectionChip(label: $0) }
+                        ForEach(selected, id: \.self) { OptionPill($0, color: property.color(of: $0), size: .small).lineLimit(1) }
                     }
                     .padding(.horizontal, 10)
                 }
@@ -512,7 +514,7 @@ private struct MultiSelectCell: View {
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showPicker) {
-            MultiSelectPickerSheet(options: options, selected: selected) { picks in
+            MultiSelectPickerSheet(property: property, options: options, selected: selected) { picks in
                 value = .selectionMultiple(picks)
                 showPicker = false
             }
@@ -552,6 +554,7 @@ private struct DateCell: View {
 // ── Picker sheets ─────────────────────────────────────────────────────────────
 
 private struct SelectionPickerSheet: View {
+    let property: PropertyFfi
     let options: [String]
     let selected: String?
     let onSelect: (String?) -> Void
@@ -570,7 +573,7 @@ private struct SelectionPickerSheet: View {
                         onSelect(opt)
                     } label: {
                         HStack {
-                            SelectionChip(label: opt)
+                            OptionPill(opt, color: property.color(of: opt), size: .small).lineLimit(1)
                             Spacer()
                             if opt == selected {
                                 Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -594,11 +597,13 @@ private struct SelectionPickerSheet: View {
 }
 
 private struct MultiSelectPickerSheet: View {
+    let property: PropertyFfi
     let options: [String]
     let onDone: ([String]) -> Void
     @State private var current: Set<String>
 
-    init(options: [String], selected: [String], onDone: @escaping ([String]) -> Void) {
+    init(property: PropertyFfi, options: [String], selected: [String], onDone: @escaping ([String]) -> Void) {
+        self.property = property
         self.options = options
         self.onDone = onDone
         self._current = State(initialValue: Set(selected))
@@ -612,7 +617,7 @@ private struct MultiSelectPickerSheet: View {
                         if current.contains(opt) { current.remove(opt) } else { current.insert(opt) }
                     } label: {
                         HStack {
-                            SelectionChip(label: opt)
+                            OptionPill(opt, color: property.color(of: opt), size: .small).lineLimit(1)
                             Spacer()
                             if current.contains(opt) {
                                 Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -790,7 +795,7 @@ public struct AddColumnSheet: View {
                     Section {
                         ForEach(options, id: \.self) { opt in
                             HStack {
-                                SelectionChip(label: opt)
+                                OptionPill(opt, color: .none, size: .small).lineLimit(1)
                                 Spacer()
                             }
                         }
@@ -843,26 +848,5 @@ public struct AddColumnSheet: View {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
         onAdd(n, columnType.propertyType(options: options))
-    }
-}
-
-// ── Shared chip ───────────────────────────────────────────────────────────────
-
-public struct SelectionChip: View {
-    let label: String
-
-    private var color: Color {
-        let palette: [Color] = [.red, .orange, .yellow, .green, .teal, .blue, .purple, .pink, .brown, .indigo]
-        return palette[abs(label.hashValue) % palette.count]
-    }
-
-    public var body: some View {
-        Text(label)
-            .font(.pinkha(.caption).weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
-            .lineLimit(1)
     }
 }

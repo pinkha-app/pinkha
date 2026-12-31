@@ -10,12 +10,16 @@ import PinkhaCore
 public struct PropertyInputRow: View {
     /// - Parameter computedText: what a kind that is not edited here shows (a
     ///   relation, a rollup).
-    public init(property: PropertyFfi, value: Binding<PropertyValueFfi>, computedText: String? = nil) {
+    /// - Parameter optionActions: lets the options of a selection be edited.
+    public init(property: PropertyFfi, value: Binding<PropertyValueFfi>, computedText: String? = nil,
+                optionActions: OptionActions? = nil) {
         self.property = property; self._value = value; self.computedText = computedText
+        self.optionActions = optionActions
     }
     public let property: PropertyFfi
     @Binding public var value: PropertyValueFfi
     private let computedText: String?
+    private let optionActions: OptionActions?
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -53,20 +57,8 @@ public struct PropertyInputRow: View {
             UrlField(value: $value)
         case .date:
             DateField(name: property.name, value: $value)
-        case .selection(let options):
-            Picker(property.name, selection: Binding(
-                get: { if case .selection(let s) = value, let s { return s }; return "" },
-                set: { value = $0.isEmpty ? .empty : .selection($0) }
-            )) {
-                Text("None").tag("")
-                ForEach(options.including(value), id: \.self) { opt in Text(verbatim: opt).tag(opt) }
-            }
-            .labelsHidden()
-            .tint(.primary)
-            // The menu insets its label; the other values start at the name.
-            .padding(.leading, -12)
-        case .selectionMultiple(let options):
-            MultiSelectInline(options: options.including(value), value: $value)
+        case .selection(let options), .selectionMultiple(let options):
+            OptionPicker(property: property, options: options.including(value), value: $value, actions: optionActions)
         default:
             let text = computedText ?? value.displayText
             if text.isEmpty {
@@ -207,44 +199,78 @@ private struct DateField: View {
     }
 }
 
-/// Pill-style multi-select inline. Tapping a chip toggles it. We
-/// stay flat (no presentation sheet) so the user keeps context with
-/// the title field above.
-private struct MultiSelectInline: View {
+/// Every option of the column as a pill: a tap ticks it, and a long press
+/// edits it where the screen allows it.
+private struct OptionPicker: View {
+    let property: PropertyFfi
     let options: [String]
     @Binding var value: PropertyValueFfi
+    let actions: OptionActions?
+    @State private var draft: OptionDraft?
 
     var body: some View {
         WrappingRow {
             ForEach(options, id: \.self) { option in
                 let isOn = selected.contains(option)
-                Button {
-                    Haptic.tap()
-                    toggle(option)
-                } label: {
-                    HStack(spacing: 4) {
-                        if isOn { Image(systemName: "checkmark").imageScale(.small) }
-                        Text(verbatim: option)
+                // Gestures, not a button with a context menu: a list row
+                // shows one menu for all of its content, the first pill's.
+                OptionPill(option, color: property.color(of: option), isTicked: isOn)
+                    .opacity(isOn || selected.isEmpty ? 1 : 0.75)
+                    .contentShape(Capsule())
+                    .onTapGesture {
+                        Haptic.tap()
+                        toggle(option)
                     }
-                    .font(.pinkha(.subheadline).weight(isOn ? .semibold : .regular))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.primary.opacity(isOn ? 0.22 : 0.08), in: Capsule(style: .continuous))
-                    .foregroundStyle(.primary)
+                    .onLongPressGesture(minimumDuration: 0.4) { edit(option) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: option))
+                    .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { toggle(option) }
+                    .accessibilityActions {
+                        if actions != nil { Button("Edit option") { edit(option) } }
+                    }
+            }
+            if actions != nil {
+                Button { draft = OptionDraft(option: nil) } label: {
+                    Image(systemName: "plus")
+                        .font(.pinkha(.subheadline).weight(.medium))
+                        .foregroundStyle(Color(uiColor: .label))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.35)))
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.borderless)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .accessibilityLabel("New option")
+                .accessibilityIdentifier("new-option-\(property.name)")
             }
+        }
+        .sheet(item: $draft) { draft in
+            if let actions { OptionEditorSheet(draft, others: options, actions: actions) }
         }
     }
 
+    private func edit(_ option: String) {
+        guard actions != nil else { return }
+        Haptic.soft()
+        draft = OptionDraft(option: option, color: property.color(of: option))
+    }
+
     private var selected: [String] {
-        if case .selectionMultiple(let options) = value { return options }
-        return []
+        switch value {
+        case .selection(let option?): [option]
+        case .selectionMultiple(let options): options
+        default: []
+        }
     }
 
     private func toggle(_ option: String) {
-        let kept = selected.contains(option) ? selected.filter { $0 != option } : selected + [option]
-        value = kept.isEmpty ? .empty : .selectionMultiple(kept)
+        let isOn = selected.contains(option)
+        if case .selection = property.propertyType {
+            value = isOn ? .empty : .selection(option)
+        } else {
+            let kept = isOn ? selected.filter { $0 != option } : selected + [option]
+            value = kept.isEmpty ? .empty : .selectionMultiple(kept)
+        }
     }
 }

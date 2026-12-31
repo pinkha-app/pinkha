@@ -311,6 +311,7 @@ public final class PinkhaStore {
         _ = try add("Rating", #""Number""#)
         _ = try add("Source", #""Url""#)
         _ = try add("Reviewed", #""Checkbox""#)
+        try api.updatePropertyOption(bookId: bookId, propertyId: topics, option: "Trust", newName: "Trust", color: "purple")
         let cells = """
         {"\(publication)":{"Date":"2019-09-30T12:09:00.000Z"},"\(topics)":{"SelectionMultiple":["Time","Trust"]},
          "\(summary)":{"Text":"A long walk, and what it teaches about waiting for the right moment."}}

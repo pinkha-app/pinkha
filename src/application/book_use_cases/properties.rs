@@ -33,6 +33,32 @@ pub fn rename_property(
     repo.save(&db)
 }
 
+/// Puts the columns of `order` in that order. They share out the places they
+/// already hold: a column left out, such as the hidden link to the leaf, does
+/// not move.
+pub fn reorder_properties(
+    uow: &dyn UnitOfWork,
+    book_id: Uuid,
+    order: &[Uuid],
+) -> Result<(), PinkhaError> {
+    let repo = uow.books();
+    let mut book = repo.load(book_id)?;
+    let mut moved = Vec::with_capacity(order.len());
+    for id in order {
+        let property = book
+            .properties
+            .iter()
+            .find(|p| p.id == *id)
+            .ok_or(PinkhaError::NotFound(*id))?;
+        moved.push(property.clone());
+    }
+    let places = book.properties.iter_mut().filter(|p| order.contains(&p.id));
+    for (place, property) in places.zip(moved) {
+        *place = property;
+    }
+    repo.save(&book)
+}
+
 /// Removes a property column and clears its values from all existing entries, then persists.
 pub fn delete_property(
     uow: &dyn UnitOfWork,
