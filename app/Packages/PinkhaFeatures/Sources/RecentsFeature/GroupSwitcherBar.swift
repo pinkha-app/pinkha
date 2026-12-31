@@ -83,8 +83,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// the current one changes under the lens.
     @State private var anchor: String?
 
-    /// Grows with the reader's text, up to what the capsule holds.
-    @ScaledMetric(relativeTo: .title3) private var nameSize: CGFloat = 21.3
+    /// One size whatever the reader's text: the capsule has one height.
+    private static var nameSize: CGFloat { 21.3 }
 
     private let height: CGFloat = Self.barHeight
     static var barHeight: CGFloat { GroupSwitcherMetrics.barHeight }
@@ -215,7 +215,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     private func name(of group: RecentGroupFfi) -> some View {
         Text(verbatim: group.title)
-            .font(.system(size: min(nameSize, 28), weight: .semibold))
+            .font(.system(size: Self.nameSize, weight: .semibold))
             .lineLimit(1)
     }
 
