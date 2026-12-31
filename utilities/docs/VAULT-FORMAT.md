@@ -137,6 +137,8 @@ fichier**. Ouvrir un vault Obsidian de 3 000 notes ne réécrit rien.
 │   └── 3202ea4c-….png
 ├── .trash/                        le COMPOST, partagé avec la corbeille d'Obsidian (§ 2.5)
 │   └── Recettes/Ancienne recette.md
+├── _sync/                         le MIROIR entre appareils (§ 2.8)
+│   └── <appareil>.json
 ├── .pinkha/                       caches de Pinkha, reconstructibles
 │   └── passages/…json
 └── .obsidian/                     à Obsidian — jamais lu, jamais écrit
@@ -257,12 +259,35 @@ sauf la lecture hors ligne d'un verset jusqu'au prochain réseau.
 | `.obsidian/` | jamais lu, jamais écrit, jamais indexé |
 | `.trash/` | **le Compost**, partagé avec Obsidian : lu (quelle que soit sa disposition), jamais vivant, jamais dans la recherche |
 | `.pinkha/` | non indexé |
+| `_sync/` (à la racine) | non indexé : ce n'est pas une étagère (§ 2.8) |
 | tout autre chemin commençant par `.` | ignoré |
 | une note sans `id` | identifiant **provisoire** (§ 5.2) ; l'`id` s'écrit à la **première écriture** de Pinkha dans ce fichier, jamais à la lecture |
 | syntaxe inconnue | bloc brut, réécrit à l'identique (§ 6.8) |
 | clés de frontmatter inconnues | gardées telles quelles, dans leur ordre |
 | `.canvas`, `.pdf`, autres fichiers | ignorés (pas des feuilles), jamais déplacés |
 | un `.base` sans clé `pinkha:` | une base d'Obsidian : ignorée, jamais réécrite |
+
+### 2.8 `_sync/` — le miroir entre appareils
+
+> Décision de Gloire du 2026-12-31 : l'app du Mac est **un miroir de l'app
+> iOS**. Desk, position de lecture, tris, réglages, couleur d'accent, bande
+> Recent suivent d'un appareil à l'autre.
+
+- **Un fichier par appareil**, `<uuid de l'appareil>.json`, écrit par lui
+  seul : iCloud n'a jamais deux versions d'un même fichier à départager.
+  Écrit seulement quand son contenu change.
+- Des **valeurs nommées** (`desk`, `place:<carte>:<feuille>`,
+  `preference:<clé UserDefaults>`), chacune datée. Par nom, **le dernier
+  changement gagne** (`domain/mirror.rs`).
+- **L'iPhone est la référence.** À la première rencontre, le Mac prend tout
+  ce qu'il a, oublie ce que l'iPhone n'a jamais réglé (retour à la valeur par
+  défaut), et garde son ancien Desk dans `<uuid>.set-aside.json`. L'iPhone
+  n'accepte rien d'un appareil qui ne l'a pas encore lu.
+- Ce qui voyage : les clés `pinkha.settings.`, `leaves.`, `pinned.`,
+  `shelves.`, `books.`, les emojis récents, le papier des PDF, la bande
+  Recent. Ce qui reste : l'emplacement de la bibliothèque et `pinkha.mac.*`
+  (largeur de la liste).
+- Visible, et non caché : iCloud ne signale rien des fichiers cachés.
 
 ---
 

@@ -329,7 +329,7 @@ impl PinkhaApi {
 
     /// Runs `work` alone: each change reads the tab, changes it and writes
     /// it back.
-    fn with_recents<T>(
+    pub(super) fn with_recents<T>(
         &self,
         work: impl FnOnce(&dyn RecentsRepository) -> Result<T, crate::application::error::PinkhaError>,
     ) -> Result<T, PinkhaError> {

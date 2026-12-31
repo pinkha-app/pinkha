@@ -32,6 +32,7 @@ mod leaf_properties;
 mod leaves;
 mod library;
 mod migration;
+mod mirror;
 mod places;
 mod publish;
 mod recents;
@@ -62,6 +63,7 @@ pub use migration::{
     MigrationMismatchFfi, MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi,
     MigrationSkippedFfi, MigrationSourcesFfi, MigrationStepFfi,
 };
+pub use mirror::MirrorFfi;
 pub use places::{
     fresh_pdf_name, fresh_video_name, leaf_link, link_to_heading, pdf_title, video_title,
 };

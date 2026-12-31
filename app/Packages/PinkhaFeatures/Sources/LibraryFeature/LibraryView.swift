@@ -756,6 +756,8 @@ public struct LibraryView: View {
                 pinnedSectionHeader
             }
             .onChange(of: pinnedCollapsed) { _, folded in pinnedCollapsedStored = folded }
+            // Written by another device's mirror.
+            .onChange(of: pinnedCollapsedStored) { _, folded in pinnedCollapsed = folded }
         }
     }
 

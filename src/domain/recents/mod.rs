@@ -31,7 +31,7 @@ const PLACES_PER_CARD: usize = 64;
 
 /// The order a group keeps its cards in. Pinned cards come first, but in
 /// [`RecentOrder::ByHand`], where nothing moves by itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum RecentOrder {
     /// Last opened first.
     #[default]

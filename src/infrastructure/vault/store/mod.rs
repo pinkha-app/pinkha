@@ -43,6 +43,7 @@ mod index;
 mod leaves;
 mod lens;
 mod links;
+mod mirror;
 pub mod paths;
 mod refresh;
 mod scan;

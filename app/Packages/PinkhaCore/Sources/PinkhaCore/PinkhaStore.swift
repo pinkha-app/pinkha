@@ -583,6 +583,14 @@ public final class PinkhaStore {
     }
     public private(set) var vaultChange: VaultChange?
 
+    /// Whether this device has taken in the others' since it came to the
+    /// front; see `PinkhaStore+Mirror`.
+    public var mirrorIsCurrent = false
+    /// Counts the times another device's preferences were written here.
+    public internal(set) var mirroredPreferencesGeneration = 0
+    @ObservationIgnored var isMirroring = false
+    @ObservationIgnored var forgottenPreferences: [String] = []
+
     @ObservationIgnored private var vaultWatcher: VaultWatcher?
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var pendingRefresh: VaultChangeBatch?

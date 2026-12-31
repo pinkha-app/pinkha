@@ -1899,6 +1899,26 @@ l'appareil (`Pinkha/Covers`, `Pinkha/Images`), que toutes les vues lisent, et
   journalisé par Swift, réessayé au passage suivant. Seul un vault
   injoignable (liste de `_assets/` refusée) arrête tout.
 
+### Le miroir iPhone ↔ Mac (#733)
+
+L'app du Mac est un miroir de l'app iOS : les données voyagent par la
+bibliothèque en fichiers, et **ce que l'appareil montre** par son dossier
+`_sync/` (cf. `utilities/docs/VAULT-FORMAT.md` § 2.8). Rust décide
+(`domain/mirror.rs`, `application/mirror_use_cases.rs`), Swift lit et écrit
+`UserDefaults` (`MirroredPreferences`) et rythme les échanges
+(`DeviceMirroring` : à l'ouverture, quand les fichiers changent, toutes les
+5 s à l'écran, au départ).
+
+> **Un nouveau réglage voyage s'il commence par `pinkha.settings.`,
+> `leaves.`, `pinned.`, `shelves.` ou `books.`** — sinon l'ajouter à
+> `MirroredPreferences`, ou le préfixer `pinkha.mac.` s'il est propre à un
+> appareil. Et un réglage gardé dans un `@State` doit se relire quand
+> `store.mirroredPreferencesGeneration` change.
+
+La fermeture automatique des cartes du Desk attend le premier échange
+(`mirrorIsCurrent`) : un appareil qui revient jugerait un Desk périmé, et sa
+fermeture, plus récente, gagnerait sur les autres.
+
 ### Relevé au lancement (`LaunchCensus`)
 
 À chaque lancement, `PinkhaStore.connect()` mesure le disque **avant**
