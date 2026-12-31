@@ -375,7 +375,8 @@ public final class PinkhaStore {
         }
     }
 
-    /// « Outer Leaf », which opens with a block for « Inner Leaf », and « Loose
+    /// « Outer Leaf », which opens with a block for « Inner Leaf » and two links
+    /// to « Loose Leaf » (one as the Notion import writes them), and « Loose
     /// Leaf »: the last two under names longer than any navigation bar.
     private static func seedNestedLeaves(api: PinkhaApi) throws {
         let outer = try api.createLeaf(title: "Outer Leaf")
@@ -383,6 +384,8 @@ public final class PinkhaStore {
         try api.updateLeafParent(leafId: inner, newParentLeafId: outer)
         try addBlock(.leaf(id: inner), to: outer, api: api)
         let loose = try api.createLeaf(title: "Loose Leaf, whose name is far too long for the bar of a telephone")
+        try addBlock(.leaf(id: loose), to: outer, api: api)
+        try addBlock(.embed(url: "pinkha://leaf/\(loose)"), to: outer, api: api)
         for leaf in [outer, inner, loose] { try addParagraphs(to: leaf, api: api) }
     }
 

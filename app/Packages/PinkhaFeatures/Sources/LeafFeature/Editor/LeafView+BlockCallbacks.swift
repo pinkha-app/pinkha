@@ -7,7 +7,7 @@ import PinkhaRichText
 
 /// Installs the selection-mode tap-to-toggle recogniser when active.
 /// Off, the modifier is a no-op so taps fall through to inner Buttons
-/// (notably the navigation Button in `ChildLeafRowView`).
+/// (notably the navigation Button in `LinkedLeafRowView`).
 private struct SelectionTapModifier: ViewModifier {
     let active: Bool
     let onTap: () -> Void
@@ -82,7 +82,7 @@ public extension LeafView {
         // contentShape + onTapGesture used to be unconditional, which
         // installed an HStack-level tap recogniser that swallowed taps
         // before they could reach inner controls (notably the Button
-        // inside ChildLeafRowView, killing navigation on locked docs).
+        // inside LinkedLeafRowView, killing navigation on locked docs).
         // We now only install the tap-to-toggle handler in selection
         // mode, where the behaviour is actually wanted.
         .modifier(SelectionTapModifier(active: isSelecting,
@@ -312,16 +312,7 @@ public extension LeafView {
                 vm.copyLink(toHeading: block)
             },
             loadSection: { url in vm.section(at: url) },
-            resolveChildLeaf: { childId in
-                // The child-page row needs a title + optional icon. We load
-                // the leaf JSON synchronously off the SQLite store —
-                // cheap on local disk, and the call is gated by `.onAppear`
-                // in `ChildLeafRowView` so we hit the store at most once
-                // per child block surfaced.
-                guard let doc = try? vm.api.getLeaf(id: childId) else { return nil }
-                let title = doc.title.map(\.content).joined()
-                return (title: title, icon: doc.icon)
-            }
+            resolveLinkedLeaf: { LinkedLeaf(id: $0, shownIn: vm.leafId, api: vm.api) }
         )
     }
 }

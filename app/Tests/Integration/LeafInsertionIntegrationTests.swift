@@ -32,6 +32,16 @@ struct LeafInsertionIntegrationTests {
         #expect(try api.getLeafMeta(id: child).titlePlain == "Child")
     }
 
+    @Test func aBlockTellsANestedLeafFromALink() throws {
+        #expect(vm.addNewChildLeaf(title: "Child", afterId: nil))
+        guard case .leaf(let child) = vm.blocks.last?.content else { Issue.record("no leaf block"); return }
+        let nested = try #require(LinkedLeaf(id: child, shownIn: vm.leafId, api: api))
+        #expect(nested.isNested && nested.title == "Child" && !nested.updatedAt.isEmpty)
+        let other = try api.createLeaf(title: "Other")
+        #expect(try #require(LinkedLeaf(id: other, shownIn: vm.leafId, api: api)).isNested == false)
+        #expect(LinkedLeaf(id: UUID().uuidString, shownIn: vm.leafId, api: api) == nil)
+    }
+
     @Test func anExistingLeafStaysWhereItIsFiled() throws {
         let other = try api.createLeaf(title: "Other")
         vm.addLeafReference(to: other, afterId: nil)
