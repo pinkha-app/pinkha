@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import Foundation
 import PinkhaFFI
 import UIKit
@@ -61,3 +62,4 @@ enum UITestLatePictureSeed {
         }
     }
 }
+#endif

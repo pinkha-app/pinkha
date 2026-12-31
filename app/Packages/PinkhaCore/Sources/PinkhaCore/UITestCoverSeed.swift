@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import UIKit
 
 /// `--ui-test-cover-menu`: a covers folder with recent pictures, one of them
@@ -37,3 +38,4 @@ enum UITestCoverSeed {
         }
     }
 }
+#endif

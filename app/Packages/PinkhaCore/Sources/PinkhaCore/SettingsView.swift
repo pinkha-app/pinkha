@@ -39,12 +39,12 @@ public struct SettingsView: View {
         NavigationStack(path: $path) {
             subjects
                 .navigationTitle("Settings")
-                .navigationBarTitleDisplayMode(.inline)
+                .inlineNavigationTitle()
                 .toolbar { done }
                 .navigationDestination(for: SettingsPage.self) { page in
                     page.content
                         .navigationTitle(page.title)
-                        .navigationBarTitleDisplayMode(.inline)
+                        .inlineNavigationTitle()
                         .toolbar { done }
                 }
         }
@@ -78,7 +78,7 @@ public struct SettingsView: View {
     }
 
     private var done: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: .barTrailing) {
             Button("Done") { dismiss() }.tint(.primary)
         }
     }
@@ -105,6 +105,8 @@ public struct SettingsView: View {
             Section {
                 row("Reset settings", systemImage: "arrow.counterclockwise") { confirmingReset = true }
             }
+            // The pot is drawn with the iPhone's kit: not in the native Mac app yet.
+            #if canImport(UIKit)
             Section {
                 NavigationLink {
                     ClayPotScreen()
@@ -113,6 +115,7 @@ public struct SettingsView: View {
                 }
                 .accessibilityIdentifier("settings-clay-pot")
             }
+            #endif
             #if DEBUG
             // Compiled out of release builds. Verbatim strings keep it out
             // of the string catalog.

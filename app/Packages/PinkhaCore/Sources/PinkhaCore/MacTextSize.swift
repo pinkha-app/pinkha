@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// The size of the Mac's text, chosen with ⌘+ / ⌘− / ⌘0.
 ///
@@ -54,7 +58,7 @@ public final class MacTextSize {
     /// padding — grown with the Mac's text so rows keep their proportions.
     /// The length itself on iPhone and iPad.
     public static func metric(_ length: CGFloat) -> CGFloat {
-        guard UIDevice.current.userInterfaceIdiom == .mac else { return length }
+        guard Platform.isMac else { return length }
         return (length * shared.body / 17).rounded()
     }
 
@@ -101,7 +105,7 @@ extension Font {
     /// redraws the view when the size changes.
     @MainActor
     public static func pinkha(_ style: Font.TextStyle) -> Font {
-        guard UIDevice.current.userInterfaceIdiom == .mac else { return system(style) }
+        guard Platform.isMac else { return system(style) }
         let size = MacTextSize.pointSize(for: style, body: MacTextSize.shared.body)
         return .system(size: size, weight: MacTextSize.weight(style))
     }
@@ -126,12 +130,12 @@ extension Font {
     }
 }
 
-extension UIFont {
+extension PlatformFont {
     /// `preferredFont(forTextStyle:)` on iPhone and iPad; on the Mac, the
     /// same style sized by `MacTextSize`.
     @MainActor
-    public static func pinkhaPreferred(forTextStyle style: UIFont.TextStyle) -> UIFont {
-        guard UIDevice.current.userInterfaceIdiom == .mac else { return preferredFont(forTextStyle: style) }
+    public static func pinkhaPreferred(forTextStyle style: PlatformFont.TextStyle) -> PlatformFont {
+        guard Platform.isMac else { return preferredFont(forTextStyle: style) }
         let swiftUIStyle = Font.TextStyle(style)
         let size = MacTextSize.pointSize(for: swiftUIStyle, body: MacTextSize.shared.body)
         return .systemFont(ofSize: size, weight: swiftUIStyle == .headline ? .semibold : .regular)
@@ -139,7 +143,7 @@ extension UIFont {
 }
 
 private extension Font.TextStyle {
-    init(_ style: UIFont.TextStyle) {
+    init(_ style: PlatformFont.TextStyle) {
         switch style {
         case .largeTitle: self = .largeTitle
         case .title1: self = .title
@@ -162,7 +166,7 @@ extension View {
     /// would change the controls whose default style is not the body.
     @ViewBuilder
     public func pinkhaMacDefaultFont() -> some View {
-        if UIDevice.current.userInterfaceIdiom == .mac {
+        if Platform.isMac {
             font(.pinkha(.body))
         } else {
             self
@@ -176,7 +180,7 @@ extension View {
     /// keep theirs.
     @ViewBuilder
     public func pinkhaMacPageSheet() -> some View {
-        #if targetEnvironment(macCatalyst)
+        #if targetEnvironment(macCatalyst) || os(macOS)
         presentationSizing(.page)
         #else
         self

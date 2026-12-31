@@ -356,6 +356,17 @@ jobs:
             -only-testing:PinkhaTests \
             -only-testing:PinkhaIntegrationTests
 
+      - name: Paquets du Mac natif
+        # L'app Mac native (#707) se porte paquet par paquet. Les tests
+        # ci-dessus ne compilent que pour iOS : sans cette étape, un `UIKit`
+        # ajouté à un paquet déjà porté ne se verrait qu'au prochain essai.
+        # Construire PinkhaCore construit aussi PinkhaFFI et PinkhaClayPot.
+        working-directory: app/Packages/PinkhaCore
+        run: |
+          xcodebuild build \
+            -scheme PinkhaCore \
+            -destination 'platform=macOS,arch=arm64'
+
       # **En DERNIÈRE position, et ce n'est pas cosmétique.** `if: always()`
       # ne dit pas *quand* une étape tourne, il dit *malgré quoi* : c'est sa
       # place dans la liste qui décide du moment. Chez ONT, placée juste après

@@ -1,6 +1,5 @@
 import AVFoundation
 import PinkhaFFI
-import UIKit
 import UniformTypeIdentifiers
 
 /// The videos of the leaves, files beside the pictures. A video is big: it
@@ -79,7 +78,7 @@ public enum VideoStorage {
 
 /// What a video shows before it is played.
 public struct VideoPoster: Sendable {
-    public let image: UIImage?
+    public let image: PlatformImage?
     /// The right way up, in pixels.
     public let size: CGSize
     public let seconds: Double
@@ -99,6 +98,6 @@ public struct VideoPoster: Sendable {
         generator.maximumSize = CGSize(width: maxPixelSize, height: maxPixelSize)
         // The first frame is often black.
         let moment = CMTime(seconds: min(1, seconds / 4), preferredTimescale: 600)
-        image = (try? await generator.image(at: moment)).map { UIImage(cgImage: $0.image) }
+        image = (try? await generator.image(at: moment)).map { .drawn($0.image) }
     }
 }

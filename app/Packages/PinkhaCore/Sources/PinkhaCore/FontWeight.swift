@@ -1,7 +1,11 @@
-import UIKit
 import CoreText
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 
-public extension UIFont {
+public extension PlatformFont {
     /// This font's family at the face closest to `weight`.
     ///
     /// Adding a weight trait to the descriptor of a NAMED font (Georgia,
@@ -13,14 +17,20 @@ public extension UIFont {
     ///
     /// The system font has no enumerable family, and honours the trait: it
     /// keeps the descriptor path.
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        let faces = UIFont.fontNames(forFamilyName: familyName)
-            .compactMap { UIFont(name: $0, size: pointSize) }
-            .filter { !$0.fontDescriptor.symbolicTraits.contains(.traitItalic) }
+    func withWeight(_ weight: PlatformFont.Weight) -> PlatformFont {
+        let faces = PlatformFont.faceNames(ofFamily: family)
+            .compactMap { PlatformFont(name: $0, size: pointSize) }
+            .filter { !$0.isItalicFace }
         guard !faces.isEmpty else {
+            #if canImport(UIKit)
             let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue]
             let descriptor = fontDescriptor.addingAttributes([.traits: traits])
             return UIFont(descriptor: descriptor, size: pointSize)
+            #else
+            let traits: [NSFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue]
+            let descriptor = fontDescriptor.addingAttributes([.traits: traits])
+            return NSFont(descriptor: descriptor, size: pointSize) ?? self
+            #endif
         }
         return faces.min {
             abs($0.weightTrait - weight.rawValue) < abs($1.weightTrait - weight.rawValue)
