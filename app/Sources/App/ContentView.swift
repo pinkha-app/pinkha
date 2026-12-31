@@ -210,6 +210,7 @@ struct ContentView: View {
             .task { publishing.sweepAbandonedReservations() }
             .modifier(ContentSheets(composer: composer, store: store, settings: settings, tabManager: tabManager))
             .modifier(ContentAlerts(composer: composer, store: store))
+            .modifier(WhatsNewAtLaunch(composer: composer, store: store, settings: settings))
             .onAppear {
                 tabManager.switchLibrary(scope: Self.tabScope(for: settings.libraryBackend))
                 store.connect(backend: settings.libraryBackend)

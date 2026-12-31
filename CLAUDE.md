@@ -2106,6 +2106,23 @@ ontbible.com/corpus/manifeste.json   schema 2, contrat 4, ETag, cache 5 min
 - Le test `the_live_corpus_reads` (`#[ignore]`) lit le vrai corpus : à lancer à
   la main après un préavis de l'ONT.
 
+### Mises à jour : `app/updates.json`, une entrée par envoi (2026-12-31)
+
+Un seul fichier, en français et en anglais, de la plus récente à la plus
+ancienne. Trois lecteurs :
+
+- **l'app** : `WhatsNewAtLaunch` montre l'entrée la plus récente une fois, à la
+  première ouverture après une mise à jour ; elle reste dans les Réglages. Qui
+  vient d'installer Pinkha ne voit rien. Toutes les bêtas s'appellent « 1.0 » :
+  c'est la **date** qui les distingue ;
+- **les testeurs** : `livraison.yml` en tire leurs notes (`updates.py`). Avant,
+  c'était le message de fusion, que `pommier beta` coupe à la première ligne
+  vide : ils n'en lisaient que le titre ;
+- **le site** : pinkha.app/updates (dépôt `landing-page`).
+
+**Avant de promouvoir vers `beta-test`, ajouter une entrée** : sans entrée
+neuve, la livraison s'arrête avant de compiler. L'app y dit « vous ».
+
 ### Livraison : le système d'ONT, porté à l'identique (2026-12-01)
 
 **Depuis le 2026-12-10, les appels à App Store Connect passent par

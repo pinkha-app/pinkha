@@ -1,0 +1,250 @@
+[
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-31",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "square.on.square",
+        "title": {
+          "fr": "Le Bureau",
+          "en": "The Desk"
+        },
+        "text": {
+          "fr": "L’onglet Récents devient le Bureau. Groupez et triez vos cartes, ou laissez-les se fermer toutes seules.",
+          "en": "The Recents tab becomes the Desk. Group and sort your cards, or let them close on their own."
+        }
+      },
+      {
+        "symbol": "list.bullet.rectangle",
+        "title": {
+          "fr": "Les propriétés d’une feuille",
+          "en": "A leaf’s properties"
+        },
+        "text": {
+          "fr": "Elles s’affichent sous le titre. Vous pouvez renommer, colorer et déplacer leurs options.",
+          "en": "They show under the title. Rename, colour and reorder their options."
+        }
+      },
+      {
+        "symbol": "pin",
+        "title": {
+          "fr": "Les feuilles épinglées",
+          "en": "Pinned leaves"
+        },
+        "text": {
+          "fr": "Ce sont maintenant de vraies cartes, avec leur icône et leur nom.",
+          "en": "They are now cards of their own, with their icon and name."
+        }
+      },
+      {
+        "symbol": "lock",
+        "title": {
+          "fr": "Une lecture plus calme",
+          "en": "Calmer reading"
+        },
+        "text": {
+          "fr": "Une feuille se verrouille pendant que vous lisez, et ses boutons se rangent.",
+          "en": "A leaf locks while you read, and its buttons tuck away."
+        }
+      },
+      {
+        "symbol": "doc.on.doc",
+        "title": {
+          "fr": "Copier, coller, capturer",
+          "en": "Copy, paste, capture"
+        },
+        "text": {
+          "fr": "Copiez des blocs, collez des PDF, ajoutez des vidéos. Une capture d’écran peut prendre toute la feuille.",
+          "en": "Copy blocks, paste PDFs, add videos. A screenshot can take the whole leaf."
+        }
+      },
+      {
+        "symbol": "hand.raised",
+        "title": {
+          "fr": "À droite ou à gauche",
+          "en": "Right or left hand"
+        },
+        "text": {
+          "fr": "Le bouton + est sous votre pouce. Choisissez votre main dans Réglages, Apparence.",
+          "en": "The + button sits under your thumb. Choose your hand in Settings, Appearance."
+        }
+      },
+      {
+        "symbol": "hare",
+        "title": {
+          "fr": "Plus rapide",
+          "en": "Faster"
+        },
+        "text": {
+          "fr": "Pinkha ne se fige plus pendant la lecture de vos fichiers iCloud.",
+          "en": "Pinkha no longer freezes while it reads your iCloud files."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-25",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "textformat.size",
+        "title": {
+          "fr": "Les titres",
+          "en": "Titles"
+        },
+        "text": {
+          "fr": "Le nom d’une feuille reprend sa taille, même avec un grand texte.",
+          "en": "A leaf’s name is back to its size, even with large text."
+        }
+      },
+      {
+        "symbol": "ipad",
+        "title": {
+          "fr": "Sur iPad",
+          "en": "On iPad"
+        },
+        "text": {
+          "fr": "Les cartes de Récents sont plus lisibles, et les textes restés en anglais sont traduits.",
+          "en": "The cards in Recents are easier to read."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-24",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "text.badge.checkmark",
+        "title": {
+          "fr": "Tout le Markdown",
+          "en": "All of Markdown"
+        },
+        "text": {
+          "fr": "Code, tableaux, citations, notes de bas de page, et des titres de 1 à 6.",
+          "en": "Code, tables, quotes, footnotes, and headings from 1 to 6."
+        }
+      },
+      {
+        "symbol": "function",
+        "title": {
+          "fr": "Formules, diagrammes et PDF",
+          "en": "Formulas, diagrams and PDFs"
+        },
+        "text": {
+          "fr": "Ils s’affichent directement dans vos feuilles.",
+          "en": "They show right inside your leaves."
+        }
+      },
+      {
+        "symbol": "number",
+        "title": {
+          "fr": "Des étiquettes",
+          "en": "Tags"
+        },
+        "text": {
+          "fr": "Écrivez #mot, touchez-le ou retrouvez-le dans Recherche.",
+          "en": "Write #word, tap it or find it in Search."
+        }
+      },
+      {
+        "symbol": "square.on.square",
+        "title": {
+          "fr": "L’onglet Récents",
+          "en": "The Recents tab"
+        },
+        "text": {
+          "fr": "Vos feuilles restent ouvertes sous forme de cartes, là où vous les avez laissées.",
+          "en": "Your leaves stay open as cards, where you left them."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-23",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "book.pages",
+        "title": {
+          "fr": "Tourner les pages",
+          "en": "Turning pages"
+        },
+        "text": {
+          "fr": "Glissez depuis le bord de l’écran pour passer d’une feuille du livre à l’autre.",
+          "en": "Swipe from the edge of the screen to move through a book’s leaves."
+        }
+      },
+      {
+        "symbol": "photo",
+        "title": {
+          "fr": "Des images",
+          "en": "Pictures"
+        },
+        "text": {
+          "fr": "Ajoutez des images dans vos feuilles.",
+          "en": "Add pictures to your leaves."
+        }
+      },
+      {
+        "symbol": "slash.circle",
+        "title": {
+          "fr": "Ajouter un bloc",
+          "en": "Adding a block"
+        },
+        "text": {
+          "fr": "Tapez / pour choisir un bloc. Sélectionnez-en plusieurs pour les déplacer.",
+          "en": "Type / to pick a block. Select several to move them."
+        }
+      },
+      {
+        "symbol": "magnifyingglass",
+        "title": {
+          "fr": "Une recherche plus souple",
+          "en": "A more forgiving search"
+        },
+        "text": {
+          "fr": "Elle ignore les accents et les fautes courantes.",
+          "en": "It ignores accents and common typos."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-10",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "square.and.arrow.up",
+        "title": {
+          "fr": "Partager une feuille",
+          "en": "Share a leaf"
+        },
+        "text": {
+          "fr": "Envoyez une copie de votre feuille, que l’autre personne ouvre dans son Pinkha.",
+          "en": "Send a copy of your leaf, which the other person opens in their own Pinkha."
+        }
+      }
+    ]
+  }
+]

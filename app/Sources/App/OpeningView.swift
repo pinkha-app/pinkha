@@ -21,6 +21,7 @@ struct OpeningView<Content: View>: View {
             content
                 // Under the splash, it can be neither seen nor touched.
                 .accessibilityHidden(showingSplash && !isOutOfTheDark)
+                .environment(\.hasOpened, !showingSplash)
             if showingSplash {
                 SplashView(whenDarkAgain: comeOutOfTheDark)
                     .opacity(isOutOfTheDark ? 0 : 1)
