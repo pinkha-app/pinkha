@@ -18,6 +18,7 @@ extension RecentsView {
                 RoundGlassButton("Settings", systemImage: "line.3.horizontal", diameter: barButton.size) {
                     composer.showingSettings = true
                 }
+                .bouncesInPlace()
                 .opacity(selection == nil ? 1 : 0)
                 .disabled(selection != nil)
                 Spacer()
@@ -59,6 +60,7 @@ extension RecentsView {
             optionsMenu.accessibilityIdentifier("options-menu")
         }
         .pinkhaGlassCapsule(in: Capsule())
+        .bouncesInPlace()
     }
 
     /// Words where they fit, symbols where the text is too large for them.

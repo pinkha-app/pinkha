@@ -16,6 +16,7 @@ import ImportFeature
 /// screen's own `+` (`CreationMenu`); what acts on the library as a whole is
 /// in Settings.
 struct ContentView: View {
+    @State private var barHandover = BarHandover()
     @State private var store = PinkhaStore()
     @State private var composer = Composer()
     @State private var tabManager = TabManager()
@@ -376,7 +377,10 @@ struct ContentView: View {
         TabView(selection: Binding(
             get: { composer.selectedTab },
             set: { newTab in
-                if newTab != composer.selectedTab { Haptic.tap() }
+                if newTab != composer.selectedTab {
+                    Haptic.tap()
+                    barHandover.arrive()
+                }
                 composer.selectedTab = newTab
             }
         )) {
@@ -405,6 +409,13 @@ struct ContentView: View {
             Tab(value: Composer.TabKind.search, role: .search) {
                 SearchView(store: store)
                     .modifier(TabBarHiddenOnMac())
+            }
+        }
+        .task(id: composer.selectedTab) {
+            // The Desk has no bar, and a launch may take a while to show one.
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(600))
+                if Task.isCancelled || barHandover.settle() { return }
             }
         }
     }
