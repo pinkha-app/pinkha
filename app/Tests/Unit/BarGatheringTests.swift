@@ -46,6 +46,20 @@ struct BarGatheringTests {
         #expect(after([1800, 2000, 2090, 2000]).isGathered)
     }
 
+    /// Scrolling up to rows never drawn: they are taller than the list guessed.
+    @Test func aCorrectedHeightIsNoScroll() {
+        var bar = after([0, 1000])
+        for offset in [CGFloat(990), 978] { bar.scrolled(to: offset, end: end, byFinger: true) }
+        #expect(!bar.isGathered)
+        bar.scrolled(to: 1270, end: end + 300, byFinger: true)
+        #expect(!bar.isGathered)
+        for offset in [CGFloat(1262), 1240] { bar.scrolled(to: offset, end: end + 300, byFinger: true) }
+        #expect(!bar.isGathered)
+        // Nor does it hide the scroll down that follows.
+        for offset in [CGFloat(1243), 1248] { bar.scrolled(to: offset, end: end + 300, byFinger: true) }
+        #expect(bar.isGathered)
+    }
+
     @Test func aLeafThatDoesNotScrollKeepsItsBar() {
         var bar = BarGathering()
         for offset in [CGFloat(0), 40, 80, 0] {

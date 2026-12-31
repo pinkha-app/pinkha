@@ -602,8 +602,8 @@ fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
 | `BarGatherer` | la suit sans redessiner la feuille : SwiftUI ne voit que `isGathered`, et seulement quand il change |
 | `documentToolbar` | vide la barre dès que le rassemblement commence, la remplit dès qu'il se défait |
 | `navigationBarBackButtonHidden` | retire le bouton retour, tant que la barre est rassemblée |
-| `GatheringControls` | dessine le mouvement **sur la page**, à la place exacte de la barre : un seul cadenas, une seule taille, le même chemin dans les deux sens (#690) |
-| `BarCurtain` | masque la droite de la barre pendant qu'elle se vide ou se remplit (0,6 s), à son propre rythme |
+| `GatheringControls` | dessine le mouvement **sur la page**, à la place exacte de la barre : un seul cadenas, une seule taille — celle du texte du lecteur, comme la barre —, le même chemin dans les deux sens (#690) |
+| `BarCurtain` | masque la barre pendant qu'elle se vide ou se remplit (0,6 s), à son propre rythme |
 | `.toolbarVisibility(.visible)` | garde la barre en place quand elle est vide |
 | `SteadyScrollEdges.topBand` | remonte le flou de 54 pt, dès que la barre est vide |
 
@@ -628,6 +628,16 @@ fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
   celle du système.
 - **Rien ne bouge dans la mise en page** : ni hauteur de barre, ni zone sûre, ni
   marge. La boucle décrite juste dessous n'a rien à se mettre sous la dent.
+- **Une hauteur corrigée n'est pas un défilement.** La liste devine la hauteur
+  des rangées jamais dessinées : une feuille rouverte à mi-parcours en a
+  plusieurs écrans au-dessus. En y remontant, `contentOffset` et la hauteur
+  totale sautent ensemble de 30 à 180 pt sans que rien ne bouge à l'écran ;
+  pris pour une descente, chaque saut refermait la barre (une trentaine de
+  bascules pour une remontée, vidéo de l'auteur du 2026-12-31). `BarGathering`
+  ne décide rien sur une image où la hauteur change. `--ui-test-uneven-leaf`
+  reproduit ce cas ; les feuilles aux paragraphes égaux, non.
+- **Éprouver la barre avec un texte agrandi** (`simctl ui … content_size
+  extra-extra-large`) : ses icônes suivent la taille du texte.
 - Seul un défilement mené par le **doigt** (élan compris) rassemble : UIKit
   défile aussi pour montrer le curseur, et une recherche pour montrer un bloc.
 - Le rebond du bas ne compte pas comme une remontée.

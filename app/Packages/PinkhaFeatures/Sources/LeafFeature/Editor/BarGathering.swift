@@ -6,6 +6,11 @@ import PinkhaCore
 /// down gathers it as soon as it is meant; scrolling up spreads it again; the
 /// top of the leaf always spreads it.
 ///
+/// How far the page is counts from its top, over rows the list has not drawn
+/// yet and whose height it guesses. Coming to them corrects the height of the
+/// page and how far it is, by hundreds of points, while nothing moves on
+/// screen. Whatever comes with a new height is therefore no scroll.
+///
 /// Nothing the bar does moves a safe area or an inset, so what it does cannot
 /// come back as a scroll. The two distances are there for the finger that
 /// rests, not for that.
@@ -19,14 +24,22 @@ struct BarGathering: Equatable {
     /// The furthest the page went against the change that is waited for: the
     /// highest place while spread, the lowest while gathered.
     private var turn: CGFloat = 0
+    private var lastOffset: CGFloat = 0
+    private var lastEnd: CGFloat = 0
 
     /// `offset` is how far the page is from its top; `end`, the furthest it
     /// can go, so that the bounce at the bottom is no scroll up.
     mutating func scrolled(to offset: CGFloat, end: CGFloat, byFinger: Bool) {
         let offset = min(offset, max(end, 0))
+        let step = offset - lastOffset, isSameHeight = end == lastEnd
+        (lastOffset, lastEnd) = (offset, end)
         guard offset > Self.topZone else { return spread(at: offset) }
         guard byFinger else {
             turn = offset
+            return
+        }
+        guard isSameHeight else {
+            turn += step
             return
         }
         if isGathered {
@@ -67,6 +80,12 @@ final class BarGatherer {
     @ObservationIgnored private var places: [BarButton: CGRect] = [:]
     /// The same, as the page took over.
     private(set) var placesAtRest: [BarButton: CGRect] = [:]
+    /// Out from the moment the bar gathers until it has settled again: the bar
+    /// would carry it across the page while its buttons come and go.
+    private(set) var hasTitle = true
+    @ObservationIgnored var titlePlace: CGRect?
+    /// Where the title was as the bar gathered; it fades there.
+    private(set) var titleAtRest: CGRect?
     @ObservationIgnored private var rule = BarGathering()
     @ObservationIgnored private var handover: Task<Void, Never>?
     @ObservationIgnored var isFingerDriven = false
@@ -109,6 +128,10 @@ final class BarGatherer {
     }
 
     private func gather() {
+        withTransaction(Self.still) {
+            titleAtRest = hasTitle ? titlePlace : nil
+            hasTitle = false
+        }
         takeOver()
         withAnimation(motion) {
             isGathered = true
@@ -119,6 +142,7 @@ final class BarGatherer {
 
     private func open() {
         takeOver()
+        titleAtRest = nil
         withAnimation(motion) {
             isGathered = false
             blurShare = 1
@@ -144,6 +168,7 @@ final class BarGatherer {
             try? await Task.sleep(for: Self.barSettles)
             guard !Task.isCancelled else { return }
             withTransaction(Self.still) { change(self) }
+            if !isOnPage { withAnimation(.easeOut(duration: 0.2)) { hasTitle = true } }
         }
     }
 

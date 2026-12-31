@@ -2,14 +2,17 @@ import SwiftUI
 import UIKit
 import PinkhaCore
 
-/// The controls at the right of a leaf's bar while they gather into the lock,
-/// while they are gathered, and while they come back (#690).
+/// What a leaf's bar holds while it gathers into the lock, while it is
+/// gathered, and while it comes back (#690).
 ///
 /// Left to the system, the glass swells as it travels, the lock with it (18 %,
-/// measured), and coming back is one lock fading into another. Here one lock
-/// goes one way and the other, at one size, over what the bar shows at rest.
-struct GatheringControls<Lock: View>: View {
+/// measured), the title flies across the page, and coming back is one lock
+/// fading into another. Here one lock goes one way and the other, at one size,
+/// and all the rest fades where it stands.
+struct GatheringControls<Lock: View, Title: View>: View {
     static var height: CGFloat { 44 }
+    /// Between the way back and the edge of the page.
+    static var edge: CGFloat { 16 }
     /// What the bar's glass leaves on each side of its first and last buttons.
     static var glassMargin: CGFloat { 6 }
 
@@ -18,7 +21,13 @@ struct GatheringControls<Lock: View>: View {
     /// Where the bar has its buttons, on the screen.
     let places: [BarButton: CGRect]
     let isLocked: Bool
+    /// `nil` when there is no title to see off.
+    let titlePlace: CGRect?
     @ViewBuilder let lock: Lock
+    @ViewBuilder let title: Title
+
+    /// There is a way back.
+    @Environment(\.isPresented) private var isPresented
 
     /// Starts spread: it takes over from the bar as the bar stands.
     @State private var isClosed = false
@@ -37,9 +46,23 @@ struct GatheringControls<Lock: View>: View {
                 // Over the glass, not in it: glass shows what it holds or does
                 // not, and nothing in between.
                 .overlay(alignment: .trailing) { others(in: spread) }
-                .font(.system(size: 17, weight: .medium))
-                .imageScale(.large)
+                .modifier(BarGlyphs())
                 .offset(x: spread.maxX - width - origin.x, y: spread.midY - Self.height / 2 - origin.y)
+            Group {
+                if isPresented {
+                    Image(systemName: "chevron.backward")
+                        .modifier(BarGlyphs())
+                        .frame(width: Self.height, height: Self.height)
+                        .glassEffect(.regular, in: .circle)
+                        .offset(x: Self.edge, y: spread.midY - Self.height / 2 - origin.y)
+                }
+                if let titlePlace {
+                    title.position(x: titlePlace.midX - origin.x, y: titlePlace.midY - origin.y)
+                }
+            }
+            .opacity(isClosed ? 0 : 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .onChange(of: isGathered, initial: true) {
             withAnimation(motion) { isClosed = isGathered }
@@ -77,30 +100,41 @@ struct GatheringControls<Lock: View>: View {
     }
 }
 
-/// Keeps what the bar does at its right out of sight while `GatheringControls`
-/// plays over it: the bar takes its buttons away and brings them back at its
-/// own pace. A mask, not an alpha: UIKit stops counting a bar it cannot see,
-/// and the page would jump. Touches go through it to the bar.
+/// Drawn as the bar draws its own, at the reader's text size: at any other, the
+/// lock would change size as it goes from one to the other.
+private struct BarGlyphs: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.body.weight(.medium))
+            .imageScale(.large)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+/// Keeps the bar out of sight while `GatheringControls` plays in its place: it
+/// takes its buttons away and brings them back at its own pace. A mask, not an
+/// alpha: UIKit stops counting a bar it cannot see, and the page would jump.
+/// Touches go through it to the bar.
 struct BarCurtain: UIViewControllerRepresentable {
-    /// On the screen; nothing is hidden when it is nil.
-    let hidden: CGRect?
+    let isDrawn: Bool
 
     func makeUIViewController(context: Context) -> Curtain { Curtain() }
 
-    func updateUIViewController(_ curtain: Curtain, context: Context) { curtain.hidden = hidden }
+    func updateUIViewController(_ curtain: Curtain, context: Context) { curtain.isDrawn = isDrawn }
 
-    static func dismantleUIViewController(_ curtain: Curtain, coordinator: ()) { curtain.hidden = nil }
+    static func dismantleUIViewController(_ curtain: Curtain, coordinator: ()) { curtain.open() }
 
     final class Curtain: UIViewController {
         /// Kept for the way out, when the leaf may already be detached.
         private weak var bar: UINavigationBar?
-        private let mask = CAShapeLayer()
+        /// Lets nothing through.
+        private let mask = CALayer()
 
-        var hidden: CGRect? { didSet { if hidden != oldValue { draw() } } }
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            draw()
+        var isDrawn = false {
+            didSet {
+                guard isDrawn != oldValue else { return }
+                if isDrawn { draw() } else { open() }
+            }
         }
 
         override func viewWillDisappear(_ animated: Bool) {
@@ -109,20 +143,11 @@ struct BarCurtain: UIViewControllerRepresentable {
         }
 
         private func draw() {
-            guard let hidden, let bar = navigationController?.navigationBar else { return open() }
-            self.bar = bar
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let far: CGFloat = 400
-            // The rim of the glass included.
-            let left = bar.convert(hidden, from: nil).minX - 6
-            mask.path = CGPath(
-                rect: CGRect(x: -far, y: -far, width: left + far, height: bar.bounds.height + 2 * far), transform: nil)
-            bar.layer.mask = mask
-            CATransaction.commit()
+            bar = navigationController?.navigationBar
+            bar?.layer.mask = mask
         }
 
-        private func open() {
+        func open() {
             if let bar, bar.layer.mask === mask { bar.layer.mask = nil }
         }
     }

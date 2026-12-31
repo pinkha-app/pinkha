@@ -145,16 +145,15 @@ public extension LeafView {
         if barGatherer.isOnPage {
             GatheringControls(
                 isGathered: barGatherer.isGathered, motion: barGatherer.motion,
-                places: barGatherer.placesAtRest.filter { $0.key != .published || isPublishedToWeb }, isLocked: vm.locked
-            ) { lockButton }
+                places: barGatherer.placesAtRest.filter { $0.key != .published || isPublishedToWeb }, isLocked: vm.locked,
+                titlePlace: titleInNavBar ? barGatherer.titleAtRest : nil
+            ) { lockButton } title: { titleBubbleContent }
                 .ignoresSafeArea(edges: .top)
         }
     }
 
-    /// Where the bar is not to be seen while the page draws its controls.
-    var barCurtain: some View {
-        BarCurtain(hidden: barGatherer.isBarSettling ? GatheringControls<EmptyView>.glass(around: barGatherer.placesAtRest) : nil)
-    }
+    /// The bar is not to be seen while the page draws what it holds.
+    var barCurtain: some View { BarCurtain(isDrawn: barGatherer.isBarSettling) }
 
     /// What gathers into the lock when the page scrolls down.
     @ToolbarContentBuilder
@@ -440,10 +439,11 @@ public extension LeafView {
         // hid it visually but kept the expensive blur layer alive on
         // every scroll frame. Now the entire view tree only exists
         // when it has something to show.
-        if !titleInNavBar || barGatherer.isGathered {
+        if !titleInNavBar || !barGatherer.hasTitle {
             EmptyView()
         } else {
             titleBubbleContent
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { barGatherer.titlePlace = $0 }
         }
     }
 
