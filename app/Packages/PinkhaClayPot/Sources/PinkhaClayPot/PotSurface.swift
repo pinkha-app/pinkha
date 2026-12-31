@@ -12,6 +12,8 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
     private(set) var drawnImages = 0
 
     var isShown = false { didSet { refresh() } }
+    /// See `PotStudio.Pose.widestAspect`.
+    var widestAspect: Float = 1
     var reducesMotion = false {
         didSet {
             motion.turnsByItself = !reducesMotion
@@ -148,7 +150,8 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
               let drawable = metalLayer.nextDrawable() else { return }
         let pose = PotStudio.Pose(orientation: motion.orientation, zoom: motion.zoom,
                                   light: opening?.light ?? .fullLight,
-                                  aspect: Float(metalLayer.drawableSize.width / metalLayer.drawableSize.height))
+                                  aspect: Float(metalLayer.drawableSize.width / metalLayer.drawableSize.height),
+                                  widestAspect: widestAspect)
         imagesInFlight += 1
         let finished = DrawableBox(drawable: drawable)
         do {
@@ -193,7 +196,8 @@ final class PotSurface: UIView, UIGestureRecognizerDelegate {
     /// The belly follows the finger: one belly radius under it is one radian.
     private var radiansPerPoint: CGFloat {
         let half = tan(CGFloat(PotStudio.fieldOfView) / 2 * .pi / 180) * CGFloat(PotStudio.distance)
-        let radius = max(min(bounds.width, bounds.height), 1) / 2 / half * CGFloat(motion.zoom)
+        let side = min(bounds.width, bounds.height * CGFloat(widestAspect))
+        let radius = max(side, 1) / 2 / half * CGFloat(motion.zoom)
         return 1 / radius
     }
 

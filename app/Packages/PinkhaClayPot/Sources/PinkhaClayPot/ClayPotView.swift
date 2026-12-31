@@ -73,6 +73,11 @@ private struct PotRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PotSurface {
         let surface = PotSurface()
+        // A Mac's window is wide where a phone is narrow: framed by its width,
+        // the pot filled it. It keeps the room it has on the iPhone.
+        #if targetEnvironment(macCatalyst)
+        surface.widestAspect = PotStudio.phoneAspect
+        #endif
         hands.surface = surface
         return surface
     }

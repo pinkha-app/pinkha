@@ -14,6 +14,9 @@ final class PotStudio {
         var light = PotOpening.fullLight
         /// Width of the picture divided by its height.
         var aspect: Float = 1
+        /// The widest shape the pot is framed for: a wider view frames it as
+        /// this one would, instead of letting it grow with the width.
+        var widestAspect: Float = 1
     }
 
     private let renderer: RealityRenderer
@@ -22,7 +25,7 @@ final class PotStudio {
     private let sun = PotStudio.window()
     private let ray = DirectionalLight()
 
-    static let fieldOfView: Float = 24
+    nonisolated static let fieldOfView: Float = 24
     static let distance: Float = 6.2
 
     init(textureSide: Int) async throws {
@@ -55,12 +58,20 @@ final class PotStudio {
         camera.camera.far = 40
     }
 
+    /// The tangent of half the vertical field of view. The camera's is
+    /// vertical: on a tall screen the width decides.
+    nonisolated static func verticalHalf(aspect: Float, widest: Float, zoom: Float) -> Float {
+        tan(fieldOfView / 2 * .pi / 180) / min(aspect, widest) / zoom
+    }
+
+    /// An iPhone held upright.
+    static let phoneAspect: Float = 0.46
+
     func draw(_ pose: Pose, into texture: MTLTexture,
               whenDone: @escaping @Sendable () -> Void) throws {
         pot.orientation = pose.orientation
         light(pose.light)
-        // The field of view is vertical: on a tall screen the width decides.
-        let half = tan(Self.fieldOfView / 2 * .pi / 180) / min(pose.aspect, 1) / pose.zoom
+        let half = Self.verticalHalf(aspect: pose.aspect, widest: pose.widestAspect, zoom: pose.zoom)
         camera.camera.fieldOfViewInDegrees = atan(half) * 2 * 180 / .pi
         camera.position = [0, 0, Self.distance]
 
