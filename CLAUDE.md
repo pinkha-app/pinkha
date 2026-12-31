@@ -235,6 +235,23 @@ PinkhaFeatures              6 cibles avec DAG : LeafFeature ← BookFeature ← 
       └─ SearchView         hits leaves + books + shelves, NavigationLink direct vers Leaf/Book/Shelf
 ```
 
+### Mac natif, en cours (#707)
+
+L'app Mac actuelle est la version iPad (Mac Catalyst). Elle est remplacée
+paquet par paquet par une app SwiftUI/AppKit, et reste utilisable entre-temps.
+**Portés : `PinkhaFFI`, `PinkhaClayPot`, `PinkhaCore`** — la CI les compile
+pour `platform=macOS`.
+
+- **Les différences techniques vivent dans
+  `PinkhaCore/PlatformTypes.swift`** : `PlatformFont`, `PlatformImage`,
+  `Platform.isMac` / `copy` / `keepingAwake`, `inlineNavigationTitle()`,
+  `Color.page`. Ajouter l'adaptateur là plutôt qu'un `#if` dans une vue.
+- Un choix de dessin différent sur Mac reste, lui, visible dans la vue.
+- Tester le Mac par `Platform.isMac`, pas par `userInterfaceIdiom`, qui
+  n'existe pas en natif.
+- Ne sont pas encore en natif : le pot d'argile, les images d'essai des tests
+  d'interface.
+
 ### `app/Sources/` — app target
 
 ```

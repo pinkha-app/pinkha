@@ -35,7 +35,7 @@ public struct VaultBackupView: View {
                 }
             }
             .navigationTitle("Backup")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }

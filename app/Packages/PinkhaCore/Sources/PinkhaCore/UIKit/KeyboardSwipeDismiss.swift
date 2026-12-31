@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import UIKit
 
 // ── Global keyboard swipe-to-dismiss ──────────────────────────────────────────
@@ -169,3 +170,4 @@ public final class GlobalKeyboardDismissPan: NSObject, UIGestureRecognizerDelega
         return false
     }
 }
+#endif

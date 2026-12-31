@@ -96,6 +96,7 @@ public final class PinkhaStore {
     /// screenshots always run on the classic library.
     public func connect(backend: LibraryBackend = .classic) {
         guard api == nil, vaultStatus != .opening else { return }
+        #if canImport(UIKit)
         if UITestLatePictureSeed.isOn {
             do {
                 let seeded = try UITestLatePictureSeed.prepare()
@@ -104,6 +105,7 @@ public final class PinkhaStore {
                 return
             } catch { errorMessage = "\(error)" }
         }
+        #endif
         if case .vault(let key) = backend, !Self.isEphemeralRun {
             openVault(key: key)
             return
@@ -265,9 +267,11 @@ public final class PinkhaStore {
             }
             // Leaves long enough to scroll under the bars: the soft scroll
             // edge, and the leaf editor's inset loop, only show there.
+            #if canImport(UIKit)
             if isUITest, args.contains("--ui-test-cover-menu") {
                 try UITestCoverSeed.plant()
             }
+            #endif
             if isUITest, args.contains("--ui-test-long-leaves"), let api {
                 try Self.seedLongLeaves(api: api)
             }

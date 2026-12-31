@@ -144,7 +144,7 @@ struct ReadingSettingsPage: View {
     var body: some View {
         @Bindable var settings = settings
         Form {
-            if UIDevice.current.userInterfaceIdiom == .mac {
+            if Platform.isMac {
                 Section {
                     Picker(selection: $settings.pageOpenMode) {
                         ForEach(PageOpenMode.allCases) { mode in

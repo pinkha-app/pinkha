@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import PinkhaFFI
 
 // MARK: - Reader-theme environment
@@ -86,8 +90,8 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
     /// (Newsreader / Playfair Display / Avenir Next / etc.) before
     /// defaulting to the theme's own font. The `bold` flag bumps the
     /// weight to `.bold` regardless of which family resolves.
-    public func resolvedFont(theme: AppSettings.Theme, size: CGFloat) -> UIFont {
-        let weight: UIFont.Weight = bold ? .bold : .regular
+    public func resolvedFont(theme: AppSettings.Theme, size: CGFloat) -> PlatformFont {
+        let weight: PlatformFont.Weight = bold ? .bold : .regular
         guard let family = fontFamily else {
             return theme.uiFont(size: size, weight: weight)
         }
@@ -106,20 +110,20 @@ public struct ReaderTypographyOverrides: Equatable, Sendable {
             primaryCandidates = [family]
         }
         for name in primaryCandidates {
-            if let f = UIFont(name: name, size: size) { return f.withWeight(weight) }
+            if let f = PlatformFont(name: name, size: size) { return f.withWeight(weight) }
         }
         // 2) Treat the input as a FAMILY name and ask UIKit to
         //    enumerate its PostScript faces — picks the regular face,
         //    then takes the face nearest the weight. Handles every other
         //    iOS-bundled family the picker exposes (Avenir Next,
         //    Bodoni 72, Hoefler Text, Iowan Old Style …) generically.
-        let faces = UIFont.fontNames(forFamilyName: family)
+        let faces = PlatformFont.faceNames(ofFamily: family)
         if let postscriptName = faces.first,
-           let f = UIFont(name: postscriptName, size: size) {
+           let f = PlatformFont(name: postscriptName, size: size) {
             return f.withWeight(weight)
         }
         // 3) Last resort : system.
-        return UIFont.systemFont(ofSize: size, weight: weight)
+        return PlatformFont.systemFont(ofSize: size, weight: weight)
     }
 
     /// Builds `[NSAttributedString.Key: Any]` to pass into block rows'
@@ -204,7 +208,7 @@ extension Font.Weight {
     /// Bridge SwiftUI's font weight to the matching UIKit weight so
     /// `AppSettings.Theme.font(size:weight:)` can build a `UIFont`
     /// underneath and wrap it as a `Font`.
-    var uiKitWeight: UIFont.Weight {
+    var uiKitWeight: PlatformFont.Weight {
         switch self {
         case .ultraLight: return .ultraLight
         case .thin:       return .thin
@@ -588,33 +592,33 @@ public final class AppSettings {
         /// families through their candidate chains, since a static
         /// instance's PostScript name differs from its family name. Falls back to system when the
         /// named family isn't available on device.
-        public func uiFont(size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
-            let effective: UIFont.Weight = boldText ? .bold : weight
+        public func uiFont(size: CGFloat, weight: PlatformFont.Weight = .regular) -> PlatformFont {
+            let effective: PlatformFont.Weight = boldText ? .bold : weight
             let resolvedFamily: String? = {
                 switch self {
                 case .tranquille:
                     for candidate in Self.publicoNameCandidates {
-                        if UIFont(name: candidate, size: size) != nil { return candidate }
+                        if PlatformFont(name: candidate, size: size) != nil { return candidate }
                     }
                     return nil
                 case .calme:
                     for candidate in Self.canelaNameCandidates {
-                        if UIFont(name: candidate, size: size) != nil { return candidate }
+                        if PlatformFont(name: candidate, size: size) != nil { return candidate }
                     }
                     return nil
                 case .attention:
                     for candidate in Self.proximaNovaNameCandidates {
-                        if UIFont(name: candidate, size: size) != nil { return candidate }
+                        if PlatformFont(name: candidate, size: size) != nil { return candidate }
                     }
                     return nil
                 default:
                     return fontFamily
                 }
             }()
-            if let family = resolvedFamily, let f = UIFont(name: family, size: size) {
+            if let family = resolvedFamily, let f = PlatformFont(name: family, size: size) {
                 return f.withWeight(effective)
             }
-            return UIFont.systemFont(ofSize: size, weight: effective)
+            return PlatformFont.systemFont(ofSize: size, weight: effective)
         }
 
         /// SwiftUI `Font` mirror of `uiFont(size:weight:)` for
@@ -925,6 +929,7 @@ public final class AppSettings {
     /// invalidates the cached "which orientations does this VC accept"
     /// answer so the next query lands on our `AppDelegate` override.
     static func applyRotationLockToScenes(locked: Bool) {
+        #if canImport(UIKit)
         let scenes = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
         let mask: UIInterfaceOrientationMask = locked ? .portrait : .allButUpsideDown
@@ -934,6 +939,7 @@ public final class AppSettings {
             scene.windows.first?.rootViewController?
                 .setNeedsUpdateOfSupportedInterfaceOrientations()
         }
+        #endif
     }
 
     /// Books.app-style reading theme applied at the app root. Per-doc
@@ -977,6 +983,7 @@ public final class AppSettings {
     /// `appearance.didSet` and once at the end of `init()` so the
     /// stored preference is honoured at cold launch.
     public func applyAppearanceToWindows() {
+        #if canImport(UIKit)
         let style: UIUserInterfaceStyle = switch appearance {
         case .system: .unspecified
         case .light:  .light
@@ -999,6 +1006,14 @@ public final class AppSettings {
         UIView.animate(withDuration: 0.25) {
             windows.forEach { $0.overrideUserInterfaceStyle = style }
         }
+        #else
+        // `nil` hands the choice back to the system.
+        NSApplication.shared.appearance = switch appearance {
+        case .system: nil
+        case .light:  NSAppearance(named: .aqua)
+        case .dark:   NSAppearance(named: .darkAqua)
+        }
+        #endif
     }
 
     public init() {

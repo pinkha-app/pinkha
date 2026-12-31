@@ -1,7 +1,6 @@
 import Foundation
 import ImageIO
 import PinkhaFFI
-import UIKit
 import UniformTypeIdentifiers
 
 /// The pictures of image blocks, kept as files next to the database —
@@ -54,7 +53,7 @@ public enum ImageStorage {
     }
 
     /// The image decoded so its longer side is at most `maxPixelSize`.
-    public static func thumbnail(for file: String, maxPixelSize: CGFloat) -> UIImage? {
+    public static func thumbnail(for file: String, maxPixelSize: CGFloat) -> PlatformImage? {
         guard let url = url(for: file),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
@@ -66,7 +65,7 @@ public enum ImageStorage {
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
-        return UIImage(cgImage: cg)
+        return .drawn(cg)
     }
 
     /// The picture's size in pixels, the right way up, read from the file's

@@ -1,4 +1,8 @@
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 // ── Haptic feedback ──────────────────────────────────────────────────────────
 //
@@ -34,6 +38,7 @@ public enum Haptic {
         return (stored as? Bool) ?? true
     }
 
+    #if canImport(UIKit)
     /// Quick selection tap — list rows, menu items, picker entries.
     /// The `UISelectionFeedbackGenerator` Apple calls "the wheel
     /// click" — light, quick, no body.
@@ -94,6 +99,21 @@ public enum Haptic {
     private static let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
     @MainActor
     private static let notificationGenerator = UINotificationFeedbackGenerator()
+    #else
+    // The Mac has three patterns, felt on a Force Touch trackpad.
+
+    @MainActor public static func tap() { perform(.generic) }
+    @MainActor public static func toggle() { perform(.levelChange) }
+    @MainActor public static func soft() { perform(.alignment) }
+    @MainActor public static func success() { perform(.levelChange) }
+    @MainActor public static func warning() { perform(.levelChange) }
+
+    @MainActor
+    private static func perform(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
+        guard enabled else { return }
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+    }
+    #endif
 }
 
 import SwiftUI

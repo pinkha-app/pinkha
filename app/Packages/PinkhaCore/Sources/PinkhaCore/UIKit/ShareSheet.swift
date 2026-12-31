@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import SwiftUI
 import UIKit
 
@@ -30,3 +31,34 @@ public struct ShareSheet: UIViewControllerRepresentable {
 
     public func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
+#else
+import AppKit
+import SwiftUI
+
+/// The Mac's counterpart, in the same sheet: the system's share menu, and the
+/// file shown in the Finder.
+public struct ShareSheet: View {
+    private let fichiers: [URL]
+    private let onTermine: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+
+    public init(fichiers: [URL], onTermine: (() -> Void)? = nil) {
+        self.fichiers = fichiers
+        self.onTermine = onTermine
+    }
+
+    public var body: some View {
+        VStack(spacing: 16) {
+            ForEach(fichiers, id: \.self) { Text(verbatim: $0.lastPathComponent) }
+            HStack {
+                ShareLink(items: fichiers)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(fichiers) }
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        // The temporary file stays until the sheet closes, whatever was chosen.
+        .onDisappear { onTermine?() }
+    }
+}
+#endif

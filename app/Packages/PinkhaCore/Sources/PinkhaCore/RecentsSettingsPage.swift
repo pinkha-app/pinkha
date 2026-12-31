@@ -145,7 +145,7 @@ private struct DelayPage: View {
         }
         }
         .navigationTitle("Close after")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 }
 
@@ -175,7 +175,7 @@ private struct DelayWheels: View {
         Picker(name, selection: value) {
             ForEach(values, id: \.self) { Text(verbatim: "\($0) \(unit)").monospacedDigit() }
         }
-        .pickerStyle(.wheel)
+        .spinningPickerStyle()
         .labelsHidden()
         .accessibilityLabel(name)
     }

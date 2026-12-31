@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import PinkhaFFI
 
 // The migration's screens (PINKHA-CLOUD § 4): a section of Settings ›
@@ -117,7 +116,7 @@ struct VaultMigrationSheet: View {
                 }
             }
             .navigationTitle("Convert to files")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 if !model.isRunning {
                     ToolbarItem(placement: .confirmationAction) {
@@ -162,7 +161,7 @@ private struct VaultMigrationProgressView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.groupedPage)
         .accessibilityElement(children: .combine)
     }
 
@@ -198,7 +197,7 @@ private struct VaultMigrationReportList: View {
             if !report.normalisations.isEmpty { normalisationsSection }
             Section {
                 Button {
-                    UIPasteboard.general.string = report.text
+                    Platform.copy(report.text)
                     copied = true
                     Haptic.success()
                 } label: {
