@@ -55,8 +55,23 @@ if [ -d "$APP" ] && [[ "$SIGNATURE" != *"Signature=adhoc"* ]] \
     echo "✗ $APP was not put there by this script — left as it is." >&2
     exit 1
 fi
+# One Pinkha on this Mac, the newest: the others are closed, then removed.
+# A simulator's Pinkha has no Contents/MacOS, and is left alone.
+RUNNING='Pinkha\.app/Contents/MacOS/Pinkha( |$)'
+if pkill -f "$RUNNING"; then
+    while pgrep -f "$RUNNING" >/dev/null; do sleep 0.2; done
+fi
 rm -rf "$APP"
 ditto "$PRODUCTS/Pinkha.app" "$APP"
+# The copies left among build products, this one's included: all of them
+# answer to the same name, and Xcode makes them again at will.
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+for copy in "$PRODUCTS/Pinkha.app" \
+    "$HOME"/Library/Developer/Xcode/DerivedData/Pinkha-*/Build/Products/*-maccatalyst/Pinkha.app; do
+    [ -d "$copy" ] || continue
+    "$LSREGISTER" -u "$copy" 2>/dev/null || true
+    rm -rf "$copy"
+done
 
-open -n ${BEHIND[@]+"${BEHIND[@]}"} "$APP" --args "$@"
+open ${BEHIND[@]+"${BEHIND[@]}"} "$APP" --args "$@"
 echo "✓ Pinkha is open."

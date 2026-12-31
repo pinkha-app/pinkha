@@ -162,5 +162,8 @@
 			<string>Any</string>
 		</dict>
 	</dict>
+	<!-- One Pinkha in the Dock, whatever opens it. Ignored by iOS. -->
+	<key>LSMultipleInstancesProhibited</key>
+	<true/>
 </dict>
 </plist>
