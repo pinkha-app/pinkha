@@ -14155,6 +14155,74 @@
           }
         }
       }
+    },
+    "Left-handed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left-handed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main gauche"
+          }
+        }
+      }
+    },
+    "Right-handed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right-handed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main droite"
+          }
+        }
+      }
+    },
+    "Floating buttons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floating buttons"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boutons flottants"
+          }
+        }
+      }
+    },
+    "Puts the + button and undo / redo under the thumb of the hand you use.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puts the + button and undo / redo under the thumb of the hand you use."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place le bouton + et annuler / rétablir sous le pouce de la main que vous utilisez."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

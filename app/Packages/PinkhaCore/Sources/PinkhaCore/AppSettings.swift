@@ -725,6 +725,7 @@ public final class AppSettings {
     public static let rotationLockKey    = "pinkha.settings.rotationLocked"
     private let linkPreviewsKey          = "pinkha.settings.linkPreviewsEnabled"
     private let bookPageTurnKey          = "pinkha.settings.bookPageTurn"
+    private let handednessKey            = "pinkha.settings.handedness"
     private let libraryBackendKey        = "pinkha.settings.libraryBackend"
     private let pageOpenModeKey          = "pinkha.settings.pageOpenMode"
 
@@ -856,6 +857,13 @@ public final class AppSettings {
     public var readerHidesStatusBar: Bool {
         didSet {
             UserDefaults.standard.set(readerHidesStatusBar, forKey: readerHidesStatusBarKey)
+        }
+    }
+
+    /// The side of the floating buttons. Default right.
+    public var handedness: Handedness {
+        didSet {
+            UserDefaults.standard.set(handedness.rawValue, forKey: handednessKey)
         }
     }
 
@@ -1082,6 +1090,8 @@ public final class AppSettings {
             .flatMap { try? JSONDecoder().decode(RecentsClosing.self, from: $0) } ?? RecentsClosing()
         self.bookPageTurn = BookPageTurn(
             rawValue: UserDefaults.standard.string(forKey: bookPageTurnKey) ?? "") ?? .slide
+        self.handedness = Handedness(
+            rawValue: UserDefaults.standard.string(forKey: handednessKey) ?? "") ?? .right
         self.pageOpenMode = PageOpenMode(
             rawValue: UserDefaults.standard.string(forKey: pageOpenModeKey) ?? "") ?? .side
         self.libraryBackend = LibraryBackend(
@@ -1114,6 +1124,7 @@ public final class AppSettings {
         if showsRecentsTab != stored.showsRecentsTab { showsRecentsTab = stored.showsRecentsTab }
         if recentsClosing != stored.recentsClosing { recentsClosing = stored.recentsClosing }
         if bookPageTurn != stored.bookPageTurn { bookPageTurn = stored.bookPageTurn }
+        if handedness != stored.handedness { handedness = stored.handedness }
         if pageOpenMode != stored.pageOpenMode { pageOpenMode = stored.pageOpenMode }
         if defaultReaderSettings != stored.defaultReaderSettings { defaultReaderSettings = stored.defaultReaderSettings }
     }
@@ -1141,6 +1152,7 @@ public final class AppSettings {
         showsRecentsTab           = true
         recentsClosing            = RecentsClosing()
         bookPageTurn              = .slide
+        handedness                = .right
         pageOpenMode              = .side
     }
 }

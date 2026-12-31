@@ -93,6 +93,21 @@ struct AppearanceSettingsPage: View {
                 Text("Books-style reading theme applied to every doc. Each doc can override via its \"…\" overflow menu.")
             }
 
+            // The Mac creates from its toolbar: nothing floats there.
+            if !Platform.isMac {
+                Section {
+                    Picker(selection: $settings.handedness) {
+                        ForEach(Handedness.allCases) { Text($0.label).tag($0) }
+                    } label: { Text("Floating buttons") }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings-handedness")
+                } header: {
+                    Text("Floating buttons")
+                } footer: {
+                    Text("Puts the + button and undo / redo under the thumb of the hand you use.")
+                }
+            }
+
             Section {
                 Toggle("Lock rotation", isOn: $settings.rotationLocked)
                     .accentSwitch()
