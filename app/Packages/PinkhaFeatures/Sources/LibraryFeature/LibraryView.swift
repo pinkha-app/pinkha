@@ -291,7 +291,9 @@ public struct LibraryView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             if !store.items.isEmpty {
-                SelectionModeButton(selection: $selection)
+                // The Mac's list column is too narrow for the words: « S… », « Te… ».
+                SelectionModeButton(
+                    selection: $selection, showsIconOnly: UIDevice.current.userInterfaceIdiom == .mac)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -930,7 +932,8 @@ public struct LibraryView: View {
 
 /// The Mac's button that folds the list column (#636). The system's toggle
 /// wears the same sidebar icon as the button that folds the app's own
-/// sidebar, beside it; this one says what it folds.
+/// sidebar, beside it; this one shows a panel with its rows (Gloire's choice,
+/// 2026-12-31), for the list it folds.
 ///
 /// It sits where the system's did: over the list while the list shows,
 /// over the page once it is folded, so it is always there to bring it back.
@@ -967,7 +970,7 @@ private struct MacListToggle: ViewModifier {
         Button {
             withAnimation { visibility = isListHidden ? .all : .detailOnly }
         } label: {
-            Label(title, systemImage: "list.bullet")
+            Label(title, systemImage: "sidebar.squares.leading")
         }
         .help(title)
     }

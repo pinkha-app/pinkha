@@ -44,7 +44,9 @@ struct SelectionModeButton: View {
             withAnimation(.easeInOut(duration: 0.2)) { selection.toggleMode() }
         } label: {
             if showsIconOnly {
-                Label("Select", systemImage: "checkmark.circle")
+                Label(
+                    selection.isActive ? "Done" : "Select",
+                    systemImage: selection.isActive ? "checkmark.circle.fill" : "checkmark.circle")
             } else {
                 Text(selection.isActive ? "Done" : "Select")
             }
