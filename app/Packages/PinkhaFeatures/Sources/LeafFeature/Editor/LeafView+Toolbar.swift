@@ -107,16 +107,15 @@ public extension LeafView {
                 // an extra body re-eval per scroll frame for nothing.
                 .transition(.opacity.combined(with: .offset(y: 8)))
         }
-        if !barGatherer.isLockOnPage {
-            ToolbarItem(placement: .primaryAction) {
-                lockButton
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                        barButtonWidths[.lock] = frame.width
-                        if !barGatherer.isGathered { lockInBar = frame }
-                    }
-            }
+        if !barGatherer.isGathered {
+            ToolbarItem(placement: .primaryAction) { lockButton.modifier(placed(.lock)) }
+            controlsBesideLock
         }
-        if !barGatherer.isGathered { controlsBesideLock }
+    }
+
+    /// Notes where the bar has a button.
+    private func placed(_ button: BarButton) -> some ViewModifier {
+        BarPlaceReader { barGatherer.note(button, at: $0) }
     }
 
     private var lockButton: some View {
@@ -141,31 +140,20 @@ public extension LeafView {
         }
     }
 
-    /// The lock of the gathered bar, where the bar had it, in the same glass.
-    /// It leaves towards its place in the spread bar, which fades in: a lock is
-    /// on screen all along.
-    var lockOnPage: some View {
-        GeometryReader { page in
-            let size: CGFloat = 44, margin: CGFloat = 16
-            let place = page.frame(in: .global)
-            if barGatherer.isLockOnPage {
-                lockButton
-                    .font(.system(size: 17, weight: .medium))
-                    .imageScale(.large)
-                    .frame(width: size, height: size)
-                    .contentShape(Circle())
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .transition(.asymmetric(
-                        insertion: .identity,
-                        removal: .opacity.combined(with: .offset(
-                            x: reduceMotion ? 0 : lockInBar.midX - (place.maxX - margin - size / 2)))))
-                    .padding(.trailing, margin)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .offset(y: lockInBar.midY - size / 2 - place.minY)
-            }
+    @ViewBuilder
+    var gatheringControls: some View {
+        if barGatherer.isOnPage {
+            GatheringControls(
+                isGathered: barGatherer.isGathered, motion: barGatherer.motion,
+                places: barGatherer.placesAtRest.filter { $0.key != .published || isPublishedToWeb }, isLocked: vm.locked,
+                titlePlace: titleInNavBar ? barGatherer.titleAtRest : nil
+            ) { lockButton } title: { titleBubbleContent }
+                .ignoresSafeArea(edges: .top)
         }
-        .ignoresSafeArea(edges: .top)
     }
+
+    /// The bar is not to be seen while the page draws what it holds.
+    var barCurtain: some View { BarCurtain(isDrawn: barGatherer.isBarSettling) }
 
     /// What gathers into the lock when the page scrolls down.
     @ToolbarContentBuilder
@@ -183,7 +171,7 @@ public extension LeafView {
             // propagates through the env.
             .tint(.primary)
             .disabled(vm.locked)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.select] = $0 }
+            .modifier(placed(.select))
         }
         // PRO-61 : UIKit bridge. SwiftUI Menu's popover gets dimmed by
         // iOS 26 when a `.glassEffect()` overlay is visible below, and
@@ -211,7 +199,7 @@ public extension LeafView {
                 .tint(.primary)
                 .accessibilityLabel("Published to the web")
                 .accessibilityIdentifier("published-indicator")
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barButtonWidths[.published] = $0 }
+                .modifier(placed(.published))
             }
         }
         ToolbarItem(placement: .primaryAction) {
@@ -253,6 +241,7 @@ public extension LeafView {
             )
             .frame(width: 44, height: 44)
             .accessibilityLabel("Leaf options")
+            .modifier(placed(.options))
         }
     }
 
@@ -450,10 +439,11 @@ public extension LeafView {
         // hid it visually but kept the expensive blur layer alive on
         // every scroll frame. Now the entire view tree only exists
         // when it has something to show.
-        if !titleInNavBar || barGatherer.isGathered {
+        if !titleInNavBar || !barGatherer.hasTitle {
             EmptyView()
         } else {
             titleBubbleContent
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { barGatherer.titlePlace = $0 }
         }
     }
 
@@ -466,7 +456,7 @@ public extension LeafView {
         guard let pageWidth else { return nil }
         let shown: [BarButton] = isPublishedToWeb ? [.lock, .select, .published, .options] : [.lock, .select, .options]
         let margin: CGFloat = 16, gap: CGFloat = 8, button: CGFloat = 44
-        let group = shown.reduce(12 + 16 * CGFloat(shown.count - 1)) { $0 + (barButtonWidths[$1] ?? button) }
+        let group = shown.reduce(12 + 16 * CGFloat(shown.count - 1)) { $0 + (barGatherer.widths[$1] ?? button) }
         return max(pageWidth - 2 * (margin + gap) - button - group, 60)
     }
 
@@ -568,7 +558,18 @@ public extension LeafView {
     }
 }
 
-enum BarButton { case lock, select, published, options }
+enum BarButton {
+    case lock, select, published, options
+    static let besideLock: [BarButton] = [.select, .published, .options]
+}
+
+private struct BarPlaceReader: ViewModifier {
+    let note: (CGRect) -> Void
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { note($0) }
+    }
+}
 
 private struct TitleCapsule: ViewModifier {
     let room: CGFloat?

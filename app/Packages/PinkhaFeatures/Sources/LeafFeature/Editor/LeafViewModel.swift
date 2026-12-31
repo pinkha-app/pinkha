@@ -24,7 +24,7 @@ public final class LeafViewModel {
     /// (« Lock a leaf while reading it »).
     var isLockedByReading = false
     /// The reader opened the lock themselves: reading does not close it again
-    /// until something has been written, or the leaf left.
+    /// until the reader scrolls, has written something, or leaves the leaf.
     var staysOpen = false
     /// Per-leaf accent color name (e.g. `"red"`). `nil` falls back
     /// to the global accent from `AppSettings`. Mirrors

@@ -274,6 +274,9 @@ public final class PinkhaStore {
             if isUITest, args.contains("--ui-test-nested-leaves"), let api {
                 try Self.seedNestedLeaves(api: api)
             }
+            if isUITest, args.contains("--ui-test-uneven-leaf"), let api {
+                try Self.seedUnevenLeaf(api: api)
+            }
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
         if api != nil { load() }
@@ -358,6 +361,17 @@ public final class PinkhaStore {
             let id = try api.createLeaf(title: title)
             if let cover { try api.updateLeafCover(id: id, cover: cover) }
             try addParagraphs(to: id, api: api)
+        }
+    }
+
+    /// « Uneven Leaf »: paragraphs of one to eight sentences. The list guesses
+    /// the height of the rows it has not drawn, and is far off with these.
+    private static func seedUnevenLeaf(api: PinkhaApi) throws {
+        let id = try api.createLeaf(title: "Uneven Leaf")
+        for n in 1...60 {
+            let sentences = Array(repeating: "The light moved slowly across the page.", count: 1 + n * 5 % 8)
+            let text = "Paragraph \(n). " + sentences.joined(separator: " ")
+            try addBlock(.text([InlineTextFfi(content: text, styles: [])]), to: id, api: api)
         }
     }
 

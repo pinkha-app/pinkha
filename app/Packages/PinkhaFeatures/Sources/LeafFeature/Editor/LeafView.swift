@@ -49,11 +49,8 @@ public struct LeafView: View {
     @State var titleFocusOffset: Int? = nil
     @State var titleInNavBar = false
     @State var barGatherer = BarGatherer()
-    /// Where the lock stands in the spread bar.
-    @State var lockInBar: CGRect = .zero
-    /// What the bar's buttons leave of the page's width is the title's.
+    /// What the bar's buttons leave of it is the title's.
     @State var pageWidth: CGFloat?
-    @State var barButtonWidths: [BarButton: CGFloat] = [:]
     @State var documentIcon: String?
     @State var recentEmojis: [String]
     @State var selectedBlocks: Set<String> = []
@@ -249,7 +246,7 @@ public struct LeafView: View {
                 topBarShare: barGatherer.blurShare
             ).ignoresSafeArea()
 
-            lockOnPage
+            gatheringControls
         }
         .modifier(KeyboardRegionGate(keyboardVisible: keyboardVisible))
         .modifier(FullTextWhenLockedModifier(vm: vm, glimpse: glimpse))
@@ -737,6 +734,7 @@ public struct LeafView: View {
         // of the layout, so the text moves, the blur they cast on both edges
         // goes with them, and nothing can animate it.
         .background(ReaderChromeFade(isHidden: readerMode.isActive).frame(width: 0, height: 0))
+        .background(barCurtain.frame(width: 0, height: 0))
         // Its glass belongs to the whole bar: fading the button leaves an empty
         // disc. This turns off the system's back swipes while the bar is
         // gathered, and `BackSwipeEdge` answers in their place.
@@ -837,6 +835,7 @@ public struct LeafView: View {
         .background(LeafScreenshotHost(vm: vm).frame(width: 0, height: 0))
         .onScrollPhaseChange { _, phase in
             barGatherer.isFingerDriven = phase == .interacting || phase == .decelerating
+            if phase == .interacting { vm.staysOpen = false }
             if phase == .idle { readingPause.note() }
         }
         .onReceive(NotificationCenter.default.publisher(

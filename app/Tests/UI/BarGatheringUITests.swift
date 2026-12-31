@@ -43,6 +43,38 @@ final class BarGatheringUITests: XCTestCase {
         XCTAssertTrue(options.exists, "the bar gathered again by itself")
     }
 
+    /// Reopened where it was left, a leaf has rows above that were never drawn.
+    /// Coming to them corrects their height, and moves the page's own count of
+    /// how far it is: that is no scroll down, and the bar stays open.
+    func testScrollingUpToRowsNeverDrawnOpensTheBarOnce() {
+        let app = open("Uneven Leaf", "--ui-test-uneven-leaf")
+        let options = app.buttons["Leaf options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10))
+        app.buttons["Lock"].tap()
+        XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout: 3))
+        keep(app, "uneven 1 spread")
+        for _ in 0..<8 { app.swipeUp(velocity: .fast) }
+        XCTAssertTrue(options.waitForNonExistence(timeout: 3))
+        keep(app, "uneven 2 gathered")
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
+        let row = app.staticTexts.matching(NSPredicate(format: "label == %@", "Uneven Leaf")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        drag(app, from: 0.5, to: 0.45)
+        XCTAssertTrue(options.waitForNonExistence(timeout: 3))
+        for _ in 0..<5 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(
+                forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)),
+                withVelocity: 150, thenHoldForDuration: 0.1)
+            XCTAssertTrue(options.exists, "the bar gathered again while scrolling up")
+        }
+        keep(app, "uneven 3 spread again")
+    }
+
     func testTheSwipeBackWorksWhileGathered() { swipeBack(from: 0.002, locked: false) }
 
     /// A locked leaf goes back from anywhere on the page.
@@ -86,12 +118,12 @@ final class BarGatheringUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Leaf options"].waitForExistence(timeout: 4))
     }
 
-    private func open(_ title: String) -> XCUIApplication {
+    private func open(_ title: String, _ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "--store-screenshots", "--ui-test-long-leaves",
             "-pinkha.settings.theme", "original", "-pinkha.settings.defaultReaderSettings", "none",
-        ]
+        ] + arguments
         app.launch()
         let row = app.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))

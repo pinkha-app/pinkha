@@ -600,12 +600,20 @@ fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
 |---|---|
 | `BarGathering` | la règle, pure et testée : 6 pt vers le bas, 20 vers le haut, le haut de la feuille déploie toujours |
 | `BarGatherer` | la suit sans redessiner la feuille : SwiftUI ne voit que `isGathered`, et seulement quand il change |
-| `documentToolbar` | retire les éléments **voisins** du cadenas ; le système fait fondre la pastille de verre en lui |
+| `documentToolbar` | vide la barre dès que le rassemblement commence, la remplit dès qu'il se défait |
 | `navigationBarBackButtonHidden` | retire le bouton retour, tant que la barre est rassemblée |
-| `lockOnPage` | le cadenas passe de la barre à la page, à la même place, dans le même verre, une fois la barre refermée (0,6 s) |
+| `GatheringControls` | dessine le mouvement **sur la page**, à la place exacte de la barre : un seul cadenas, une seule taille — celle du texte du lecteur, comme la barre —, le même chemin dans les deux sens (#690) |
+| `BarCurtain` | masque la barre pendant qu'elle se vide ou se remplit (0,6 s), à son propre rythme |
 | `.toolbarVisibility(.visible)` | garde la barre en place quand elle est vide |
 | `SteadyScrollEdges.topBand` | remonte le flou de 54 pt, dès que la barre est vide |
 
+- **Pourquoi ne pas laisser faire le système.** Son verre gonfle en voyageant,
+  et le cadenas avec lui : 18 % de trop, puis un rétrécissement à l'arrivée
+  (mesuré image par image). Au retour, c'était un cadenas fondu dans un autre.
+  Les places de la barre sont **figées** au moment où la page prend la main
+  (`placesAtRest`) : la barre les bouge pendant qu'elle se règle. Les autres
+  boutons sont **par-dessus** le verre, pas dedans : le verre ne rend pas une
+  opacité intermédiaire.
 - **Pourquoi le cadenas quitte la barre.** Tout ce que la barre contient, verre
   ou non, appelle le flou de la barre entière : texte net à partir de 146 pt,
   quoi que fasse notre bande. Barre vide : 94 pt.
@@ -620,6 +628,16 @@ fermé ; remonter de 20 pt ou revenir en haut ramène tout. Demande de l'auteur
   celle du système.
 - **Rien ne bouge dans la mise en page** : ni hauteur de barre, ni zone sûre, ni
   marge. La boucle décrite juste dessous n'a rien à se mettre sous la dent.
+- **Une hauteur corrigée n'est pas un défilement.** La liste devine la hauteur
+  des rangées jamais dessinées : une feuille rouverte à mi-parcours en a
+  plusieurs écrans au-dessus. En y remontant, `contentOffset` et la hauteur
+  totale sautent ensemble de 30 à 180 pt sans que rien ne bouge à l'écran ;
+  pris pour une descente, chaque saut refermait la barre (une trentaine de
+  bascules pour une remontée, vidéo de l'auteur du 2026-12-31). `BarGathering`
+  ne décide rien sur une image où la hauteur change. `--ui-test-uneven-leaf`
+  reproduit ce cas ; les feuilles aux paragraphes égaux, non.
+- **Éprouver la barre avec un texte agrandi** (`simctl ui … content_size
+  extra-extra-large`) : ses icônes suivent la taille du texte.
 - Seul un défilement mené par le **doigt** (élan compris) rassemble : UIKit
   défile aussi pour montrer le curseur, et une recherche pour montrer un bloc.
 - Le rebond du bas ne compte pas comme une remontée.
@@ -976,7 +994,8 @@ Ce qui est établi et ce qui ne l'est pas :
   et n'entre pas dans l'annulation. Un double tap sur le texte l'ouvre, sort du
   plein texte et pose le curseur sous le doigt ; le verrou que le lecteur a posé
   lui-même l'ignore. Ouvert par le cadenas ou les lunettes, il ne se referme pas
-  avant qu'on ait écrit ou quitté la feuille (`staysOpen`).
+  avant qu'on ait défilé du doigt, écrit ou quitté la feuille (`staysOpen`) :
+  le délai entier part de ce premier défilement (#691).
   Après le double tap, elle reste ouverte jusqu'au début de la frappe : le
   premier clavier peut venir plus tard que le délai.
   Les rangées verrouillées ne reçoivent aucun toucher : le double tap vit sur la
