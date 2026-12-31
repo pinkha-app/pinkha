@@ -233,7 +233,7 @@ impl ShelfRepository for MarkdownVaultStore {
     }
 
     fn list(&self) -> Result<Vec<ShelfMeta>, PinkhaError> {
-        self.with(|v| Ok(Vault::shelf_metas(v.index.shelves(Place::Live)?, false)))
+        self.read(|index| Ok(Vault::shelf_metas(index.shelves(Place::Live)?, false)))
     }
 
     fn rename(&self, id: Uuid, new_name: &str) -> Result<(), PinkhaError> {
@@ -258,7 +258,7 @@ impl ShelfRepository for MarkdownVaultStore {
     }
 
     fn list_deleted(&self) -> Result<Vec<ShelfMeta>, PinkhaError> {
-        self.with(|v| Ok(Vault::shelf_metas(v.index.shelves(Place::Compost)?, true)))
+        self.read(|index| Ok(Vault::shelf_metas(index.shelves(Place::Compost)?, true)))
     }
 
     fn restore(&self, id: Uuid) -> Result<(), PinkhaError> {
