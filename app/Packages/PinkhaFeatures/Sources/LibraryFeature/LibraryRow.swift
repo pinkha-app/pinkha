@@ -39,7 +39,7 @@ public struct LibraryRow: View {
         rowContent
             // The Mac's list draws rows tight to their text: without more
             // room the date touches the separator once the text grows.
-            .padding(.vertical, UIDevice.current.userInterfaceIdiom == .mac ? MacTextSize.metric(6) : 2)
+            .padding(.vertical, Platform.isMac ? MacTextSize.metric(9) : 2)
             // Drag&drop disabled : neither the new Transferable
             // `.dropDestination` nor the legacy `.onDrop` work reliably
             // inside a `List` on iOS (FB12980427), and a UIKit wrap

@@ -299,7 +299,7 @@ public struct LibraryView: View {
             if !store.items.isEmpty {
                 // The Mac's list column is too narrow for the words: « S… », « Te… ».
                 SelectionModeButton(
-                    selection: $selection, showsIconOnly: UIDevice.current.userInterfaceIdiom == .mac)
+                    selection: $selection)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -433,33 +433,53 @@ public struct LibraryView: View {
                 stackContent
                     .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
             }
+        } else if Platform.isMac {
+            // Not `NavigationSplitView`: the Mac draws its first column as a
+            // sidebar, which strips the iPhone's cards off the list.
+            HStack(spacing: 0) {
+                if listVisibility != .detailOnly {
+                    NavigationStack { listColumn }
+                        .frame(width: MacTextSize.metric(360))
+                        .transition(.move(edge: .leading))
+                    Divider().ignoresSafeArea()
+                }
+                detailColumn
+            }
         } else {
             NavigationSplitView(columnVisibility: $listVisibility, preferredCompactColumn: $compactColumn) {
-                stackContent
-                    // While rows are being selected, a tap is the list's.
-                    .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open(_:as:)))
-                    .modifier(MacListToggle(visibility: $listVisibility, column: .list))
+                listColumn
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
-                NavigationStack(path: $path) {
-                    // The creation buttons go over the wide column, where
-                    // they have room; the pages it opens carry their own.
-                    LibraryDetailPlaceholder()
-                        .macCreationToolbar()
-                        .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
-                        .navigationDestination(for: LibraryRoute.self) { route in
-                            destination(for: route)
-                                .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
-                                .toolbar { openModeItem(for: route, current: composer.pageFillsWindow ? .full : .side) }
-                                // On the Mac the list stays beside the page:
-                                // a « back » to the empty placeholder means
-                                // nothing. Deeper pages keep theirs. A narrow
-                                // iPad folds into one stack and needs it.
-                                .navigationBarBackButtonHidden(
-                                    UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
-                        }
-                }
+                detailColumn
             }
+        }
+    }
+
+    private var listColumn: some View {
+        stackContent
+            // While rows are being selected, a tap is the list's.
+            .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open(_:as:)))
+            .modifier(MacListToggle(visibility: $listVisibility, column: .list))
+    }
+
+    private var detailColumn: some View {
+        NavigationStack(path: $path) {
+            // The creation buttons go over the wide column, where
+            // they have room; the pages it opens carry their own.
+            LibraryDetailPlaceholder()
+                .macCreationToolbar()
+                .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
+                .navigationDestination(for: LibraryRoute.self) { route in
+                    destination(for: route)
+                        .modifier(MacListToggle(visibility: $listVisibility, column: .detail))
+                        .toolbar { openModeItem(for: route, current: composer.pageFillsWindow ? .full : .side) }
+                        // On the Mac the list stays beside the page:
+                        // a « back » to the empty placeholder means
+                        // nothing. Deeper pages keep theirs. A narrow
+                        // iPad folds into one stack and needs it.
+                        .navigationBarBackButtonHidden(
+                            UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
+                }
         }
     }
 

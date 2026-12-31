@@ -14,6 +14,18 @@ public extension View {
         }
     }
 
+    /// The Mac paints the icons of list rows in the system's accent colour,
+    /// deaf to `tint` and `listItemTint`; the iPhone leaves them neutral.
+    /// Not for a whole window: toolbar labels would grow their words back.
+    @ViewBuilder
+    func macNeutralRowIcons() -> some View {
+        if Platform.isMac {
+            labelStyle(NeutralIconLabelStyle())
+        } else {
+            self
+        }
+    }
+
     /// A menu that is a row of a list: the Mac draws it as a pop-up button.
     @ViewBuilder
     func macMenuRow() -> some View {
@@ -22,5 +34,21 @@ public extension View {
         } else {
             self
         }
+    }
+}
+
+private struct NeutralIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label {
+            configuration.title
+        } icon: {
+            // The system's size and column, which a style of our own loses.
+            configuration.icon
+                .foregroundStyle(.primary)
+                .imageScale(.large)
+                .frame(width: MacTextSize.metric(26))
+        }
+        // Without it the label would take this very style again.
+        .labelStyle(.titleAndIcon)
     }
 }

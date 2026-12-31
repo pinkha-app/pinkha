@@ -51,6 +51,9 @@ struct SelectionModeButton: View {
                 Text(selection.isActive ? "Done" : "Select")
             }
         }
+        .macGlassButton()
+        // The Mac's bar squeezes the word to « S… » otherwise.
+        .fixedSize()
         .tint(.primary)
         .accessibilityIdentifier("selection-mode")
     }

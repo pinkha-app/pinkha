@@ -29,9 +29,18 @@ struct RouteLink<Label: View>: View {
         if let opener {
             let isCurrent = opener.current == route
             Button { opener.open(route, nil) } label: {
-                label
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                HStack {
+                    label
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // The iPhone's rows say they open something.
+                    if Platform.isMac {
+                        Image(systemName: "chevron.forward")
+                            .font(.pinkha(.footnote).weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
