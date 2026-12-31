@@ -33,6 +33,7 @@ struct WhatsNewAtLaunch: ViewModifier {
                 WhatsNewPage(update: update) { self.update = nil }
                     .environment(settings)
                     .preferredColorScheme(settings.appearance.colorScheme)
+                    .pinkhaMacPageSheet()
             }
     }
 
