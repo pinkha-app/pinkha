@@ -329,7 +329,7 @@ impl PinkhaApi {
 
     /// Runs `work` alone: each change reads the tab, changes it and writes
     /// it back.
-    pub(super) fn with_recents<T>(
+    fn with_recents<T>(
         &self,
         work: impl FnOnce(&dyn RecentsRepository) -> Result<T, crate::application::error::PinkhaError>,
     ) -> Result<T, PinkhaError> {
@@ -340,7 +340,7 @@ impl PinkhaApi {
         work(store).map_err(PinkhaError::from)
     }
 
-    fn recents_slot(&self) -> std::sync::MutexGuard<'_, Option<SqliteRecentsStore>> {
+    pub(super) fn recents_slot(&self) -> std::sync::MutexGuard<'_, Option<SqliteRecentsStore>> {
         self.recents.lock().unwrap_or_else(|e| e.into_inner())
     }
 }

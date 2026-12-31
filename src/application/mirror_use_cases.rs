@@ -29,6 +29,16 @@ pub trait MirrorFiles {
     fn write(&self, name: &str, contents: &str) -> Result<(), PinkhaError>;
 }
 
+/// The Recents, held only while their database is read and written — never
+/// while a file of the devices is: one in iCloud can take seconds, and the
+/// screen asks for the Recents on its main thread.
+pub trait HeldRecents {
+    fn hold<T>(
+        &self,
+        work: impl FnOnce(&dyn RecentsRepository) -> Result<T, PinkhaError>,
+    ) -> Result<T, PinkhaError>;
+}
+
 /// What the device must take in.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct MirrorOutcome {
@@ -68,10 +78,25 @@ struct Card {
 /// changed there, and saves this device's file.
 pub fn mirror(
     files: &dyn MirrorFiles,
-    recents: &dyn RecentsRepository,
+    recents: &impl HeldRecents,
     preferences: &BTreeMap<String, String>,
     here: Here<'_>,
 ) -> Result<MirrorOutcome, PinkhaError> {
+    let (own, others) = read_states(files, here.device)?;
+    set_desk_aside(files, recents, own.as_ref(), &others, here)?;
+    let (state, outcome) =
+        recents.hold(|store| exchange(store, own.as_ref(), &others, preferences, here))?;
+    if own.as_ref() != Some(&state) {
+        files.write(here.device, &serde_json::to_string(&state)?)?;
+    }
+    Ok(outcome)
+}
+
+/// This device's file, and the other devices'.
+fn read_states(
+    files: &dyn MirrorFiles,
+    device: &str,
+) -> Result<(Option<DeviceState>, Vec<DeviceState>), PinkhaError> {
     let mut own = None;
     let mut others = Vec::new();
     for (name, text) in files.read_all()? {
@@ -83,22 +108,57 @@ pub fn mirror(
         let Ok(state) = serde_json::from_str::<DeviceState>(&text) else {
             continue;
         };
-        if name == here.device {
+        if name == device {
             own = Some(state);
         } else {
             others.push(state);
         }
     }
+    Ok((own, others))
+}
 
+/// Keeps the Desk a first meeting is about to replace, before it does.
+fn set_desk_aside(
+    files: &dyn MirrorFiles,
+    recents: &impl HeldRecents,
+    own: Option<&DeviceState>,
+    others: &[DeviceState],
+    here: Here<'_>,
+) -> Result<(), PinkhaError> {
+    if here.is_reference || own.is_some_and(|state| state.has_met_reference) {
+        return Ok(());
+    }
+    let Some(theirs) = others
+        .iter()
+        .find(|other| other.is_reference)
+        .and_then(|reference| reference.entries.get(DESK))
+    else {
+        return Ok(());
+    };
+    let mine = serde_json::to_string(&Desk::of(&recents.hold(|store| store.load())?))?;
+    if theirs.value != mine {
+        files.write(&format!("{}{SET_ASIDE}", here.device), &mine)?;
+    }
+    Ok(())
+}
+
+/// Merges and saves what the Recents take in: this device's new state, and
+/// what the app must take in.
+fn exchange(
+    recents: &dyn RecentsRepository,
+    own: Option<&DeviceState>,
+    others: &[DeviceState],
+    preferences: &BTreeMap<String, String>,
+    here: Here<'_>,
+) -> Result<(DeviceState, MirrorOutcome), PinkhaError> {
     let held = recents.load()?;
-    let desk = serde_json::to_string(&Desk::of(&held))?;
-    let mut local = places_of(&held, own.as_ref())?;
-    local.insert(DESK.to_string(), desk.clone());
+    let mut local = places_of(&held, own)?;
+    local.insert(DESK.to_string(), serde_json::to_string(&Desk::of(&held))?);
     for (name, value) in preferences {
         local.insert(format!("{PREFERENCE}{name}"), value.clone());
     }
 
-    let mut state = mirror::merge(&local, own.as_ref(), &others, here);
+    let mut state = mirror::merge(&local, own, others, here);
     let mut outcome = MirrorOutcome {
         forgotten_preferences: preferences
             .keys()
@@ -124,21 +184,13 @@ pub fn mirror(
         && let Some(entry) = state.entries.get(DESK)
         && let Ok(taken) = serde_json::from_str::<Desk>(&entry.value)
     {
-        let first_meeting = !own.as_ref().is_some_and(|state| state.has_met_reference);
-        if first_meeting && !here.is_reference && entry.value != desk {
-            files.write(&format!("{}{SET_ASIDE}", here.device), &desk)?;
-        }
         let restored = taken.into_recents(&state, &now_text(here.now))?;
         recents.save(&restored)?;
         forget_closed_places(&mut state, &restored);
     } else {
         forget_closed_places(&mut state, &held);
     }
-
-    if own.as_ref() != Some(&state) {
-        files.write(here.device, &serde_json::to_string(&state)?)?;
-    }
-    Ok(outcome)
+    Ok((state, outcome))
 }
 
 fn now_text(millis: i64) -> String {
