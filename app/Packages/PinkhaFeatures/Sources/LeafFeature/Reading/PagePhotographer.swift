@@ -306,9 +306,7 @@ struct StillPage: View {
         callbacks.accentColor = look.accent
         callbacks.themeForegroundColor = look.ink
         callbacks.effectiveTextDirection = block.textDirection ?? page.direction
-        callbacks.resolveChildLeaf = { [api] child in
-            (try? api.getLeafMeta(id: child)).map { (title: $0.titlePlain, icon: $0.icon) }
-        }
+        callbacks.resolveLinkedLeaf = { [api, leaf = page.id] in LinkedLeaf(id: $0, shownIn: leaf, api: api) }
         return callbacks
     }
 }

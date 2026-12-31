@@ -51,15 +51,8 @@ public struct LibraryRow: View {
     @ViewBuilder
     private var rowContent: some View {
         HStack(spacing: 12) {
-            itemIcon
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.titlePlain.isEmpty ? "Untitled" : item.titlePlain)
-                    .font(.pinkha(.body).weight(.medium))
-                if let date = formattedDate(displayDateIso ?? item.updatedAt) {
-                    Text(date).font(.pinkha(.caption)).pinkhaQuiet()
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            LeafRowLabel(icon: icon, symbolWithoutIcon: symbolWithoutIcon,
+                         title: item.titlePlain, dateIso: displayDateIso ?? item.updatedAt)
             if hasConflictVersions {
                 // A discreet dot, never an alert (§ 4.2): the choice is
                 // made in the leaf.
@@ -89,31 +82,17 @@ public struct LibraryRow: View {
         return store.unavailableLeafIds.contains(doc.id)
     }
 
-    @ViewBuilder
-    private var itemIcon: some View {
+    private var icon: String? {
         switch item {
-        case .leaf(let doc):
-            if let icon = doc.icon, !icon.isEmpty {
-                IconView(icon: icon, textStyle: .title2).frame(width: MacTextSize.metric(34), height: MacTextSize.metric(34))
-            } else {
-                Image(systemName: "doc.text")
-                    .font(.pinkha(.body).weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: MacTextSize.metric(34), height: MacTextSize.metric(34))
-                    .background(.secondary.opacity(0.12),
-                                 in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-        case .book(let db):
-            if let icon = db.icon, !icon.isEmpty {
-                IconView(icon: icon, textStyle: .title2).frame(width: MacTextSize.metric(34), height: MacTextSize.metric(34))
-            } else {
-                Image(systemName: "tablecells")
-                    .font(.pinkha(.body).weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: MacTextSize.metric(34), height: MacTextSize.metric(34))
-                    .background(.secondary.opacity(0.12),
-                                 in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
+        case .leaf(let leaf): leaf.icon
+        case .book(let book): book.icon
+        }
+    }
+
+    private var symbolWithoutIcon: String {
+        switch item {
+        case .leaf: "doc.text"
+        case .book: "tablecells"
         }
     }
 
@@ -157,12 +136,5 @@ public struct LibraryRow: View {
                 content
             }
         }
-    }
-
-    /// Row uses the wide units style (e.g. "3 minutes ago") for readability,
-    /// in contrast to `formattedRelativeDate` which uses abbreviated.
-    private func formattedDate(_ iso: String) -> String? {
-        guard let date = parsePinkhaDate(iso) else { return nil }
-        return date.formatted(.relative(presentation: .named, unitsStyle: .wide))
     }
 }

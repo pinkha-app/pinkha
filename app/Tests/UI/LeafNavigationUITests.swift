@@ -82,6 +82,19 @@ final class LeafNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5), "back to the Library")
     }
 
+    /// A leaf created here, a link, and a link as the Notion import writes it.
+    func testLeafBlocksTellALeafFromALink() {
+        let app = launch("--ui-test-nested-leaves")
+        open("Outer Leaf", in: app)
+        XCTAssertTrue(app.images["Leaf in this leaf"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.images.matching(identifier: "Leaf in this leaf").count, 1)
+        XCTAssertEqual(app.images.matching(identifier: "Link to a leaf").count, 2)
+        keep("leaf-blocks")
+        app.images["Link to a leaf"].firstMatch.tap()
+        XCTAssertTrue(title("Loose Leaf, whose name is far too long for the bar of a telephone", app)
+            .waitForExistence(timeout: 5))
+    }
+
     /// The left edge turns to the page before; with none before, it goes back.
     /// Away from the edge, a swipe always goes back.
     func testInABookTheEdgeGoesBackFromTheFirstPage() throws {

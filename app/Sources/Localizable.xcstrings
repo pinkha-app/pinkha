@@ -13726,6 +13726,40 @@
           }
         }
       }
+    },
+    "Leaf in this leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaf in this leaf"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuille de cette feuille"
+          }
+        }
+      }
+    },
+    "Link to a leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link to a leaf"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lien vers une feuille"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

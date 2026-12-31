@@ -162,11 +162,8 @@ public struct BlockCallbacks {
     public var onLinkToHeading: (() -> Void)? = nil
     /// What the place a link names holds, to show it.
     var loadSection: ((String) -> LeafSection)? = nil
-    /// Resolves a child-page block to a display title + optional icon. Used
-    /// by `ChildLeafRowView` to surface the embedded page's name without
-    /// loading the entire child leaf. Returns `nil` for a deleted or
-    /// missing child leaf.
-    public var resolveChildLeaf: ((String) -> (title: String, icon: String?)?)? = nil
+    /// The leaf a block leads to; `nil` once it is gone.
+    var resolveLinkedLeaf: ((String) -> LinkedLeaf?)? = nil
 }
 
 // ── Shared text editor for all blocks ────────────────────────────────────────
@@ -426,7 +423,7 @@ public struct BlockRowView: View {
                 FootnoteRowView(block: $block, autoFocusId: $autoFocusId, autoFocusOffset: $autoFocusOffset,
                                 label: label, cb: cb)
             case .leaf(let id):
-                ChildLeafRowView(childLeafId: id, cb: cb)
+                LinkedLeafRowView(leafId: id, cb: cb)
             case .embed(let url):
                 EmbedRowView(url: url, cb: cb)
             case .image(let file, _, let width):
@@ -1028,65 +1025,5 @@ private struct NumberedListItemRowView: View {
                 cb: cb)
         }
         .padding(.vertical, 2)
-    }
-}
-
-// ── Child page row ────────────────────────────────────────────────────────────
-
-/// Inline reference to a child pinkha leaf — mirrors Notion's child_page
-/// block. Tapping the row pushes the child leaf onto the surrounding
-/// `NavigationStack` via the parent's `onOpenInternalLeaf` callback.
-public struct ChildLeafRowView: View {
-    public let childLeafId: String
-    public let cb: BlockCallbacks
-
-    @State private var resolved: (title: String, icon: String?)? = nil
-
-    public var body: some View {
-        HStack(spacing: 12) {
-            // Icon slot sized like the home-view row to anchor the eye —
-            // emoji when the child has one, generic doc glyph otherwise.
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(.secondary.opacity(0.10))
-                    .frame(width: 30, height: 30)
-                if let icon = resolved?.icon, !icon.isEmpty {
-                    IconView(icon: icon, textStyle: .title3)
-                } else {
-                    Image(systemName: "doc.text")
-                        .font(.pinkha(.callout).weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Group {
-                if let r = resolved, !r.title.isEmpty { Text(r.title) }
-                else { Text("Untitled") }
-            }
-                .font(.pinkha(.body).weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.pinkha(.footnote).weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        // Card surface — same quaternary-fill recipe as the inset-grouped
-        // rows in the home view. Replaces the previous underlined-link
-        // look with a self-contained block the eye reads as a target.
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.quaternary.opacity(0.5))
-        )
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
-        // High-priority gesture wins over any inherited .disabled or
-        // gesture recogniser higher up the view tree (the locked doc's
-        // .disabled wrapper, the row's selection tap, etc.) — page-
-        // reference blocks are pure navigation targets and should fire
-        // their tap regardless of editing state.
-        .highPriorityGesture(TapGesture().onEnded { cb.onOpenInternalLeaf?(childLeafId) })
-        .onAppear { resolved = cb.resolveChildLeaf?(childLeafId) }
     }
 }
