@@ -830,7 +830,7 @@ public struct LibraryView: View {
             Menu {
                 Section("Sort by") {
                     ForEach(PinnedSortKey.allCases) { key in
-                        Button {
+                        MenuChoice(isSelected: pinnedSortKey == key) {
                             pinnedSortKeyRaw = key.rawValue
                         } label: {
                             pickerOption(
@@ -847,13 +847,13 @@ public struct LibraryView: View {
                 // direction and a silent reverse would be surprising.
                 if pinnedSortKey != .manual {
                     Section("Order") {
-                        Button { pinnedSortAsc = true } label: {
+                        MenuChoice(isSelected: pinnedSortAsc) { pinnedSortAsc = true } label: {
                             pickerOption(label: "Ascending",
                                          systemImage: "arrow.up",
                                          isSelected: pinnedSortAsc)
                         }
                         .tint(.primary)
-                        Button { pinnedSortAsc = false } label: {
+                        MenuChoice(isSelected: !pinnedSortAsc) { pinnedSortAsc = false } label: {
                             pickerOption(label: "Descending",
                                          systemImage: "arrow.down",
                                          isSelected: !pinnedSortAsc)

@@ -155,7 +155,7 @@ struct LibrarySortMenuSections: View {
         SortMenuSections(key: $sortKey, ascending: $ascending, showsOrder: true, accent: accent)
         Section("Group by") {
             ForEach(LibraryView.GroupBy.allCases) { key in
-                Button { groupBy = key } label: {
+                MenuChoice(isSelected: groupBy == key) { groupBy = key } label: {
                     SortMenuOption(label: key.label, systemImage: key.systemImage,
                                    isSelected: groupBy == key, accent: accent)
                 }

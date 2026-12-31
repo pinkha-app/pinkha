@@ -1,3 +1,4 @@
+import PinkhaDesignSystem
 import SwiftUI
 import PinkhaCore
 import PinkhaFFI
@@ -116,11 +117,13 @@ struct CodeRowView: View {
     private var tools: some View {
         HStack {
             Menu {
-                Button { setLanguage("") } label: { row("Plain text", isCurrent: language.isEmpty) }
+                MenuChoice(isSelected: language.isEmpty) { setLanguage("") } label: {
+                    row("Plain text", isCurrent: language.isEmpty)
+                }
                 Divider()
                 ForEach(CodeLanguage.common) { common in
-                    Button { setLanguage(common.id) } label: {
-                        if common.names(language) {
+                    MenuChoice(isSelected: common.names(language)) { setLanguage(common.id) } label: {
+                        if common.names(language) && !Platform.isMac {
                             Label { Text(verbatim: common.name) } icon: { Image(systemName: "checkmark") }
                         } else {
                             Text(verbatim: common.name)
@@ -157,7 +160,7 @@ struct CodeRowView: View {
 
     @ViewBuilder
     private func row(_ title: LocalizedStringKey, isCurrent: Bool) -> some View {
-        if isCurrent { Label(title, systemImage: "checkmark") } else { Text(title) }
+        if isCurrent && !Platform.isMac { Label(title, systemImage: "checkmark") } else { Text(title) }
     }
 
     private func setLanguage(_ name: String) {
