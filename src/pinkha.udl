@@ -567,6 +567,14 @@ dictionary TagRangeFfi {
     string name;
 };
 
+/// What `import_notion_option_colors` found.
+dictionary NotionColorsFfi {
+    /// Options that got a colour.
+    u32 options;
+    /// Titles of the books Notion does not show, or shows more than once.
+    sequence<string> unmatched;
+};
+
 /// Summary of a completed import operation, returned to Swift.
 dictionary ImportResultFfi {
     string app;
@@ -1795,6 +1803,11 @@ interface PinkhaApi {
     /// (PRO-235). Ask before importing; pass the answer as `update_existing`.
     [Throws=PinkhaError]
     sequence<string> notion_already_imported(sequence<string> ids);
+
+    /// Gives the options of every book the colour they have at Notion, and
+    /// changes nothing else. Blocking: dispatch off the main thread.
+    [Throws=PinkhaError]
+    NotionColorsFfi import_notion_option_colors(string token);
 
     /// Imports Bear notes from Bear's local SQLite book.
     /// `db_path` is the absolute path to Bear's `book.sqlite`.

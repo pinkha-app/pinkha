@@ -83,8 +83,9 @@ pub use types::{
     BlockSearchHitFfi, BookCrossingFfi, BookCrossingsFfi, BookMetaFfi, BulkOutcomeFfi,
     ColumnSummaryFfi, DemoLibraryFfi, DuplicateGroupFfi, DuplicateMemberFfi, DuplicateReportFfi,
     ImportResultFfi, LeafBookContextFfi, LeafLinkFfi, LeafMetaFfi, LeafPageStopFfi,
-    LibraryCensusFfi, LibrarySnapshotFfi, NotionDatabaseSummaryFfi, NotionPageSummaryFfi,
-    OptionCountFfi, RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi, TagFfi, TagRangeFfi,
+    LibraryCensusFfi, LibrarySnapshotFfi, NotionColorsFfi, NotionDatabaseSummaryFfi,
+    NotionPageSummaryFfi, OptionCountFfi, RestoreOutcomeFfi, ShelfMetaFfi, SuperSearchResultsFfi,
+    TagFfi, TagRangeFfi,
 };
 pub use vault_backup::{
     VaultLaunchAssessmentFfi, VaultLaunchRecordFfi, VaultLaunchVerdictFfi, VaultRestoreOutcomeFfi,

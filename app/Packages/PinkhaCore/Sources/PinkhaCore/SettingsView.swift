@@ -5,7 +5,7 @@ import SwiftUI
 /// What acts on the library as a whole, listed in Settings.
 public enum LibraryTool: String, Identifiable, Sendable {
     case trash, backup, duplicates
-    case notion, bear, craftTextBundle, craftCombined
+    case notion, notionColors, bear, craftTextBundle, craftCombined
     public var id: String { rawValue }
 }
 
@@ -141,6 +141,8 @@ public struct SettingsView: View {
             // The imports write to the classic library; Rust refuses them on
             // a vault (PHASE-2-VAULT-APP § 6.2).
             if !store.isVaultMode { imports }
+            row("Notion colors", systemImage: "paintpalette") { tool = .notionColors }
+                .accessibilityIdentifier("settings-notion-colors")
             link(.libraryInFiles)
             row("Compost", systemImage: "trash") { tool = .trash }
                 .accessibilityIdentifier("settings-compost")

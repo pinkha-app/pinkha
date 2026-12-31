@@ -1747,6 +1747,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func importLeafBundle(sourcePath: String, coversDir: String, imagesDir: String) throws  -> String
     
     /**
+     * Gives the options of every book the colour they have at Notion, and
+     * changes nothing else. Blocking: dispatch off the main thread.
+     */
+    func importNotionOptionColors(token: String) throws  -> NotionColorsFfi
+    
+    /**
      * Imports a single standalone Notion page (and any nested child-
      * pages) as Pinkha leaves. Same `covers_dir` semantics as
      * [`import_from_notion`].
@@ -3494,6 +3500,20 @@ open func importLeafBundle(sourcePath: String, coversDir: String, imagesDir: Str
         FfiConverterString.lower(sourcePath),
         FfiConverterString.lower(coversDir),
         FfiConverterString.lower(imagesDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Gives the options of every book the colour they have at Notion, and
+     * changes nothing else. Blocking: dispatch off the main thread.
+     */
+open func importNotionOptionColors(token: String)throws  -> NotionColorsFfi  {
+    return try  FfiConverterTypeNotionColorsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_import_notion_option_colors(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(token),uniffiCallStatus
     )
 })
 }
@@ -9936,6 +9956,75 @@ public func FfiConverterTypeMigrationSourcesFfi_lower(_ value: MigrationSourcesF
 
 
 /**
+ * What `import_notion_option_colors` found.
+ */
+public struct NotionColorsFfi: Equatable, Hashable {
+    /**
+     * Options that got a colour.
+     */
+    public var options: UInt32
+    /**
+     * Titles of the books Notion does not show, or shows more than once.
+     */
+    public var unmatched: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Options that got a colour.
+         */options: UInt32, 
+        /**
+         * Titles of the books Notion does not show, or shows more than once.
+         */unmatched: [String]) {
+        self.options = options
+        self.unmatched = unmatched
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NotionColorsFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNotionColorsFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NotionColorsFfi {
+        return
+            try NotionColorsFfi(
+                options: FfiConverterUInt32.read(from: &buf), 
+                unmatched: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NotionColorsFfi, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.options, into: &buf)
+        FfiConverterSequenceString.write(value.unmatched, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNotionColorsFfi_lift(_ buf: RustBuffer) throws -> NotionColorsFfi {
+    return try FfiConverterTypeNotionColorsFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNotionColorsFfi_lower(_ value: NotionColorsFfi) -> RustBuffer {
+    return FfiConverterTypeNotionColorsFfi.lower(value)
+}
+
+
+/**
  * Summary of a Notion book returned by `list_notion_databases` for
  * the picker UI.
  */
@@ -16106,6 +16195,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_leaf_bundle() != 23327) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_option_colors() != 60956) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_import_notion_page() != 57882) {

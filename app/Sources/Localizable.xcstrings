@@ -13950,6 +13950,142 @@
           }
         }
       }
+    },
+    "Notion colors": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion colors"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleurs de Notion"
+          }
+        }
+      }
+    },
+    "Bring the colors": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring the colors"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Récupérer les couleurs"
+          }
+        }
+      }
+    },
+    "Only the colors of your pills change. Your leaves are not touched, and a color you chose in Pinkha stays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the colors of your pills change. Your leaves are not touched, and a color you chose in Pinkha stays."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seules les couleurs de vos pastilles changent. Vos feuilles ne sont pas touchées, et une couleur choisie dans Pinkha reste."
+          }
+        }
+      }
+    },
+    "Pills colored: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pills colored: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pastilles colorées : %lld"
+          }
+        }
+      }
+    },
+    "Not found in Notion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found in Notion"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introuvables dans Notion"
+          }
+        }
+      }
+    },
+    "Give Pinkha access to these books in Notion. If their name changed, use the same name on both sides.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give Pinkha access to these books in Notion. If their name changed, use the same name on both sides."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donnez à Pinkha l’accès à ces livres dans Notion. Si leur nom a changé, mettez le même nom des deux côtés."
+          }
+        }
+      }
+    },
+    "Connect first, and choose the books Pinkha may read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect first, and choose the books Pinkha may read."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous d’abord, et choisissez les livres que Pinkha peut lire."
+          }
+        }
+      }
+    },
+    "Connect again if a book is missing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect again if a book is missing."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnectez-vous s’il manque un livre."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
