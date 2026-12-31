@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "List width": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largeur de la liste"
+          }
+        }
+      }
+    },
     "Download from iCloud": {
       "extractionState": "manual",
       "localizations": {

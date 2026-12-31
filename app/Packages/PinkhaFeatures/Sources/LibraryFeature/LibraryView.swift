@@ -35,6 +35,8 @@ public struct LibraryView: View {
     @State private var contextUnderPeek: Composer.CreationContext = .root
     /// The column a window too narrow for two shows.
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    /// The Mac's list and page together, which bounds the list's width.
+    @State private var macColumnsWidth: Double = 0
     @State private var listVisibility: NavigationSplitViewVisibility = {
         // A screenshot of the folded list (#636).
         let args = ProcessInfo.processInfo.arguments
@@ -438,13 +440,12 @@ public struct LibraryView: View {
             // sidebar, which strips the iPhone's cards off the list.
             HStack(spacing: 0) {
                 if listVisibility != .detailOnly {
-                    NavigationStack { listColumn }
-                        .frame(width: MacTextSize.metric(360))
+                    ResizableListColumn(sharedWidth: macColumnsWidth) { NavigationStack { listColumn } }
                         .transition(.move(edge: .leading))
-                    Divider().ignoresSafeArea()
                 }
                 detailColumn
             }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { macColumnsWidth = $0 }
         } else {
             NavigationSplitView(columnVisibility: $listVisibility, preferredCompactColumn: $compactColumn) {
                 listColumn
