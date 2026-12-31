@@ -112,7 +112,8 @@ public struct BlockPickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .pinkhaSoftScrollEdges()
     }
 }
