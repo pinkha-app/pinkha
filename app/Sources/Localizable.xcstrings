@@ -807,23 +807,6 @@
         }
       }
     },
-    "Auto-detected · tap to change": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-detected · tap to change"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Détecté automatiquement · touchez pour modifier"
-          }
-        }
-      }
-    },
     "Background": {
       "extractionState": "stale",
       "localizations": {

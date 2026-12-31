@@ -21,13 +21,11 @@ public struct CraftCombinedImportView: View {
     public let onDone: () -> Void
 
     @State private var realmPath: String?
-    @State private var realmAutoDetected = false
     @State private var tbPath: String?
     @State private var showingRealmPicker = false
     @State private var showingShelfPicker = false
     @State private var importState: ImportState = .idle
     @Environment(\.dismiss) private var dismiss
-    @Environment(AppSettings.self) private var settings
 
     enum ImportState {
         case idle
@@ -61,7 +59,6 @@ public struct CraftCombinedImportView: View {
                     if case .success(let urls) = result, let url = urls.first {
                         _ = url.startAccessingSecurityScopedResource()
                         realmPath = url.path
-                        realmAutoDetected = false
                     }
                 }
                 .fileImporter(
@@ -74,7 +71,6 @@ public struct CraftCombinedImportView: View {
                         tbPath = url.path
                     }
                 }
-                .task { detectCraftBook() }
         }
         .presentationDetents([.large])
         .pinkhaSoftScrollEdges()
@@ -97,24 +93,17 @@ public struct CraftCombinedImportView: View {
                     HStack {
                         Image(systemName: "cylinder")
                             .foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let path = realmPath {
-                                Text(URL(fileURLWithPath: path).lastPathComponent)
-                                    .foregroundStyle(.primary)
-                                if realmAutoDetected {
-                                    Text("Auto-detected · tap to change")
-                                        .font(.pinkha(.caption2))
-                                        .foregroundStyle(.secondary)
-                                }
-                            } else {
-                                Text("Choose Craft book…")
-                                    .foregroundStyle(.secondary)
-                            }
+                        if let path = realmPath {
+                            Text(URL(fileURLWithPath: path).lastPathComponent)
+                                .foregroundStyle(.primary)
+                        } else {
+                            Text("Choose Craft book…")
+                                .foregroundStyle(.secondary)
                         }
                         Spacer()
                         if realmPath != nil {
-                            Image(systemName: realmAutoDetected ? "sparkles" : "checkmark")
-                                .foregroundStyle(realmAutoDetected ? settings.accentColor : Color.green)
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.green)
                                 .font(.pinkha(.footnote).weight(.semibold))
                         }
                     }
@@ -238,38 +227,6 @@ public struct CraftCombinedImportView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // ── Auto-detect realm ─────────────────────────────────────────────────────
-
-    private func detectCraftBook() {
-        guard realmPath == nil else { return }
-        #if targetEnvironment(macCatalyst)
-        let fm = FileManager.default
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        let container = home
-            .appendingPathComponent("Library/Containers/com.lukilabs.lukiapp")
-            .appendingPathComponent("Data/Library/Application Support/com.lukilabs.lukiapp")
-
-        guard let entries = try? fm.contentsOfDirectory(
-            at: container,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: .skipsHiddenFiles
-        ) else { return }
-
-        let latest = entries
-            .filter { $0.pathExtension == "realm" }
-            .max {
-                let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                return a < b
-            }
-
-        if let url = latest {
-            realmPath = url.path
-            realmAutoDetected = true
-        }
-        #endif
     }
 
     // ── Import ────────────────────────────────────────────────────────────────
