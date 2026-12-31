@@ -5437,17 +5437,6 @@
         }
       }
     },
-    "Tap a row to rename. Title can't be deleted.": {
-      "extractionState": "stale",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez une rangée pour renommer. Le Titre ne peut pas être supprimé."
-          }
-        }
-      }
-    },
     "Tap the button at the bottom right\nto create your first book.": {
       "extractionState": "stale",
       "localizations": {
@@ -13858,6 +13847,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afficher dans le Finder"
+          }
+        }
+      }
+    },
+    "No color": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sans couleur"
+          }
+        }
+      }
+    },
+    "Another option has this name.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une autre option porte déjà ce nom."
+          }
+        }
+      }
+    },
+    "Delete option": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer l’option"
+          }
+        }
+      }
+    },
+    "Delete this option?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer cette option ?"
+          }
+        }
+      }
+    },
+    "It is removed from every leaf of the book.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elle est retirée de toutes les feuilles du livre."
+          }
+        }
+      }
+    },
+    "New option": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle option"
+          }
+        }
+      }
+    },
+    "Edit option": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier l’option"
+          }
+        }
+      }
+    },
+    "Hold an option to rename it or change its color.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appuyez longuement sur une option pour la renommer ou changer sa couleur."
+          }
+        }
+      }
+    },
+    "Tap an option to rename it, change its color or delete it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez une option pour la renommer, changer sa couleur ou la supprimer."
+          }
+        }
+      }
+    },
+    "Tap a column to rename it. Hold and drag it to change the order, in the book and in its leaves. The Title can’t be deleted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez une colonne pour la renommer. Maintenez et glissez-la pour changer l’ordre, dans le livre et dans ses feuilles. Le titre ne peut pas être supprimé."
           }
         }
       }

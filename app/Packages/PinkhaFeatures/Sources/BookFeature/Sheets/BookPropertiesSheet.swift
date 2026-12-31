@@ -25,10 +25,12 @@ public struct BookPropertiesSheet: View {
                             vm.deleteProperty(id: prop.id)
                         }
                     }
+                    .onMove { vm.moveProperties(from: $0, to: $1) }
+                    .moveDisabled(vm.locked)
                 } header: {
                     Text("Columns")
                 } footer: {
-                    Text("Tap a row to rename. Title can't be deleted.")
+                    Text("Tap a column to rename it. Hold and drag it to change the order, in the book and in its leaves. The Title can’t be deleted.")
                 }
 
                 LeafDisplaySection(vm: vm)
@@ -187,6 +189,9 @@ private struct PropertyRow: View {
             .buttonStyle(.plain)
             .fixedSize()
             .accessibilityLabel("Column info")
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
         .onTapGesture {

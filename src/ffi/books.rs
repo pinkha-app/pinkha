@@ -256,6 +256,71 @@ impl PinkhaApi {
             .map_err(PinkhaError::from)
     }
 
+    /// Puts the given columns in that order; the others keep their place.
+    pub fn reorder_properties(
+        &self,
+        book_id: String,
+        property_ids: Vec<String>,
+    ) -> Result<(), PinkhaError> {
+        let book = parse_uuid(&book_id)?;
+        let order = property_ids
+            .iter()
+            .map(|id| parse_uuid(id))
+            .collect::<Result<Vec<_>, _>>()?;
+        book_use_cases::reorder_properties(&self.uow(), book, &order).map_err(PinkhaError::from)
+    }
+
+    /// Adds an option to a selection column, with a colour or none.
+    pub fn add_property_option(
+        &self,
+        book_id: String,
+        property_id: String,
+        name: String,
+        color: Option<String>,
+    ) -> Result<(), PinkhaError> {
+        validate_string(&name, "name")?;
+        let book = parse_uuid(&book_id)?;
+        let property = parse_uuid(&property_id)?;
+        book_use_cases::add_option(&self.uow(), book, property, &name, color.as_deref())
+            .map_err(PinkhaError::from)
+    }
+
+    /// Renames and colours an option, in every row that holds it.
+    pub fn update_property_option(
+        &self,
+        book_id: String,
+        property_id: String,
+        option: String,
+        new_name: String,
+        color: Option<String>,
+    ) -> Result<(), PinkhaError> {
+        validate_string(&new_name, "new_name")?;
+        let book = parse_uuid(&book_id)?;
+        let property = parse_uuid(&property_id)?;
+        book_use_cases::update_option(
+            &self.uow(),
+            book,
+            property,
+            &option,
+            &new_name,
+            color.as_deref(),
+        )
+        .map_err(PinkhaError::from)
+    }
+
+    /// Deletes an option from its column and from every row that holds it.
+    pub fn delete_property_option(
+        &self,
+        book_id: String,
+        property_id: String,
+        option: String,
+    ) -> Result<(), PinkhaError> {
+        let book = parse_uuid(&book_id)?;
+        let property = parse_uuid(&property_id)?;
+        book_use_cases::delete_option(&self.uow(), book, property, &option)
+            .map_err(PinkhaError::from)
+    }
+
     /// Removes a property from a book and clears its values in all entries.
     pub fn delete_property(&self, book_id: String, property_id: String) -> Result<(), PinkhaError> {
         let book_uuid = parse_uuid(&book_id)?;

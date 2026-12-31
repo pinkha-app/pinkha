@@ -1,6 +1,7 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
 
 /// What one column of a book holds: its kind, how many rows fill it, and —
 /// by kind — its total, its span of dates or its count per option. Rust
@@ -9,6 +10,7 @@ struct ColumnInfoView: View {
     let property: PropertyFfi
     @Bindable var vm: BookViewModel
     @State private var summary: ColumnSummaryFfi?
+    @State private var draft: OptionDraft?
 
     var body: some View {
         List {
@@ -41,6 +43,11 @@ struct ColumnInfoView: View {
         }
         .navigationTitle(property.name)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $draft) { draft in
+            OptionEditorSheet(draft, others: summary?.options.map(\.name) ?? [],
+                              actions: vm.optionActions(for: property.id))
+        }
+        .onChange(of: property) { summary = vm.columnSummary(propertyId: property.id) }
         .task(id: vm.entries.count) { summary = vm.columnSummary(propertyId: property.id) }
     }
 
@@ -67,14 +74,37 @@ struct ColumnInfoView: View {
         }
     }
 
+    private var isSelection: Bool {
+        switch property.propertyType {
+        case .selection, .selectionMultiple: true
+        default: false
+        }
+    }
+
     @ViewBuilder
     private func options(_ summary: ColumnSummaryFfi) -> some View {
-        if !summary.options.isEmpty {
-            Section("Options") {
+        if isSelection {
+            Section {
                 ForEach(summary.options, id: \.name) { option in
-                    LabeledContent(option.name, value: Int(option.count), format: .number)
+                    let color = property.color(of: option.name)
+                    Button { draft = OptionDraft(option: option.name, color: color) } label: {
+                        LabeledContent {
+                            Text(Int(option.count), format: .number)
+                        } label: {
+                            OptionPill(option.name, color: color)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
+                Button("New option", systemImage: "plus") { draft = OptionDraft(option: nil) }
+                    .tint(.primary)
+            } header: {
+                Text("Options")
+            } footer: {
+                Text("Tap an option to rename it, change its color or delete it.")
             }
+            .disabled(vm.locked)
         }
     }
 

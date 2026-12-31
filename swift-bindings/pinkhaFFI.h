@@ -598,6 +598,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_add_entry(uint64_t ptr, RustBuffer 
 void uniffi_pinkha_fn_method_pinkhaapi_add_property(uint64_t ptr, RustBuffer book_id, RustBuffer property_json, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ADD_PROPERTY_OPTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ADD_PROPERTY_OPTION
+void uniffi_pinkha_fn_method_pinkhaapi_add_property_option(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustBuffer name, RustBuffer color, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ADD_VIEW
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ADD_VIEW
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_add_view(uint64_t ptr, RustBuffer book_id, RustBuffer view_json, RustCallStatus *_Nonnull out_status
@@ -731,6 +736,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_delete_leaf(uint64_t ptr, RustBuffer id, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_DELETE_PROPERTY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_DELETE_PROPERTY
 void uniffi_pinkha_fn_method_pinkhaapi_delete_property(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_DELETE_PROPERTY_OPTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_DELETE_PROPERTY_OPTION
+void uniffi_pinkha_fn_method_pinkhaapi_delete_property_option(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustBuffer option, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_DELETE_SHELF
@@ -1223,6 +1233,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_reorder_blocks(uint64_t ptr, RustBuffer l
 void uniffi_pinkha_fn_method_pinkhaapi_reorder_child_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer parent_id, RustBuffer order, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REORDER_PROPERTIES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REORDER_PROPERTIES
+void uniffi_pinkha_fn_method_pinkhaapi_reorder_properties(uint64_t ptr, RustBuffer book_id, RustBuffer property_ids, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
 uint32_t uniffi_pinkha_fn_method_pinkhaapi_reset_all_leaf_rendering(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1551,6 +1566,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_update_leaf_theme(uint64_t ptr, RustBuffe
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_LEAF_TITLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_LEAF_TITLE
 void uniffi_pinkha_fn_method_pinkhaapi_update_leaf_title(uint64_t ptr, RustBuffer id, RustBuffer new_title, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_PROPERTY_OPTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_PROPERTY_OPTION
+void uniffi_pinkha_fn_method_pinkhaapi_update_property_option(uint64_t ptr, RustBuffer book_id, RustBuffer property_id, RustBuffer option, RustBuffer new_name, RustBuffer color, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_UPDATE_SHELF_ICON
@@ -2289,6 +2309,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_add_property(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_PROPERTY_OPTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_PROPERTY_OPTION
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_add_property_option(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_VIEW
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ADD_VIEW
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_add_view(void
@@ -2448,6 +2474,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_delete_leaf(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_DELETE_PROPERTY
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_DELETE_PROPERTY
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_delete_property(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_DELETE_PROPERTY_OPTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_DELETE_PROPERTY_OPTION
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_delete_property_option(void
     
 );
 #endif
@@ -3039,6 +3071,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_reorder_child_blocks(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REORDER_PROPERTIES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REORDER_PROPERTIES
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_reorder_properties(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RESET_ALL_LEAF_RENDERING
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_reset_all_leaf_rendering(void
@@ -3432,6 +3470,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_leaf_theme(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_LEAF_TITLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_LEAF_TITLE
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_leaf_title(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_PROPERTY_OPTION
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_UPDATE_PROPERTY_OPTION
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_update_property_option(void
     
 );
 #endif

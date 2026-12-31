@@ -106,18 +106,25 @@ extension ShownInLeafFfi: Codable {
 /// A column definition in a book. Mirrors Rust `Property`.
 public struct PropertyFfi: Codable, Identifiable, Equatable, Sendable {
     public let id: String
-    public let name: String
+    public var name: String
     public let propertyType: PropertyTypeFfi
     /// When the leaves of the book show this column under their title.
     public var inLeaf: ShownInLeafFfi
+    /// The colour of a selection's options, by option. One without a colour
+    /// is not in it.
+    public let optionColors: [String: String]
 
-    enum CodingKeys: String, CodingKey { case id, name, propertyType = "type_", inLeaf = "in_leaf" }
+    enum CodingKeys: String, CodingKey {
+        case id, name, propertyType = "type_", inLeaf = "in_leaf", optionColors = "option_colors"
+    }
 
-    public init(id: String, name: String, propertyType: PropertyTypeFfi, inLeaf: ShownInLeafFfi = .whenFilled) {
+    public init(id: String, name: String, propertyType: PropertyTypeFfi, inLeaf: ShownInLeafFfi = .whenFilled,
+                optionColors: [String: String] = [:]) {
         self.id = id
         self.name = name
         self.propertyType = propertyType
         self.inLeaf = inLeaf
+        self.optionColors = optionColors
     }
 
     public init(from decoder: Decoder) throws {
@@ -126,6 +133,7 @@ public struct PropertyFfi: Codable, Identifiable, Equatable, Sendable {
         name = try c.decode(String.self, forKey: .name)
         propertyType = try c.decode(PropertyTypeFfi.self, forKey: .propertyType)
         inLeaf = try c.decodeIfPresent(ShownInLeafFfi.self, forKey: .inLeaf) ?? .whenFilled
+        optionColors = try c.decodeIfPresent([String: String].self, forKey: .optionColors) ?? [:]
     }
 }
 

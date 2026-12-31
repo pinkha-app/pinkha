@@ -107,6 +107,12 @@ struct LeafPropertyValue: View {
         if case .checkbox(let isOn) = cell.value {
             Image(systemName: isOn ? "checkmark.square.fill" : "square")
                 .accessibilityLabel(isOn ? Text("Ticked") : Text("Not ticked"))
+        } else if !cell.options.isEmpty {
+            WrappingRow(spacing: 6) {
+                ForEach(cell.options, id: \.self) { option in
+                    OptionPill(option, color: cell.property.color(of: option))
+                }
+            }
         } else if let text = cell.text() {
             Text(verbatim: text)
         } else {

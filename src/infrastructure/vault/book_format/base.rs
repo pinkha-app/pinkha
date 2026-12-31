@@ -605,6 +605,13 @@ fn read_schema(
                 Some("never") => ShownInLeaf::Never,
                 _ => ShownInLeaf::WhenFilled,
             },
+            option_colors: entry
+                .get("option_colors")
+                .and_then(Node::as_map)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|(option, color)| Some((option.clone(), color.scalar_text()?)))
+                .collect(),
         });
     }
     // Second pass: a rollup names its relation column here and its target
@@ -1201,6 +1208,14 @@ fn write_schema(
                 }
                 _ => None,
             };
+            let option_colors = (!p.option_colors.is_empty()).then(|| {
+                Node::Map(
+                    p.option_colors
+                        .iter()
+                        .map(|(option, color)| (option.clone(), Node::str(color)))
+                        .collect(),
+                )
+            });
             let mut relation = None;
             let mut target = None;
             let mut aggregate = None;
@@ -1245,6 +1260,7 @@ fn write_schema(
                     ("name", Owned::Set(Node::str(&p.name))),
                     ("type", Owned::Set(Node::str(type_name(&p.type_)))),
                     ("options", options.into()),
+                    ("option_colors", option_colors.into()),
                     ("book", book_ref.into()),
                     ("relation", relation.into()),
                     ("target", target.into()),

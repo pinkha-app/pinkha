@@ -1585,6 +1585,22 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     void delete_property(string book_id, string property_id);
 
+    /// Puts the given columns in that order; the others keep their place.
+    [Throws=PinkhaError]
+    void reorder_properties(string book_id, sequence<string> property_ids);
+
+    /// Adds an option to a selection column. `color` is null for none.
+    [Throws=PinkhaError]
+    void add_property_option(string book_id, string property_id, string name, string? color);
+
+    /// Renames and colours an option, in every row that holds it.
+    [Throws=PinkhaError]
+    void update_property_option(string book_id, string property_id, string option, string new_name, string? color);
+
+    /// Deletes an option from its column and from every row that holds it.
+    [Throws=PinkhaError]
+    void delete_property_option(string book_id, string property_id, string option);
+
     /// Adds a view serialized as JSON.
     [Throws=PinkhaError]
     string add_view(string book_id, string view_json);

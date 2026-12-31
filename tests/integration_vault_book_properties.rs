@@ -153,11 +153,21 @@ fn columns() -> impl Strategy<Value = Vec<Property>> {
                 ShownInLeaf::Always,
                 ShownInLeaf::Never,
             ][name.len() % 3];
+            // Every other option has a colour.
+            let option_colors = match &type_ {
+                PropertyType::Selection(o) | PropertyType::SelectionMultiple(o) => o
+                    .iter()
+                    .step_by(2)
+                    .map(|option| (option.clone(), "blue".to_string()))
+                    .collect(),
+                _ => Default::default(),
+            };
             properties.push(Property {
                 id,
                 name,
                 type_,
                 in_leaf,
+                option_colors,
             });
         }
         properties

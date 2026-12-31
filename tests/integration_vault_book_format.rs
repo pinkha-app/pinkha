@@ -101,12 +101,14 @@ fn golden_auteurs_from_the_model_alone() {
                 name: "Nom".into(),
                 type_: PropertyType::Title,
                 in_leaf: ShownInLeaf::WhenFilled,
+                option_colors: Default::default(),
             },
             Property {
                 id: uuid("0ae63752-0000-49c5-afab-28962f0c83cf"),
                 name: "Pays".into(),
                 type_: PropertyType::Text,
                 in_leaf: ShownInLeaf::WhenFilled,
+                option_colors: Default::default(),
             },
         ],
         entries: vec![],
@@ -663,4 +665,27 @@ fn native_sorts_on_what_is_not_a_column_are_kept() {
     assert!(written.contains(
         "    sort:\n      - property: Pages\n        direction: DESC\n      - property: file.mtime\n        direction: DESC\n"
     ));
+}
+
+#[test]
+fn the_colours_of_the_options_survive_the_file() {
+    let ctx = BaseContext::new("Auteurs");
+    let mut book = parse_base(OBSIDIAN_AUTEURS, &ctx).unwrap().book;
+    let mut country = Property::new(
+        "Region",
+        PropertyType::Selection(vec!["North: far".into(), "South".into()]),
+    );
+    country
+        .option_colors
+        .insert("North: far".into(), "blue".into());
+    book.properties.push(country);
+    let written = write_base(&book, &ctx, None);
+    assert_eq!(
+        parse_base(&written, &ctx).unwrap().book.properties,
+        book.properties
+    );
+    // The last colour taken away leaves nothing behind in the file.
+    let parsed = parse_base(&written, &ctx).unwrap();
+    book.properties[2].option_colors.clear();
+    assert!(!write_base(&book, &ctx, Some(&parsed.extras)).contains("option_colors"));
 }
