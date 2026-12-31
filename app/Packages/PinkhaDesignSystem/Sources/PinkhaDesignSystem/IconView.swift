@@ -47,12 +47,12 @@ public struct IconView: View {
             Text(verbatim: emoji).font(font)
         case .symbol(let name):
             symbol(IconKind.resolvedSymbolName(name))
-        case .pot:
+        case .own(let own):
             // The room of an emoji, whatever the text size.
             Text(verbatim: "🏺").font(font).hidden()
-                .overlay { Image("PotIcon").resizable().scaledToFit() }
+                .overlay { Image(own.assetName).resizable().scaledToFit() }
                 .accessibilityElement()
-                .accessibilityLabel("Clay pot")
+                .accessibilityLabel(Text(own.label))
         case .none:
             EmptyView()
         }

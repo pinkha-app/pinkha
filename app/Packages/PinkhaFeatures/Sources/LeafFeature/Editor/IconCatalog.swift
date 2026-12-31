@@ -53,7 +53,8 @@ public enum IconCatalog {
 
     /// Pinkha's own, ahead of both lists.
     public static let own = [Section(key: "Pinkha", items: [
-        Item(value: IconKind.storedPot, searchText: fold("pinkha clay pot 3d argile poterie jarre pottery jar"))
+        Item(value: OwnIcon.pot.stored, searchText: fold("pinkha clay pot 3d argile poterie jarre pottery jar")),
+        Item(value: OwnIcon.bible.stored, searchText: fold("pinkha bible 3d livre book écriture scripture"))
     ])]
 
     public static let emoji: [Section] = load("emoji", emojiSections(from:))

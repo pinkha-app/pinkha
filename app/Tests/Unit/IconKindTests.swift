@@ -19,11 +19,16 @@ struct IconKindTests {
         #expect(IconKind.parse("sf:book.closed.fill") == .symbol("book.closed.fill"))
     }
 
-    @Test("the clay pot is its own kind, and looks like a symbol to everyone else")
-    func pot() {
-        #expect(IconKind.parse(IconKind.storedPot) == .pot)
-        #expect(IconKind.storedPot.hasPrefix(IconKind.symbolPrefix))
-        #expect(UIImage(named: "PotIcon") != nil)
+    @Test("Pinkha's own icons are a kind apart, and look like symbols to everyone else", arguments: OwnIcon.allCases)
+    func own(icon: OwnIcon) {
+        #expect(IconKind.parse(icon.stored) == .own(icon))
+        #expect(icon.stored.hasPrefix(IconKind.symbolPrefix))
+        #expect(UIImage(named: icon.assetName) != nil)
+    }
+
+    @Test("what is stored never changes: the files of a vault hold it")
+    func ownAsStored() {
+        #expect(OwnIcon.allCases.map(\.stored) == ["sf:pinkha.pot", "sf:pinkha.bible"])
     }
 
     @Test("nil, empty and blank mean no icon")
