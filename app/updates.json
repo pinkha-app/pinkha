@@ -246,5 +246,220 @@
         }
       }
     ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-09",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "square.on.square.dashed",
+        "title": {
+          "fr": "Fini les doublons",
+          "en": "No more duplicates"
+        },
+        "text": {
+          "fr": "Réimporter depuis Notion ne crée plus de copies, et les anciennes se retrouvent dans Réglages.",
+          "en": "Importing again from Notion no longer makes copies, and the old ones can be found in Settings."
+        }
+      },
+      {
+        "symbol": "photo.artframe",
+        "title": {
+          "fr": "Une couverture en argile",
+          "en": "A clay cover"
+        },
+        "text": {
+          "fr": "Une nouvelle image pour habiller vos feuilles.",
+          "en": "A new picture to dress your leaves."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-03",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "icloud",
+        "title": {
+          "fr": "Des sauvegardes automatiques",
+          "en": "Automatic backups"
+        },
+        "text": {
+          "fr": "Pinkha garde des copies de votre bibliothèque dans iCloud Drive.",
+          "en": "Pinkha keeps copies of your library in iCloud Drive."
+        }
+      },
+      {
+        "symbol": "clock.arrow.circlepath",
+        "title": {
+          "fr": "Restaurer depuis l’app",
+          "en": "Restore from the app"
+        },
+        "text": {
+          "fr": "Choisissez une sauvegarde, et retrouvez votre bibliothèque telle qu’elle était.",
+          "en": "Pick a backup, and get your library back as it was."
+        }
+      },
+      {
+        "symbol": "arrow.uturn.backward",
+        "title": {
+          "fr": "Annuler une suppression",
+          "en": "Undo a deletion"
+        },
+        "text": {
+          "fr": "Un bloc supprimé revient avec tout ce qu’il contenait.",
+          "en": "A deleted block comes back with everything it held."
+        }
+      },
+      {
+        "symbol": "book",
+        "title": {
+          "fr": "Le tri de chaque vue",
+          "en": "Each view’s own sort"
+        },
+        "text": {
+          "fr": "Chaque vue d’un livre garde maintenant son propre tri.",
+          "en": "Each view of a book now keeps its own sort."
+        }
+      },
+      {
+        "symbol": "bolt",
+        "title": {
+          "fr": "Plus rapide, et moins gourmande",
+          "en": "Faster, and lighter"
+        },
+        "text": {
+          "fr": "Changer d’onglet ne bloque plus l’app, la recherche est plus rapide et l’iPhone chauffe moins.",
+          "en": "Changing tabs no longer freezes the app, search is faster and the iPhone runs cooler."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-06-26",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "eyeglasses",
+        "title": {
+          "fr": "Lire en plein écran",
+          "en": "Full-screen reading"
+        },
+        "text": {
+          "fr": "Touchez les lunettes, ou appuyez longtemps, pour ne garder que le texte.",
+          "en": "Tap the glasses, or press and hold, to keep nothing but the text."
+        }
+      },
+      {
+        "symbol": "plus",
+        "title": {
+          "fr": "Créer dans un livre",
+          "en": "Create inside a book"
+        },
+        "text": {
+          "fr": "Depuis un livre ouvert, une nouvelle feuille y est rangée tout de suite.",
+          "en": "From an open book, a new leaf goes straight into it."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-06-23",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "globe",
+        "title": {
+          "fr": "En français",
+          "en": "In French"
+        },
+        "text": {
+          "fr": "Le menu de tri et les écrans vides sont traduits.",
+          "en": "The sort menu and the empty screens are translated."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-06-22",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "sparkles",
+        "title": {
+          "fr": "La première version",
+          "en": "The first version"
+        },
+        "text": {
+          "fr": "Pinkha arrive chez ses premiers testeurs.",
+          "en": "Pinkha reaches its first testers."
+        }
+      },
+      {
+        "symbol": "doc.text",
+        "title": {
+          "fr": "Écrire",
+          "en": "Write"
+        },
+        "text": {
+          "fr": "Titres, listes, tâches, citations et couleurs, avec une couverture et une icône pour chaque feuille.",
+          "en": "Headings, lists, to-dos, quotes and colours, with a cover and an icon for each leaf."
+        }
+      },
+      {
+        "symbol": "books.vertical",
+        "title": {
+          "fr": "Ranger",
+          "en": "Organise"
+        },
+        "text": {
+          "fr": "Des étagères, et des livres avec leurs propriétés, leurs tris et leurs regroupements par date.",
+          "en": "Shelves, and books with their properties, sorts and date groups."
+        }
+      },
+      {
+        "symbol": "square.and.arrow.down",
+        "title": {
+          "fr": "Importer",
+          "en": "Import"
+        },
+        "text": {
+          "fr": "Depuis Notion, Bear et Craft.",
+          "en": "From Notion, Bear and Craft."
+        }
+      },
+      {
+        "symbol": "circle.lefthalf.filled",
+        "title": {
+          "fr": "Clair ou sombre",
+          "en": "Light or dark"
+        },
+        "text": {
+          "fr": "L’app suit votre iPhone, ou le mode que vous choisissez.",
+          "en": "The app follows your iPhone, or the mode you choose."
+        }
+      }
+    ]
   }
 ]
