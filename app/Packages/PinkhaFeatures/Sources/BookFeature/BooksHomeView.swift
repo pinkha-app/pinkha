@@ -43,8 +43,6 @@ public struct BooksHomeView: View {
     /// so opening a row reads as the card expanding into the editor.
     /// Same surface as `LibraryView.docZoom`.
     @Namespace private var dbZoom
-    /// The sort button keeps its place from the Library: it rebounds.
-    @State private var arrivals = 0
 
     public var body: some View { 
         NavigationStack {
@@ -106,7 +104,6 @@ public struct BooksHomeView: View {
                     }
                 }
             }
-            .onAppear { arrivals += 1 }
             .floatingAction {
                 Button(action: composer.openNewBook) { FloatingActionLabel("New Book", systemImage: "plus") }
             }
@@ -155,7 +152,6 @@ extension BooksHomeView {
                 accent: settings.accentColor)
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
-                .symbolEffect(.bounce, value: arrivals)
         }
         // Neutral chrome, as the Library's: not the tab's accent.
         .tint(.primary)

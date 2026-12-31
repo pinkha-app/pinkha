@@ -49,8 +49,6 @@ public struct LibraryView: View {
     /// pairs it with `.navigationTransition(.zoom(sourceID:in:))`.
     @Namespace private var docZoom
     @State private var selection = RowSelection()
-    /// The sort button keeps its place from the Books tab: it rebounds.
-    @State var arrivals = 0
     @State private var showingBulkDeleteConfirm = false
     /// Doc currently being renamed via the contextMenu — drives the
     /// rename alert and `renameDraft` TextField below.
@@ -363,7 +361,6 @@ public struct LibraryView: View {
         .databaseDeleteDialog(pending: $pendingBookDeletion, store: store)
         .shelfDeleteDialog(pending: $pendingShelfDeletion, store: store)
         .toolbar { toolbarContent }
-        .onAppear { arrivals += 1 }
         .floatingAction(isShown: !selection.isActive) { CreationMenu() }
         // Settings is presented by ContentView (`composer.showingSettings`),
         // so that ⌘, opens it from any section.
