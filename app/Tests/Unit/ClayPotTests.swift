@@ -137,3 +137,20 @@ struct ClayPotOpeningTests {
         }
     }
 }
+
+@Suite("Framing of the pot")
+struct ClayPotFramingTests {
+    /// The pot's width as a share of the view's height.
+    private func size(aspect: Float, widest: Float) -> Float {
+        1 / PotStudio.verticalHalf(aspect: aspect, widest: widest, zoom: 1)
+    }
+
+    @Test("in a Mac window the pot is as tall as on the iPhone")
+    func likeThePhone() {
+        let phone = PotStudio.phoneAspect
+        #expect(size(aspect: 0.7, widest: phone) == size(aspect: phone, widest: 1))
+        #expect(size(aspect: 1.6, widest: phone) == size(aspect: phone, widest: 1))
+        // Narrower than a phone, the width decides again.
+        #expect(size(aspect: 0.3, widest: phone) < size(aspect: phone, widest: phone))
+    }
+}
