@@ -98,6 +98,8 @@ enum LibraryOrdering {
                                      openedAt: [String: Int]) -> [LibraryView.ItemGroup] {
         let now = Date()
         let cal = Calendar.current
+        let weekAgo = cal.date(byAdding: .day, value: -7, to: now)
+        let monthAgo = cal.date(byAdding: .day, value: -30, to: now)
 
         func dateFor(_ item: WorkspaceItem) -> Date? {
             switch key {
@@ -123,10 +125,8 @@ enum LibraryOrdering {
             guard let date = dateFor(item) else { older.append(item); continue }
             if cal.isDateInToday(date) { today.append(item) }
             else if cal.isDateInYesterday(date) { yesterday.append(item) }
-            else if let weekAgo = cal.date(byAdding: .day, value: -7, to: now),
-                    date > weekAgo { thisWeek.append(item) }
-            else if let monthAgo = cal.date(byAdding: .day, value: -30, to: now),
-                    date > monthAgo { thisMonth.append(item) }
+            else if let weekAgo, date > weekAgo { thisWeek.append(item) }
+            else if let monthAgo, date > monthAgo { thisMonth.append(item) }
             else { older.append(item) }
         }
 

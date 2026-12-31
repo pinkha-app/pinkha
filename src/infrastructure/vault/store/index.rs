@@ -408,6 +408,21 @@ impl Index {
         })
     }
 
+    /// A second connection to the index at `path`, which only reads: it sees
+    /// the last committed state while a refresh is running, without waiting
+    /// for it. `None` for `":memory:"`, which is one connection's own.
+    pub fn open_reader(path: &str) -> Result<Option<Self>, PinkhaError> {
+        if path == ":memory:" {
+            return Ok(None);
+        }
+        let conn = Connection::open(path).map_err(db)?;
+        conn.execute_batch("PRAGMA query_only=ON;").map_err(db)?;
+        Ok(Some(Self {
+            conn,
+            depth: std::cell::Cell::new(0),
+        }))
+    }
+
     /// Forgets every item, before a rebuild. The block ids and the row
     /// aliases stay: the files cannot give them back.
     pub fn clear_items(&self) -> Result<(), PinkhaError> {
