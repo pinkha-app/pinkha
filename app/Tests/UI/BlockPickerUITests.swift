@@ -25,6 +25,29 @@ final class BlockPickerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.byLabel("Add a block").waitForExistence(timeout: 3))
     }
 
+    func testThePickerGrowsToTheFullHeight() {
+        let app = openSeededDoc()
+        app.staticTexts.byLabel("New block").tap()
+        let title = app.staticTexts.byLabel("Add a block")
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        Thread.sleep(forTimeInterval: 1)
+        let window = app.windows.firstMatch
+        XCTAssertGreaterThan(title.frame.midY, window.frame.height * 0.4)
+        keep(app, "picker half")
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThan(title.frame.midY, window.frame.height * 0.2)
+        keep(app, "picker full")
+    }
+
+    private func keep(_ app: XCUIApplication, _ name: String) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     /// Scrolls the picker until `label` is on screen.
     ///
     /// The picker's list is lazy, so a plain `.exists` only sees the rows
