@@ -19,11 +19,14 @@ func formattedRelativeDate(_ iso: String) -> String? {
 public struct LibraryRow: View {
     public init(item: WorkspaceItem,
                 displayDateIso: String? = nil,
-                store: PinkhaStore? = nil) {
+                store: PinkhaStore? = nil,
+                style: LeafRowLabel.Style = .row) {
+        self.style = style
         self.item = item
         self.displayDateIso = displayDateIso
         self.store = store
     }
+    private let style: LeafRowLabel.Style
     public let item: WorkspaceItem
     /// ISO date shown under the title. Defaults to `updatedAt` (the
     /// historical behaviour) but callers can override — `LibraryView`
@@ -52,7 +55,7 @@ public struct LibraryRow: View {
     private var rowContent: some View {
         HStack(spacing: 12) {
             LeafRowLabel(icon: icon, symbolWithoutIcon: symbolWithoutIcon,
-                         title: item.titlePlain, dateIso: displayDateIso ?? item.updatedAt)
+                         title: item.titlePlain, dateIso: displayDateIso ?? item.updatedAt, style: style)
             if hasConflictVersions {
                 // A discreet dot, never an alert (§ 4.2): the choice is
                 // made in the leaf.

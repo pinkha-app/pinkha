@@ -708,8 +708,8 @@ public struct LibraryView: View {
             Section {
                 if !pinnedCollapsed {
                 ForEach(sortedPinnedLeaves, id: \.id) { doc in
-                    RouteLink(route: .leaf(doc.id)) {
-                        LibraryRow(item: .leaf(doc), store: store)
+                    RouteLink(route: .leaf(doc.id), isCard: true) {
+                        LibraryRow(item: .leaf(doc), store: store, style: .card)
                     }
                     .matchedTransitionSource(id: doc.id, in: docZoom)
                     .leafContextMenu(
