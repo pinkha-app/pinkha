@@ -114,6 +114,7 @@ public struct SettingsView: View {
                 } label: {
                     Label("The clay pot", systemImage: "rotate.3d")
                 }
+                .pinkhaHoverRow()
                 .accessibilityIdentifier("settings-clay-pot")
             }
             #endif
@@ -155,6 +156,7 @@ public struct SettingsView: View {
                     Label { Text("Delete all") } icon: { Image(systemName: "trash.slash").foregroundStyle(.red) }
                 }
                 .tint(.red)
+                .pinkhaHoverRow()
             }
         }
     }
@@ -176,17 +178,20 @@ public struct SettingsView: View {
         }
         .accessibilityIdentifier("settings-import")
         .macMenuRow()
+        .pinkhaHoverRow()
     }
 
     private func link(_ page: SettingsPage) -> some View {
         NavigationLink(value: page) { Label(page.title, systemImage: page.systemImage) }
             .accessibilityIdentifier("settings-\(page.rawValue)")
+            .pinkhaHoverRow()
     }
 
     private func row(
         _ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void
     ) -> some View {
         Button(title, systemImage: systemImage, action: action)
+            .pinkhaHoverRow()
     }
 }
 

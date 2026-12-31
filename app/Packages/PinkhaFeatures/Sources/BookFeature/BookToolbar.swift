@@ -121,6 +121,7 @@ public struct BookToolbarView: View {
             .contentShape(Rectangle())
         }
         .macMenuRow()
+        .pinkhaHoverControl()
     }
 
     // ── Action cluster (search / sort / filter) ──────────────────────────────
@@ -195,6 +196,7 @@ public struct BookToolbarView: View {
         .tint(.primary)
         .accessibilityLabel("Sort by date")
         .macMenuRow()
+        .pinkhaHoverControl(outset: 0)
     }
 
     /// One row of the date-sort menu — checkmark when the active sort
@@ -254,6 +256,7 @@ public struct BookToolbarView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pinkhaHoverControl(outset: 0)
         .accessibilityLabel(accessibility)
     }
 
@@ -297,6 +300,7 @@ public struct BookToolbarView: View {
             .pinkhaHidesMacMenuIndicator()
         }
         .background(settings.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .pinkhaHoverCard(cornerRadius: 10)
     }
 
     // ── Search field (inline, shown when search is active) ───────────────────

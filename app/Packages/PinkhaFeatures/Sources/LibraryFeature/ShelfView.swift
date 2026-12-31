@@ -650,6 +650,7 @@ public struct ShelvesSectionView: View {
                     Text("New Shelf").foregroundStyle(.tint)
                 }
             }
+            .pinkhaHoverRow()
         } header: {
             ShelvesSectionHeader(
                 title: "Shelves",
@@ -734,6 +735,7 @@ struct ShelvesSectionHeader: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
+            .pinkhaHoverControl(cornerRadius: 14, outset: 5)
         }
     }
 }
