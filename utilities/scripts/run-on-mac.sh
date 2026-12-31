@@ -6,14 +6,24 @@
 # --behind opens it without taking the screen. The app is put in
 # /Applications, where Spotlight finds it.
 #
-# Signed for this Mac alone, without entitlements: no profile to create. Its
-# library is its own, in ~/Library/Application Support/Pinkha, until it joins
-# the one in iCloud (Settings > Advanced > Library in files).
+# Signed with the team's development certificate, so that it holds the iCloud
+# rights: without them it cannot see the shared library. Needs the Apple
+# account signed in to Xcode (Settings > Accounts). Its library is its own, in
+# ~/Library/Application Support/Pinkha, until it joins the one in iCloud
+# (Settings > Advanced > Library in files).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 BEHIND=()
 if [ "${1:-}" = "--behind" ]; then BEHIND=(-g); shift; fi
+
+# Automatic signing would create a certificate where none is: the team's quota
+# is shared with the ONT apps.
+IDENTITIES="$(security find-identity -v -p codesigning)"
+if [[ "$IDENTITIES" != *'"Apple Development: '* ]]; then
+    echo "✗ No Apple Development certificate in the keychain." >&2
+    exit 1
+fi
 
 ./utilities/scripts/ensure-ffi-fresh.sh
 [ -f app/Config/Secrets.xcconfig ] || cp app/Config/Secrets.xcconfig.example app/Config/Secrets.xcconfig
@@ -22,11 +32,12 @@ if [ "${1:-}" = "--behind" ]; then BEHIND=(-g); shift; fi
 
 BUILD=(-project app/Pinkha.xcodeproj -scheme Pinkha
        -destination 'platform=macOS,arch=arm64,variant=Mac Catalyst'
-       CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM=)
+       CODE_SIGN_STYLE=Automatic)
 
 LOG="$(mktemp -t pinkha-mac)"
 echo "→ Build…"
-if ! xcodebuild build "${BUILD[@]}" > "$LOG" 2>&1; then
+if ! xcodebuild build "${BUILD[@]}" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+    > "$LOG" 2>&1; then
     grep -E "error:" "$LOG" | sort -u
     echo "✗ Build failed — full log: $LOG" >&2
     exit 1
@@ -38,8 +49,9 @@ rm -f "$LOG"
 APP="/Applications/Pinkha.app"
 # Read whole before searching: `grep -q` closes the pipe at its first match,
 # and `pipefail` then reports codesign's broken pipe as a failure.
-SIGNATURE="$(codesign -dv "$APP" 2>&1 || true)"
-if [ -d "$APP" ] && [[ "$SIGNATURE" != *"Signature=adhoc"* ]]; then
+SIGNATURE="$(codesign -dvv "$APP" 2>&1 || true)"
+if [ -d "$APP" ] && [[ "$SIGNATURE" != *"Signature=adhoc"* ]] \
+    && [[ "$SIGNATURE" != *"Authority=Apple Development: "* ]]; then
     echo "✗ $APP was not put there by this script — left as it is." >&2
     exit 1
 fi
