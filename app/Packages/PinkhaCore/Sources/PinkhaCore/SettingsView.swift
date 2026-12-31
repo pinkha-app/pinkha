@@ -106,6 +106,7 @@ public struct SettingsView: View {
             Section {
                 row("Reset settings", systemImage: "arrow.counterclockwise") { confirmingReset = true }
             }
+            if AppUpdate.newest != nil { Section { link(.whatsNew) } }
             // The pot is drawn with the iPhone's kit: not in the native Mac app yet.
             #if canImport(UIKit)
             Section {

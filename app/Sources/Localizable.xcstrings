@@ -14223,6 +14223,39 @@
           }
         }
       }
+    },
+    "What’s new": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveautés"
+          }
+        }
+      }
+    },
+    "What’s new in Pinkha": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les nouveautés de Pinkha"
+          }
+        }
+      }
+    },
+    "All updates": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes les mises à jour"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
