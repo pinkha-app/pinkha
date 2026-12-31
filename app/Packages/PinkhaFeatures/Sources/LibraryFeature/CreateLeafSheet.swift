@@ -162,7 +162,7 @@ public struct CreateLeafSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: onCancel) { Image(systemName: "xmark") }
+                    Button(action: onCancel) { Image(systemName: "xmark") }.macGlassButton()
                         // Cross / dismiss icons stay neutral — the
                         // accent is reserved for "selected" / "active"
                         // affordances, not for closing things.
@@ -170,7 +170,7 @@ public struct CreateLeafSheet: View {
                         .accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { commit() } label: { Image(systemName: "checkmark") }
+                    Button { commit() } label: { Image(systemName: "checkmark") }.macGlassButton()
                         .accessibilityLabel("Create")
                         .disabled(!canCommit)
                 }

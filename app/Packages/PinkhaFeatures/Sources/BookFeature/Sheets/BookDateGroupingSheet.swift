@@ -72,7 +72,7 @@ public struct BookDateGroupingSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }.tint(.primary)
+                    Button("Done") { dismiss() }.macGlassButton().tint(.primary)
                 }
                 if source != nil {
                     ToolbarItem(placement: .destructiveAction) {

@@ -49,7 +49,7 @@ struct LeafPropertiesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.tint(.primary)
+                    Button("Done") { dismiss() }.macGlassButton().tint(.primary)
                 }
             }
         }

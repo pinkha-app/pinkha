@@ -120,7 +120,7 @@ struct VaultMigrationSheet: View {
             .toolbar {
                 if !model.isRunning {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
+                        Button("Done") { dismiss() }.macGlassButton()
                     }
                 }
             }

@@ -79,7 +79,7 @@ public struct SettingsView: View {
 
     private var done: some ToolbarContent {
         ToolbarItem(placement: .barTrailing) {
-            Button("Done") { dismiss() }.tint(.primary)
+            Button("Done") { dismiss() }.macGlassButton().tint(.primary)
         }
     }
 
@@ -174,6 +174,7 @@ public struct SettingsView: View {
                 .contentShape(Rectangle())
         }
         .accessibilityIdentifier("settings-import")
+        .macMenuRow()
     }
 
     private func link(_ page: SettingsPage) -> some View {

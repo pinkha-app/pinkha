@@ -79,13 +79,13 @@ struct GroupsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if isEditing {
-                        Button(role: .confirm) { withAnimation { isEditing = false } }
+                        Button(role: .confirm) { withAnimation { isEditing = false } }.macGlassButton()
                     } else {
-                        Button("Edit") { withAnimation { isEditing = true } }
+                        Button("Edit") { withAnimation { isEditing = true } }.macGlassButton()
                     }
                 }
                 if !isEditing {
-                    ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { dismiss() }.macGlassButton() }
                 }
             }
         }

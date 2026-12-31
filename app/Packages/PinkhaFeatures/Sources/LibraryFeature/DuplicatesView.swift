@@ -68,7 +68,7 @@ public struct DuplicatesView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button("Close") { dismiss() }.macGlassButton()
                     }
                 }
                 .safeAreaInset(edge: .bottom) { compostButton }

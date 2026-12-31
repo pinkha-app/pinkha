@@ -178,7 +178,7 @@ struct PDFReader: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                        Button("Close", systemImage: "xmark") { dismiss() }.macGlassButton()
                     }
                     if colorScheme == .dark {
                         ToolbarItem(placement: .primaryAction) {

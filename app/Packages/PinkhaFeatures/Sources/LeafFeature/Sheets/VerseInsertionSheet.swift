@@ -50,7 +50,7 @@ struct VerseInsertionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.macGlassButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Insert") { Task { await insert() } }

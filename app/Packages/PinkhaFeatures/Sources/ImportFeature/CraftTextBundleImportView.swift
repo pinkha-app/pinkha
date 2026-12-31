@@ -36,13 +36,13 @@ public struct CraftTextBundleImportView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        if !isDone { Button("Cancel") { dismiss() } }
+                        if !isDone { Button("Cancel") { dismiss() }.macGlassButton() }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         if isDone {
-                            Button("Done") { onDone(); dismiss() }.fontWeight(.semibold)
+                            Button("Done") { onDone(); dismiss() }.macGlassButton().fontWeight(.semibold)
                         } else {
-                            importButton
+                            importButton.macGlassButton()
                         }
                     }
                 }

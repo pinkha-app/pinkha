@@ -57,7 +57,7 @@ public struct CoverPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                    Button { dismiss() } label: { Image(systemName: "xmark") }.macGlassButton()
                         .tint(.primary)
                         .accessibilityLabel("Cancel")
                 }

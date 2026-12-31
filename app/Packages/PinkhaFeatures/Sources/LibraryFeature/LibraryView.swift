@@ -537,7 +537,7 @@ public struct LibraryView: View {
             destination(for: page.route)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button(role: .close) { peeked = nil }
+                        Button(role: .close) { peeked = nil }.macGlassButton()
                     }
                     openModeItem(for: page.route, current: .center)
                 }

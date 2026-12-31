@@ -49,7 +49,7 @@ public struct TrashView: View {
                 #if targetEnvironment(macCatalyst)
                 if editMode != .active {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }
+                        Button(role: .close) { dismiss() }.macGlassButton()
                     }
                 }
                 #endif
@@ -78,6 +78,7 @@ public struct TrashView: View {
                                 selectedIds.removeAll()
                             }
                         }
+                            .macGlassButton()
                         .tint(.primary)
                     }
                     // Restore on the trailing side (the recoverable

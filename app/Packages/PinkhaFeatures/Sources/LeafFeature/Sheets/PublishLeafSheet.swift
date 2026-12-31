@@ -60,7 +60,7 @@ public struct PublishLeafSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.macGlassButton()
                         .disabled(isWorking)
                 }
             }
