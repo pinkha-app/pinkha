@@ -21,6 +21,8 @@ extension EnvironmentValues {
 /// There the row opens the page itself.
 struct RouteLink<Label: View>: View {
     let route: LibraryRoute
+    /// Drawn as a card apart from its neighbours, not as a line of the list.
+    var isCard = false
     @ViewBuilder let label: Label
 
     @Environment(\.routeOpener) private var opener
@@ -35,9 +37,25 @@ struct RouteLink<Label: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
-            .listRowBackground(isCurrent ? Color.primary.opacity(0.16) : nil)
+            .listRowBackground(background(isCurrent: isCurrent))
+            .listRowSeparator(isCard ? .hidden : .automatic)
         } else {
             NavigationLink(value: route) { label }
+                .listRowBackground(background(isCurrent: false))
+                .listRowSeparator(isCard ? .hidden : .automatic)
         }
+    }
+
+    /// `nil` leaves the row its system background.
+    private func background(isCurrent: Bool) -> AnyView? {
+        let current = Color.primary.opacity(isCurrent ? 0.16 : 0)
+        if isCard {
+            return AnyView(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .overlay(current, in: .rect(cornerRadius: 20, style: .continuous))
+                    .padding(.vertical, 3))
+        }
+        return isCurrent ? AnyView(current) : nil
     }
 }

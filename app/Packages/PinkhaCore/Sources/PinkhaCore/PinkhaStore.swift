@@ -238,6 +238,13 @@ public final class PinkhaStore {
                 _ = try api?.createLeaf(title: "Seeded Leaf 2")
                 _ = try api?.createLeaf(title: "Seeded Leaf 1")
             }
+            if isUITest, args.contains("--ui-test-pinned"), let api {
+                for (title, icon) in [("Pinned wave", "🌊"), ("Pinned scroll", "📜"), ("Pinned plain", nil)] {
+                    let id = try api.createLeaf(title: title)
+                    try api.updateLeafIcon(id: id, icon: icon)
+                    try api.setLeafPinned(id: id, pinned: true)
+                }
+            }
             if booksTest, let api, try api.listBooks().isEmpty {
                 for title in ["Zèbre", "Abricot", "Été"] {
                     _ = try api.createBook(title: title)
