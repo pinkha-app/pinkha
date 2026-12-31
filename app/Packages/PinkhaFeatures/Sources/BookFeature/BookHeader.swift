@@ -14,6 +14,7 @@ import PinkhaFFI
 public struct BookHeaderView: View {
     @Bindable var vm: BookViewModel
     @State private var recentEmojis = loadRecentEmojis()
+    @Environment(\.readableColumnMargin) private var columnMargin
 
     @State private var photoSelection: PhotosPickerItem?
     @State private var photosPickerOpen = false
@@ -45,9 +46,10 @@ public struct BookHeaderView: View {
                     // `containerRelativeFrame(.horizontal)` makes the
                     // banner ignore parent padding and bleed edge-to-
                     // edge, matching the leaf cover behaviour.
-                    .containerRelativeFrame(.horizontal)
+                    .containerRelativeFrame(.horizontal) { width, _ in width + 2 * columnMargin }
                     .frame(height: 220)
                     .clipped()
+                    .offset(x: -columnMargin)
                     .overlay(alignment: .bottomLeading) {
                         iconButton
                             .padding(.leading, 24)

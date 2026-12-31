@@ -46,10 +46,12 @@ public struct BookView: View {
                         // a floating-controls treatment — stacking glass on
                         // glass is explicitly discouraged, and edge-to-edge
                         // pinned surfaces use the bar material system-wide.
-                        .background(.bar)
+                        .background { ColumnWideBar() }
                 }
             }
         }
+        // A list of pages reads in a column; a table takes the whole window.
+        .macReadablePage(isEnabled: [.list, .gallery].contains(vm.activeView?.type ?? .list))
         // Every row that opens a leaf hands it the order shown here, so the
         // leaf can turn to its neighbours.
         .environment(\.leafPageOrder, vm.pageOrder)
