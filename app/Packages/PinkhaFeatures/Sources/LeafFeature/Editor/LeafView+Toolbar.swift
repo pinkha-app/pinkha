@@ -541,8 +541,7 @@ public extension LeafView {
             if !vm.locked && editMode == .inactive && !keyboardVisible {
                 UndoRedoPill(canUndo: vm.canUndo, canRedo: vm.canRedo,
                              onUndo: { vm.undo() }, onRedo: { vm.redo() })
-                    .padding(.trailing, 24)
-                    .padding(.bottom, 8)
+                    .floatingSpot()
                     .transition(floatingButtonTransition)
             }
         }
