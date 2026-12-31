@@ -2120,6 +2120,10 @@ ancienne. Trois lecteurs :
   vide : ils n'en lisaient que le titre ;
 - **le site** : pinkha.app/updates (dépôt `landing-page`).
 
+Une nouveauté qui n'existe pas partout porte son propre `platforms`
+(`["ios"]`) : l'app ne la montre pas ailleurs, et une entrée sans aucune ligne
+pour l'appareil ne s'annonce pas. Les notes des testeurs gardent tout.
+
 **Avant de promouvoir vers `beta-test`, ajouter une entrée** : sans entrée
 neuve, la livraison s'arrête avant de compiler. L'app y dit « vous ».
 

@@ -64,6 +64,9 @@
       },
       {
         "symbol": "hand.raised",
+        "platforms": [
+          "ios"
+        ],
         "title": {
           "fr": "À droite ou à gauche",
           "en": "Right or left hand"
