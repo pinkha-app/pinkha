@@ -20,7 +20,18 @@ public extension View {
     @ViewBuilder
     func macNeutralRowIcons() -> some View {
         if Platform.isMac {
-            labelStyle(NeutralIconLabelStyle())
+            labelStyle(RowIconLabelStyle(icon: .primary))
+        } else {
+            self
+        }
+    }
+
+    /// Row icons in the app's accent, as on the iPhone: the Mac gives a list
+    /// row's icon the system's accent instead.
+    @ViewBuilder
+    func macAccentRowIcons() -> some View {
+        if Platform.isMac {
+            labelStyle(RowIconLabelStyle(icon: .tint))
         } else {
             self
         }
@@ -37,13 +48,16 @@ public extension View {
     }
 }
 
-private struct NeutralIconLabelStyle: LabelStyle {
+private struct RowIconLabelStyle<Ink: ShapeStyle>: LabelStyle {
+    let icon: Ink
+
+
     func makeBody(configuration: Configuration) -> some View {
         // A row of our own: the system's size and column are lost with a
         // custom style, and a nested `Label` leaves the word on the icon.
         HStack(spacing: MacTextSize.metric(14)) {
             configuration.icon
-                .foregroundStyle(.primary)
+                .foregroundStyle(icon)
                 .imageScale(.large)
                 .frame(width: MacTextSize.metric(30))
             configuration.title

@@ -1,6 +1,6 @@
 import Testing
 import CoreGraphics
-@testable import LeafFeature
+@testable import PinkhaDesignSystem
 
 @Suite("Readable column on wide windows")
 struct ReadableColumnTests {

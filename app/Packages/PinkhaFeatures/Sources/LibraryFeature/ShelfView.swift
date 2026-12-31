@@ -212,6 +212,7 @@ public struct ShelfView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .macReadablePage(startsAtLeading: true)
         // The selection circles, readable: same as on the home. Out of
         // selection the shelf stays neutral.
         .tint(selection.isActive ? settings.accentColor : .primary)

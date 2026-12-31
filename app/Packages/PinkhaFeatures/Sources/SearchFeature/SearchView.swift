@@ -116,6 +116,7 @@ public struct SearchView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .macReadablePage(startsAtLeading: true)
             .scrollDismissesKeyboard(.interactively)
             .macCreationToolbar()
             .navigationTitle("Search")
@@ -200,6 +201,7 @@ public struct SearchView: View {
                     Button { query = "#\(tag.name)" } label: {
                         HStack {
                             Label { Text(verbatim: tag.name) } icon: { Image(systemName: "number") }
+                                .macAccentRowIcons()
                             Spacer()
                             Text(verbatim: "\(tag.leaves)")
                         }
