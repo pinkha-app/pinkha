@@ -1078,6 +1078,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_migrate_library_to_vault(uint64_t p
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_migration_destination_state(uint64_t ptr, uint64_t dest_files, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MIRROR_DEVICES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MIRROR_DEVICES
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_mirror_devices(uint64_t ptr, RustBuffer device_id, int8_t is_reference, RustBuffer preferences, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_MOVE_BLOCK
 void uniffi_pinkha_fn_method_pinkhaapi_move_block(uint64_t ptr, RustBuffer leaf_id, RustBuffer block_id, RustBuffer new_parent_id, RustCallStatus *_Nonnull out_status
@@ -2887,6 +2892,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_migrate_library_to_vault(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIGRATION_DESTINATION_STATE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIGRATION_DESTINATION_STATE
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_migration_destination_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIRROR_DEVICES
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_MIRROR_DEVICES
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_mirror_devices(void
     
 );
 #endif

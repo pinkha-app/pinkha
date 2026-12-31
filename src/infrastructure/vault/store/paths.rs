@@ -6,6 +6,11 @@ use unicode_normalization::UnicodeNormalization;
 /// (« Move to Obsidian trash »), shared: Pinkha mirrors the original path
 /// there, and reads whatever layout Obsidian leaves.
 pub const COMPOST_DIR: &str = ".trash";
+
+/// Where each device leaves what it shows for the others: the Desk, the
+/// sort choices, the settings. Visible, because iCloud says nothing of
+/// hidden files.
+pub const SYNC_DIR: &str = "_sync";
 /// Pinkha's rebuildable caches (§ 2.6).
 pub const CACHE_DIR: &str = ".pinkha";
 /// A shelf's own data, inside its folder (§ 2.1).
@@ -88,10 +93,11 @@ pub fn is_in_compost(path: &str) -> bool {
 
 /// Items of a live folder the store never reads (§ 2.7): anything hidden
 /// (`.obsidian/`, `.pinkha/`, `.pinkha.yaml`…, and `.trash/`, the Compost, read apart), and
-/// the attachments at the root.
+/// the attachments and the devices' files at the root.
 pub fn is_ignored(dir: &str, name: &str) -> bool {
     name.starts_with('.')
-        || (dir.is_empty() && name == crate::infrastructure::vault::leaf_format::ASSETS_DIR)
+        || (dir.is_empty()
+            && (name == crate::infrastructure::vault::leaf_format::ASSETS_DIR || name == SYNC_DIR))
 }
 
 #[cfg(test)]

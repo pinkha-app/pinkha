@@ -51,6 +51,13 @@ public final class TabManager {
     @ObservationIgnored private var libraryScope: String?
     private var persistenceKey: String { scoped("com.pinkha.openTabs.v1") }
     private var recentlyViewedKey: String { scoped("com.pinkha.recentlyViewed.v1") }
+    /// Where the Recent strip of the open library is kept, for the mirror.
+    public var recentlyViewedStorageKey: String { recentlyViewedKey }
+
+    /// Another device's strip was written there.
+    public func reloadRecentlyViewed() {
+        recentlyViewed = UserDefaults.standard.array(forKey: recentlyViewedKey) as? [String] ?? []
+    }
 
     private func scoped(_ key: String) -> String {
         libraryScope.map { "\(key).\($0)" } ?? key

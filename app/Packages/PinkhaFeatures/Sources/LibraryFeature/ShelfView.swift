@@ -246,6 +246,11 @@ public struct ShelfView: View {
             loadSubShelfSortKey()
             loadLeafSort()
         }
+        // Another device's sort choices were written meanwhile.
+        .onChange(of: store.mirroredPreferencesGeneration) {
+            loadSubShelfSortKey()
+            loadLeafSort()
+        }
         .onDisappear {
             // Same guard as LeafView.onDisappear : SwiftUI may
             // fire the destination's onAppear before our onDisappear,

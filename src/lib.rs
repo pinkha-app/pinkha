@@ -32,7 +32,7 @@ pub use ffi::{
     LibraryCensusFfi, LibraryOrderItemFfi, LibrarySnapshotFfi, LinkedBooksFfi, MigrationAssetsFfi,
     MigrationCategoryFfi, MigrationCountsFfi, MigrationDestinationFfi, MigrationMismatchFfi,
     MigrationNormalisationFfi, MigrationProgressListener, MigrationReportFfi, MigrationSkippedFfi,
-    MigrationSourcesFfi, MigrationStepFfi, NotionColorsFfi, NotionDatabaseSummaryFfi,
+    MigrationSourcesFfi, MigrationStepFfi, MirrorFfi, NotionColorsFfi, NotionDatabaseSummaryFfi,
     NotionPageSummaryFfi, OptionCountFfi, PagePreviewFfi, PinkhaApi, PinkhaError, PreviewAssetFfi,
     PublicationFfi, PublishError, PublishErrorCode, PublishImageCleaner, PublishKeychain,
     PublishOutcomeFfi, Publisher, ReadingPlaceFfi, RecentCardFfi, RecentChangeFfi, RecentGroupFfi,

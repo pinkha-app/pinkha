@@ -7,6 +7,7 @@ pub mod editor;
 pub mod highlight;
 pub mod leaf;
 pub mod math;
+pub mod mirror;
 pub mod named_file;
 pub mod parser;
 pub mod pdf;

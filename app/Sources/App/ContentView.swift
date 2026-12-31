@@ -150,6 +150,7 @@ struct ContentView: View {
                     composer.pendingOpenLeaf = id
                 }
             }
+            .modifier(DeviceMirroring(store: store, settings: settings, tabManager: tabManager))
             // A vault's presenter leaves in the background and comes back,
             // with a full refresh, on return (PHASE-2-VAULT-APP § 3.4).
             .onChange(of: scenePhase) { _, phase in
@@ -665,6 +666,9 @@ private struct RecentsUpkeep: ViewModifier {
     }
 
     private func expire() {
+        // A device that just came back would close cards from a stale Desk,
+        // and that would win over the others'.
+        if store.isVaultMode && !store.mirrorIsCurrent { return }
         guard let rule = settings.recentsClosing.rule() else { return }
         recents.expire(rule, reading: openLeaf)
     }

@@ -77,6 +77,12 @@ interface PinkhaError {
 // ── Returned types ────────────────────────────────────────────────────────────
 
 /// Lightweight leaf metadata (no blocks).
+dictionary MirrorFfi {
+    record<string, string> preferences;
+    sequence<string> forgotten_preferences;
+    boolean desk_changed;
+};
+
 dictionary LeafMetaFfi {
     string id;
     string title_plain;
@@ -847,6 +853,14 @@ interface PinkhaApi {
     /// classic library is not opened.
     [Name=open_vault, Throws=PinkhaError]
     constructor(VaultFiles files, string index_path, string cache_dir);
+
+    // ── Mirror between devices ─────────────────────────────
+
+    /// Exchanges the Desk, the places and `preferences` with the other
+    /// devices through the library in files; nothing on the classic one.
+    /// `device_id` is this device's UUID, `is_reference` true on the iPhone.
+    [Throws=PinkhaError]
+    MirrorFfi mirror_devices(string device_id, boolean is_reference, record<string, string> preferences);
 
     // ── Recents tab ────────────────────────────────────────
 

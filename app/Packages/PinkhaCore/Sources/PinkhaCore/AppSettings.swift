@@ -1090,6 +1090,34 @@ public final class AppSettings {
 
     public var accentColor: Color { accentChoice.color }
 
+    /// Reads the preferences again after another device's were written to
+    /// `UserDefaults`. Only what differs is assigned: an assignment writes.
+    public func reload() {
+        let stored = AppSettings()
+        if accentChoice != stored.accentChoice { accentChoice = stored.accentChoice }
+        if spotlightTinted != stored.spotlightTinted { spotlightTinted = stored.spotlightTinted }
+        if recentCount != stored.recentCount { recentCount = stored.recentCount }
+        if cursorFollowsAccent != stored.cursorFollowsAccent { cursorFollowsAccent = stored.cursorFollowsAccent }
+        if appearance != stored.appearance { appearance = stored.appearance }
+        if theme != stored.theme { theme = stored.theme }
+        if themeDarkVariant != stored.themeDarkVariant { themeDarkVariant = stored.themeDarkVariant }
+        if hapticsEnabled != stored.hapticsEnabled { hapticsEnabled = stored.hapticsEnabled }
+        if linkPreviewsEnabled != stored.linkPreviewsEnabled { linkPreviewsEnabled = stored.linkPreviewsEnabled }
+        if rotationLocked != stored.rotationLocked { rotationLocked = stored.rotationLocked }
+        if readerLongPressEnabled != stored.readerLongPressEnabled { readerLongPressEnabled = stored.readerLongPressEnabled }
+        if readerLongPressFingerCount != stored.readerLongPressFingerCount { readerLongPressFingerCount = stored.readerLongPressFingerCount }
+        if readerHidesStatusBar != stored.readerHidesStatusBar { readerHidesStatusBar = stored.readerHidesStatusBar }
+        if locksLeafOnLeaving != stored.locksLeafOnLeaving { locksLeafOnLeaving = stored.locksLeafOnLeaving }
+        if readsLockedLeavesInFullText != stored.readsLockedLeavesInFullText { readsLockedLeavesInFullText = stored.readsLockedLeavesInFullText }
+        if locksLeafWhileReading != stored.locksLeafWhileReading { locksLeafWhileReading = stored.locksLeafWhileReading }
+        if readingLockDelay != stored.readingLockDelay { readingLockDelay = stored.readingLockDelay }
+        if showsRecentsTab != stored.showsRecentsTab { showsRecentsTab = stored.showsRecentsTab }
+        if recentsClosing != stored.recentsClosing { recentsClosing = stored.recentsClosing }
+        if bookPageTurn != stored.bookPageTurn { bookPageTurn = stored.bookPageTurn }
+        if pageOpenMode != stored.pageOpenMode { pageOpenMode = stored.pageOpenMode }
+        if defaultReaderSettings != stored.defaultReaderSettings { defaultReaderSettings = stored.defaultReaderSettings }
+    }
+
     /// Resets every preference back to its factory default —
     /// accent = orange, spotlight tint off, recent count = 7. Used
     /// by the floating "Reset" button in `SettingsView`.

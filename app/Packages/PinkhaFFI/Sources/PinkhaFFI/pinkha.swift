@@ -1951,6 +1951,13 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func migrationDestinationState(destFiles: VaultFiles) throws  -> MigrationDestinationFfi
     
     /**
+     * Exchanges the Desk, the places and `preferences` with the other
+     * devices through the library in files; nothing on the classic one.
+     * `device_id` is this device's UUID, `is_reference` true on the iPhone.
+     */
+    func mirrorDevices(deviceId: String, isReference: Bool, preferences: [String: String]) throws  -> MirrorFfi
+    
+    /**
      * Moves a block under a parent, or to the root when `new_parent_id` is null.
      */
     func moveBlock(leafId: String, blockId: String, newParentId: String?) throws 
@@ -4004,6 +4011,23 @@ open func migrationDestinationState(destFiles: VaultFiles)throws  -> MigrationDe
     uniffi_pinkha_fn_method_pinkhaapi_migration_destination_state(
             self.uniffiCloneHandle(),
         FfiConverterTypeVaultFiles_lower(destFiles),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Exchanges the Desk, the places and `preferences` with the other
+     * devices through the library in files; nothing on the classic one.
+     * `device_id` is this device's UUID, `is_reference` true on the iPhone.
+     */
+open func mirrorDevices(deviceId: String, isReference: Bool, preferences: [String: String])throws  -> MirrorFfi  {
+    return try  FfiConverterTypeMirrorFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_mirror_devices(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(deviceId),
+        FfiConverterBool.lower(isReference),
+        FfiConverterDictionaryStringString.lower(preferences),uniffiCallStatus
     )
 })
 }
@@ -8741,9 +8765,6 @@ public func FfiConverterTypeLeafLinkFfi_lower(_ value: LeafLinkFfi) -> RustBuffe
 }
 
 
-/**
- * Lightweight leaf metadata (no blocks).
- */
 public struct LeafMetaFfi: Equatable, Hashable {
     public var id: String
     public var titlePlain: String
@@ -9952,6 +9973,67 @@ public func FfiConverterTypeMigrationSourcesFfi_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypeMigrationSourcesFfi_lower(_ value: MigrationSourcesFfi) -> RustBuffer {
     return FfiConverterTypeMigrationSourcesFfi.lower(value)
+}
+
+
+/**
+ * Lightweight leaf metadata (no blocks).
+ */
+public struct MirrorFfi: Equatable, Hashable {
+    public var preferences: [String: String]
+    public var forgottenPreferences: [String]
+    public var deskChanged: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(preferences: [String: String], forgottenPreferences: [String], deskChanged: Bool) {
+        self.preferences = preferences
+        self.forgottenPreferences = forgottenPreferences
+        self.deskChanged = deskChanged
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MirrorFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMirrorFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MirrorFfi {
+        return
+            try MirrorFfi(
+                preferences: FfiConverterDictionaryStringString.read(from: &buf), 
+                forgottenPreferences: FfiConverterSequenceString.read(from: &buf), 
+                deskChanged: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MirrorFfi, into buf: inout [UInt8]) {
+        FfiConverterDictionaryStringString.write(value.preferences, into: &buf)
+        FfiConverterSequenceString.write(value.forgottenPreferences, into: &buf)
+        FfiConverterBool.write(value.deskChanged, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMirrorFfi_lift(_ buf: RustBuffer) throws -> MirrorFfi {
+    return try FfiConverterTypeMirrorFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMirrorFfi_lower(_ value: MirrorFfi) -> RustBuffer {
+    return FfiConverterTypeMirrorFfi.lower(value)
 }
 
 
@@ -15691,6 +15773,32 @@ fileprivate struct FfiConverterSequenceTypeVaultWalkEntry: FfiConverterRustBuffe
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
+    public static func write(_ value: [String: String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: String] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: String]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
@@ -16306,6 +16414,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_migration_destination_state() != 11310) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_mirror_devices() != 58368) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_move_block() != 4264) {
