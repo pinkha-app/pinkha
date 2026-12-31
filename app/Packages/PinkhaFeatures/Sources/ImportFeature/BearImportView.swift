@@ -5,12 +5,12 @@ import PinkhaCore
 
 // ── Import from Bear sheet ─────────────────────────────────────────────────────
 //
-// Bear stores notes in a SQLite book inside its app group container:
-//   ~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/book.sqlite
+// Bear stores notes in a SQLite database inside its app group container:
+//   ~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/database.sqlite
 //
 // Flow:
 //   1. User taps "Choose Bear book" → file picker opens
-//   2. User selects Bear's book.sqlite
+//   2. User selects database.sqlite — on the Mac, the folder that holds it
 //   3. Tap "Import" → Rust extractor reads the SQLite and creates Pinkha leaves
 //   4. Success screen shows leaf count; "Done" refreshes the list.
 
@@ -22,7 +22,8 @@ public struct BearImportView: View {
     public let api: PinkhaApi?
     public let onDone: () -> Void
 
-    @State private var selectedPath: String?
+    /// What the panel handed over: the database file, or its folder on the Mac.
+    @State private var picked: URL?
     @State private var showingFilePicker = false
     @State private var importState: ImportState = .idle
     @Environment(\.dismiss) private var dismiss
@@ -53,16 +54,11 @@ public struct BearImportView: View {
                 }
                 .fileImporter(
                     isPresented: $showingFilePicker,
-                    allowedContentTypes: [UTType(filenameExtension: "sqlite") ?? .data],
+                    allowedContentTypes: Self.pickableTypes,
                     allowsMultipleSelection: false
                 ) { result in
                     if case .success(let urls) = result, let url = urls.first {
-                        // Start accessing the security-scoped resource so we can read the path.
-                        if url.startAccessingSecurityScopedResource() {
-                            selectedPath = url.path
-                        } else {
-                            selectedPath = url.path
-                        }
+                        pick(url)
                     }
                 }
         }
@@ -88,15 +84,15 @@ public struct BearImportView: View {
                     HStack {
                         Image(systemName: "folder")
                             .foregroundStyle(.tint)
-                        if let path = selectedPath {
-                            Text(URL(fileURLWithPath: path).lastPathComponent)
+                        if let picked {
+                            Text(picked.lastPathComponent)
                                 .foregroundStyle(.primary)
                         } else {
-                            Text("Choose book.sqlite…")
+                            Text(Self.pickerPrompt)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if selectedPath != nil {
+                        if picked != nil {
                             Image(systemName: "checkmark")
                                 .foregroundStyle(.green)
                                 .font(.pinkha(.footnote).weight(.semibold))
@@ -108,8 +104,9 @@ public struct BearImportView: View {
             } header: {
                 Text("Bear Book")
             } footer: {
-                Text("Bear's book is at:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/book.sqlite")
+                Text(Self.pickerHint)
                     .font(.pinkha(.caption2))
+                    .textSelection(.enabled)
             }
 
             if case .running = importState {
@@ -142,7 +139,31 @@ public struct BearImportView: View {
         }
     }
 
-    private var canImport: Bool { selectedPath != nil && api != nil }
+    private var canImport: Bool { picked != nil && api != nil }
+
+    // ── What is picked ────────────────────────────────────────────────────────
+
+    #if targetEnvironment(macCatalyst)
+    private static let pickableTypes: [UTType] = [.folder]
+    private static let pickerPrompt: LocalizedStringKey = "Choose Bear’s “Application Data” folder…"
+    private static let pickerHint: LocalizedStringKey = "In the panel, press ⇧⌘G and paste:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data"
+
+    private static func databaseURL(from picked: URL) -> URL? { BearDatabase.url(in: picked) }
+    #else
+    private static let pickableTypes: [UTType] = [UTType(filenameExtension: "sqlite") ?? .data]
+    private static let pickerPrompt: LocalizedStringKey = "Choose database.sqlite…"
+    private static let pickerHint: LocalizedStringKey = "On a Mac, Bear keeps it at:\n~/Library/Group Containers/9K33E3U3T4.net.shinyfrog.bear/Application Data/database.sqlite"
+
+    private static func databaseURL(from picked: URL) -> URL? { picked }
+    #endif
+
+    private func pick(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let found = Self.databaseURL(from: url) != nil
+        picked = found ? url : nil
+        importState = found ? .idle : .failed(String(localized: "No Bear database in this folder."))
+    }
 
     // ── Success ───────────────────────────────────────────────────────────────
 
@@ -174,11 +195,14 @@ public struct BearImportView: View {
     private var isDone: Bool { if case .done = importState { return true }; return false }
 
     private func runImport() {
-        guard let api, let path = selectedPath else { return }
+        guard let api, let picked, let database = Self.databaseURL(from: picked) else { return }
         importState = .running
         Task {
+            // Held while Rust reads, then given back.
+            let scoped = picked.startAccessingSecurityScopedResource()
+            defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
             do {
-                let result = try await api.importFromBear(dbPath: path)
+                let result = try await api.importFromBear(dbPath: database.path)
                 importState = .done(result)
             } catch let err as PinkhaError {
                 importState = .failed(err.userMessage)
