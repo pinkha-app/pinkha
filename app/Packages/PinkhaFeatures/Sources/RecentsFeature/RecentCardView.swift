@@ -318,7 +318,7 @@ struct PinnedCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: card.displayTitle))
-        .accessibilityValue(isActive && isSelected == nil ? Text("Pinned card, reading") : Text("Pinned card"))
+        .accessibilityValue(isActive && isSelected == nil ? Text("Pinned leaf, reading") : Text("Pinned leaf"))
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
         .accessibilityIdentifier("pinned-card")
     }

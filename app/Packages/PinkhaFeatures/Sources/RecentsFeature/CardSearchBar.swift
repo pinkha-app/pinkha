@@ -20,7 +20,7 @@ struct CardSearchBar: View {
         HStack(spacing: spacing.s) {
             HStack(spacing: spacing.s) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Search the cards", text: $query)
+                TextField("Search the leaves", text: $query)
                     .focused(isFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

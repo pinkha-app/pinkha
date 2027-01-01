@@ -13,7 +13,7 @@ struct RecentsSettingsPage: View {
                     .accentSwitch()
                     .onChange(of: settings.showsRecentsTab) { _, _ in Haptic.toggle() }
             } footer: {
-                Text("The leaves you open are kept there as cards.")
+                Text("The leaves you open are kept there.")
             }
             if settings.showsRecentsTab { closing($settings.recentsClosing) }
 
@@ -67,7 +67,7 @@ struct RecentsSettingsPage: View {
                 DelayRow(seconds: closing.oneByOneDelay)
             }
         } header: {
-            Text("Cards")
+            Text("Leaves")
         } footer: {
             Text(footer(closing.wrappedValue))
         }
@@ -75,9 +75,9 @@ struct RecentsSettingsPage: View {
 
     private func footer(_ closing: RecentsClosing) -> LocalizedStringKey {
         switch closing.mode {
-        case .never: "Cards stay until you close them."
-        case .together: "The cards close all at once. Pinned cards stay, and so does the leaf you are reading."
-        case .oneByOne: "Each card closes when its leaf has not been opened for this long. Pinned cards stay, and so does the leaf you are reading."
+        case .never: "Leaves stay until you close them."
+        case .together: "The leaves close all at once. Pinned leaves stay, and so does the one you are reading."
+        case .oneByOne: "Each leaf closes when it has not been opened for this long. Pinned leaves stay, and so does the one you are reading."
         }
     }
 }

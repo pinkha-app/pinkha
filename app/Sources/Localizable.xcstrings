@@ -11901,23 +11901,6 @@
         }
       }
     },
-    "Card groups": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Card groups"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Groupes de cartes"
-          }
-        }
-      }
-    },
     "Copy reference": {
       "extractionState": "manual",
       "localizations": {
@@ -12020,40 +12003,6 @@
         }
       }
     },
-    "Move card back": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move card back"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reculer la carte"
-          }
-        }
-      }
-    },
-    "Move card forward": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move card forward"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avancer la carte"
-          }
-        }
-      }
-    },
     "Move to…": {
       "extractionState": "manual",
       "localizations": {
@@ -12105,23 +12054,6 @@
         }
       }
     },
-    "New group with the open cards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New group with the open cards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouveau groupe avec les cartes ouvertes"
-          }
-        }
-      }
-    },
     "New group…": {
       "extractionState": "manual",
       "localizations": {
@@ -12139,23 +12071,6 @@
         }
       }
     },
-    "No card has this in its title.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No card has this in its title."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune carte n’a cela dans son titre."
-          }
-        }
-      }
-    },
     "Open another leaf": {
       "extractionState": "manual",
       "localizations": {
@@ -12169,108 +12084,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvrir une autre feuille"
-          }
-        }
-      }
-    },
-    "Pin card": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pin card"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Épingler la carte"
-          }
-        }
-      }
-    },
-    "Pin cards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pin cards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Épingler les cartes"
-          }
-        }
-      }
-    },
-    "Unpin card": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unpin card"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Désépingler la carte"
-          }
-        }
-      }
-    },
-    "Unpin cards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unpin cards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Désépingler les cartes"
-          }
-        }
-      }
-    },
-    "Pinned card": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pinned card"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carte épinglée"
-          }
-        }
-      }
-    },
-    "Pinned card, reading": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pinned card, reading"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carte épinglée, en lecture"
           }
         }
       }
@@ -12309,40 +12122,6 @@
         }
       }
     },
-    "Search the cards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search the cards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rechercher dans les cartes"
-          }
-        }
-      }
-    },
-    "Select cards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select cards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sélectionner des cartes"
-          }
-        }
-      }
-    },
     "Set as reading": {
       "extractionState": "manual",
       "localizations": {
@@ -12356,47 +12135,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marquer comme en lecture"
-          }
-        }
-      }
-    },
-    "%lld cards selected": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld selected"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld selected"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld sélectionnée"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld sélectionnées"
-                }
-              }
-            }
           }
         }
       }
@@ -12714,26 +12452,6 @@
         }
       }
     },
-    "Cards": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cartes"
-          }
-        }
-      }
-    },
-    "Cards stay until you close them.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les cartes restent jusqu’à ce que vous les fermiez."
-          }
-        }
-      }
-    },
     "Close after": {
       "localizations": {
         "fr": {
@@ -12780,16 +12498,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Affichage"
-          }
-        }
-      }
-    },
-    "Each card closes when its leaf has not been opened for this long. Pinned cards stay, and so does the leaf you are reading.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chaque carte se ferme quand sa feuille n’a pas été ouverte depuis ce temps. Les cartes épinglées restent, ainsi que la feuille que vous lisez."
           }
         }
       }
@@ -12980,26 +12688,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Réinitialiser les réglages"
-          }
-        }
-      }
-    },
-    "The cards close all at once. Pinned cards stay, and so does the leaf you are reading.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les cartes se ferment toutes d’un coup. Les cartes épinglées restent, ainsi que la feuille que vous lisez."
-          }
-        }
-      }
-    },
-    "The leaves you open are kept there as cards.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les feuilles que vous ouvrez y sont gardées en cartes."
           }
         }
       }
@@ -14287,6 +13975,308 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toutes les mises à jour"
+          }
+        }
+      }
+    },
+    "Select leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionner des feuilles"
+          }
+        }
+      }
+    },
+    "Leaf groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaf groups"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groupes de feuilles"
+          }
+        }
+      }
+    },
+    "Move leaf back": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move leaf back"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reculer la feuille"
+          }
+        }
+      }
+    },
+    "Move leaf forward": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move leaf forward"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avancer la feuille"
+          }
+        }
+      }
+    },
+    "New group with the open leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New group with the open leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau groupe avec les feuilles ouvertes"
+          }
+        }
+      }
+    },
+    "No leaf has this in its title.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No leaf has this in its title."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune feuille n’a cela dans son titre."
+          }
+        }
+      }
+    },
+    "Pin leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin leaf"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épingler la feuille"
+          }
+        }
+      }
+    },
+    "Pin leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épingler les feuilles"
+          }
+        }
+      }
+    },
+    "Unpin leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin leaf"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désépingler la feuille"
+          }
+        }
+      }
+    },
+    "Unpin leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désépingler les feuilles"
+          }
+        }
+      }
+    },
+    "Pinned leaf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned leaf"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuille épinglée"
+          }
+        }
+      }
+    },
+    "Pinned leaf, reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned leaf, reading"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuille épinglée, en lecture"
+          }
+        }
+      }
+    },
+    "Search the leaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the leaves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher dans les feuilles"
+          }
+        }
+      }
+    },
+    "%lld leaves selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selected"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selected"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionnée"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionnées"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Leaves stay until you close them.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles restent jusqu’à ce que vous les fermiez."
+          }
+        }
+      }
+    },
+    "Each leaf closes when it has not been opened for this long. Pinned leaves stay, and so does the one you are reading.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque feuille se ferme quand elle n’a pas été ouverte depuis ce temps. Les feuilles épinglées restent, ainsi que celle que vous lisez."
+          }
+        }
+      }
+    },
+    "The leaves close all at once. Pinned leaves stay, and so does the one you are reading.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles se ferment toutes d’un coup. Les feuilles épinglées restent, ainsi que celle que vous lisez."
+          }
+        }
+      }
+    },
+    "The leaves you open are kept there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les feuilles que vous ouvrez y sont gardées."
           }
         }
       }

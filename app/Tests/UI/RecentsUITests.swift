@@ -78,6 +78,23 @@ final class RecentsUITests: XCTestCase {
         XCTAssertLessThan(bar.frame.maxY, app.tabBars.firstMatch.frame.minY + 1)
     }
 
+    /// A short name alone sat against the left edge of its capsule.
+    func testALoneShortNameIsInTheMiddleOfItsCapsule() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(tab("Desk", in: app).waitForExistence(timeout: 30))
+        tab("Desk", in: app).tap()
+        XCTAssertTrue(groupSwitcher(app).waitForExistence(timeout: 5))
+        sleep(2)
+        XCTAssertEqual(groupSwitcher(app).value as? String, "Desk")
+        keep("lone-group")
+        let picture = XCTAttachment(screenshot: groupSwitcher(app).screenshot())
+        picture.name = "lone-capsule"
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     func testTheTabCanBeTurnedOff() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-data", "-pinkha.settings.showsRecentsTab", "NO",
@@ -253,12 +270,28 @@ final class RecentsUITests: XCTestCase {
     func testHoldingTheCapsuleOpensItsMenu() {
         let app = openRecents()
         groupSwitcher(app).press(forDuration: 1.2)
-        for entry in ["Gérer les groupes", "Sélectionner des cartes", "Copier les références", "Tout enlever du bureau"] {
+        for entry in ["Gérer les groupes", "Sélectionner des feuilles", "Copier les références", "Tout enlever du bureau"] {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "« \(entry) » is missing")
         }
         keep("capsule-menu")
-        app.buttons["Sélectionner des cartes"].tap()
+        app.buttons["Sélectionner des feuilles"].tap()
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5))
+    }
+
+    func testTheBookOrderIsTheLastWayToSort() {
+        let app = openRecents()
+        app.descendants(matching: .any)["options-menu"].firstMatch.tap()
+        let sort = app.buttons["Trier par"].firstMatch
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
+        keep("options-menu")
+        sort.tap()
+        let heights = ["Dernière ouverte", "Disposition libre", "Ordre du livre"].map { name -> CGFloat in
+            let entry = app.buttons[name].firstMatch
+            XCTAssertTrue(entry.waitForExistence(timeout: 5), "« \(name) » is missing")
+            return entry.frame.minY
+        }
+        keep("sort-menu")
+        XCTAssertEqual(heights, heights.sorted())
     }
 
     // MARK: - Closing and carrying
@@ -341,7 +374,7 @@ final class RecentsUITests: XCTestCase {
     func testASelectionSpansTheGroups() {
         let app = openRecents()
         app.buttons["options-menu"].tap()
-        app.buttons["Sélectionner des cartes"].tap()
+        app.buttons["Sélectionner des feuilles"].tap()
         let done = app.buttons["done-selecting-button"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         let count = app.staticTexts["selection-count"]
@@ -395,7 +428,7 @@ final class RecentsUITests: XCTestCase {
         let first = app.buttons.matching(identifier: "tab-card").firstMatch
         XCTAssertGreaterThan(first.frame.width, screen.width * 0.8)
         app.buttons["options-menu"].tap()
-        app.buttons["Sélectionner des cartes"].tap()
+        app.buttons["Sélectionner des feuilles"].tap()
         first.tap()
         let done = app.buttons["done-selecting-button"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))

@@ -33,7 +33,7 @@ struct GroupsSheet: View {
 
                 Section {
                     newGroupRow("New empty group", takesOpenCards: false)
-                    newGroupRow("New group with the open cards", takesOpenCards: true)
+                    newGroupRow("New group with the open leaves", takesOpenCards: true)
                         .disabled(recents.current.cards.isEmpty)
                 }
 
@@ -74,7 +74,7 @@ struct GroupsSheet: View {
                 }
                 Button("Cancel", role: .cancel) { name = "" }
             }
-            .navigationTitle("Card groups")
+            .navigationTitle("Leaf groups")
             .navigationBarTitleDisplayMode(.inline)
             .environment(\.editMode, .constant(isEditing ? .active : .inactive))
             .toolbar {

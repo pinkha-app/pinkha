@@ -23,7 +23,7 @@ extension RecentsView {
         actions += [
             CardAction(title: String(localized: "Copy reference"), symbol: "link") { copy(ids) },
             CardAction(
-                title: card.isPinned ? String(localized: "Unpin card") : String(localized: "Pin card"),
+                title: card.isPinned ? String(localized: "Unpin leaf") : String(localized: "Pin leaf"),
                 symbol: card.isPinned ? "pin.slash" : "pin"
             ) {
                 withAnimation(settling) { recents.setPinned(ids, !card.isPinned) }
@@ -33,7 +33,7 @@ extension RecentsView {
                 kind: .submenu(destinations(others, newGroupTakes: .duplicating(card.id)) { group in
                     recents.duplicate(card.id, toGroup: group)
                 })),
-            CardAction(title: String(localized: "Select cards"), symbol: "checkmark.circle") {
+            CardAction(title: String(localized: "Select leaves"), symbol: "checkmark.circle") {
                 startSelecting(with: card.id)
             },
             CardAction(
@@ -87,8 +87,8 @@ extension RecentsView {
             }
         }
         return [
-            move(String(localized: "Move card back"), by: -1),
-            move(String(localized: "Move card forward"), by: 1),
+            move(String(localized: "Move leaf back"), by: -1),
+            move(String(localized: "Move leaf forward"), by: 1),
         ].compactMap { $0 } + cardActions(card)
     }
 
