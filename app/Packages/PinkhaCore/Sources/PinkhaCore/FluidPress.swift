@@ -24,6 +24,11 @@ private struct FluidPress: ViewModifier {
     @State private var size = CGSize.zero
 
     private static let shortestPress: TimeInterval = 0.13
+    #if canImport(UIKit)
+    private static let slop = TouchDown.Observer.slop
+    #else
+    private static let slop: CGFloat = 10
+    #endif
 
     func body(content: Content) -> some View {
         content
@@ -41,8 +46,14 @@ private struct FluidPress: ViewModifier {
             }
             .scaleEffect(isSunk && !reduceMotion ? pressedScale : 1)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            #if canImport(UIKit)
             .gesture(TouchDown(in: .view, yieldsToScrolling: true, fingerMoved))
+            #endif
             .onChange(of: isPressed) { _, pressed in
+                #if !canImport(UIKit)
+                // A pointer clicks at once: the button tells the contact.
+                fingerMoved(isDown: pressed, to: CGPoint(x: size.width / 2, y: size.height / 2))
+                #endif
                 // Without a finger, the system is late: a card dragged away
                 // was told « pressed » and never told the end, and stayed sunk.
                 if pressed, isFingerDown {
@@ -63,7 +74,7 @@ private struct FluidPress: ViewModifier {
             sink()
             if reduceMotion { isLit = true }
         } else if let start = touchPoint,
-            hypot(location.x - start.x, location.y - start.y) <= TouchDown.Observer.slop {
+            hypot(location.x - start.x, location.y - start.y) <= Self.slop {
             isLit = true
             rise()
         } else {
