@@ -9,7 +9,8 @@ import PinkhaCore
 /// shown in the accent colour.
 ///
 /// Folded, it keeps a narrow strip: the button that opens it again, and the
-/// sections as icons, so nothing is out of reach.
+/// sections as icons, so nothing is out of reach. Settings may have it leave
+/// nothing instead (#790): `macShowSidebarButton` then brings it back.
 ///
 /// A click on a section gives it the keyboard: the up and down arrows then
 /// move through the sections. Text being edited keeps its arrows.

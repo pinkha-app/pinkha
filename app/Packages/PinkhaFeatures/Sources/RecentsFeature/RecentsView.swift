@@ -92,6 +92,7 @@ public struct RecentsView: View {
             content
                 .background(Color.pinkhaGround.ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
+                .macFloatingShowSidebarButton()
                 .navigationTitle("Desk")
                 .alert("New group", isPresented: $isNamingGroup) {
                     TextField("Group name", text: $newGroupName)
