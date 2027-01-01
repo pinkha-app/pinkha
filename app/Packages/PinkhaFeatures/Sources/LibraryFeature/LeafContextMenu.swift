@@ -31,19 +31,30 @@ public extension View {
         onRename: @escaping () -> Void,
         onAttachToBook: (() -> Void)? = nil
     ) -> some View {
-        self.contextMenu {
-            LeafContextMenuContent(
-                doc: doc,
-                store: store,
-                onRename: onRename,
-                onAttachToBook: onAttachToBook
-            )
-        } preview: {
-            // Not the row itself: the menu then opened right above the
-            // finger, and a row held a little long before being moved up by
-            // one place was dropped on Delete (#783).
-            LeafCardPreview(doc: doc)
-        }
+        self
+            .contentShape(.contextMenuPreview, LiftedRow())
+            .contextMenu {
+                LeafContextMenuContent(
+                    doc: doc,
+                    store: store,
+                    onRename: onRename,
+                    onAttachToBook: onAttachToBook
+                )
+            } preview: {
+                // Not the row itself: the menu then opened right above the
+                // finger, and a row held a little long before being moved up by
+                // one place was dropped on Delete (#783).
+                LeafCardPreview(doc: doc)
+            }
+    }
+}
+
+/// The row as it lifts under the finger, before it becomes a card. Left to
+/// itself it is cut as it stands in its section, square where it touches its
+/// neighbours. The row's content stops short of its edges, hence the margin.
+private struct LiftedRow: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: rect.insetBy(dx: -12, dy: -8), cornerRadius: 16, style: .continuous)
     }
 }
 

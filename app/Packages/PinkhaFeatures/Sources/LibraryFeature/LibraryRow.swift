@@ -43,11 +43,8 @@ public struct LibraryRow: View {
             // The Mac's list draws rows tight to their text: without more
             // room the date touches the separator once the text grows.
             .padding(.vertical, Platform.isMac ? MacTextSize.metric(9) : 2)
-            // Drag&drop disabled : neither the new Transferable
-            // `.dropDestination` nor the legacy `.onDrop` work reliably
-            // inside a `List` on iOS (FB12980427), and a UIKit wrap
-            // imposes too much rewrite. The long-press "Move to shelf…"
-            // menu below covers the same intent.
+            .listRowDrag(ListRowDrag(
+                leafId: leafId, icon: icon, symbolWithoutIcon: symbolWithoutIcon, title: item.titlePlain))
             .modifier(LeafMoveMenuModifier(item: item, store: store))
     }
 
@@ -83,6 +80,10 @@ public struct LibraryRow: View {
     private var isPlaceholder: Bool {
         guard case .leaf(let doc) = item, let store else { return false }
         return store.unavailableLeafIds.contains(doc.id)
+    }
+
+    private var leafId: String? {
+        if case .leaf(let leaf) = item { leaf.id } else { nil }
     }
 
     private var icon: String? {

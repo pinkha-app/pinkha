@@ -65,6 +65,8 @@ public struct BooksHomeView: View {
                                             .navigationTransition(.zoom(sourceID: db.id, in: dbZoom))
                                     ) {
                                         BookRow(db: db, dateIso: sortKey.displayDate(of: db))
+                                            .listRowDrag(ListRowDrag(
+                                                icon: db.icon, symbolWithoutIcon: "tablecells", title: db.titlePlain))
                                     }
                                     .matchedTransitionSource(id: db.id, in: dbZoom)
                                     .swipeActions(edge: .trailing) {
