@@ -85,7 +85,7 @@ extension RecentsView {
                 close(ids)
                 endSelecting()
             } label: {
-                barLabel("Close", systemImage: "xmark", inWords: inWords)
+                barLabel("Take off", systemImage: "xmark", inWords: inWords)
             }
             .buttonStyle(.plain)
             Menu { moveDestinations(ids) } label: {
@@ -172,18 +172,37 @@ extension RecentsView {
         }
     }
 
-    /// Held down, the group capsule offers this, as Safari's does.
-    @ViewBuilder
-    var capsuleMenu: some View {
+    /// What the group capsule offers when it is held, as Safari's does.
+    func capsuleMenu() -> [CardAction] {
         let all = Set(recents.current.cards.map(\.id))
-        manageAndSelect(all)
-        Divider()
-        sortMenu.disabled(all.count < 2)
-        Button("Copy references", systemImage: "link") { copy(all) }.disabled(all.isEmpty)
-        Divider()
-        Button("Clear the Desk", systemImage: "xmark", role: .destructive, action: closeAll)
-            .tint(.red)
-            .disabled(all.isEmpty)
+        func order(_ title: String, _ symbol: String, _ order: RecentOrderFfi) -> CardAction {
+            CardAction(title: title, symbol: symbol, isOn: recents.current.order == order) { arrange(order) }
+        }
+        return [
+            CardAction(title: "", kind: .section([
+                CardAction(title: String(localized: "Manage groups"), symbol: "list.bullet") { isShowingGroups = true },
+                CardAction(
+                    title: String(localized: "Select leaves"), symbol: "checkmark.circle", isDisabled: all.isEmpty
+                ) { startSelecting(with: nil) },
+            ])),
+            CardAction(title: " ", kind: .section([
+                CardAction(
+                    title: String(localized: "Sort by"), symbol: "arrow.up.arrow.down",
+                    kind: .submenu([
+                        order(String(localized: "Last opened"), "clock", .lastOpened),
+                        order(String(localized: "Free arrangement"), "hand.draw", .byHand),
+                        order(String(localized: "Book order"), "book", .book),
+                    ]), isDisabled: all.count < 2),
+                CardAction(title: String(localized: "Copy references"), symbol: "link", isDisabled: all.isEmpty) {
+                    copy(all)
+                },
+            ])),
+            CardAction(title: "  ", kind: .section([
+                CardAction(
+                    title: String(localized: "Clear the Desk"), symbol: "xmark", kind: .destructive,
+                    isDisabled: all.isEmpty, run: closeAll)
+            ])),
+        ]
     }
 
     @ViewBuilder

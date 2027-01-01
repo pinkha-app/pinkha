@@ -447,6 +447,68 @@ final class RecentsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5))
     }
 
+    func testHoldingThePillLeavesTheBarInPlace() {
+        let app = openRecents()
+        let bar = groupSwitcher(app)
+        let place = bar.frame
+        let pill = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let entry = app.buttons["Gérer les groupes"]
+        for _ in 0..<2 {
+            pill.press(forDuration: 1.5)
+            XCTAssertTrue(entry.waitForExistence(timeout: 5), "no menu")
+            XCTAssertEqual(bar.frame, place)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+            sleep(2)
+            XCTAssertFalse(app.buttons["Nouveau groupe vide"].exists, "the long press counted as a tap")
+        }
+        pill.tap()
+        XCTAssertTrue(app.buttons["Nouveau groupe vide"].waitForExistence(timeout: 5), "a tap no longer opens the list")
+    }
+
+    /// Each one counts: the finger lifted as soon as the menu is out or long
+    /// after, the menu closed from outside or by an entry.
+    func testEveryLongPressOpensTheMenu() {
+        let app = openRecents()
+        let pill = groupSwitcher(app).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let entry = app.buttons["Copier les références"]
+        var missed: [Int] = []
+        for (rank, duration) in [0.6, 0.6, 0.8, 1.5, 0.6, 2.5, 0.7].enumerated() {
+            pill.press(forDuration: duration)
+            guard entry.waitForExistence(timeout: 2) else { missed.append(rank); continue }
+            if rank.isMultiple(of: 2) { outside.tap() } else { entry.tap() }
+            XCTAssertTrue(entry.waitForNonExistence(timeout: 3))
+        }
+        XCTAssertEqual(missed, [])
+    }
+
+    func testShortTapsGoToTheirGroupAndLeaveTheBarAtRest() {
+        let app = openRecents()
+        let bar = groupSwitcher(app)
+        for _ in 0..<2 {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+            sleep(2)
+            XCTAssertEqual(bar.value as? String, "Garden")
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+            sleep(2)
+            XCTAssertEqual(bar.value as? String, "Bureau")
+        }
+        XCTAssertFalse(app.buttons["Nouveau groupe vide"].exists)
+        keep("after-short-taps")
+    }
+
+    func testSlidingTheNamesSlowly() {
+        let app = openRecents()
+        let bar = groupSwitcher(app)
+        let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        start.press(
+            forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: -110, dy: 0)), withVelocity: 40,
+            thenHoldForDuration: 0.5)
+        sleep(3)
+        XCTAssertNotEqual(bar.value as? String, "Bureau")
+        keep("after-a-slow-slide")
+    }
+
     func testTheBookOrderIsTheLastWayToSort() {
         let app = openRecents()
         app.descendants(matching: .any)["options-menu"].firstMatch.tap()
