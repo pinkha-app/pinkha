@@ -71,7 +71,7 @@ extension LeafProperties.Cell {
     /// checkbox has no text.
     func text(locale: Locale = .current) -> String? {
         let text = switch value {
-        case .date(let stored): PropertyDate(stored: stored)?.text(locale: locale) ?? stored
+        case .date(let stored): PropertyDate(stored: stored)?.text(withWeekday: true, locale: locale) ?? stored
         case .relation: related.joined(separator: ", ")
         case .number(let number): number.formatted(.number.locale(locale))
         default: value.displayText
