@@ -22,7 +22,7 @@ struct LeafPropertyRows: View {
             if let date = properties.shownPublishDate {
                 LeafPropertyLine(icon: PropertyIcon(symbol: "paperplane"), name: Text("Published"),
                                  ink: ink, action: onOpenPublishDate) {
-                    Text(verbatim: PropertyDate(stored: date)?.text() ?? date)
+                    Text(verbatim: PropertyDate(stored: date)?.text(withWeekday: true) ?? date)
                 }
                 .accessibilityIdentifier("leaf-property-published")
             }

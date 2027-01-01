@@ -77,7 +77,7 @@ struct LeafPropertiesSheet: View {
 
     @ViewBuilder
     private func publishDate(_ stored: String) -> some View {
-        let shown = Text(verbatim: PropertyDate(stored: stored)?.text() ?? stored)
+        let shown = Text(verbatim: PropertyDate(stored: stored)?.text(withWeekday: true) ?? stored)
         if isLocked {
             line(PropertyIcon(symbol: "paperplane"), Text("Published")) { shown }
         } else {

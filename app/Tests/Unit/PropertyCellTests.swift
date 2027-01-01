@@ -18,6 +18,7 @@ struct PropertyCellTests {
             let date = try #require(PropertyDate(stored: "2019-09-30", zone: zone))
             #expect(!date.hasTime)
             #expect(date.text(locale: french) == "30 septembre 2019")
+            #expect(date.text(withWeekday: true, locale: french) == "lundi 30 septembre 2019")
             #expect(date.stored == "2019-09-30")
         }
     }
@@ -82,7 +83,7 @@ struct PropertyCellTests {
     }
 
     @Test func aCellIsReadAsText() {
-        #expect(cell(.date("2019-09-30")).text(locale: french) == "30 septembre 2019")
+        #expect(cell(.date("2019-09-30")).text(locale: french) == "lundi 30 septembre 2019")
         #expect(cell(.date("soon")).text() == "soon")
         #expect(cell(.relation(["x"]), related: ["Tempo"]).text() == "Tempo")
         #expect(cell(.selectionMultiple(["Time", "Trust"])).text() == "Time, Trust")
