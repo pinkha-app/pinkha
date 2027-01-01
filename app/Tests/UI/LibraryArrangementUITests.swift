@@ -104,12 +104,40 @@ final class LibraryArrangementUITests: XCTestCase {
         keep("shelf-after")
     }
 
-    /// Held long enough for the menu to open, then moved up by about one row:
+    func testAShelfIsMovedByHand() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-shelf"]
+        app.launch()
+        let seeded = app.staticTexts.byLabel("Seeded Shelf")
+        XCTAssertTrue(seeded.waitForExistence(timeout: 30))
+        app.buttons["New Shelf"].firstMatch.tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Zoo")
+        app.alerts.buttons["Create"].tap()
+        let zoo = app.staticTexts.byLabel("Zoo")
+        XCTAssertTrue(zoo.waitForExistence(timeout: 5))
+        let menu = app.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: app.frame.width - 40, dy: app.staticTexts.byLabel("Shelves").firstMatch.frame.midY))
+        menu.tap()
+        XCTAssertTrue(app.buttons["Name"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Name"].firstMatch.tap()
+        sleep(1)
+        keep("shelves-before")
+        swapByHand(seeded, zoo)
+        keep("shelves-after")
+        menu.tap()
+        XCTAssertTrue(app.buttons["Name"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Ascending"].exists, "the sort is not Manual")
+    }
+
+    /// Held long enough for the menu to open, then moved by one or two rows:
     /// the finger must not land on Delete.
     func testAShortMoveAfterALongHoldDeletesNothing() {
         for (place, names) in [("--ui-test-shelf", ["Shelved One", "Shelved Two"]),
                                ("--ui-test-pinned", ["Pinned wave", "Pinned scroll"])] {
-            for (hold, rise) in [(0.7, 60.0), (0.7, 95.0), (1.0, 40.0), (1.0, 60.0), (1.0, 95.0), (1.5, 75.0)] {
+            for (hold, rise) in [(0.7, 60.0), (1.0, 40.0), (1.0, 60.0), (1.0, 95.0), (1.5, 75.0),
+                                 (0.7, -60.0), (1.0, -60.0), (1.0, -95.0), (1.0, -140.0), (1.0, -180.0)] {
                 let app = XCUIApplication()
                 app.launchArguments = ["--ui-test-data", place]
                 app.launch()
@@ -121,9 +149,10 @@ final class LibraryArrangementUITests: XCTestCase {
                 let rows = names.map { app.staticTexts.byLabel($0).firstMatch }
                 XCTAssertTrue(rows[0].waitForExistence(timeout: 30))
                 sleep(1)
-                let lower = rows.max { $0.frame.minY < $1.frame.minY }!
+                let sorted = rows.sorted { $0.frame.minY < $1.frame.minY }
+                let held = (rise > 0 ? sorted.last! : sorted.first!).frame
                 let from = app.coordinate(withNormalizedOffset: .zero)
-                    .withOffset(CGVector(dx: lower.frame.midX, dy: lower.frame.midY))
+                    .withOffset(CGVector(dx: held.midX, dy: held.midY))
                 from.press(forDuration: hold, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -rise)),
                            withVelocity: .slow, thenHoldForDuration: 0.5)
                 sleep(1)
