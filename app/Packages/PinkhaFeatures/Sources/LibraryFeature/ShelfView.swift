@@ -488,9 +488,7 @@ public struct ShelfView: View {
 /// Row used by both `ShelfView` (sub-shelves) and `ShelvesSectionView`
 /// (root-level shelves) — shows the emoji icon when set, falling back to
 /// the system shelf symbol otherwise. Hosts the long-press context menu
-/// (rename / icon / delete) and is both a drag source (`DraggedItem.shelf`)
-/// and a drop destination (accepts `.leaf` to file a leaf into the shelf,
-/// `.shelf` to nest a shelf inside another).
+/// (rename / icon / delete). A leaf dropped on it is filed in the shelf.
 public struct ShelfRow: View {
     public init(store: PinkhaStore,
                 shelf: ShelfMetaFfi,
@@ -595,11 +593,9 @@ public struct ShelfRow: View {
             }
             .tint(.red)
         }
-        // Drag&drop disabled : neither the new Transferable
-        // `.dropDestination` nor the legacy `.onDrop` work reliably
-        // inside a `List` on iOS (FB12980427), and a UIKit wrap
-        // imposes too much rewrite. Moves go through the
-        // "Move to…" submenu in the long-press context menu above.
+        .listRowDrag(ListRowDrag(icon: shelf.icon, symbolWithoutIcon: "books.vertical", title: shelf.name) { leafId in
+            withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: shelf.id) }
+        })
         .alert("Rename shelf", isPresented: $showingRename) {
             TextField("Name", text: $renameDraft)
             Button("Rename") {

@@ -104,6 +104,48 @@ final class LibraryArrangementUITests: XCTestCase {
         keep("shelf-after")
     }
 
+    func testALeafDroppedOnAShelfIsFiledThere() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-shelf"]
+        app.launch()
+        let shelf = app.staticTexts.byLabel("Seeded Shelf"), leaf = app.staticTexts.byLabel("Seeded Leaf 1")
+        XCTAssertTrue(shelf.waitForExistence(timeout: 30))
+        sleep(1)
+        leaf.press(forDuration: 0.6, thenDragTo: shelf, withVelocity: .slow, thenHoldForDuration: 1.5)
+        XCTAssertTrue(leaf.waitForNonExistence(timeout: 5), "the leaf is still at the root")
+        keep("dropped")
+        // Filing a leaf is not arranging the list.
+        XCTAssertTrue(app.staticTexts.byLabel("Seeded Leaf 2").exists)
+        shelf.tap()
+        XCTAssertTrue(app.staticTexts.byLabel("Shelved One").waitForExistence(timeout: 5))
+        XCTAssertTrue(leaf.exists, "the leaf is not in the shelf")
+        keep("in-shelf")
+        let inner = app.staticTexts.byLabel("Inner Shelf")
+        leaf.press(forDuration: 0.6, thenDragTo: inner, withVelocity: .slow, thenHoldForDuration: 1.5)
+        XCTAssertTrue(leaf.waitForNonExistence(timeout: 5), "the leaf is still in the outer shelf")
+        inner.tap()
+        XCTAssertTrue(leaf.waitForExistence(timeout: 5), "the leaf is not in the inner shelf")
+    }
+
+    /// Filing a pinned leaf keeps it pinned.
+    func testAPinnedLeafDroppedOnAShelfIsFiledThere() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-pinned", "--ui-test-shelf"]
+        app.launch()
+        let shelf = app.staticTexts.byLabel("Seeded Shelf")
+        let wave = app.staticTexts.matching(NSPredicate(format: "label == %@", "Pinned wave"))
+        XCTAssertTrue(shelf.waitForExistence(timeout: 30))
+        sleep(1)
+        let card = wave.allElementsBoundByIndex.min { $0.frame.minY < $1.frame.minY }!
+        card.press(forDuration: 0.6, thenDragTo: shelf, withVelocity: .slow, thenHoldForDuration: 1.5)
+        sleep(2)
+        keep("pinned-dropped")
+        XCTAssertEqual(wave.count, 1, "only the pinned card stays")
+        shelf.tap()
+        XCTAssertTrue(app.staticTexts.byLabel("Shelved One").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.byLabel("Pinned wave").exists, "the leaf is not in the shelf")
+    }
+
     func testAShelfIsMovedByHand() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-data", "--ui-test-shelf"]
