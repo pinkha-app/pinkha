@@ -10,7 +10,7 @@ import SwiftUI
 ///
 /// The names, the pill and the page all come from one position (`GroupPager`),
 /// whether the finger is on the bar or on the page.
-struct GroupSwitcherBar<CapsuleMenu: View>: View {
+struct GroupSwitcherBar: View {
     let pager: GroupPager
     let newCard: () -> Void
     let done: () -> Void
@@ -18,7 +18,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// Let go past the last group: a group is made, or the page comes back.
     let releasePastTheLast: () -> Void
     let isSelecting: Bool
-    let capsuleMenu: () -> CapsuleMenu
+    /// Under a long press, or a right click; and for VoiceOver.
+    let menu: @MainActor () -> [CardAction]
 
     @Environment(RecentsModel.self) private var recents
     @Environment(AppSettings.self) private var settings
@@ -29,7 +30,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         pager: GroupPager,
         newCard: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void,
         releasePastTheLast: @escaping () -> Void,
-        isSelecting: Bool = false, @ViewBuilder capsuleMenu: @escaping () -> CapsuleMenu
+        isSelecting: Bool = false, menu: @escaping @MainActor () -> [CardAction]
     ) {
         self.pager = pager
         self.newCard = newCard
@@ -37,7 +38,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         self.manageGroups = manageGroups
         self.releasePastTheLast = releasePastTheLast
         self.isSelecting = isSelecting
-        self.capsuleMenu = capsuleMenu
+        self.menu = menu
     }
 
     /// Where the row was when the finger started to slide; `nil` otherwise.
@@ -50,6 +51,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// `onEnded` is never called.
     @GestureState private var isTouching = false
     @State private var isLensShown = false
+    /// The finger that is still down opened the menu.
+    @State private var isMenuOpened = false
+    @State private var menuPresenter = LensMenu.Presenter()
     @State private var isExpanded = false
     /// Each gesture takes a number: what waits for its turn gives up if
     /// another gesture began meanwhile.
@@ -66,6 +70,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// a state that drew the row, that was measured again.
     @State private var widths: [String: CGFloat] = [:]
 
+    private static let menuAnchorHeight: CGFloat = 12
     private static var lift: CGFloat { GroupSwitcherMetrics.lift }
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
     private let height = GroupSwitcherMetrics.barHeight
@@ -147,9 +152,26 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             dragStart = nil
             overscroll = 0
             isLensShown = false
-            glassLift = 1
             isExpanded = isSelecting
             isCentered = isSelecting
+        }
+        withAnimation(glassRebound) { glassLift = 1 }
+    }
+
+    /// The glass goes under its resting size before it settles.
+    private var glassRebound: Animation? { reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41) }
+
+    /// Half a second without sliding: the menu comes out of the pill, which
+    /// takes its size back.
+    private func waitForLongPress() {
+        guard !Platform.isMac else { return }
+        let number = gestureNumber
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard isTouching, isLensShown, dragStart == nil, number == gestureNumber else { return }
+            isMenuOpened = true
+            menuPresenter.present()
+            settle(on: pager.heading)
         }
     }
 
@@ -167,19 +189,27 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// A window on the row, which is laid out on the whole bar and hangs from
     /// its middle: hung from the edges, the names jumped when a finger took
     /// the bar while it was closing.
+    /// From the middle of the bar to the middle of the pill.
+    private func lensOffset(in width: CGFloat) -> CGFloat {
+        isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - rowCenter(at: pager.position))
+    }
+
     private var capsule: some View {
         let width = barWidth > 0 ? capsuleWidth : 0
         return Color.clear.overlay {
             let center = rowCenter(at: pager.position)
             let held = -center
             // Apart, to move by itself when the row centres or leans.
-            let rest = isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - center)
+            let rest = lensOffset(in: width)
             let lensName = pager.nearest < layout.nameWidths.count
                 ? layout.nameWidths[pager.nearest] : GroupSwitcherMetrics.newGroupLens
             row(measured: true, held: held)
-                .modifier(AnimatedShift(x: rest))
                 .frame(width: barWidth, height: height)
-                .scaleEffect(lift, anchor: .center)
+                // Placed as its copy under the lens, in one block: otherwise
+                // it jumps to its place while the copy slides there, and the
+                // name shows twice at the edge.
+                .geometryGroup()
+                .modifier(AnimatedShift(x: rest))
                 .mask(
                     LinearGradient(
                         stops: [
@@ -189,12 +219,11 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                             .init(color: .clear, location: 1),
                         ], startPoint: .leading, endPoint: .trailing
                     )
-                    // Past the notch the pill is on no name: a long one that
-                    // has not left it yet does not show through.
+                    // The pill is a magnifying glass: it alone shows what it
+                    // covers, larger. Around it, nothing changes size.
                     .overlay {
                         lensShape(selectedWidth: lensName)
                             .modifier(AnimatedShift(x: rest))
-                            .opacity(pager.isAttracted ? 1 : 0)
                             .blendMode(.destinationOut)
                     }
                     .compositingGroup()
@@ -208,16 +237,28 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 .contentShape(Capsule())
                 .gesture(gestures(rowMiddle: held + overscroll + rest))
                 .onChange(of: isTouching) { _, touching in
-                    guard !touching else { return }
+                    guard !touching else { return waitForLongPress() }
+                    isMenuOpened = false
                     Task { @MainActor in if isLensShown { settle(on: pager.heading) } }
                 }
                 .onChange(of: recents.groups.map(\.id)) { settle(on: currentRank) }
-                .contextMenu { capsuleMenu().tint(.primary) }
+                .modifier(RightClickMenu(actions: menu))
                 .onAppear { if isSelecting { isExpanded = true; isCentered = true } }
                 .onChange(of: isSelecting) { _, selecting in if selecting { open() } else { close(after: 0) } }
         }
         .frame(height: height)
         .pinkhaGlassPlate(in: Capsule())
+        .overlay(alignment: .top) {
+            // Above the bar: the menu starts from the bottom of its button,
+            // and would cover the names.
+            LensMenu(presenter: menuPresenter, actions: menu)
+                .frame(
+                    width: (layout.nameWidths.indices.contains(currentRank) ? layout.nameWidths[currentRank] : 0)
+                        + spacing.xl, height: Self.menuAnchorHeight)
+                .offset(x: lensOffset(in: width), y: -Self.menuAnchorHeight - 8)
+                .allowsHitTesting(false)
+        }
+        .sensoryFeedback(.impact, trigger: isMenuOpened) { _, isOpened in isOpened && settings.hapticsEnabled }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Leaf groups"))
         .accessibilityIdentifier("group-switcher")
@@ -225,11 +266,12 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         .accessibilityAdjustableAction { direction in
             step(direction == .increment ? 1 : -1)
         }
+        .modifier(CardActionsForVoiceOver(actions: menu()))
     }
 
     private func labelStyle(isCurrent: Bool, isInLens: Bool) -> AnyShapeStyle {
-        if isLensShown { return isInLens ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
-        return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
+        guard isInLens else { return AnyShapeStyle(.secondary) }
+        return isLensShown || !isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.8))
     }
 
     /// The row, placed from the middle of the bar.
@@ -292,8 +334,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// The « + » waits at the end of the capsule and trails the finger; past
     /// the notch it joins the lens by itself.
     private var newGroupDistance: CGFloat {
-        let farthest = capsuleWidth / 2 / Self.lift - GroupSwitcherMetrics.newGroupWidth
-        let waiting = min(GroupSwitcherMetrics.newGroupWait, farthest) - 35 * pager.pull
+        let farthest = capsuleWidth / 2 - GroupSwitcherMetrics.newGroupWidth
+        let waiting = min(GroupSwitcherMetrics.newGroupWait, farthest) - 40 * pager.pull
         let trailing = newGroupSpan * pager.pull + waiting
         return trailing + (newGroupSpan - trailing) * pager.attraction
     }
@@ -309,9 +351,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 .animation(lensResize, value: pager.nearest)
                 .modifier(AnimatedShift(x: rest))
             row(measured: false, held: held)
-                .modifier(AnimatedShift(x: rest))
                 .frame(width: barWidth, height: height)
+                // Around the middle of the lens, not always the bar's.
                 .scaleEffect(lift, anchor: .center)
+                .modifier(AnimatedShift(x: rest))
                 .mask(lensShape(selectedWidth: selectedWidth).modifier(AnimatedShift(x: rest)))
         }
         .frame(width: barWidth, height: height)
@@ -395,6 +438,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     }
 
     private func slide(_ value: DragGesture.Value) {
+        guard !isMenuOpened else { return }
         if !isLensShown && dragStart == nil {
             gestureNumber += 1
             pager.hold()
@@ -411,8 +455,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             open()
         }
         guard let dragStart else { return }
-        // The row is drawn larger around its middle: divided by as much, it
-        // stays exactly under the finger.
+        // The lens magnifies what moves under it: divided by as much, the
+        // name stays exactly under the finger.
         let wanted = dragStart - value.translation.width / Self.lift
         let centers = layout.centers
         let end = (canPullPastTheLast ? stops.last : centers.last) ?? 0
@@ -422,6 +466,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     }
 
     private func letGo(_ value: DragGesture.Value, rowMiddle: CGFloat) {
+        // The finger that opened the menu is no tap.
+        guard !isMenuOpened else { return }
         if dragStart != nil, pager.position > Double(recents.groups.count - 1) {
             releasePastTheLast()
         } else if let dragStart {
@@ -440,9 +486,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         }
         // Last: the width of the glass depends on the name under it too, and
         // the last transaction is the one that moves it.
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41)) {
-            glassLift = 1
-        }
+        withAnimation(glassRebound) { glassLift = 1 }
         close()
     }
 
@@ -469,6 +513,19 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         let next = min(max(currentRank + delta, 0), recents.groups.count - 1)
         guard recents.groups.indices.contains(next) else { return }
         recents.select(group: recents.groups[next].id)
+    }
+}
+
+/// The Mac's way to the same menu.
+private struct RightClickMenu: ViewModifier {
+    let actions: @MainActor () -> [CardAction]
+
+    func body(content: Content) -> some View {
+        if Platform.isMac {
+            content.contextMenu { MenuItems(actions: actions()).tint(.primary) }
+        } else {
+            content
+        }
     }
 }
 
@@ -515,5 +572,5 @@ enum GroupSwitcherMetrics {
     /// From the end of the last name to the middle of the « + ».
     static let newGroupReach: CGFloat = 48
     /// Where the « + » waits, from the middle of the bar.
-    static let newGroupWait: CGFloat = 122
+    static let newGroupWait: CGFloat = 139
 }

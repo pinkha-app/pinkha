@@ -17,6 +17,8 @@ struct CardAction: Identifiable {
     var symbol: String?
     var kind: Kind = .plain
     var isDisabled = false
+    /// The choice in force, among several.
+    var isOn = false
     var run: @MainActor () -> Void = {}
 
     var id: String { title + (symbol ?? "") }
@@ -37,7 +39,9 @@ extension UIMenu {
                 var attributes: UIMenuElement.Attributes = []
                 if case .destructive = action.kind { attributes.insert(.destructive) }
                 if action.isDisabled { attributes.insert(.disabled) }
-                return UIAction(title: action.title, image: image, attributes: attributes) { _ in action.run() }
+                return UIAction(title: action.title, image: image, attributes: attributes, state: action.isOn ? .on : .off) { _ in
+                    action.run()
+                }
             }
         }
     }
@@ -55,6 +59,8 @@ struct MenuItems: View {
             case .section(let children):
                 Divider()
                 AnyView(MenuItems(actions: children))
+            case .plain where action.isOn:
+                Toggle(isOn: .constant(true)) { MenuLabel(action: action) }
             case .plain:
                 Button(action: action.run) { MenuLabel(action: action) }.disabled(action.isDisabled)
             case .destructive:

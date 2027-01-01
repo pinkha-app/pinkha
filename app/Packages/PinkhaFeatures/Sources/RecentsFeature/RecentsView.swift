@@ -260,8 +260,7 @@ public struct RecentsView: View {
                 pager: pager,
                 newCard: goToLibrary, done: backToReading, manageGroups: { isShowingGroups = true },
                 releasePastTheLast: { release(velocity: 0) },
-                isSelecting: selection != nil
-            ) { capsuleMenu }
+                isSelecting: selection != nil, menu: capsuleMenu)
             // The keyboard takes its place while a group is named.
             .opacity(isCreatingGroup ? 0 : 1)
             .allowsHitTesting(!isCreatingGroup)
