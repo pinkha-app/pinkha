@@ -14320,6 +14320,40 @@
           }
         }
       }
+    },
+    "Take out to “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take out to “%@”"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortir vers « %@ »"
+          }
+        }
+      }
+    },
+    "Take out to the Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take out to the Library"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortir dans la bibliothèque"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

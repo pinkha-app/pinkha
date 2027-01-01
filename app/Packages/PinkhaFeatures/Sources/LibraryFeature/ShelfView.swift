@@ -62,6 +62,7 @@ public struct ShelfView: View {
     /// How this shelf's leaves are sorted and grouped: the Library's « All »
     /// menu, kept per shelf. A shelf nobody has sorted yet follows the
     /// Library's choice.
+    @Environment(\.leaveWithLeaf) private var leaveWithLeaf
     @State private var leafSortKey: LibraryView.SortKey = .updatedAt
     @State private var leafSortAscending = false
     /// The order made by hand in this shelf (`Arrangement`).
@@ -93,12 +94,9 @@ public struct ShelfView: View {
             Binding(get: { leafSortKey }, set: {
                 if $0 == .manual {
                     // As in the Library: from what is on screen, ungrouped.
-                    if leafArrangement.isEmpty {
-                        let shown = inOrder(store.documentsInShelf(shelfId: shelf.id))
-                        keepArrangement(Arrangement.stored(shown.map(\.id)))
-                    }
-                    leafGroupBy = .none
-                    defaults.set(leafGroupBy.rawValue, forKey: leafGroupByDefaultsKey)
+                    let shown = inOrder(store.documentsInShelf(shelfId: shelf.id))
+                    return arrangeLeavesByHand(
+                        leafArrangement.isEmpty ? Arrangement.stored(shown.map(\.id)) : leafArrangement)
                 }
                 leafSortKey = $0
                 defaults.set($0.rawValue, forKey: leafSortDefaultsKey)
@@ -122,18 +120,27 @@ public struct ShelfView: View {
                                ascending: leafSortAscending, arrangement: leafArrangement, api: store.api,
                                recentlyViewed: tabManager.recentlyViewed)
     }
-    private func leafMoveHandler(in items: [WorkspaceItem]) -> ((IndexSet, Int) -> Void)? {
+    private func leafMoveHandler(in group: LibraryView.ItemGroup.ID) -> ((IndexSet, Int) -> Void)? {
         // As in the Library: moving a row makes the sort Manual (#783).
-        let isByHand = leafSortKey == .manual && leafGroupBy == .none
-        guard isByHand || !selection.isActive else { return nil }
+        guard (leafSortKey == .manual && leafGroupBy == .none) || !selection.isActive else { return nil }
+        // The list may call a closure it was given before the last sort: what
+        // is on screen is read when the row drops (#787).
         return { source, destination in
-            let order = isByHand ? leafArrangement : Arrangement.stored(
-                leafGroups(store.documentsInShelf(shelfId: shelf.id)).flatMap(\.items).map(\.id))
-            keepArrangement(Arrangement.moving(
-                items, from: source, to: destination, in: order, api: store.api))
-            guard !isByHand else { return }
-            withAnimation { leafSortBindings.key.wrappedValue = .manual }
+            let groups = leafGroups(store.documentsInShelf(shelfId: shelf.id))
+            guard let items = groups.first(where: { $0.id == group })?.items else { return }
+            let isByHand = leafSortKey == .manual && leafGroupBy == .none
+            let order = isByHand ? leafArrangement : Arrangement.stored(groups.flatMap(\.items).map(\.id))
+            let moved = Arrangement.moving(items, from: source, to: destination, in: order, api: store.api)
+            guard !isByHand else { return keepArrangement(moved) }
+            withAnimation { arrangeLeavesByHand(moved) }
         }
+    }
+    private func arrangeLeavesByHand(_ arrangement: String) {
+        keepArrangement(arrangement)
+        leafGroupBy = .none
+        leafSortKey = .manual
+        UserDefaults.standard.set(leafGroupBy.rawValue, forKey: leafGroupByDefaultsKey)
+        UserDefaults.standard.set(leafSortKey.rawValue, forKey: leafSortDefaultsKey)
     }
     private func leafGroups(_ docs: [LeafMetaFfi]) -> [LibraryView.ItemGroup] {
         LibraryOrdering.grouped(inOrder(docs), by: leafGroupBy, ascending: leafSortAscending,
@@ -156,10 +163,10 @@ public struct ShelfView: View {
         subShelfSortAsc = asc
         UserDefaults.standard.set(asc, forKey: subShelfSortAscDefaultsKey)
     }
-    private func subShelfMoveHandler(current: [ShelfMetaFfi]) -> ((IndexSet, Int) -> Void)? {
+    private func subShelfMoveHandler() -> ((IndexSet, Int) -> Void)? {
         guard subShelfSortKey == .manual || !selection.isActive else { return nil }
         return { source, destination in
-            var ids = current.map(\.id)
+            var ids = sortedSubShelves.map(\.id)
             ids.move(fromOffsets: source, toOffset: destination)
             store.setShelvesManualOrder(orderedIds: ids)
             pickSubShelfSort(.manual)
@@ -173,10 +180,25 @@ public struct ShelfView: View {
         store.listShelves().first(where: { $0.id == shelf.id }) ?? shelf
     }
 
+    private var outerShelf: ShelfMetaFfi? {
+        current.parentId.flatMap { parentId in store.listShelves().first { $0.id == parentId } }
+    }
+
+    private var exitTitle: LocalizedStringKey {
+        if let outerShelf { return "Take out to “\(outerShelf.name)”" }
+        return "Take out to the Library"
+    }
+
+    private func file(_ leafId: String, in shelfId: String?) {
+        withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: shelfId) }
+    }
+
+    private var sortedSubShelves: [ShelfMetaFfi] {
+        sortShelves(store.childShelves(of: shelf.id), by: subShelfSortKey, ascending: subShelfSortAsc)
+    }
+
     public var body: some View {
-        let subShelves = sortShelves(store.childShelves(of: shelf.id),
-                                     by: subShelfSortKey,
-                                     ascending: subShelfSortAsc)
+        let subShelves = sortedSubShelves
         let docs = store.documentsInShelf(shelfId: shelf.id)
 
         List(selection: $selection.rows) {
@@ -197,7 +219,7 @@ public struct ShelfView: View {
                         .tint(.red)
                     }
                 }
-                .onMove(perform: subShelfMoveHandler(current: subShelves))
+                .onMove(perform: subShelfMoveHandler())
                 // Deleting a shelf asks what becomes of its contents: one at a
                 // time, from its own menu. Only while selecting: outside it,
                 // the modifier makes one tap push the shelf twice.
@@ -238,7 +260,7 @@ public struct ShelfView: View {
                         ForEach(group.items) { item in
                             if case .leaf(let doc) = item { leafRow(doc) }
                         }
-                        .onMove(perform: leafMoveHandler(in: group.items))
+                        .onMove(perform: leafMoveHandler(in: group.id))
                     } header: {
                         SectionHeader(title: group.title.map { LocalizedStringKey($0) } ?? "Leaves")
                     }
@@ -246,6 +268,7 @@ public struct ShelfView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listTakesLeaves { file($0, in: shelf.id) }
         .macReadablePage(startsAtLeading: true)
         // The selection circles, readable: same as on the home. Out of
         // selection the shelf stays neutral.
@@ -253,6 +276,9 @@ public struct ShelfView: View {
         .environment(\.editMode, $selection.editMode)
         .macCreationToolbar()
         .floatingAction(isShown: !selection.isActive) { CreationMenu() }
+        .leafExit(
+            exitTitle,
+            onDrop: { file($0, in: outerShelf?.id) }, onSpringLoad: leaveWithLeaf)
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.large)
         // « Done » takes the place of the way back, as on the home.
@@ -506,10 +532,16 @@ public struct ShelfRow: View {
     /// callers like SearchView that don't need the dialog).
     public var onDeleteRequest: ((ShelfMetaFfi) -> Void)?
 
+    @Environment(\.shelfSpringLoader) private var springLoader
     @State private var showingRename = false
     @State private var renameDraft = ""
     @State private var showingEmojiPicker = false
     @State private var recentEmojis: [String] = loadRecentEmojis()
+
+    private var openUnderLeaf: (@MainActor () -> Void)? {
+        guard let springLoader else { return nil }
+        return { springLoader(shelf.id) }
+    }
 
     public var body: some View {
         HStack(spacing: 12) {
@@ -593,9 +625,12 @@ public struct ShelfRow: View {
             }
             .tint(.red)
         }
-        .listRowDrag(ListRowDrag(icon: shelf.icon, symbolWithoutIcon: "books.vertical", title: shelf.name) { leafId in
-            withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: shelf.id) }
-        })
+        .listRowDrag(ListRowDrag(
+            icon: shelf.icon, symbolWithoutIcon: "books.vertical", title: shelf.name,
+            onDropLeaf: { leafId in
+                withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: shelf.id) }
+            },
+            onSpringLoad: openUnderLeaf))
         .alert("Rename shelf", isPresented: $showingRename) {
             TextField("Name", text: $renameDraft)
             Button("Rename") {
