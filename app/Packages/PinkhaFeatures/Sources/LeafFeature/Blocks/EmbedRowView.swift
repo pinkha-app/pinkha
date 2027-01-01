@@ -123,7 +123,7 @@ public struct EmbedRowView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .task(id: url) { await loadIfNeeded() }
     }
 

@@ -37,7 +37,7 @@ struct LeafPropertyRows: View {
                     .frame(minHeight: LeafPropertyLine<Text>.minHeight)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
                 .accessibilityIdentifier("leaf-properties-more")
             }
         }
@@ -95,7 +95,7 @@ struct LeafPropertyLine<Value: View>: View {
             .frame(minHeight: Self.minHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .accessibilityElement(children: .combine)
     }
 }

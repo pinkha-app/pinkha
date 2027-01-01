@@ -27,7 +27,7 @@ struct FootnoteRowView: View {
                     .background(Color.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
             .foregroundStyle(cb.themeForegroundColor ?? .primary)
             .accessibilityLabel(Text("Footnote \(label)"))
             .accessibilityHint(Text("Goes to its mark in the text."))

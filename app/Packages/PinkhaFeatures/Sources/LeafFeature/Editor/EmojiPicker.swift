@@ -227,7 +227,7 @@ private struct IconGridCell: View {
                 .background(isSelected ? accent.opacity(0.18) : Color.secondary.opacity(0.10))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress(in: .rect(cornerRadius: 12, style: .continuous)))
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in openTones() },
                              isEnabled: cell.family != nil)
         // The arrow on the cell's bottom edge puts the palette above the
@@ -292,7 +292,7 @@ private struct SkinTonePalette: View {
                 .background(form == current ? accent.opacity(0.18) : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress(in: .rect(cornerRadius: 8, style: .continuous)))
         .accessibilityLabel(tone?.accessibilityName ?? "Default skin tone")
         .accessibilityAddTraits(form == current ? .isSelected : [])
         .accessibilityIdentifier(SkinTone.accessibilityIdentifier(tone))

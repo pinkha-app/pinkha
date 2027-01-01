@@ -482,6 +482,56 @@ final class RecentsUITests: XCTestCase {
         XCTAssertEqual(missed, [])
     }
 
+    /// The frame of the leaf being read gives way, rises and slides with its
+    /// card. The film tells; this only makes the gestures.
+    func testTheFrameFollowsItsCard() {
+        let app = openRecents()
+        let card = app.buttons.matching(
+            NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let finger = card.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4))
+        finger.press(forDuration: 1.2)
+        let entry = app.buttons["Épingler la feuille"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.08)).tap()
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+        sleep(2)
+        finger.press(
+            forDuration: 0.05, thenDragTo: finger.withOffset(CGVector(dx: -70, dy: 0)), withVelocity: .slow,
+            thenHoldForDuration: 0.6)
+        sleep(2)
+        XCTAssertTrue(card.exists)
+    }
+
+    /// A single group has nowhere to slide to: the bar gives a little, and
+    /// comes back to its place.
+    func testTheBarOfASingleGroupComesBackToItsPlace() {
+        let app = openRecents(["--ui-test-recents", "6"])
+        let bar = groupSwitcher(app)
+        let atRest = bar.frame
+        let pill = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for reach in [30.0, -30, 90] {
+            pill.press(forDuration: 0.05, thenDragTo: pill.withOffset(CGVector(dx: reach, dy: 0)),
+                       withVelocity: reach == 90 ? .fast : .slow, thenHoldForDuration: 0.4)
+            sleep(3)
+            XCTAssertEqual(bar.frame.midX, atRest.midX, accuracy: 1)
+            XCTAssertEqual(bar.frame.width, atRest.width, accuracy: 1)
+        }
+    }
+
+    /// Filmed: the pill of a short name swelled to three times its width,
+    /// then to a line (2027-01-01).
+    func testShortNamesAreTouchedInTurn() {
+        let app = openRecents(["--ui-test-recents", "short-names"])
+        let bar = groupSwitcher(app)
+        for (place, name) in [(0.6, "lol"), (0.9, "ok"), (0.5, "lol"), (0.15, "Bureau")] {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: place, dy: 0.5)).tap()
+            sleep(2)
+            XCTAssertEqual(bar.value as? String, name)
+        }
+    }
+
     func testShortTapsGoToTheirGroupAndLeaveTheBarAtRest() {
         let app = openRecents()
         let bar = groupSwitcher(app)

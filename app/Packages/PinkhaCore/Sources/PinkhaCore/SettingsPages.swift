@@ -163,7 +163,7 @@ struct AppearanceSettingsPage: View {
                         Circle().stroke(.primary.opacity(0.15), lineWidth: 0.5)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
                 .accessibilityLabel(choice.label)
                 .accessibilityAddTraits(choice == settings.accentChoice ? [.isSelected] : [])
             }

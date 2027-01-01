@@ -115,7 +115,7 @@ public struct BookDateGroupingSheet: View {
                            systemImage: "list.bullet",
                            selected: source == nil)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
 
         sourceRow(label: "Created", systemImage: "calendar.badge.plus",
                   candidate: .created)
@@ -153,7 +153,7 @@ public struct BookDateGroupingSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     @ViewBuilder
@@ -168,7 +168,7 @@ public struct BookDateGroupingSheet: View {
                            systemImage: systemImage,
                            selected: source == candidate)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     /// Forces monochrome rendering + primary foreground on the icon so

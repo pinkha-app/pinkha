@@ -100,7 +100,7 @@ public struct BearImportView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
             } header: {
                 Text("Bear Book")
             } footer: {

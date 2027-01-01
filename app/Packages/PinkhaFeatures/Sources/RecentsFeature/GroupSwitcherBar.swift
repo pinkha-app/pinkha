@@ -81,6 +81,9 @@ struct GroupSwitcherBar: View {
     /// Apart from the names' own size: letting go, the glass bounces under
     /// its resting size, the names do not.
     @State private var glassLift: CGFloat = 1
+    /// While the names slide under it, the pill has the width of a magnifying
+    /// glass, whatever it covers.
+    @State private var isLensWide = false
     /// The names' full widths, and nothing else: measuring their places wrote
     /// a state that drew the row, that was measured again.
     @State private var widths: [String: CGFloat] = [:]
@@ -173,7 +176,10 @@ struct GroupSwitcherBar: View {
             isCentered = isSelecting
         }
         relax()
-        withAnimation(glassRebound) { glassLift = 1 }
+        withAnimation(glassRebound) {
+            glassLift = 1
+            isLensWide = false
+        }
     }
 
     /// The glass goes under its resting size before it settles.
@@ -234,6 +240,8 @@ struct GroupSwitcherBar: View {
         withAnimation(reduceMotion ? nil : .spring(duration: 0.13, bounce: 0)) { isLensShown = true }
         withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.45)) {
             glassLift = GroupSwitcherMetrics.contactLift
+            // A slide whose end was lost would leave it on.
+            isLensWide = false
         }
     }
 
@@ -354,7 +362,8 @@ struct GroupSwitcherBar: View {
         }
         .frame(height: height)
         .background {
-            TouchGlow(x: touchPoint, isLit: (isTouching || isFingerDown || isDeflating) && !isMenuOpened)
+            TouchGlow(isLit: (isTouching || isFingerDown || isDeflating) && !isMenuOpened, radius: 92)
+                .offset(x: touchPoint)
                 .frame(width: width, height: height)
                 .clipShape(Capsule())
         }
@@ -474,12 +483,11 @@ struct GroupSwitcherBar: View {
 
     private func glassSize(selectedWidth: CGFloat) -> CGSize {
         let restWidth = selectedWidth + spacing.xl
-        let minimum = pager.isAttracted ? 0 : GroupSwitcherMetrics.minimumLensWidth
-        let lensWidth = max(restWidth * Self.lift, minimum)
-        let inflation = (glassLift - 1) / (Self.lift - 1)
+        let width = GroupSwitcherMetrics.lensWidth(
+            around: restWidth, lift: glassLift, isSliding: isLensWide && !pager.isAttracted)
         // Stretched, it thins: a drop keeps its volume.
         return CGSize(
-            width: (restWidth + (lensWidth - restWidth) * inflation) * (1 + 0.12 * abs(stretch)),
+            width: width * (1 + 0.12 * abs(stretch)),
             height: (height - 7) * glassLift * (1 - 0.1 * abs(stretch)))
     }
 
@@ -562,7 +570,10 @@ struct GroupSwitcherBar: View {
             // gives its own long presses.
             guard abs(value.translation.width) > (isHoldConfirmed ? 10 : 4) else { return }
             dragStart = rowCenter(at: pager.position)
-            withAnimation(spring) { glassLift = Self.lift }
+            withAnimation(spring) {
+                glassLift = Self.lift
+                isLensWide = true
+            }
             canPullPastTheLast = !isSelecting && pager.heading == recents.groups.count - 1
             open()
         }
@@ -599,7 +610,10 @@ struct GroupSwitcherBar: View {
             }
             // Last: the width of the glass depends on the name under it too,
             // and the last transaction is the one that moves it.
-            withAnimation(glassRebound) { glassLift = 1 }
+            withAnimation(glassRebound) {
+                glassLift = 1
+                isLensWide = false
+            }
         }
         relax()
         close()
@@ -704,6 +718,14 @@ enum GroupSwitcherMetrics {
     static let fullStretchVelocity: CGFloat = 1400
     static let farthestLean: CGFloat = 7
     static let minimumLensWidth: CGFloat = 112
+
+    /// The width of the pill around a name. It swells and shrinks in
+    /// proportion to what it holds: brought to the magnifying glass's width at
+    /// each touch, « lol » went from 54 to 145 points, then to a line.
+    static func lensWidth(around restWidth: CGFloat, lift glassLift: CGFloat, isSliding: Bool) -> CGFloat {
+        max(restWidth, isSliding ? minimumLensWidth / lift : 0) * glassLift
+    }
+
     static let barHeight: CGFloat = 48
     static let buttonDiameter: CGFloat = 49
     static let newGroupWidth: CGFloat = 20

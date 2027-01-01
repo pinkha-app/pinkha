@@ -85,7 +85,7 @@ struct LeafPropertiesSheet: View {
                 line(PropertyIcon(symbol: "paperplane"), Text("Published")) { shown }
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
         }
     }
 

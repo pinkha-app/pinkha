@@ -72,7 +72,7 @@ public struct OptionEditorSheet: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pinkhaRowPress)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(choice.label)
                         .accessibilityAddTraits(choice == color ? [.isButton, .isSelected] : .isButton)

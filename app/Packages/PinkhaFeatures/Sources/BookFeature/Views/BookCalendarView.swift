@@ -51,7 +51,7 @@ public struct BookCalendarView: View {
                     .font(.pinkha(.body).weight(.semibold))
                     .padding(8)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
 
             Text(displayedMonth, format: .dateTime.month(.wide).year())
                 .font(.pinkha(.headline))
@@ -66,7 +66,7 @@ public struct BookCalendarView: View {
                     .font(.pinkha(.body).weight(.semibold))
                     .padding(8)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -213,7 +213,7 @@ private struct DayCell: View {
             .padding(.horizontal, 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress)
         .overlay(Rectangle().stroke(Color.separator.opacity(0.6), lineWidth: 0.3))
     }
 }
@@ -278,7 +278,7 @@ private struct DayDetailSheet: View {
                         api: api,
                         bookOrder: pageOrder,
                         onDisappear: onDisappear
-                    )) { label }.buttonStyle(.plain)
+                    )) { label }.buttonStyle(.pinkhaPress)
                 } else { label }
             }
         }

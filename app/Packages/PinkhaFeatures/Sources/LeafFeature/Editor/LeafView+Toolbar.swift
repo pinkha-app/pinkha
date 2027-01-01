@@ -472,7 +472,7 @@ public extension LeafView {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaPress)
                     Image(systemName: "chevron.right")
                         .font(.pinkha(.caption2))
                         .foregroundStyle(.tertiary)
@@ -500,7 +500,7 @@ public extension LeafView {
             .frame(minHeight: 36)
             .contentShape(Rectangle().inset(by: -12))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress)
         .accessibilityHint("Goes back to the top of the leaf")
         .accessibilityIdentifier("leaf-bar-title")
     }

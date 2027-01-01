@@ -92,7 +92,7 @@ public struct CoverPickerSheet: View {
                 .background(Color.pinkhaFillTertiary, in: .rect(cornerRadius: 16, style: .continuous))
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     private func section(_ title: LocalizedStringKey, @ViewBuilder tiles: () -> some View) -> some View {
@@ -119,7 +119,7 @@ public struct CoverPickerSheet: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress(in: .rect(cornerRadius: 16, style: .continuous)))
         .accessibilityLabel(Text(spoken))
         .accessibilityAddTraits(isWorn ? .isSelected : [])
     }
@@ -140,7 +140,7 @@ struct RemoveButton: View {
                 .background(Color(uiColor: .secondarySystemBackground), in: .capsule)
                 .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .padding(.horizontal, 20)
         .padding(.bottom, 8)
     }

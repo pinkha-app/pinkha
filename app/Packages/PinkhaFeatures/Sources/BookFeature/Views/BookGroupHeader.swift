@@ -27,7 +27,7 @@ public struct BookGroupHeader: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
 
             Text(title.isEmpty ? "Untitled" : title)
                 .font(.pinkha(.subheadline).weight(.semibold))
@@ -51,7 +51,7 @@ public struct BookGroupHeader: View {
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 8)

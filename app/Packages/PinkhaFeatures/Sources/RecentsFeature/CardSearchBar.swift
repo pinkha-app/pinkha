@@ -33,7 +33,7 @@ struct CardSearchBar: View {
                             .frame(width: 32, height: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaPress)
                     .accessibilityLabel(Text("Clear"))
                 }
             }

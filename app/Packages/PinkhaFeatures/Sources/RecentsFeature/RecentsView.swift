@@ -66,6 +66,10 @@ public struct RecentsView: View {
     @State var isCreatingGroup = false
     @State var createdGroupName = ""
     @FocusState var isCreatedNameFocused: Bool
+    /// The card whose menu is open: its place empties, its page is above.
+    @State private var raisedByMenu: String?
+    /// The card the frame is going to: it waits for it before showing its own.
+    @State private var outlineDestination: String?
     /// Where the outline is: the card being read, in the scrolled content.
     @State private var activePlace: CGRect = .zero
     @State private var hasSettledIn = false
@@ -440,22 +444,33 @@ public struct RecentsView: View {
         .scrollIndicators(.hidden)
     }
 
-    /// The mark of the card being read, drawn once for the page: it goes from
-    /// one card to the next instead of going out here and lighting up there.
+    /// The frame of the card being read, on its way from one card to the next
+    /// instead of going out here and lighting up there. Once there, it is the
+    /// card's own.
     @ViewBuilder
     private func activeOutline(of group: RecentGroupFfi) -> some View {
         let _ = activePlace
-        if selection == nil, let active = group.activeCardId, dragging != active, lifted != active,
+        if selection == nil, let active = group.activeCardId, dragging != active,
            shown(group).contains(where: { $0.id == active && !$0.isPinned }), let frame = reach.places[active] {
-            RoundedRectangle(cornerRadius: PinkhaRadius.page, style: .continuous)
-                .strokeBorder(settings.accentColor, lineWidth: 3)
-                .shadow(color: settings.accentColor.opacity(0.55), radius: 8)
+            let isTravelling = outlineDestination == active
+            ReadingOutline()
                 .frame(width: frame.width, height: frame.width / RecentCardView.pageRatio)
                 .offset(x: frame.minX, y: frame.minY)
                 .animation(reduceMotion ? nil : PinkhaMotion.glide, value: active)
-                .allowsHitTesting(false)
+                .opacity(isTravelling ? 1 : 0)
+                .animation(nil, value: isTravelling)
+                .onChange(of: active) { _, destination in sendOutline(to: destination) }
                 .accessibilityHidden(true)
-                .transition(.opacity)
+        }
+    }
+
+    private func sendOutline(to card: String) {
+        guard !reduceMotion else { return }
+        outlineDestination = card
+        Task { @MainActor in
+            // The spring goes past its card and comes back: let it settle.
+            try? await Task.sleep(for: .milliseconds(900))
+            if outlineDestination == card { outlineDestination = nil }
         }
     }
 
@@ -467,12 +482,16 @@ public struct RecentsView: View {
             lift: { isLifted in lifted = isLifted ? card.id : (lifted == card.id ? nil : lifted) },
             titleLanding: landing?.card == card.id ? landing?.from : nil,
             isActive: group.activeCardId == card.id, showsActive: selection == nil,
-            isHeld: dragging == card.id, isTitleHidden: dragging == card.id && !isHeldCardDropped,
+            isOutlineArriving: outlineDestination == card.id,
+            isHeld: dragging == card.id || raisedByMenu == card.id, isTitleHidden: dragging == card.id && !isHeldCardDropped,
             reopenings: recents.reopenings)
         return CardHost(
             card: card.id, canDrag: canReorder,
             image: { liftImage(of: card) },
             menu: { selection == nil ? UIMenu.of(cardActions(card)) : nil },
+            menuRaised: { isRaised in
+                if isRaised { raisedByMenu = card.id } else if raisedByMenu == card.id { raisedByMenu = nil }
+            },
             lifted: { touch in
                 guard let center = faceCenter(of: card.id) else { return }
                 reach.grab = CGSize(width: center.x - touch.x, height: center.y - touch.y)

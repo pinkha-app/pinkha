@@ -140,7 +140,7 @@ public struct DuplicatesView: View {
                 } label: {
                     memberRow(member, kept: plan.keep[key] == member.id)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
                 .disabled(!included)
             }
             Toggle("Include this group", isOn: Binding(

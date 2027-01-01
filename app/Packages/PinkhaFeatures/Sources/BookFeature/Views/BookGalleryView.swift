@@ -56,7 +56,7 @@ private struct GalleryCard: View {
                     api: api,
                     bookOrder: pageOrder,
                     onDisappear: onDisappear
-                )) { card }.buttonStyle(.plain)
+                )) { card }.buttonStyle(.pinkhaPress(in: .rect(cornerRadius: 12, style: .continuous)))
             } else { card }
         }
     }

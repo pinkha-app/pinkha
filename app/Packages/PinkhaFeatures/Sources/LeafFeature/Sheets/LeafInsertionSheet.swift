@@ -46,7 +46,7 @@ struct LeafInsertionSheet: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .navigationTitle("Add a leaf")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
