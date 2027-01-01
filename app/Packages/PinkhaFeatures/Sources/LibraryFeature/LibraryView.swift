@@ -73,6 +73,8 @@ public struct LibraryView: View {
     /// behaviour (most-recently-updated first, no grouping).
     @AppStorage("leaves.sortKey")   var sortKeyRaw: String = SortKey.updatedAt.rawValue
     @AppStorage("leaves.sortAsc")   var sortAscending: Bool = false
+    /// The order made by hand in the « All » list (`Arrangement`).
+    @AppStorage("leaves.arrangement") var arrangement: String = ""
     @AppStorage("leaves.groupBy")   var groupByRaw: String = GroupBy.none.rawValue
     /// When on, books are hidden from the unified library list.
     /// The dedicated "Bases" tab still surfaces them — this flag only
@@ -171,10 +173,11 @@ public struct LibraryView: View {
     }
 
     enum SortKey: String, CaseIterable, Identifiable, SortMenuKey {
-        case lastOpened, name, createdAt, updatedAt, publishedAt
+        case manual, lastOpened, name, createdAt, updatedAt, publishedAt
         var id: String { rawValue }
         var label: LocalizedStringKey {
             switch self {
+            case .manual:      "Manual"
             case .lastOpened:  "Last opened"
             case .name:        "Name"
             case .createdAt:   "Created"
@@ -184,6 +187,7 @@ public struct LibraryView: View {
         }
         var systemImage: String {
             switch self {
+            case .manual:      "hand.draw"
             case .lastOpened:  "clock"
             case .name:        "textformat"
             case .createdAt:   "calendar.badge.plus"
@@ -884,7 +888,7 @@ public struct LibraryView: View {
                     }
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down.circle")
+                SortMenuIcon(isSorted: pinnedSortKey != .manual, in: .sectionHeader)
                     .font(.pinkha(.body))
                     .foregroundStyle(.secondary)
             }

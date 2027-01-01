@@ -64,9 +64,12 @@ public struct ShelfView: View {
     /// Library's choice.
     @State private var leafSortKey: LibraryView.SortKey = .updatedAt
     @State private var leafSortAscending = false
+    /// The order made by hand in this shelf (`Arrangement`).
+    @State private var leafArrangement = ""
     @State private var leafGroupBy: LibraryView.GroupBy = .none
     private var leafSortDefaultsKey: String { "shelf.leaves.sortKey.\(shelf.id)" }
     private var leafSortAscDefaultsKey: String { "shelf.leaves.sortAsc.\(shelf.id)" }
+    private var leafArrangementDefaultsKey: String { "shelf.leaves.arrangement.\(shelf.id)" }
     private var leafGroupByDefaultsKey: String { "shelf.leaves.groupBy.\(shelf.id)" }
     private func loadLeafSort() {
         let defaults = UserDefaults.standard
@@ -75,6 +78,7 @@ public struct ShelfView: View {
                        groupBy: defaults.string(forKey: "leaves.groupBy"))
         leafSortKey = (defaults.string(forKey: leafSortDefaultsKey) ?? library.key)
             .flatMap(LibraryView.SortKey.init(rawValue:)) ?? .updatedAt
+        leafArrangement = defaults.string(forKey: leafArrangementDefaultsKey) ?? ""
         leafSortAscending = defaults.object(forKey: leafSortAscDefaultsKey) == nil
             ? library.ascending
             : defaults.bool(forKey: leafSortAscDefaultsKey)
@@ -87,6 +91,15 @@ public struct ShelfView: View {
         let defaults = UserDefaults.standard
         return (
             Binding(get: { leafSortKey }, set: {
+                if $0 == .manual {
+                    // As in the Library: from what is on screen, ungrouped.
+                    if leafArrangement.isEmpty {
+                        let shown = inOrder(store.documentsInShelf(shelfId: shelf.id))
+                        keepArrangement(Arrangement.stored(shown.map(\.id)))
+                    }
+                    leafGroupBy = .none
+                    defaults.set(leafGroupBy.rawValue, forKey: leafGroupByDefaultsKey)
+                }
                 leafSortKey = $0
                 defaults.set($0.rawValue, forKey: leafSortDefaultsKey)
             }),
@@ -100,11 +113,24 @@ public struct ShelfView: View {
             })
         )
     }
+    private func keepArrangement(_ arrangement: String) {
+        leafArrangement = arrangement
+        UserDefaults.standard.set(arrangement, forKey: leafArrangementDefaultsKey)
+    }
+    private func inOrder(_ docs: [LeafMetaFfi]) -> [WorkspaceItem] {
+        LibraryOrdering.sorted(docs.map(WorkspaceItem.leaf), by: leafSortKey,
+                               ascending: leafSortAscending, arrangement: leafArrangement, api: store.api,
+                               recentlyViewed: tabManager.recentlyViewed)
+    }
+    private func leafMoveHandler(in items: [WorkspaceItem]) -> ((IndexSet, Int) -> Void)? {
+        guard leafSortKey == .manual, leafGroupBy == .none else { return nil }
+        return { source, destination in
+            keepArrangement(Arrangement.moving(
+                items, from: source, to: destination, in: leafArrangement, api: store.api))
+        }
+    }
     private func leafGroups(_ docs: [LeafMetaFfi]) -> [LibraryView.ItemGroup] {
-        let sorted = LibraryOrdering.sorted(docs.map(WorkspaceItem.leaf), by: leafSortKey,
-                                            ascending: leafSortAscending, api: store.api,
-                                            recentlyViewed: tabManager.recentlyViewed)
-        return LibraryOrdering.grouped(sorted, by: leafGroupBy, ascending: leafSortAscending,
+        LibraryOrdering.grouped(inOrder(docs), by: leafGroupBy, ascending: leafSortAscending,
                                        recentlyViewed: tabManager.recentlyViewed)
     }
 
@@ -205,6 +231,7 @@ public struct ShelfView: View {
                         ForEach(group.items) { item in
                             if case .leaf(let doc) = item { leafRow(doc) }
                         }
+                        .onMove(perform: leafMoveHandler(in: group.items))
                     } header: {
                         SectionHeader(title: group.title.map { LocalizedStringKey($0) } ?? "Leaves")
                     }
@@ -351,7 +378,7 @@ public struct ShelfView: View {
             LibrarySortMenuSections(sortKey: bindings.key, ascending: bindings.ascending,
                                     groupBy: bindings.groupBy, accent: settings.accentColor)
         } label: {
-            LibrarySortMenuLabel(groupBy: leafGroupBy)
+            SortMenuIcon(isSorted: leafSortKey != .manual || leafGroupBy != .none)
         }
         .tint(.primary)
         .accessibilityLabel("Sort and group")
@@ -735,7 +762,7 @@ struct ShelvesSectionHeader: View {
                     }
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down.circle")
+                SortMenuIcon(isSorted: sortKey != .manual, in: .sectionHeader)
                     .font(.pinkha(.body))
                     .foregroundStyle(.secondary)
             }

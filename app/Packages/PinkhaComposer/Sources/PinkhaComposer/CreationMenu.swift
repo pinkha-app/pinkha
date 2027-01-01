@@ -16,6 +16,8 @@ public struct CreationMenu: View {
         } label: {
             FloatingActionLabel("Create", systemImage: "plus")
         }
+        // It opens upwards, where iOS would put the first choice at the bottom.
+        .menuOrder(.fixed)
         .tint(.primary)
         .accessibilityIdentifier("create-menu")
     }

@@ -1,3 +1,4 @@
+mod arrangement;
 mod chain;
 mod column_summary;
 mod crud;
@@ -8,6 +9,7 @@ mod query;
 mod search_rollup;
 mod views;
 
+pub use arrangement::*;
 pub use chain::*;
 pub use column_summary::*;
 pub use crud::*;
