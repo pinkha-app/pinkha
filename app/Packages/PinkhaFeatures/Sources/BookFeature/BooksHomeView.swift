@@ -151,7 +151,7 @@ extension BooksHomeView {
                 showsOrder: sortKey.hasDirection,
                 accent: settings.accentColor)
         } label: {
-            Image(systemName: "line.3.horizontal.decrease.circle")
+            SortMenuIcon(isSorted: sortKey != .manual)
         }
         // Neutral chrome, as the Library's: not the tab's accent.
         .tint(.primary)

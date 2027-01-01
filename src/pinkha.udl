@@ -1475,6 +1475,16 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     sequence<string> order_library_items(sequence<LibraryOrderItemFfi> items, BookSortKeyFfi key, boolean ascending);
 
+    /// The Library's items in the order made by hand for one screen; those
+    /// never placed come first, newest first.
+    [Throws=PinkhaError]
+    sequence<string> arrange_library_items(sequence<LibraryOrderItemFfi> items, sequence<string> arrangement);
+
+    /// The arrangement once the rows on screen read `shown`; what is not on
+    /// screen keeps its place.
+    [Throws=PinkhaError]
+    sequence<string> rearrange_library_items(sequence<string> arrangement, sequence<string> shown);
+
     /// Persists the Books tab's manual order: first id first.
     [Throws=PinkhaError]
     void set_books_manual_order(sequence<string> ordered_ids);

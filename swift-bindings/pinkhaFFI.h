@@ -608,6 +608,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_add_property_option(uint64_t ptr, RustBuf
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_add_view(uint64_t ptr, RustBuffer book_id, RustBuffer view_json, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ARRANGE_LIBRARY_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ARRANGE_LIBRARY_ITEMS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_arrange_library_items(uint64_t ptr, RustBuffer items, RustBuffer arrangement, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ATTACH_LEAF_TO_BOOK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_ATTACH_LEAF_TO_BOOK
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_attach_leaf_to_book(uint64_t ptr, RustBuffer book_id, RustBuffer leaf_id, RustBuffer values_json, RustCallStatus *_Nonnull out_status
@@ -1196,6 +1201,11 @@ RustBuffer uniffi_pinkha_fn_method_pinkhaapi_query_book_json(uint64_t ptr, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 RustBuffer uniffi_pinkha_fn_method_pinkhaapi_query_book_with_rollups_json(uint64_t ptr, RustBuffer book_id, RustBuffer view_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REARRANGE_LIBRARY_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REARRANGE_LIBRARY_ITEMS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_rearrange_library_items(uint64_t ptr, RustBuffer arrangement, RustBuffer shown, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REBUILD_VAULT_INDEX
@@ -2331,6 +2341,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_add_view(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ARRANGE_LIBRARY_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ARRANGE_LIBRARY_ITEMS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_arrange_library_items(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ATTACH_LEAF_TO_BOOK
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_ATTACH_LEAF_TO_BOOK
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_attach_leaf_to_book(void
@@ -3036,6 +3052,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_query_book_json(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_QUERY_BOOK_WITH_ROLLUPS_JSON
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_query_book_with_rollups_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REARRANGE_LIBRARY_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REARRANGE_LIBRARY_ITEMS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_rearrange_library_items(void
     
 );
 #endif

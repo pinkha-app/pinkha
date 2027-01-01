@@ -35,9 +35,30 @@ public extension LibraryView {
         } else {
             base = store.items
         }
-        return LibraryOrdering.sorted(base, by: sortKey, ascending: sortAscending,
-                                      api: store.api,
-                                      recentlyViewed: tabManager.recentlyViewed)
+        return inOrder(base)
+    }
+
+    private func inOrder(_ items: [WorkspaceItem]) -> [WorkspaceItem] {
+        LibraryOrdering.sorted(items, by: sortKey, ascending: sortAscending,
+                               arrangement: arrangement, api: store.api,
+                               recentlyViewed: tabManager.recentlyViewed)
+    }
+
+    /// The first time, the order made by hand starts from what is on screen.
+    /// Rows are only dragged in one flat list: the grouping goes.
+    private func pick(_ key: SortKey) {
+        if key == .manual {
+            if arrangement.isEmpty { arrangement = Arrangement.stored(inOrder(store.items).map(\.id)) }
+            groupByRaw = GroupBy.none.rawValue
+        }
+        sortKeyRaw = key.rawValue
+    }
+
+    private func moveHandler(in items: [WorkspaceItem]) -> ((IndexSet, Int) -> Void)? {
+        guard sortKey == .manual, groupBy == .none else { return nil }
+        return { source, destination in
+            arrangement = Arrangement.moving(items, from: source, to: destination, in: arrangement, api: store.api)
+        }
     }
 
     // ── Grouping ──────────────────────────────────────────────────────────
@@ -85,6 +106,7 @@ public extension LibraryView {
                         .tint(.red)
                     }
             }
+            .onMove(perform: moveHandler(in: group.items))
         } header: {
             // No grouping → single "All" header. Grouped → the bucket
             // title (Today / "B" / This week / etc.).
@@ -138,7 +160,7 @@ extension LibraryView {
     var sortMenuButton: some View {
         Menu {
             LibrarySortMenuSections(
-                sortKey: Binding(get: { sortKey }, set: { sortKeyRaw = $0.rawValue }),
+                sortKey: Binding(get: { sortKey }, set: pick),
                 ascending: $sortAscending,
                 groupBy: Binding(get: { groupBy }, set: { groupByRaw = $0.rawValue }),
                 accent: settings.accentColor)
@@ -160,7 +182,7 @@ extension LibraryView {
                 }
             }
         } label: {
-            LibrarySortMenuLabel(groupBy: groupBy)
+            SortMenuIcon(isSorted: sortKey != .manual || groupBy != .none)
         }
         // Neutral chrome — the sort icon shouldn't pick up the
         // TabView's accent color (per the .tint(.primary) convention

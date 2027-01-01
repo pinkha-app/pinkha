@@ -33,6 +33,17 @@ struct LibraryOrderingTests {
         #expect(sorted.map(\.id) == ["b", "a", "c"])
     }
 
+    @Test func anArrangementIsReadBackAsItWasStored() {
+        #expect(Arrangement.ids("") == [])
+        #expect(Arrangement.ids(Arrangement.stored(["b", "a"])) == ["b", "a"])
+    }
+
+    @Test func withoutALibraryAMoveChangesNothing() {
+        let stored = Arrangement.moving([leaf("a", "A"), leaf("b", "B")], from: [1], to: 0,
+                                        in: "a,b", api: nil)
+        #expect(stored == "a,b")
+    }
+
     @Test func noGroupingGivesOneHeaderlessSection() {
         let groups = LibraryOrdering.grouped([leaf("a", "A")], by: .none, ascending: false,
                                              recentlyViewed: [])

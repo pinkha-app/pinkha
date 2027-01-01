@@ -1438,6 +1438,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func addView(bookId: String, viewJson: String) throws  -> String
     
     /**
+     * The Library's items in the order made by hand for one screen; those
+     * never placed come first, newest first.
+     */
+    func arrangeLibraryItems(items: [LibraryOrderItemFfi], arrangement: [String]) throws  -> [String]
+    
+    /**
      * Makes an existing leaf a row of a book, moving it out of the book it
      * was in; bound there already, that row is returned as it is.
      * `values_json` is the same UUID -> PropertyValue map as for
@@ -2080,6 +2086,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func queryBookWithRollupsJson(bookId: String, viewId: String) throws  -> String
     
     /**
+     * The arrangement once the rows on screen read `shown`; what is not on
+     * screen keeps its place.
+     */
+    func rearrangeLibraryItems(arrangement: [String], shown: [String]) throws  -> [String]
+    
+    /**
      * Reads the whole vault again into a fresh index.
      */
     func rebuildVaultIndex() throws 
@@ -2692,6 +2704,21 @@ open func addView(bookId: String, viewJson: String)throws  -> String  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(viewJson),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Library's items in the order made by hand for one screen; those
+     * never placed come first, newest first.
+     */
+open func arrangeLibraryItems(items: [LibraryOrderItemFfi], arrangement: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_arrange_library_items(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeLibraryOrderItemFfi.lower(items),
+        FfiConverterSequenceString.lower(arrangement),uniffiCallStatus
     )
 })
 }
@@ -4347,6 +4374,21 @@ open func queryBookWithRollupsJson(bookId: String, viewId: String)throws  -> Str
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(viewId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The arrangement once the rows on screen read `shown`; what is not on
+     * screen keeps its place.
+     */
+open func rearrangeLibraryItems(arrangement: [String], shown: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_rearrange_library_items(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(arrangement),
+        FfiConverterSequenceString.lower(shown),uniffiCallStatus
     )
 })
 }
@@ -16134,6 +16176,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_add_view() != 27188) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_arrange_library_items() != 47526) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_attach_leaf_to_book() != 4008) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16486,6 +16531,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_query_book_with_rollups_json() != 46582) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_rearrange_library_items() != 18084) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_rebuild_vault_index() != 52026) {
