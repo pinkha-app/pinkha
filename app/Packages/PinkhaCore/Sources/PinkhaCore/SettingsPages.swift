@@ -97,6 +97,21 @@ struct AppearanceSettingsPage: View {
                 Text("Books-style reading theme applied to every doc. Each doc can override via its \"…\" overflow menu.")
             }
 
+            if Platform.isMac {
+                Section {
+                    Picker(selection: $settings.hidesFoldedSidebar) {
+                        Text("Icons").tag(false)
+                        Text("Hidden").tag(true)
+                    } label: { Text("Folded sidebar") }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings-folded-sidebar")
+                } header: {
+                    Text("Folded sidebar")
+                } footer: {
+                    Text("Icons keeps the sections one click away. Hidden leaves the whole width to the list and the page.")
+                }
+            }
+
             // The Mac creates from its toolbar: nothing floats there.
             if !Platform.isMac {
                 Section {

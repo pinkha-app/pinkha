@@ -713,6 +713,7 @@ public final class AppSettings {
     private let locksLeafWhileReadingKey   = "pinkha.settings.locksLeafWhileReading"
     private let readingLockDelayKey        = "pinkha.settings.readingLockDelay"
     private let showsRecentsTabKey         = "pinkha.settings.showsRecentsTab"
+    private let hidesFoldedSidebarKey      = "pinkha.settings.hidesFoldedSidebar"
     private let recentsClosingKey          = "pinkha.settings.recentsClosing"
     /// Public so `Haptic` can read the flag without an
     /// `AppSettings` env injection — it's polled from inside the
@@ -922,6 +923,11 @@ public final class AppSettings {
         didSet { UserDefaults.standard.set(showsRecentsTab, forKey: showsRecentsTabKey) }
     }
 
+    /// The Mac's folded sidebar: gone altogether, or a strip of icons (#790).
+    public var hidesFoldedSidebar: Bool {
+        didSet { UserDefaults.standard.set(hidesFoldedSidebar, forKey: hidesFoldedSidebarKey) }
+    }
+
     /// When the cards of Recents close by themselves.
     public var recentsClosing: RecentsClosing {
         didSet {
@@ -1086,6 +1092,7 @@ public final class AppSettings {
             ? storedDelay : Self.defaultReadingLockDelay
         self.showsRecentsTab = UserDefaults.standard.object(forKey: showsRecentsTabKey) == nil
             || UserDefaults.standard.bool(forKey: showsRecentsTabKey)
+        self.hidesFoldedSidebar = UserDefaults.standard.bool(forKey: hidesFoldedSidebarKey)
         self.recentsClosing = UserDefaults.standard.data(forKey: recentsClosingKey)
             .flatMap { try? JSONDecoder().decode(RecentsClosing.self, from: $0) } ?? RecentsClosing()
         self.bookPageTurn = BookPageTurn(
@@ -1122,6 +1129,7 @@ public final class AppSettings {
         if locksLeafWhileReading != stored.locksLeafWhileReading { locksLeafWhileReading = stored.locksLeafWhileReading }
         if readingLockDelay != stored.readingLockDelay { readingLockDelay = stored.readingLockDelay }
         if showsRecentsTab != stored.showsRecentsTab { showsRecentsTab = stored.showsRecentsTab }
+        if hidesFoldedSidebar != stored.hidesFoldedSidebar { hidesFoldedSidebar = stored.hidesFoldedSidebar }
         if recentsClosing != stored.recentsClosing { recentsClosing = stored.recentsClosing }
         if bookPageTurn != stored.bookPageTurn { bookPageTurn = stored.bookPageTurn }
         if handedness != stored.handedness { handedness = stored.handedness }
@@ -1150,6 +1158,7 @@ public final class AppSettings {
         locksLeafWhileReading     = false
         readingLockDelay          = Self.defaultReadingLockDelay
         showsRecentsTab           = true
+        hidesFoldedSidebar        = false
         recentsClosing            = RecentsClosing()
         bookPageTurn              = .slide
         handedness                = .right

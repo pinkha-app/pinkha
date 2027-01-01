@@ -119,6 +119,7 @@ public struct SearchView: View {
             .macReadablePage(startsAtLeading: true)
             .scrollDismissesKeyboard(.interactively)
             .macCreationToolbar()
+            .macShowSidebarButton()
             .navigationTitle("Search")
             .searchable(text: $query, prompt: "Search leaves, content, books, shelves…")
             // iOS 26 : collapse the search field into the trailing nav icon

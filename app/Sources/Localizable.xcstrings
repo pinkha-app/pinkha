@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Folded sidebar": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barre repliée"
+          }
+        }
+      }
+    },
+    "Hidden": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachée"
+          }
+        }
+      }
+    },
+    "Icons": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icônes"
+          }
+        }
+      }
+    },
+    "Icons keeps the sections one click away. Hidden leaves the whole width to the list and the page.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icônes garde les rubriques à un clic. Cachée laisse toute la largeur à la liste et à la feuille."
+          }
+        }
+      }
+    },
     "List width": {
       "extractionState": "manual",
       "localizations": {

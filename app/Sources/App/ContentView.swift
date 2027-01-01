@@ -80,7 +80,8 @@ struct ContentView: View {
     private var tabsChrome: some View {
         rootTabs
             // iPad and Mac: a sidebar in place of the tab bar.
-            .modifier(SidebarOnWideScreens(composer: composer, hasInboxNotification: store.hasInboxNotification))
+            .modifier(SidebarOnWideScreens(composer: composer, hidesFoldedSidebar: settings.hidesFoldedSidebar,
+                                           hasInboxNotification: store.hasInboxNotification))
             // A new library, a new tree: nothing pushed in one library (a
             // leaf, a shelf) survives into the other, whose ids differ.
             .id(store.connectionID)
@@ -439,6 +440,7 @@ struct ContentView: View {
 /// each section as it was left.
 private struct SidebarOnWideScreens: ViewModifier {
     let composer: Composer
+    let hidesFoldedSidebar: Bool
     let hasInboxNotification: Bool
 
     func body(content: Content) -> some View {
@@ -448,12 +450,21 @@ private struct SidebarOnWideScreens: ViewModifier {
         case .mac:
             HStack(spacing: 0) {
                 // Only where the full page is: another section keeps its sidebar.
+                // Folded, it leaves a strip or nothing, as Settings say.
                 if !(composer.pageFillsWindow && composer.selectedTab == .leaves) {
-                    MacSidebar(composer: composer, hasInboxNotification: hasInboxNotification)
-                    Divider().ignoresSafeArea()
+                    if composer.showsSidebar || !hidesFoldedSidebar {
+                        MacSidebar(composer: composer, hasInboxNotification: hasInboxNotification)
+                            .transition(.move(edge: .leading))
+                        Divider().ignoresSafeArea()
+                    } else {
+                        // A column against the window's edge hands its bar to
+                        // the window: its buttons fly to the far right.
+                        Color.clear.frame(width: 1)
+                    }
                 }
                 content.tabViewStyle(.tabBarOnly)
             }
+            .animation(.snappy(duration: 0.25), value: composer.showsSidebar)
         default:
             content.tabViewStyle(.sidebarAdaptable)
         }

@@ -435,6 +435,7 @@ public struct LibraryView: View {
         if !Self.opensBeside {
             NavigationStack(path: $path) {
                 stackContent
+                    .macShowSidebarButton()
                     .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
             }
         } else if Platform.isMac {
@@ -1067,6 +1068,7 @@ private struct MacListToggle: ViewModifier {
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .mac {
             content
+                .macShowSidebarButton(isShown: column == .list || isListHidden)
                 .toolbar(removing: column == .list ? .sidebarToggle : nil)
                 .toolbar {
                     if column == .list {
