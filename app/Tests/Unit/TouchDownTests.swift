@@ -1,5 +1,6 @@
 import Testing
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 @testable import PinkhaCore
 
 /// A recognizer that stays « possible » once the finger is gone holds every
@@ -18,8 +19,21 @@ struct TouchDownTests {
         override func location(in view: UIView?) -> CGPoint { .zero }
     }
 
-    private func observer(in view: UIView) -> TouchDown.Observer {
-        let observer = TouchDown.Observer()
+    /// Without a real touch UIKit forgets the state at once: what was said is
+    /// written down.
+    private final class Witness: TouchDown.Observer {
+        var said: [UIGestureRecognizer.State] = []
+        override var state: UIGestureRecognizer.State {
+            get { super.state }
+            set {
+                said.append(newValue)
+                super.state = newValue
+            }
+        }
+    }
+
+    private func observer(in view: UIView) -> Witness {
+        let observer = Witness()
         observer.yieldsToScrolling = true
         view.addGestureRecognizer(observer)
         return observer
@@ -32,14 +46,14 @@ struct TouchDownTests {
         let finger = Finger()
         finger.touched = list
         observer.touchesBegan([finger], with: UIEvent())
-        #expect(observer.state == .failed)
+        #expect(observer.said == [.failed])
     }
 
     @Test("A finger that leaves without being followed ends the wait")
     func leavingUnfollowed() {
         let observer = observer(in: UIView())
         observer.touchesEnded([Finger()], with: UIEvent())
-        #expect(observer.state == .failed)
+        #expect(observer.said == [.failed])
     }
 
     @Test("A finger on a still list is followed until it leaves")
@@ -49,8 +63,8 @@ struct TouchDownTests {
         let finger = Finger()
         finger.touched = view
         observer.touchesBegan([finger], with: UIEvent())
-        #expect(observer.state == .possible)
+        #expect(observer.said.isEmpty)
         observer.touchesEnded([finger], with: UIEvent())
-        #expect(observer.state == .failed)
+        #expect(observer.said == [.failed])
     }
 }

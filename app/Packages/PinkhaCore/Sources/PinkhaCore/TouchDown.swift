@@ -61,7 +61,7 @@ public struct TouchDown: UIGestureRecognizerRepresentable {
         ) -> Bool { true }
     }
 
-    public final class Observer: UIGestureRecognizer {
+    public class Observer: UIGestureRecognizer {
         fileprivate var onChange: @MainActor (Bool, CGPoint) -> Void = { _, _ in }
         var yieldsToScrolling = false
         private weak var followed: UITouch?
