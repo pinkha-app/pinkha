@@ -13,6 +13,7 @@ struct GroupsSheet: View {
     let openSettings: () -> Void
 
     @Environment(RecentsModel.self) private var recents
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -90,6 +91,7 @@ struct GroupsSheet: View {
                 }
             }
         }
+        .briefMessages(messages)
         .tint(.primary)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -135,12 +137,21 @@ struct GroupsSheet: View {
             if !group.isMain {
                 Button(role: .destructive) { delete(group) } label: { Label("Delete", systemImage: "trash") }
                     .tint(.red)
+                // Darker than `.gray`, on which white reads badly.
+                Button("Rename", systemImage: "pencil") { startRenaming(group) }
+                    .tint(Color(white: 0.29))
             }
         }
     }
 
+    private func startRenaming(_ group: RecentGroupFfi) {
+        newName = group.name
+        renaming = group
+    }
+
     private func delete(_ group: RecentGroupFfi) {
-        withAnimation(settling) { recents.delete(group: group.id) }
+        guard let removal = withAnimation(settling, { recents.delete(group: group.id) }) else { return }
+        messages?.show(.removed(removal, from: recents, settling: settling))
     }
 
     @ViewBuilder
@@ -152,10 +163,7 @@ struct GroupsSheet: View {
             .disabled(group.cards.isEmpty)
         if !group.isMain {
             Divider()
-            Button("Rename", systemImage: "pencil") {
-                newName = group.name
-                renaming = group
-            }
+            Button("Rename", systemImage: "pencil") { startRenaming(group) }
             Button("Delete", systemImage: "trash", role: .destructive) { delete(group) }
                 .tint(.red)
         }
