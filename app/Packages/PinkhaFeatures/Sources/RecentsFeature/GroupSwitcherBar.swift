@@ -5,20 +5,18 @@ import SwiftUI
 
 /// The names of the groups in a capsule, under a lens, between the two
 /// buttons of the screen. A finger that slides takes the names along and the
-/// pages of cards with them; a tap goes to a group; held, it opens a menu.
+/// pages of cards with them; past the last one, it makes a group. A tap goes
+/// to a group; held, the capsule opens a menu.
 ///
-/// ## Letting go, in three steps
-///
-/// The lens deflates and the chosen name comes to the centre; at 720 ms the
-/// capsule takes its width back and the buttons return; at 1 370 ms the row
-/// slides to its resting place. Each step gives up if another gesture began
-/// meanwhile (`gestureNumber`).
+/// The names, the pill and the page all come from one position (`GroupPager`),
+/// whether the finger is on the bar or on the page.
 struct GroupSwitcherBar<CapsuleMenu: View>: View {
-    @Binding var pagePosition: Double
-    @Binding var isSwitching: Bool
+    let pager: GroupPager
     let newCard: () -> Void
     let done: () -> Void
     let manageGroups: () -> Void
+    /// Let go past the last group: a group is made, or the page comes back.
+    let releasePastTheLast: () -> Void
     let isSelecting: Bool
     let capsuleMenu: () -> CapsuleMenu
 
@@ -28,166 +26,195 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     private var spacing = PinkhaSpacing()
 
     init(
-        pagePosition: Binding<Double>, isSwitching: Binding<Bool>,
+        pager: GroupPager,
         newCard: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void,
+        releasePastTheLast: @escaping () -> Void,
         isSelecting: Bool = false, @ViewBuilder capsuleMenu: @escaping () -> CapsuleMenu
     ) {
-        _pagePosition = pagePosition
-        _isSwitching = isSwitching
+        self.pager = pager
         self.newCard = newCard
         self.done = done
         self.manageGroups = manageGroups
+        self.releasePastTheLast = releasePastTheLast
         self.isSelecting = isSelecting
         self.capsuleMenu = capsuleMenu
     }
 
-    /// While cards are chosen the names stay in reach, the capsule open.
-    private func followSelection(_ selecting: Bool) {
-        gestureNumber += 1
-        if selecting {
-            withAnimation(spring) {
-                isExpanded = true
-                holdsCenter = true
-                heldOffset = nil
-            }
-        } else {
-            let number = gestureNumber
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.53, bounce: 0)) { isExpanded = false }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 450))
-                guard number == gestureNumber, scrollDX == nil else { return }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { holdsCenter = false }
-            }
-        }
-    }
-
-    /// How far the finger has pulled the row; `nil` at rest.
-    @State private var scrollDX: CGFloat?
-    @State private var isLensShown = false
-    @State private var isExpanded = false
-    @State private var gestureNumber = 0
-    @State private var heldOffset: CGFloat?
-    @State private var holdsCenter = false
-    @State private var barWidth: CGFloat = 0
-    @State private var rowAnimation: Animation? = PinkhaMotion.page
-    @State private var glassLift: CGFloat = 1
-
-    private static var lift: CGFloat { GroupSwitcherMetrics.lift }
-    private static var minimumLensWidth: CGFloat { GroupSwitcherMetrics.minimumLensWidth }
-    private var lift: CGFloat { isLensShown ? Self.lift : 1 }
-    /// The names' own widths, before any is cut short.
-    @State private var fullWidths: [String: CGFloat] = [:]
-    private var widths: [String: CGFloat] { fullWidths.mapValues { min($0, longestName) } }
-    @State private var trackWidth: CGFloat = 0
-    /// The group the finger started from: the row is measured from it while
-    /// the current one changes under the lens.
-    @State private var anchor: String?
-
-    /// One size whatever the reader's text: the capsule has one height.
-    private static var nameSize: CGFloat { 21.3 }
-
-    private let height: CGFloat = Self.barHeight
-    static var barHeight: CGFloat { GroupSwitcherMetrics.barHeight }
-
-    private var isScrubbing: Bool { isExpanded }
-
+    /// Where the row was when the finger started to slide; `nil` otherwise.
+    @State private var dragStart: CGFloat?
+    /// The gesture started on the last group. From another one, a long slide
+    /// stops at the last instead of making a group nobody asked for.
+    @State private var canPullPastTheLast = false
+    @State private var overscroll: CGFloat = 0
     /// Falls back by itself when the menu takes the finger over, where
     /// `onEnded` is never called.
-    @GestureState private var isTouched = false
+    @GestureState private var isTouching = false
+    @State private var isLensShown = false
+    @State private var isExpanded = false
+    /// Each gesture takes a number: what waits for its turn gives up if
+    /// another gesture began meanwhile.
+    @State private var gestureNumber = 0
+    /// The group is held in the middle during a gesture and a moment after;
+    /// at rest, the row leans on its edges.
+    @State private var isCentered = false
+    @State private var barWidth: CGFloat = 0
+    @State private var barMiddle: CGFloat = 0
+    /// Apart from the names' own size: letting go, the glass bounces under
+    /// its resting size, the names do not.
+    @State private var glassLift: CGFloat = 1
+    /// The names' full widths, and nothing else: measuring their places wrote
+    /// a state that drew the row, that was measured again.
+    @State private var widths: [String: CGFloat] = [:]
 
-    private func letGoIfCancelled() {
-        guard isLensShown else { return }
-        gestureNumber += 1
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
-            isLensShown = false
-            glassLift = 1
-            scrollDX = nil
-            anchor = nil
-            heldOffset = nil
-            if !isSelecting { isExpanded = false; holdsCenter = false }
-        }
-        isSwitching = false
-    }
-
-    private let buttonDiameter: CGFloat = Self.buttonDiameter
-    static var buttonDiameter: CGFloat { GroupSwitcherMetrics.buttonDiameter }
+    private static var lift: CGFloat { GroupSwitcherMetrics.lift }
+    private var lift: CGFloat { isLensShown ? Self.lift : 1 }
+    private let height = GroupSwitcherMetrics.barHeight
+    private let buttonDiameter = GroupSwitcherMetrics.buttonDiameter
 
     private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.18) }
-
-    private var hiddenButtonShift: CGFloat { barInset + Self.buttonDiameter / 2 + 27 }
     private var barInset: CGFloat { spacing.xxl + spacing.xs }
+    /// Far enough for neither the edge nor the shadow of the glass to show.
+    private var hiddenButtonShift: CGFloat { barInset + buttonDiameter / 2 + 27 }
 
     var body: some View {
         ZStack {
             HStack {
-                RoundGlassButton("Open another leaf", systemImage: "plus", diameter: Self.buttonDiameter, action: newCard)
+                RoundGlassButton("Open another leaf", systemImage: "plus", diameter: buttonDiameter, action: newCard)
                     .pinkhaAppears(rank: 0)
-                    .offset(x: isScrubbing ? -hiddenButtonShift : 0)
+                    .offset(x: isExpanded ? -hiddenButtonShift : 0)
                 Spacer(minLength: 0)
                 RoundGlassButton(
-                    "Back to reading", systemImage: "checkmark", diameter: Self.buttonDiameter, isProminent: true,
+                    "Back to reading", systemImage: "checkmark", diameter: buttonDiameter, isProminent: true,
                     action: done
                 )
                 .pinkhaAppears(rank: 2)
-                .offset(x: isScrubbing ? hiddenButtonShift : 0)
+                .offset(x: isExpanded ? hiddenButtonShift : 0)
             }
             .font(.pinkha(.title3).weight(.semibold))
             capsule
                 .frame(width: barWidth > 0 ? capsuleWidth : nil)
-                .animation(rowAnimation, value: recents.current.id)
                 .pinkhaAppears(rank: 1)
                 .zIndex(1)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { barMiddle = $0 }
         .padding(.horizontal, barInset)
         .padding(.bottom, spacing.l)
-        .sensoryFeedback(.selection, trigger: recents.current.id) { _, _ in settings.hapticsEnabled }
+        .sensoryFeedback(.selection, trigger: pager.nearest) { _, _ in
+            settings.hapticsEnabled && (dragStart != nil || pager.isSwipingPage)
+        }
+        .onChange(of: pager.isSwipingPage) { _, isSwiping in if isSwiping { open() } else { close() } }
     }
 
+    // MARK: - Opening and closing
+
+    private func open() {
+        gestureNumber += 1
+        withAnimation(spring) {
+            isExpanded = true
+            isCentered = true
+        }
+    }
+
+    /// Three steps, each after the one before is seen: the group rests in the
+    /// middle, the capsule takes its width back, the row slides to its edge.
+    /// Counted from one instant, as sleeps laid end to end drift.
+    private func close(after pause: Int = 720) {
+        guard !isSelecting else { return }
+        gestureNumber += 1
+        guard isExpanded else {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { isCentered = false }
+            return
+        }
+        let number = gestureNumber
+        let release = ContinuousClock.now
+        Task { @MainActor in
+            try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : pause))
+            guard number == gestureNumber else { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.53, bounce: 0)) { isExpanded = false }
+            try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : pause + 650))
+            guard number == gestureNumber else { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { isCentered = false }
+        }
+    }
+
+    /// Brings the bar to rest whatever gesture was left hanging: a place held
+    /// under the finger must not outlive the groups it was measured on.
+    private func settle(on rank: Int) {
+        gestureNumber += 1
+        pager.settle(on: rank)
+        withAnimation(spring) {
+            dragStart = nil
+            overscroll = 0
+            isLensShown = false
+            glassLift = 1
+            isExpanded = isSelecting
+            isCentered = isSelecting
+        }
+    }
+
+    private var currentRank: Int {
+        recents.groups.firstIndex { $0.id == recents.current.id } ?? 0
+    }
+
+    // MARK: - The capsule
+
+    private func edgeFade(in width: CGFloat) -> CGFloat {
+        guard !isExpanded, width > 0 else { return 0.12 }
+        return min(0.12, GroupRowLayout.restingFade / width)
+    }
+
+    /// A window on the row, which is laid out on the whole bar and hangs from
+    /// its middle: hung from the edges, the names jumped when a finger took
+    /// the bar while it was closing.
     private var capsule: some View {
-        GeometryReader { box in
-            let width = box.size.width
-            let base = centeredOffset(on: anchor ?? recents.current.id, in: width)
-            let offset = scrollDX.map { base + $0 }
-                ?? (holdsCenter ? centeredOffset(on: recents.current.id, in: width) : nil)
-                ?? heldOffset ?? restingOffset(in: width)
-            let lensLabelWidth = widths[recents.current.id] ?? 80
-            let pillX = (centers[recents.current.id] ?? width / 2) + offset
-            ZStack(alignment: .leading) {
-                labels(measured: true)
-                    .offset(x: offset)
-                    .animation(rowAnimation, value: recents.current.id)
-                    .frame(width: width, height: box.size.height, alignment: .leading)
-                    .scaleEffect(lift, anchor: .center)
-            }
-            .frame(width: width, height: box.size.height, alignment: .leading)
-            .clipped()
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.12),
-                        .init(color: .black, location: 0.88),
-                        .init(color: .clear, location: 1),
-                    ], startPoint: .leading, endPoint: .trailing)
-            )
-            .overlay {
-                lens(width: width, offset: offset, selectedWidth: lensLabelWidth,
-                     x: scrollDX == nil ? pillX : width / 2)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(Capsule())
-            .gesture(
-                gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX))
-            .contextMenu { capsuleMenu().tint(.primary) }
-            .onAppear { trackWidth = box.size.width }
-            .onAppear { if isSelecting { isExpanded = true; holdsCenter = true } }
-            // A group made or gone moves every name: the offset held for the
-            // finger that has left would take the capsule off its names.
-            .onChange(of: recents.groups.map(\.id)) { heldOffset = nil }
-            .onChange(of: isTouched) { _, touched in if !touched { letGoIfCancelled() } }
-            .onChange(of: isSelecting) { _, selecting in followSelection(selecting) }
-            .onChange(of: box.size.width) { _, new in trackWidth = new }
+        let width = barWidth > 0 ? capsuleWidth : 0
+        return Color.clear.overlay {
+            let center = rowCenter(at: pager.position)
+            let held = -center
+            // Apart, to move by itself when the row centres or leans.
+            let rest = isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - center)
+            let lensName = pager.nearest < layout.nameWidths.count
+                ? layout.nameWidths[pager.nearest] : GroupSwitcherMetrics.newGroupLens
+            row(measured: true, held: held)
+                .modifier(AnimatedShift(x: rest))
+                .frame(width: barWidth, height: height)
+                .scaleEffect(lift, anchor: .center)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black, location: edgeFade(in: width)),
+                            .init(color: .black, location: 1 - edgeFade(in: width)),
+                            .init(color: .clear, location: 1),
+                        ], startPoint: .leading, endPoint: .trailing
+                    )
+                    // Past the notch the pill is on no name: a long one that
+                    // has not left it yet does not show through.
+                    .overlay {
+                        lensShape(selectedWidth: lensName)
+                            .modifier(AnimatedShift(x: rest))
+                            .opacity(pager.isAttracted ? 1 : 0)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                    .frame(width: width)
+                )
+                .overlay {
+                    lens(held: held, rest: rest, selectedWidth: lensName)
+                        .allowsHitTesting(false)
+                }
+                .frame(width: width, height: height)
+                .contentShape(Capsule())
+                .gesture(gestures(rowMiddle: held + overscroll + rest))
+                .onChange(of: isTouching) { _, touching in
+                    guard !touching else { return }
+                    Task { @MainActor in if isLensShown { settle(on: pager.heading) } }
+                }
+                .onChange(of: recents.groups.map(\.id)) { settle(on: currentRank) }
+                .contextMenu { capsuleMenu().tint(.primary) }
+                .onAppear { if isSelecting { isExpanded = true; isCentered = true } }
+                .onChange(of: isSelecting) { _, selecting in if selecting { open() } else { close(after: 0) } }
         }
         .frame(height: height)
         .pinkhaGlassPlate(in: Capsule())
@@ -200,243 +227,279 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         }
     }
 
-    private var labelGap: CGFloat { spacing.xxl }
-
-    /// A longer name is cut short: its lens would cover the two buttons.
-    private var longestName: CGFloat {
-        guard barWidth > 0 else { return .infinity }
-        return max(Self.barHeight, maxCapsuleWidth - 2 * spacing.l)
-    }
-
     private func labelStyle(isCurrent: Bool, isInLens: Bool) -> AnyShapeStyle {
         if isLensShown { return isInLens ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
         return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
     }
 
-    private func name(of group: RecentGroupFfi) -> some View {
-        Text(verbatim: group.title)
-            .font(.system(size: Self.nameSize, weight: .semibold))
-            .lineLimit(1)
+    /// The row, placed from the middle of the bar.
+    private func row(measured: Bool, held: CGFloat) -> some View {
+        labels(measured: measured)
+            .fixedSize()
+            .frame(width: 0, alignment: .leading)
+            .offset(x: held)
+            .modifier(AnimatedShift(x: overscroll))
     }
 
+    /// One size whatever the reader's text: the capsule has one height.
+    private static var nameFont: Font { .system(size: 21.3, weight: .semibold) }
+
     private func labels(measured: Bool) -> some View {
-        HStack(spacing: labelGap) {
-            ForEach(recents.groups, id: \.id) { group in
-                let isCurrent = group.id == recents.current.id
-                let isTooLong = (fullWidths[group.id] ?? 0) > longestName
-                name(of: group)
-                    .foregroundStyle(labelStyle(isCurrent: isCurrent, isInLens: !measured))
-                    .frame(width: isTooLong ? longestName : nil)
-                    .fixedSize()
+        HStack(spacing: layout.gap) {
+            ForEach(Array(recents.groups.enumerated()), id: \.element.id) { rank, group in
+                let isTooLong = (widths[group.id] ?? 0) > layout.longestName
+                let name = Text(verbatim: group.title).font(Self.nameFont).lineLimit(1)
+                name
+                    .foregroundStyle(labelStyle(isCurrent: rank == pager.nearest, isInLens: !measured))
+                    .opacity(!measured && pager.isAttracted ? 0 : 1)
+                    .fixedSize(horizontal: !isTooLong, vertical: true)
+                    .frame(width: isTooLong ? layout.longestName : nil)
+                    // The whole name is measured, never the one cut short:
+                    // that would hold, be shown whole, and so on.
                     .background {
                         if measured {
-                            name(of: group)
-                                .fixedSize()
-                                .hidden()
+                            name.fixedSize().hidden()
                                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                                    fullWidths[group.id] = width
+                                    guard widths[group.id] != width else { return }
+                                    widths[group.id] = width
                                 }
                         }
                     }
             }
+            Image(systemName: "plus")
+                .font(Self.nameFont)
+                .foregroundStyle(labelStyle(isCurrent: pager.nearest == recents.groups.count, isInLens: !measured))
+                .frame(width: GroupSwitcherMetrics.newGroupWidth)
+                .offset(x: newGroupDistance - newGroupSlot)
+                .opacity(min(1, pager.pull * 3))
         }
         .padding(.horizontal, spacing.l)
     }
 
-    private func lens(width: CGFloat, offset: CGFloat, selectedWidth: CGFloat, x: CGFloat) -> some View {
-        let restWidth = selectedWidth + spacing.xl
-        let lensWidth = max(restWidth * Self.lift, Self.minimumLensWidth)
-        let inflation = (glassLift - 1) / (Self.lift - 1)
-        let glassWidth = restWidth + (lensWidth - restWidth) * inflation
-        let glassHeight = (height - 7) * glassLift
-        let shift = x - width / 2
-        return ZStack {
-            Capsule()
-                .fill(.clear)
-                .frame(width: glassWidth, height: glassHeight)
-                .animation(lensResize, value: recents.current.id)
-                .pinkhaGlassCapsule(in: Capsule())
-                .offset(x: shift)
-            labels(measured: false)
-                .offset(x: offset)
-                .animation(rowAnimation, value: recents.current.id)
-                .frame(width: width, height: height, alignment: .leading)
+    // MARK: - The group to come
+
+    /// From the middle of the last name to the place of the « + » in the row.
+    private var newGroupSlot: CGFloat {
+        (layout.nameWidths.last ?? 0) / 2 + layout.gap + GroupSwitcherMetrics.newGroupWidth / 2
+    }
+
+    /// How far the row goes from the last name to the « + »: the longer the
+    /// name, the further, so that all of it leaves the pill.
+    private var newGroupSpan: CGFloat {
+        max(newGroupSlot, (layout.nameWidths.last ?? 0) / 2 + GroupSwitcherMetrics.newGroupReach)
+    }
+
+    /// The « + » waits at the end of the capsule and trails the finger; past
+    /// the notch it joins the lens by itself.
+    private var newGroupDistance: CGFloat {
+        let farthest = capsuleWidth / 2 / Self.lift - GroupSwitcherMetrics.newGroupWidth
+        let waiting = min(GroupSwitcherMetrics.newGroupWait, farthest) - 35 * pager.pull
+        let trailing = newGroupSpan * pager.pull + waiting
+        return trailing + (newGroupSpan - trailing) * pager.attraction
+    }
+
+    // MARK: - The lens
+
+    /// One glass, from pill to lens: at rest the pill of the current group,
+    /// under the finger a lens that stays in the middle while names go by.
+    private func lens(held: CGFloat, rest: CGFloat, selectedWidth: CGFloat) -> some View {
+        ZStack {
+            Color.clear
+                .modifier(LensGlass(size: glassSize(selectedWidth: selectedWidth)))
+                .animation(lensResize, value: pager.nearest)
+                .modifier(AnimatedShift(x: rest))
+            row(measured: false, held: held)
+                .modifier(AnimatedShift(x: rest))
+                .frame(width: barWidth, height: height)
                 .scaleEffect(lift, anchor: .center)
-                .mask(
-                    Capsule().frame(width: glassWidth, height: glassHeight)
-                        .animation(lensResize, value: recents.current.id)
-                        .offset(x: shift))
+                .mask(lensShape(selectedWidth: selectedWidth).modifier(AnimatedShift(x: rest)))
         }
-        .frame(width: width, height: height)
+        .frame(width: barWidth, height: height)
     }
 
-    private var centers: [String: CGFloat] {
-        var x = spacing.l
-        var result: [String: CGFloat] = [:]
-        for group in recents.groups {
-            let width = widths[group.id] ?? 0
-            result[group.id] = x + width / 2
-            x += width + labelGap
-        }
-        return result
+    private func glassSize(selectedWidth: CGFloat) -> CGSize {
+        let restWidth = selectedWidth + spacing.xl
+        let minimum = pager.isAttracted ? 0 : GroupSwitcherMetrics.minimumLensWidth
+        let lensWidth = max(restWidth * Self.lift, minimum)
+        let inflation = (glassLift - 1) / (Self.lift - 1)
+        return CGSize(width: restWidth + (lensWidth - restWidth) * inflation, height: (height - 7) * glassLift)
     }
 
-    private var rowWidth: CGFloat {
-        let groups = recents.groups
-        let names = groups.reduce(CGFloat(0)) { $0 + (widths[$1.id] ?? 0) }
-        return spacing.l * 2 + names + labelGap * CGFloat(max(groups.count - 1, 0))
-    }
-
-    private var maxCapsuleWidth: CGFloat { max(0, barWidth - 2 * (buttonDiameter + spacing.s)) }
-
-    private var neededWidth: CGFloat {
-        let groups = recents.groups
-        guard let selected = groups.firstIndex(where: { $0.id == recents.current.id }) else { return 0 }
-        let last = groups[max(selected, min(1, groups.count - 1))].id
-        let center = centers[last] ?? 0
-        let half = (widths[last] ?? 0) / 2
-        return center + half + spacing.l
-    }
-
-    private var capsuleWidth: CGFloat {
-        if isScrubbing { return max(0, barWidth - 2 * spacing.xs) }
-        return min(maxCapsuleWidth, max(neededWidth, height * 2))
-    }
-
-    private func restingOffset(in width: CGFloat) -> CGFloat {
-        if neededWidth <= maxCapsuleWidth {
-            return GroupSwitcherMetrics.centringOffset(rowWidth: rowWidth, in: width)
-        }
-        let centered = centeredOffset(on: recents.current.id, in: width)
-        let lowest = min(0, width - rowWidth)
-        return min(max(centered, lowest), 0)
+    private func lensShape(selectedWidth: CGFloat) -> some View {
+        let size = glassSize(selectedWidth: selectedWidth)
+        return Capsule()
+            .frame(width: size.width, height: size.height)
+            .animation(lensResize, value: pager.nearest)
     }
 
     private var lensResize: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.4) }
 
-    private func centeredOffset(on group: String, in width: CGFloat) -> CGFloat {
-        guard let center = centers[group] else { return 0 }
-        return width / 2 - center
+    // MARK: - Measures
+
+    private func layout(selected: Int) -> GroupRowLayout {
+        GroupRowLayout(
+            nameWidths: recents.groups.map { widths[$0.id] ?? 0 },
+            selected: selected,
+            margin: spacing.l, idealGap: spacing.xxl, pillOverhang: spacing.xl / 2,
+            maxWidth: max(0, barWidth - 2 * (buttonDiameter + spacing.s)),
+            minWidth: height * 2)
     }
 
-    private func gestures(width: CGFloat, base: CGFloat, offset: CGFloat, capsuleMinX: CGFloat) -> some Gesture {
+    private var layout: GroupRowLayout { layout(selected: currentRank) }
+
+    /// A measure of the row at rest, between the two groups the page shows.
+    private func interpolated(_ measure: (GroupRowLayout) -> CGFloat) -> CGFloat {
+        let position = min(max(pager.position, 0), Double(max(recents.groups.count - 1, 0)))
+        let before = position.rounded(.down)
+        let from = measure(layout(selected: Int(before)))
+        guard position > before else { return from }
+        return from + (measure(layout(selected: Int(before) + 1)) - from) * (position - before)
+    }
+
+    /// The middles of the names, then that of the « + ».
+    private var stops: [CGFloat] {
+        let centers = layout.centers
+        return centers + [(centers.last ?? 0) + newGroupSpan]
+    }
+
+    private func rowCenter(at position: Double) -> CGFloat {
+        let stops = stops
+        let bounded = min(max(position, 0), Double(stops.count - 1))
+        let i = min(Int(bounded), stops.count - 2)
+        guard i >= 0 else { return stops.first ?? 0 }
+        return stops[i] + (stops[i + 1] - stops[i]) * (bounded - Double(i))
+    }
+
+    /// The inverse of `rowCenter`.
+    private func position(ofRowPoint point: CGFloat) -> Double {
+        let stops = stops
+        guard stops.count > 1 else { return 0 }
+        let i = min(stops.lastIndex { $0 <= point } ?? 0, stops.count - 2)
+        let span = stops[i + 1] - stops[i]
+        return Double(i) + Double(span > 0 ? (point - stops[i]) / span : 0)
+    }
+
+    private var capsuleWidth: CGFloat {
+        isExpanded ? max(0, barWidth - 2 * spacing.xs) : interpolated(\.capsuleWidth)
+    }
+
+    // MARK: - The gesture
+
+    private func gestures(rowMiddle: CGFloat) -> some Gesture {
+        // In the space of the screen: the capsule widens under the finger,
+        // and read in its own space the finger would seem to move with it.
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .updating($isTouched) { _, touched, _ in touched = true }
-            .onChanged { value in
-                if !isLensShown && scrollDX == nil {
-                    gestureNumber += 1
-                    heldOffset = offset
-                    holdsCenter = false
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
-                        isLensShown = true
-                        glassLift = Self.lift
-                    }
-                }
-                if scrollDX == nil {
-                    guard abs(value.translation.width) > 4 else { return }
-                    anchor = recents.current.id
-                    isSwitching = true
-                    withAnimation(spring) { scrollDX = 0 }
-                    if !isExpanded {
-                        withAnimation(spring) { isExpanded = true }
-                    }
-                }
-                let dx = rubberBand(value.translation.width / Self.lift, width: width, base: base)
-                scrollDX = dx
-                follow(width / 2 - (base + dx))
+            .updating($isTouching) { _, touching, _ in touching = true }
+            .onChanged(slide)
+            .onEnded { letGo($0, rowMiddle: rowMiddle) }
+    }
+
+    private func slide(_ value: DragGesture.Value) {
+        if !isLensShown && dragStart == nil {
+            gestureNumber += 1
+            pager.hold()
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
+                isLensShown = true
+                glassLift = Self.lift
             }
-            .onEnded { value in
-                if scrollDX == nil {
-                    let touched = nearest(to: value.location.x - capsuleMinX - offset)
-                    if touched == recents.current.id {
-                        heldOffset = nil
-                        manageGroups()
-                    } else {
-                        let tap = Animation.spring(duration: 0.32, bounce: 0)
-                        rowAnimation = tap
-                        withAnimation(tap) {
-                            heldOffset = nil
-                            holdsCenter = isSelecting
-                            select(nearestTo: value.location.x - capsuleMinX - offset)
-                        }
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(400))
-                            rowAnimation = PinkhaMotion.page
-                        }
-                    }
-                } else {
-                    select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width / Self.lift))
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
-                        holdsCenter = true
-                        heldOffset = nil
-                    }
-                }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
-                    isLensShown = false
-                }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
-                    scrollDX = nil
-                    anchor = nil
-                }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41)) {
-                    glassLift = 1
-                }
-                let index = Double(recents.groups.firstIndex { $0.id == recents.current.id } ?? 0)
-                withAnimation(reduceMotion ? nil : PinkhaMotion.page) { pagePosition = index }
-                isSwitching = false
-                guard isExpanded, !isSelecting else { return }
-                let number = gestureNumber
-                let release = ContinuousClock.now
-                Task { @MainActor in
-                    try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : 720))
-                    guard number == gestureNumber, scrollDX == nil else { return }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.53, bounce: 0)) { isExpanded = false }
-                    try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : 1370))
-                    guard number == gestureNumber, scrollDX == nil else { return }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { holdsCenter = false }
-                }
-            }
+        }
+        if dragStart == nil {
+            // Before that, nothing else: a long press keeps its menu.
+            guard abs(value.translation.width) > 4 else { return }
+            dragStart = rowCenter(at: pager.position)
+            canPullPastTheLast = !isSelecting && pager.heading == recents.groups.count - 1
+            open()
+        }
+        guard let dragStart else { return }
+        // The row is drawn larger around its middle: divided by as much, it
+        // stays exactly under the finger.
+        let wanted = dragStart - value.translation.width / Self.lift
+        let centers = layout.centers
+        let end = (canPullPastTheLast ? stops.last : centers.last) ?? 0
+        let reached = min(max(wanted, centers.first ?? 0), end)
+        overscroll = (reached - wanted) * GroupPaging.resistance
+        pager.move(to: position(ofRowPoint: reached))
     }
 
-    private func rubberBand(_ dx: CGFloat, width: CGFloat, base: CGFloat) -> CGFloat {
-        let points = recents.groups.compactMap { centers[$0.id] }
-        guard let first = points.first, let last = points.last else { return dx }
-        let lowest = width / 2 - base - last  // the last group at the centre
-        let highest = width / 2 - base - first  // the first one
-        if dx < lowest { return lowest + (dx - lowest) * 0.3 }
-        if dx > highest { return highest + (dx - highest) * 0.3 }
-        return dx
+    private func letGo(_ value: DragGesture.Value, rowMiddle: CGFloat) {
+        if dragStart != nil, pager.position > Double(recents.groups.count - 1) {
+            releasePastTheLast()
+        } else if let dragStart {
+            pager.settle(
+                on: nearestGroup(to: dragStart - value.predictedEndTranslation.width / Self.lift),
+                velocity: pageVelocity(ofRow: -value.velocity.width / Self.lift))
+        } else {
+            tap(nearestGroup(to: value.location.x - barMiddle - rowMiddle))
+        }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
+            isLensShown = false
+        }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
+            dragStart = nil
+            overscroll = 0
+        }
+        // Last: the width of the glass depends on the name under it too, and
+        // the last transaction is the one that moves it.
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41)) {
+            glassLift = 1
+        }
+        close()
     }
 
-    private func follow(_ inRow: CGFloat) {
-        pagePosition = fractionalIndex(at: inRow)
-        select(nearestTo: inRow)
+    private func tap(_ group: Int) {
+        let isAlreadyThere = pager.landed == group && pager.heading == group
+        pager.settle(on: group, duration: 0.32)
+        if isAlreadyThere { manageGroups() } else { Haptic.tap() }
     }
 
-    private func fractionalIndex(at inRow: CGFloat) -> Double {
-        let points = recents.groups.compactMap { centers[$0.id] }
-        guard let first = points.first, let last = points.last, points.count > 1 else { return 0 }
-        if inRow <= first { return 0 }
-        if inRow >= last { return Double(points.count - 1) }
-        let i = points.lastIndex { $0 <= inRow } ?? 0
-        let span = points[i + 1] - points[i]
-        return Double(i) + Double(span > 0 ? (inRow - points[i]) / span : 0)
+    /// A short name is worth a whole page: bounded, or a throw there leaps.
+    private func pageVelocity(ofRow velocity: CGFloat) -> Double {
+        let centers = layout.centers
+        guard centers.count > 1 else { return 0 }
+        let i = min(max(Int(pager.position), 0), centers.count - 2)
+        let span = centers[i + 1] - centers[i]
+        return span > 0 ? min(max(Double(velocity / span), -6), 6) : 0
     }
 
-    private func nearest(to inRow: CGFloat) -> String? {
-        centers.min(by: { abs($0.value - inRow) < abs($1.value - inRow) })?.key
-    }
-
-    private func select(nearestTo inRow: CGFloat) {
-        guard let nearest = nearest(to: inRow), nearest != recents.current.id else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { recents.select(group: nearest) }
+    private func nearestGroup(to point: CGFloat) -> Int {
+        layout.centers.enumerated().min { abs($0.element - point) < abs($1.element - point) }?.offset ?? 0
     }
 
     private func step(_ delta: Int) {
-        let groups = recents.groups
-        guard let i = groups.firstIndex(where: { $0.id == recents.current.id }) else { return }
-        let next = min(max(i + delta, 0), groups.count - 1)
-        recents.select(group: groups[next].id)
+        let next = min(max(currentRank + delta, 0), recents.groups.count - 1)
+        guard recents.groups.indices.contains(next) else { return }
+        recents.select(group: recents.groups[next].id)
+    }
+}
+
+/// A shift the finger does not interrupt. Under a plain `offset` the place of
+/// the names is one value: the finger, which changes it without an animation,
+/// cut short the spring that was taking them to the middle.
+private struct AnimatedShift: ViewModifier, @MainActor Animatable {
+    var x: CGFloat
+
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue }
+    }
+
+    func body(content: Content) -> some View { content.offset(x: x) }
+}
+
+/// The glass drawn at each width of its spring: in a frame that SwiftUI moved
+/// alone, it jumped to its last width while the mask of the names moved.
+private struct LensGlass: ViewModifier, @MainActor Animatable {
+    var size: CGSize
+
+    var animatableData: CGSize.AnimatableData {
+        get { size.animatableData }
+        set { size.animatableData = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: max(0, size.width), height: max(0, size.height))
+            .pinkhaGlassCapsule(in: Capsule())
     }
 }
 
@@ -446,10 +509,11 @@ enum GroupSwitcherMetrics {
     static let minimumLensWidth: CGFloat = 112
     static let barHeight: CGFloat = 48
     static let buttonDiameter: CGFloat = 49
-
-    /// The capsule has a least width: a short name alone does not fill it,
-    /// and sits in its middle. A row that overflows starts at its edge.
-    static func centringOffset(rowWidth: CGFloat, in width: CGFloat) -> CGFloat {
-        max(0, (width - rowWidth) / 2)
-    }
+    static let newGroupWidth: CGFloat = 20
+    /// The lens around the « + » keeps the size of a short name.
+    static let newGroupLens: CGFloat = 52
+    /// From the end of the last name to the middle of the « + ».
+    static let newGroupReach: CGFloat = 48
+    /// Where the « + » waits, from the middle of the bar.
+    static let newGroupWait: CGFloat = 122
 }

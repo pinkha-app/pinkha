@@ -569,3 +569,50 @@ fn a_leaf_opened_again_goes_first_until_a_card_is_moved_by_hand() {
     api.open_recent(c).expect("open");
     assert_eq!(titles(&api.recents().expect("recents")), ["B", "A", "C"]);
 }
+
+#[test]
+fn what_is_closed_comes_back_once_with_its_place() {
+    let folder = Folder::new();
+    let api = classic(&folder);
+    let leaf_id = leaf(&api, "One");
+    let block = paragraph(&api, &leaf_id, "A line to come back to");
+    let card = api.open_recent(leaf_id.clone()).expect("open").card_id;
+    let here = place(&block, 0, 2, "line");
+    api.save_recent_place(card.clone(), leaf_id, Some(here))
+        .expect("place");
+
+    let closed = api
+        .change_recents(RecentChangeFfi::CloseAll)
+        .expect("close");
+    let removal = closed.removal.clone().expect("a removal");
+    assert_eq!((removal.closed_cards, &removal.deleted_group), (1, &None));
+    assert!(current(&closed).cards.is_empty());
+
+    let back = api.reopen_recents(removal.id.clone()).expect("reopen");
+    assert_eq!(current(&back).cards[0].id, card);
+    assert!(!current(&back).cards[0].place_stamp.is_empty());
+    assert!(back.removal.is_none());
+    assert!(api.reopen_recents(removal.id).is_err(), "only once");
+}
+
+#[test]
+fn a_deleted_group_says_its_name_and_only_the_last_removal_is_undone() {
+    let folder = Folder::new();
+    let api = classic(&folder);
+    let change = |change| api.change_recents(change).expect("change");
+    let card = api.open_recent(leaf(&api, "One")).expect("open").card_id;
+    let group_id = change(RecentChangeFfi::AddGroup {
+        name: "Study".into(),
+    })
+    .current_group_id;
+    let deleted = change(RecentChangeFfi::DeleteGroup {
+        group_id: group_id.clone(),
+    })
+    .removal
+    .expect("a removal");
+    assert_eq!(deleted.deleted_group.as_deref(), Some("Study"));
+    let closed = change(RecentChangeFfi::Close { card_id: card });
+    assert!(api.reopen_recents(deleted.id).is_err());
+    let back = api.reopen_recents(closed.removal.expect("removal").id);
+    assert_eq!(current(&back.expect("reopen")).cards.len(), 1);
+}

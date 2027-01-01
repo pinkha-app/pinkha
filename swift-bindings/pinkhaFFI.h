@@ -1243,6 +1243,11 @@ void uniffi_pinkha_fn_method_pinkhaapi_rename_property(uint64_t ptr, RustBuffer 
 void uniffi_pinkha_fn_method_pinkhaapi_rename_shelf(uint64_t ptr, RustBuffer id, RustBuffer new_name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REOPEN_RECENTS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REOPEN_RECENTS
+RustBuffer uniffi_pinkha_fn_method_pinkhaapi_reopen_recents(uint64_t ptr, RustBuffer removal_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REORDER_BLOCKS
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_METHOD_PINKHAAPI_REORDER_BLOCKS
 void uniffi_pinkha_fn_method_pinkhaapi_reorder_blocks(uint64_t ptr, RustBuffer leaf_id, RustBuffer order, RustCallStatus *_Nonnull out_status
@@ -3100,6 +3105,12 @@ uint16_t uniffi_pinkha_checksum_method_pinkhaapi_rename_property(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RENAME_SHELF
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_RENAME_SHELF
 uint16_t uniffi_pinkha_checksum_method_pinkhaapi_rename_shelf(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REOPEN_RECENTS
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_METHOD_PINKHAAPI_REOPEN_RECENTS
+uint16_t uniffi_pinkha_checksum_method_pinkhaapi_reopen_recents(void
     
 );
 #endif

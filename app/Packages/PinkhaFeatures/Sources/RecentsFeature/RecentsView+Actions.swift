@@ -47,7 +47,7 @@ extension RecentsView {
                     title: String(localized: "Take the others off"), symbol: "xmark.square", kind: .destructive,
                     isDisabled: current.cards.count < 2
                 ) {
-                    withAnimation(settling) { recents.closeOthers(than: card.id) }
+                    tell(withAnimation(settling) { recents.closeOthers(than: card.id) })
                 },
             ])),
         ]
@@ -117,12 +117,17 @@ extension RecentsView {
     }
 
     func close(_ ids: Set<String>) {
-        withAnimation(reduceMotion ? nil : PinkhaMotion.closeRanks) { recents.close(ids) }
+        tell(withAnimation(reduceMotion ? nil : PinkhaMotion.closeRanks) { recents.close(ids) })
         lifted = nil
     }
 
     func closeAll() {
-        withAnimation(reduceMotion ? nil : PinkhaMotion.settle) { recents.closeAll() }
+        tell(withAnimation(reduceMotion ? nil : PinkhaMotion.settle) { recents.closeAll() })
+    }
+
+    private func tell(_ removal: RecentsRemovalFfi?) {
+        guard let removal else { return }
+        messages.show(.removed(removal, from: recents, settling: settling))
     }
 
     func arrange(_ order: RecentOrderFfi) {

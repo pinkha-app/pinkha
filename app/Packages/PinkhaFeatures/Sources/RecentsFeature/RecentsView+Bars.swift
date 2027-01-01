@@ -8,7 +8,15 @@ import PinkhaCore
 extension RecentsView {
     var floatingButtons: some View {
         HStack {
-            if isRenamingGroup {
+            if isCreatingGroup {
+                RoundGlassButton("Cancel", systemImage: "xmark", diameter: barButton.size, action: cancelPulledGroup)
+                    .accessibilityIdentifier("cancel-new-group")
+                Spacer()
+                RoundGlassButton(
+                    "Create", systemImage: "checkmark", diameter: barButton.size, isProminent: true,
+                    action: createPulledGroup)
+                .accessibilityIdentifier("create-new-group")
+            } else if isRenamingGroup {
                 RoundGlassButton("Cancel", systemImage: "xmark", diameter: barButton.size, action: endRenaming)
                 Spacer()
                 RoundGlassButton(
