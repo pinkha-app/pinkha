@@ -627,6 +627,7 @@ public struct LeafView: View {
     private func photograph(_ list: UICollectionView, _ ruler: ReadingPlaceRuler) {
         // Away from the phone the card's page is narrower than the screen:
         // `PagePhotographer` draws it, and the reader's page is left alone.
+        guard !PagePicture.isTooWide(list.bounds.size) else { return }
         guard PagePicture.width(onScreen: list.bounds.width) == list.bounds.width else { return }
         guard let readingSession, let picture = PagePicture.taken(
             of: list, ruler: ruler, paper: UIColor(leafPaper), isCovered: vm.cover != nil,

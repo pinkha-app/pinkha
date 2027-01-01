@@ -224,6 +224,9 @@ public struct RecentsView: View {
             pageScrolls[now.group]?.scrollTo(edge: .top)
         }
         .onChange(of: look) { photograph() }
+        // A phone on its side took no picture. The window's width is not
+        // observed: `look` alone does not see it turn.
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { _ in photograph() }
         .onChange(of: query) { _, query in
             withAnimation(reduceMotion ? nil : PinkhaMotion.default) { found = recents.matches(query) }
         }
