@@ -218,7 +218,7 @@ final class LibraryArrangementUITests: XCTestCase {
     func testGoingBackWithAnotherFingerTakesTheLeafOut() throws {
         let app = openedShelf()
         let leaf = app.staticTexts.byLabel("Shelved One")
-        let start = center(leaf), rest = CGPoint(x: start.x, y: app.frame.height * 0.72)
+        let start = center(leaf), rest = farFrom(start)
         try MultiTouch.perform([
             .drag(start, to: rest, holdFor: 0.55, liftsAt: 7),
             .tap(center(back(app)), at: 4),
@@ -232,7 +232,7 @@ final class LibraryArrangementUITests: XCTestCase {
         let app = openedShelf()
         let leaf = app.staticTexts.byLabel("Shelved One"), tab = app.tabBars.buttons["Library"].firstMatch
         XCTAssertTrue(tab.exists)
-        let start = center(leaf), rest = CGPoint(x: start.x, y: app.frame.height * 0.72)
+        let start = center(leaf), rest = farFrom(start)
         try MultiTouch.perform([
             .drag(start, to: rest, holdFor: 0.55, liftsAt: 7),
             .tap(center(tab), at: 4),
@@ -255,7 +255,7 @@ final class LibraryArrangementUITests: XCTestCase {
         keep("scroll-before")
         let start = center(leaf), side = app.frame.width * 0.8
         try MultiTouch.perform([
-            .drag(start, to: CGPoint(x: start.x, y: start.y - 90), holdFor: 0.55, liftsAt: 7),
+            .drag(start, to: farFrom(start), holdFor: 0.55, liftsAt: 7),
             .swipe(CGPoint(x: side, y: app.frame.height * 0.55), to: CGPoint(x: side, y: app.frame.height * 0.2),
                    at: 4),
         ])
@@ -291,6 +291,9 @@ final class LibraryArrangementUITests: XCTestCase {
     }
 
     private func back(_ app: XCUIApplication) -> XCUIElement { app.navigationBars.buttons.firstMatch }
+
+    /// Far enough for a drag to begin even when the menu opened first.
+    private func farFrom(_ start: CGPoint) -> CGPoint { CGPoint(x: start.x, y: start.y - 190) }
 
     private func center(_ element: XCUIElement) -> CGPoint {
         CGPoint(x: element.frame.midX, y: element.frame.midY)
