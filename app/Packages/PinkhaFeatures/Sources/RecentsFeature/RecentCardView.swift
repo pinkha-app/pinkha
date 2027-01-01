@@ -25,6 +25,7 @@ struct RecentCardView: View {
     var isLiftImage = false
     var isHeld = false
     var isTitleHidden = false
+    var reopenings = 0
 
     @Environment(AppSettings.self) private var settings
     @Environment(CardPictures.self) private var pictures: CardPictures?
@@ -54,7 +55,8 @@ struct RecentCardView: View {
     init(
         card: RecentCardFfi, isSelected: Bool?, open: @escaping () -> Void = {}, close: @escaping () -> Void = {},
         actions: [CardAction] = [], lift: @escaping (Bool) -> Void = { _ in }, titleLanding: CGSize? = nil, isActive: Bool = false,
-        showsActive: Bool = true, isLiftImage: Bool = false, isHeld: Bool = false, isTitleHidden: Bool = false
+        showsActive: Bool = true, isLiftImage: Bool = false, isHeld: Bool = false, isTitleHidden: Bool = false,
+        reopenings: Int = 0
     ) {
         self.card = card
         self.isSelected = isSelected
@@ -68,6 +70,7 @@ struct RecentCardView: View {
         self.isLiftImage = isLiftImage
         self.isHeld = isHeld
         self.isTitleHidden = isTitleHidden
+        self.reopenings = reopenings
     }
 
     private var accent: Color { settings.accentColor }
@@ -103,6 +106,8 @@ struct RecentCardView: View {
             now && settings.hapticsEnabled
         }
         .gesture(swipeToClose)
+        .onAppear(perform: comeBack)
+        .onChange(of: reopenings) { comeBack() }
     }
 
     // MARK: - The title
@@ -192,6 +197,12 @@ struct RecentCardView: View {
                 isPastThreshold = false
                 settle()
             })
+    }
+
+    /// Closed by a swipe, then put back.
+    private func comeBack() {
+        guard swipe != 0 || isLifted else { return }
+        settle()
     }
 
     private func settle() {

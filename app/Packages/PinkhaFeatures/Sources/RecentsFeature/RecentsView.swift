@@ -231,10 +231,11 @@ public struct RecentsView: View {
         }
         .onChange(of: pager.landed) { adoptTheLandedGroup() }
         .onChange(of: recents.groups) {
-            pictures?.keepOnly(Set(recents.allCards.map(\.id)))
+            forgetClosedPictures()
             if !query.isEmpty { found = recents.matches(query) }
             photograph()
         }
+        .onChange(of: messages.current?.id) { forgetClosedPictures() }
         .onChange(of: latest) { before, now in
             guard before.group == now.group, now.openedAt > before.openedAt else { return }
             reach.restingScrolls[now.group] = nil
@@ -288,6 +289,16 @@ public struct RecentsView: View {
         photographer.photograph(
             inSight.isEmpty ? Array(current.prefix(12)) : inSight, in: window,
             studio: .init(settings: settings, ambient: ambient, store: store, textSize: textSize), after: delay)
+    }
+
+    /// Not while closing can be undone: the cards would come back blank.
+    private func forgetClosedPictures() {
+        // A turn later: the cards leave before the offer to undo is made, and
+        // the offer goes before the cards are back.
+        Task { @MainActor in
+            guard messages.current == nil else { return }
+            pictures?.keepOnly(Set(recents.allCards.map(\.id)))
+        }
     }
 
     private struct Latest: Equatable {
@@ -457,7 +468,8 @@ public struct RecentsView: View {
             lift: { isLifted in lifted = isLifted ? card.id : (lifted == card.id ? nil : lifted) },
             titleLanding: landing?.card == card.id ? landing?.from : nil,
             isActive: group.activeCardId == card.id, showsActive: selection == nil,
-            isHeld: dragging == card.id, isTitleHidden: dragging == card.id && !isHeldCardDropped)
+            isHeld: dragging == card.id, isTitleHidden: dragging == card.id && !isHeldCardDropped,
+            reopenings: recents.reopenings)
         return CardHost(
             card: card.id, canDrag: canReorder,
             image: { liftImage(of: card) },

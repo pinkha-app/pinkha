@@ -387,6 +387,7 @@ final class RecentsUITests: XCTestCase {
     func testAClosedCardComesBack() {
         let app = openRecents()
         let before = labels(app)
+        let places = cards(app).allElementsBoundByIndex.map(\.frame)
         let start = middle(of: cards(app).element(boundBy: 1))
         start.press(
             forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -420, dy: 0)), withVelocity: .fast,
@@ -397,9 +398,10 @@ final class RecentsUITests: XCTestCase {
         keep("offer-to-undo")
         undo.tap()
         sleep(2)
-        XCTAssertEqual(labels(app), before)
-        XCTAssertFalse(undo.exists)
         keep("undone")
+        XCTAssertEqual(labels(app), before)
+        XCTAssertEqual(cards(app).allElementsBoundByIndex.map(\.frame), places)
+        XCTAssertFalse(undo.exists)
     }
 
     func testADeletedGroupComesBackFromTheSheet() {

@@ -93,7 +93,12 @@ public final class RecentsModel {
         return after.removal
     }
 
+    /// How many times cards were put back: a card returns as the very view
+    /// that was pushed off the screen.
+    public private(set) var reopenings = 0
+
     public func reopen(_ removal: RecentsRemovalFfi) {
+        reopenings += 1
         guard let api else { return }
         if let after = tryCatch(into: &errorMessage, { try api.reopenRecents(removalId: removal.id) }) {
             show(after)
