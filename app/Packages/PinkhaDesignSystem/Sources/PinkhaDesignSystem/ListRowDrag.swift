@@ -10,19 +10,22 @@ public struct ListRowDrag {
     private(set) var symbolWithoutIcon: String
     private(set) var title: String
     private(set) var onDropLeaf: (@MainActor (String) -> Void)?
+    private(set) var onSpringLoad: (@MainActor () -> Void)?
 
     /// - Parameters:
     ///   - leafId: set when the row is a leaf, which a shelf can take.
     ///   - onDropLeaf: set when the row takes leaves.
+    ///   - onSpringLoad: opens the row when a leaf stays over it.
     public init(
         leafId: String? = nil, icon: String?, symbolWithoutIcon: String, title: String,
-        onDropLeaf: (@MainActor (String) -> Void)? = nil
+        onDropLeaf: (@MainActor (String) -> Void)? = nil, onSpringLoad: (@MainActor () -> Void)? = nil
     ) {
         self.leafId = leafId
         self.icon = icon
         self.symbolWithoutIcon = symbolWithoutIcon
         self.title = title
         self.onDropLeaf = onDropLeaf
+        self.onSpringLoad = onSpringLoad
     }
 }
 
@@ -36,6 +39,11 @@ extension View {
     public func listRowDrag(_ drag: ListRowDrag) -> some View {
         background(RowMark(drag: drag).accessibilityHidden(true))
     }
+
+    /// Lets a leaf dragged from another list be dropped anywhere in this one.
+    public func listTakesLeaves(_ take: @escaping @MainActor (String) -> Void) -> some View {
+        background(ListMark(take: take).accessibilityHidden(true))
+    }
 }
 
 private struct RowMark: UIViewRepresentable {
@@ -48,12 +56,21 @@ private struct RowMark: UIViewRepresentable {
     }
 }
 
-/// Tells the list's drag and drop which row a cell holds.
-private final class RowMarkView: UIView {
-    var drag: ListRowDrag
+private struct ListMark: UIViewRepresentable {
+    let take: @MainActor (String) -> Void
 
-    init(drag: ListRowDrag) {
-        self.drag = drag
+    func makeUIView(context: Context) -> ListMarkView { ListMarkView(take: take) }
+    func updateUIView(_ view: ListMarkView, context: Context) {
+        view.take = take
+        view.joinList()
+        // The list may be put on the page after what lies behind it.
+        Task { view.joinList() }
+    }
+}
+
+/// A view that makes its list's drag and drop ours.
+private class ListMemberView: UIView {
+    init() {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
     }
@@ -66,11 +83,51 @@ private final class RowMarkView: UIView {
         joinList()
     }
 
-    func joinList() {
-        guard window != nil else { return }
+    final func joinList() {
+        guard window != nil, let list else { return }
+        joined(ListDragCoordinator.attached(to: list))
+    }
+
+    var list: UICollectionView? {
         var ancestor = superview
         while let view = ancestor, !(view is UICollectionView) { ancestor = view.superview }
-        (ancestor as? UICollectionView).map(ListDragCoordinator.attach)
+        return ancestor as? UICollectionView
+    }
+
+    func joined(_ coordinator: ListDragCoordinator) {}
+}
+
+/// Behind a list, on the same page.
+private final class ListMarkView: ListMemberView {
+    var take: @MainActor (String) -> Void
+
+    init(take: @escaping @MainActor (String) -> Void) {
+        self.take = take
+        super.init()
+    }
+
+    /// The outermost list of the page: a row may hold a list of its own.
+    override var list: UICollectionView? {
+        var responder: UIResponder? = self
+        while let current = responder, !(current is UIViewController) { responder = current.next }
+        var level = (responder as? UIViewController).map { [$0.view as UIView] } ?? []
+        while !level.isEmpty {
+            if let list = level.lazy.compactMap({ $0 as? UICollectionView }).first { return list }
+            level = level.flatMap(\.subviews)
+        }
+        return nil
+    }
+
+    override func joined(_ coordinator: ListDragCoordinator) { coordinator.takeFromElsewhere = take }
+}
+
+/// Tells the list's drag and drop which row a cell holds.
+private final class RowMarkView: ListMemberView {
+    var drag: ListRowDrag
+
+    init(drag: ListRowDrag) {
+        self.drag = drag
+        super.init()
     }
 
     static func first(in view: UIView?) -> RowMarkView? {
@@ -92,14 +149,17 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
     nonisolated(unsafe) private weak var drag: (NSObject & UICollectionViewDragDelegate)?
     nonisolated(unsafe) private weak var drop: (NSObject & UICollectionViewDropDelegate)?
 
+    /// What to do with a leaf dropped here and dragged from another list.
+    var takeFromElsewhere: (@MainActor (String) -> Void)?
+
     private var heldRow: ListRowDrag?
-    private var draggedLeaf: String?
     /// A hosted view does not keep its controller.
     private var cards: [UIViewController] = []
     private weak var target: RowMarkView?
     private let highlight = TargetHighlight()
+    private let springLoad = SpringLoad()
 
-    static func attach(to list: UICollectionView) {
+    static func attached(to list: UICollectionView) -> ListDragCoordinator {
         let known = objc_getAssociatedObject(list, &key) as? ListDragCoordinator
         let coordinator = known ?? ListDragCoordinator()
         if known == nil {
@@ -114,6 +174,7 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
             coordinator.drop = own
             list.dropDelegate = coordinator
         }
+        return coordinator
     }
 
     // ── Everything not written below goes to SwiftUI ──────────────────────
@@ -140,11 +201,11 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
     /// SwiftUI gives no item for a row that is only reordered: UIKit makes
     /// one, first seen here.
     func collectionView(_ list: UICollectionView, dragSessionWillBegin session: UIDragSession) {
-        draggedLeaf = nil
+        LeafDrag.shared.end()
         cards = []
         // Several rows at once: which item is which row is not known.
         if session.items.count == 1, let item = session.items.first, let row = heldRow {
-            draggedLeaf = row.leafId
+            if let leafId = row.leafId { LeafDrag.shared.begin(leafId, from: list) }
             let traits = list.traitCollection
             item.previewProvider = { [weak self] in self?.card(for: row, traits: traits) }
         }
@@ -164,12 +225,24 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
 
     func collectionView(_ list: UICollectionView, dragSessionDidEnd session: UIDragSession) {
         aim(at: nil)
-        draggedLeaf = nil
+        LeafDrag.shared.end()
         cards = []
         drag?.collectionView?(list, dragSessionDidEnd: session)
     }
 
     // ── Drop ──────────────────────────────────────────────────────────────
+
+    func collectionView(_ list: UICollectionView, dropSessionDidEnter session: UIDropSession) {
+        LeafDrag.shared.arrived(at: session.location(in: list), in: list)
+        drop?.collectionView?(list, dropSessionDidEnter: session)
+    }
+
+    /// Also told here: the list the leaf left may be gone by now.
+    func collectionView(_ list: UICollectionView, dropSessionDidEnd session: UIDropSession) {
+        aim(at: nil)
+        LeafDrag.shared.end()
+        drop?.collectionView?(list, dropSessionDidEnd: session)
+    }
 
     func collectionView(
         _ list: UICollectionView, dropSessionDidUpdate session: UIDropSession,
@@ -180,6 +253,10 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
             return UICollectionViewDropProposal(operation: .move, intent: .unspecified)
         }
         aim(at: nil)
+        if leafFromElsewhere(in: session, list: list) != nil {
+            highlight.show(around: list)
+            return UICollectionViewDropProposal(operation: .move, intent: .unspecified)
+        }
         return drop?.collectionView?(list, dropSessionDidUpdate: session, withDestinationIndexPath: destination)
             ?? UICollectionViewDropProposal(operation: .cancel)
     }
@@ -190,31 +267,41 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
     }
 
     func collectionView(_ list: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
-        guard let mark = taker(in: list, at: coordinator.session.location(in: list)),
-              let leafId = leaf(in: coordinator.session), let take = mark.drag.onDropLeaf else {
-            aim(at: nil)
+        let session = coordinator.session
+        let point = session.location(in: list)
+        let mark = taker(in: list, at: point)
+        aim(at: nil)
+        highlight.removeFromSuperview()
+        if let mark, let leafId = leaf(in: session), let take = mark.drag.onDropLeaf {
+            let center = mark.convert(CGPoint(x: mark.bounds.midX, y: mark.bounds.midY), to: list)
+            land(coordinator, in: list, at: center)
+            take(leafId)
+        } else if let leafId = leafFromElsewhere(in: session, list: list), let takeFromElsewhere {
+            land(coordinator, in: list, at: point)
+            takeFromElsewhere(leafId)
+        } else {
             drop?.collectionView(list, performDropWith: coordinator)
-            return
         }
-        let center = mark.convert(CGPoint(x: mark.bounds.midX, y: mark.bounds.midY), to: list)
+    }
+
+    private func land(_ coordinator: UICollectionViewDropCoordinator, in list: UICollectionView, at center: CGPoint) {
         for item in coordinator.items {
             coordinator.drop(item.dragItem, to: UIDragPreviewTarget(
                 container: list, center: center, transform: CGAffineTransform(scaleX: 0.2, y: 0.2)))
         }
-        aim(at: nil)
         Haptic.success()
-        take(leafId)
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
 
-    /// The leaf being dragged. Not told from the session's items: a drop
-    /// session holds other objects than the drag session it comes from.
-    private func leaf(in session: UIDropSession) -> String? {
-        session.localDragSession != nil && session.items.count == 1 ? draggedLeaf : nil
+    private func leaf(in session: UIDropSession) -> String? { LeafDrag.shared.leaf(in: session) }
+
+    private func leafFromElsewhere(in session: UIDropSession, list: UICollectionView) -> String? {
+        takeFromElsewhere != nil && LeafDrag.shared.list !== list ? leaf(in: session) : nil
     }
 
     private func taker(in list: UICollectionView, at point: CGPoint) -> RowMarkView? {
+        guard LeafDrag.shared.hasMoved(to: point, in: list) else { return nil }
         guard let indexPath = list.indexPathForItem(at: point),
               let mark = RowMarkView.first(in: list.cellForItem(at: indexPath)),
               mark.drag.onDropLeaf != nil else { return nil }
@@ -222,10 +309,20 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
     }
 
     private func aim(at mark: RowMarkView?) {
-        guard mark !== target else { return }
+        guard mark !== target || mark == nil else { return }
+        springLoad.cancel()
         target = mark
         highlight.show(on: mark)
-        if mark != nil { Haptic.toggle() }
+        guard let mark else { return }
+        Haptic.tap()
+        guard mark.drag.onSpringLoad != nil else { return }
+        springLoad.start(
+            blink: { [highlight] in highlight.alpha = $0 ? 1 : 0.15 },
+            open: { [weak self, weak mark] in
+                guard let self, let mark, mark === target else { return }
+                aim(at: nil)
+                mark.drag.onSpringLoad?()
+            })
     }
 
     private func card(for row: ListRowDrag, traits: UITraitCollection) -> UIDragPreview {
@@ -273,7 +370,7 @@ private struct DraggedRowCard: View {
     }
 }
 
-/// The frame around the row that will take the leaf.
+/// The frame around what will take the leaf: a row, or the whole list.
 private final class TargetHighlight: UIView {
     init() {
         super.init(frame: .zero)
@@ -281,7 +378,6 @@ private final class TargetHighlight: UIView {
         layer.cornerRadius = 14
         layer.cornerCurve = .continuous
         layer.borderWidth = 2.5
-        backgroundColor = UIColor.label.withAlphaComponent(0.14)
     }
 
     @available(*, unavailable)
@@ -290,10 +386,22 @@ private final class TargetHighlight: UIView {
     func show(on mark: RowMarkView?) {
         var ancestor = mark?.superview
         while let view = ancestor, !(view is UICollectionViewCell) { ancestor = view.superview }
+        alpha = 1
         guard let cell = ancestor else { return removeFromSuperview() }
+        backgroundColor = UIColor.label.withAlphaComponent(0.14)
         cell.addSubview(self)
         frame = cell.bounds.insetBy(dx: 4, dy: 4)
         layer.borderColor = UIColor.label.resolvedColor(with: cell.traitCollection).cgColor
+    }
+
+    /// Beside the list, not inside: it does not scroll with the rows.
+    func show(around list: UICollectionView) {
+        guard let host = list.superview else { return }
+        alpha = 1
+        if superview !== host { host.addSubview(self) }
+        backgroundColor = .clear
+        frame = list.frame.inset(by: list.adjustedContentInset).insetBy(dx: 5, dy: 0)
+        layer.borderColor = UIColor.label.resolvedColor(with: list.traitCollection).cgColor
     }
 }
 #endif

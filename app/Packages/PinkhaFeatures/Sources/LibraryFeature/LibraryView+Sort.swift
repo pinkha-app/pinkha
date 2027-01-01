@@ -56,10 +56,13 @@ public extension LibraryView {
 
     /// A row moved by hand makes the order the reader's own: what is on screen
     /// becomes the arrangement, and the sort becomes Manual (#783).
-    private func moveHandler(in items: [WorkspaceItem]) -> ((IndexSet, Int) -> Void)? {
-        let isByHand = sortKey == .manual && groupBy == .none
-        guard isByHand || !selection.isActive else { return nil }
+    private func moveHandler(in group: ItemGroup.ID) -> ((IndexSet, Int) -> Void)? {
+        guard (sortKey == .manual && groupBy == .none) || !selection.isActive else { return nil }
+        // The list may call a closure it was given before the last sort: what
+        // is on screen is read when the row drops (#787).
         return { source, destination in
+            guard let items = groupedItems.first(where: { $0.id == group })?.items else { return }
+            let isByHand = sortKey == .manual && groupBy == .none
             let order = isByHand ? arrangement : Arrangement.stored(shownOrder)
             arrangement = Arrangement.moving(items, from: source, to: destination, in: order, api: store.api)
             guard !isByHand else { return }
@@ -122,7 +125,7 @@ public extension LibraryView {
                         .tint(.red)
                     }
             }
-            .onMove(perform: moveHandler(in: group.items))
+            .onMove(perform: moveHandler(in: group.id))
         } header: {
             // No grouping → single "All" header. Grouped → the bucket
             // title (Today / "B" / This week / etc.).

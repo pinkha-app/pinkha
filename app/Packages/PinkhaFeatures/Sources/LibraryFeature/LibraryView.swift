@@ -353,6 +353,10 @@ public struct LibraryView: View {
             listContent
         }
         .listStyle(.insetGrouped)
+        // Dropped here from a shelf, a leaf leaves it.
+        .listTakesLeaves { leafId in
+            withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: nil) }
+        }
         .pinkhaMacListText()
         // Re-tint the List with the accent so the edit-mode
         // selection circles stay readable. Without this they'd
@@ -438,6 +442,8 @@ public struct LibraryView: View {
                     .macShowSidebarButton()
                     .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
             }
+            .environment(\.shelfSpringLoader, pushShelf)
+            .environment(\.leaveWithLeaf, popShelf)
         } else if Platform.isMac {
             // Not `NavigationSplitView`: the Mac draws its first column as a
             // sidebar, which strips the iPhone's cards off the list.
@@ -459,10 +465,20 @@ public struct LibraryView: View {
         }
     }
 
+    private func pushShelf(_ id: String) {
+        guard path.last != .shelf(id) else { return }
+        path.append(.shelf(id))
+    }
+
+    private func popShelf() {
+        if case .shelf = path.last { path.removeLast() }
+    }
+
     private var listColumn: some View {
         stackContent
             // While rows are being selected, a tap is the list's.
             .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open(_:as:)))
+            .environment(\.shelfSpringLoader) { open(.shelf($0)) }
             .modifier(MacListToggle(visibility: $listVisibility, column: .list))
     }
 
@@ -485,6 +501,9 @@ public struct LibraryView: View {
                             UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
                 }
         }
+        .environment(\.shelfSpringLoader, pushShelf)
+        // The first page of the column has nothing behind it.
+        .environment(\.leaveWithLeaf, path.count > 1 ? popShelf : nil)
     }
 
     /// The iPad and the Mac: what the list opens stands beside it.

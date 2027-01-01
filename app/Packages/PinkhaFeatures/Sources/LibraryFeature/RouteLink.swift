@@ -12,6 +12,12 @@ struct RouteOpener {
 extension EnvironmentValues {
     /// Set on the list that stands beside its pages; `nil` in a single stack.
     @Entry var routeOpener: RouteOpener?
+    /// Opens a shelf by its id while a leaf is dragged over it. `nil` where
+    /// nothing opens that way.
+    @Entry var shelfSpringLoader: (@MainActor (String) -> Void)?
+    /// Goes back from a shelf while a leaf is dragged. `nil` where there is
+    /// nowhere to go back to.
+    @Entry var leaveWithLeaf: (@MainActor () -> Void)?
 }
 
 /// A row that opens a leaf or a shelf.
