@@ -38,6 +38,11 @@ public extension View {
                 onRename: onRename,
                 onAttachToBook: onAttachToBook
             )
+        } preview: {
+            // Not the row itself: the menu then opened right above the
+            // finger, and a row held a little long before being moved up by
+            // one place was dropped on Delete (#783).
+            LeafCardPreview(doc: doc)
         }
     }
 }

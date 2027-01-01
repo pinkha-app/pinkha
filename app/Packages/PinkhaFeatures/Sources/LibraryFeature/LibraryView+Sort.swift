@@ -54,11 +54,27 @@ public extension LibraryView {
         sortKeyRaw = key.rawValue
     }
 
+    /// A row moved by hand makes the order the reader's own: what is on screen
+    /// becomes the arrangement, and the sort becomes Manual (#783).
     private func moveHandler(in items: [WorkspaceItem]) -> ((IndexSet, Int) -> Void)? {
-        guard sortKey == .manual, groupBy == .none else { return nil }
+        let isByHand = sortKey == .manual && groupBy == .none
+        guard isByHand || !selection.isActive else { return nil }
         return { source, destination in
-            arrangement = Arrangement.moving(items, from: source, to: destination, in: arrangement, api: store.api)
+            let order = isByHand ? arrangement : Arrangement.stored(shownOrder)
+            arrangement = Arrangement.moving(items, from: source, to: destination, in: order, api: store.api)
+            guard !isByHand else { return }
+            withAnimation {
+                groupByRaw = GroupBy.none.rawValue
+                sortKeyRaw = SortKey.manual.rawValue
+            }
         }
+    }
+
+    /// The list as it reads now, group after group, hidden books included.
+    private var shownOrder: [String] {
+        LibraryOrdering.grouped(inOrder(store.items), by: groupBy, ascending: sortAscending,
+                                recentlyViewed: tabManager.recentlyViewed)
+            .flatMap(\.items).map(\.id)
     }
 
     // ── Grouping ──────────────────────────────────────────────────────────

@@ -28,14 +28,142 @@ final class LibraryArrangementUITests: XCTestCase {
         sleep(1)
         keep("library-by-hand")
 
-        let (top, bottom) = first.frame.minY < second.frame.minY ? (first, second) : (second, first)
+        swapByHand(first, second)
+        keep("library-dragged")
+    }
+
+    /// Drags the lower row above the other one, and checks that it stays.
+    private func swapByHand(_ one: XCUIElement, _ other: XCUIElement, line: UInt = #line) {
+        let (top, bottom) = one.frame.minY < other.frame.minY ? (one, other) : (other, one)
         bottom.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 1.2,
             thenDragTo: top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6)),
             withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(2)
+        XCTAssertLessThan(bottom.frame.minY, top.frame.minY, "the row went back", line: line)
+    }
+
+    /// #783: sorted and grouped, a row moved by hand makes the sort Manual.
+    func testMovingARowMakesTheSortManual() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data"]
+        app.launch()
+        let first = app.staticTexts.byLabel("Seeded Leaf 1"), second = app.staticTexts.byLabel("Seeded Leaf 2")
+        XCTAssertTrue(first.waitForExistence(timeout: 30))
+        for choice in ["Name", "Updated"] {
+            app.buttons["Sort and group"].tap()
+            XCTAssertTrue(app.buttons[choice].firstMatch.waitForExistence(timeout: 5))
+            // « Updated » is also a sort: the grouping is the last one.
+            app.buttons.matching(identifier: choice).allElementsBoundByIndex
+                .max { $0.frame.minY < $1.frame.minY }?.tap()
+            sleep(1)
+        }
+        keep("moved-before")
+        swapByHand(first, second)
+        keep("moved-after")
+        app.buttons["Sort and group"].tap()
+        XCTAssertTrue(app.buttons["Manual"].waitForExistence(timeout: 5))
+        keep("moved-menu")
+        XCTAssertFalse(app.buttons["Ascending"].exists, "the sort is not Manual")
+    }
+
+    func testMovingAPinnedLeafMakesItsSortManual() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-pinned"]
+        app.launch()
+        let wave = app.staticTexts.byLabel("Pinned wave").firstMatch
+        let scroll = app.staticTexts.byLabel("Pinned scroll").firstMatch
+        XCTAssertTrue(wave.waitForExistence(timeout: 30))
+        let header = app.buttons["Pinned"].firstMatch
+        let menu = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width - 40, dy: header.frame.midY))
+        menu.tap()
+        XCTAssertTrue(app.buttons["Name"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Name"].firstMatch.tap()
         sleep(1)
-        keep("library-dragged")
-        XCTAssertLessThan(bottom.frame.minY, top.frame.minY, "the row went back")
+        keep("pinned-before")
+        swapByHand(wave, scroll)
+        keep("pinned-after")
+        menu.tap()
+        XCTAssertTrue(app.buttons["Name"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Ascending"].exists, "the sort is not Manual")
+    }
+
+    func testALeafIsMovedInAShelf() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-shelf"]
+        app.launch()
+        let shelf = app.staticTexts.byLabel("Seeded Shelf")
+        XCTAssertTrue(shelf.waitForExistence(timeout: 30))
+        shelf.tap()
+        let one = app.staticTexts.byLabel("Shelved One"), three = app.staticTexts.byLabel("Shelved Three")
+        XCTAssertTrue(one.waitForExistence(timeout: 5))
+        sleep(1)
+        keep("shelf-before")
+        swapByHand(one, three)
+        keep("shelf-after")
+    }
+
+    func testAShelfIsMovedByHand() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "--ui-test-shelf"]
+        app.launch()
+        let seeded = app.staticTexts.byLabel("Seeded Shelf")
+        XCTAssertTrue(seeded.waitForExistence(timeout: 30))
+        app.buttons["New Shelf"].firstMatch.tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Zoo")
+        app.alerts.buttons["Create"].tap()
+        let zoo = app.staticTexts.byLabel("Zoo")
+        XCTAssertTrue(zoo.waitForExistence(timeout: 5))
+        let menu = app.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: app.frame.width - 40, dy: app.staticTexts.byLabel("Shelves").firstMatch.frame.midY))
+        menu.tap()
+        XCTAssertTrue(app.buttons["Name"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Name"].firstMatch.tap()
+        sleep(1)
+        keep("shelves-before")
+        swapByHand(seeded, zoo)
+        keep("shelves-after")
+        menu.tap()
+        XCTAssertTrue(app.buttons["Name"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Ascending"].exists, "the sort is not Manual")
+    }
+
+    /// Held long enough for the menu to open, then moved by one or two rows:
+    /// the finger must not land on Delete.
+    func testAShortMoveAfterALongHoldDeletesNothing() {
+        for (place, names) in [("--ui-test-shelf", ["Shelved One", "Shelved Two"]),
+                               ("--ui-test-pinned", ["Pinned wave", "Pinned scroll"])] {
+            for (hold, rise) in [(0.7, 60.0), (1.0, 40.0), (1.0, 60.0), (1.0, 95.0), (1.5, 75.0),
+                                 (0.7, -60.0), (1.0, -60.0), (1.0, -95.0), (1.0, -140.0), (1.0, -180.0)] {
+                let app = XCUIApplication()
+                app.launchArguments = ["--ui-test-data", place]
+                app.launch()
+                if place == "--ui-test-shelf" {
+                    let shelf = app.staticTexts.byLabel("Seeded Shelf")
+                    XCTAssertTrue(shelf.waitForExistence(timeout: 30))
+                    shelf.tap()
+                }
+                let rows = names.map { app.staticTexts.byLabel($0).firstMatch }
+                XCTAssertTrue(rows[0].waitForExistence(timeout: 30))
+                sleep(1)
+                let sorted = rows.sorted { $0.frame.minY < $1.frame.minY }
+                let held = (rise > 0 ? sorted.last! : sorted.first!).frame
+                let from = app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: held.midX, dy: held.midY))
+                from.press(forDuration: hold, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -rise)),
+                           withVelocity: .slow, thenHoldForDuration: 0.5)
+                sleep(1)
+                keep("short-\(place)-\(hold)-\(rise)")
+                // An open menu is fine: nothing was chosen.
+                if app.buttons["Rename"].exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap() }
+                sleep(1)
+                for row in rows { XCTAssertTrue(row.exists, "gone: \(place) \(hold) s, \(rise) pt") }
+                app.terminate()
+            }
+        }
     }
 
     /// Pinned and Shelves: the same rule in their headers.

@@ -123,10 +123,16 @@ public struct ShelfView: View {
                                recentlyViewed: tabManager.recentlyViewed)
     }
     private func leafMoveHandler(in items: [WorkspaceItem]) -> ((IndexSet, Int) -> Void)? {
-        guard leafSortKey == .manual, leafGroupBy == .none else { return nil }
+        // As in the Library: moving a row makes the sort Manual (#783).
+        let isByHand = leafSortKey == .manual && leafGroupBy == .none
+        guard isByHand || !selection.isActive else { return nil }
         return { source, destination in
+            let order = isByHand ? leafArrangement : Arrangement.stored(
+                leafGroups(store.documentsInShelf(shelfId: shelf.id)).flatMap(\.items).map(\.id))
             keepArrangement(Arrangement.moving(
-                items, from: source, to: destination, in: leafArrangement, api: store.api))
+                items, from: source, to: destination, in: order, api: store.api))
+            guard !isByHand else { return }
+            withAnimation { leafSortBindings.key.wrappedValue = .manual }
         }
     }
     private func leafGroups(_ docs: [LeafMetaFfi]) -> [LibraryView.ItemGroup] {
@@ -151,11 +157,12 @@ public struct ShelfView: View {
         UserDefaults.standard.set(asc, forKey: subShelfSortAscDefaultsKey)
     }
     private func subShelfMoveHandler(current: [ShelfMetaFfi]) -> ((IndexSet, Int) -> Void)? {
-        guard subShelfSortKey == .manual else { return nil }
+        guard subShelfSortKey == .manual || !selection.isActive else { return nil }
         return { source, destination in
             var ids = current.map(\.id)
             ids.move(fromOffsets: source, toOffset: destination)
             store.setShelvesManualOrder(orderedIds: ids)
+            pickSubShelfSort(.manual)
         }
     }
 
@@ -616,7 +623,7 @@ public struct ShelfRow: View {
 
 /// Section that lists top-level shelves in `LibraryView`. Mirrors the
 /// PINNED section : trailing sort menu in the header (Manual / Name /
-/// Created / Updated), `.onMove` enabled only when Manual is active.
+/// Created / Updated); a shelf moved by hand makes it Manual.
 public struct ShelvesSectionView: View {
     @Bindable public var store: PinkhaStore
     /// Sort key for the Library home's root SHELVES section. Distinct
@@ -709,11 +716,12 @@ public struct ShelvesSectionView: View {
     }
 
     private var moveHandler: ((IndexSet, Int) -> Void)? {
-        guard sortKey == .manual else { return nil }
+        guard sortKey == .manual || !isSelecting else { return nil }
         return { source, destination in
             var ids = sortedShelves.map(\.id)
             ids.move(fromOffsets: source, toOffset: destination)
             store.setShelvesManualOrder(orderedIds: ids)
+            sortKeyRaw = LibraryView.ShelfSortKey.manual.rawValue
         }
     }
 }

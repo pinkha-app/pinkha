@@ -27,4 +27,20 @@ struct LibraryArrangementIntegrationTests {
         let new = try api.createLeaf(title: "D")
         #expect(try shown(arrangement).first?.id == new)
     }
+
+    /// #783: a row moved inside one group leaves the others where they were.
+    @Test func aRowMovedInAGroupKeepsTheRestAsItWasOnScreen() throws {
+        let path = FileManager.default.temporaryDirectory.appending(path: "arrangement-\(UUID().uuidString).db")
+        defer { try? FileManager.default.removeItem(at: path) }
+        let api = try PinkhaApi(dbPath: path.path)
+        for title in ["Apple", "Bark", "Birch", "Cedar"] { _ = try api.createLeaf(title: title) }
+        func sorted(by key: LibraryView.SortKey, _ arrangement: String = "") throws -> [WorkspaceItem] {
+            LibraryOrdering.sorted(try api.listLeaves().map(WorkspaceItem.leaf), by: key, ascending: true,
+                                   arrangement: arrangement, api: api, recentlyViewed: [])
+        }
+        let groups = LibraryOrdering.grouped(try sorted(by: .name), by: .name, ascending: true, recentlyViewed: [])
+        let onScreen = Arrangement.stored(groups.flatMap(\.items).map(\.id))
+        let moved = Arrangement.moving(groups[1].items, from: [1], to: 0, in: onScreen, api: api)
+        #expect(try sorted(by: .manual, moved).map(\.titlePlain) == ["Apple", "Birch", "Bark", "Cedar"])
+    }
 }
