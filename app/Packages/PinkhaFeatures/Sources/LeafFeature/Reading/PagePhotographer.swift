@@ -27,6 +27,18 @@ extension PagePicture {
         width(onScreen: screenWidth, idiom: UIDevice.current.userInterfaceIdiom)
     }
 
+    /// A phone on its side takes no picture: a page that wide is tiny text in
+    /// a card, over empty room (#781). The card keeps the one it has until
+    /// the phone is upright.
+    static func isTooWide(_ screen: CGSize, idiom: UIUserInterfaceIdiom) -> Bool {
+        idiom == .phone && screen.width > screen.height
+    }
+
+    @MainActor
+    static func isTooWide(_ screen: CGSize) -> Bool {
+        isTooWide(screen, idiom: UIDevice.current.userInterfaceIdiom)
+    }
+
     /// The list as it stands, on its paper, without the bars over it.
     @MainActor
     static func taken(
@@ -91,7 +103,9 @@ public final class PagePhotographer {
     /// Another call replaces what was left of this one.
     public func photograph(_ cards: [RecentCardFfi], in window: UIWindow, studio: Studio, after delay: Duration = .zero) {
         work?.cancel()
-        let look = studio.look(width: PagePicture.width(onScreen: window.bounds.width))
+        let screen = window.bounds.size
+        guard !PagePicture.isTooWide(screen) else { return }
+        let look = studio.look(width: PagePicture.width(onScreen: screen.width))
         let stale = cards.filter { !pictures.isCurrent($0, look: look) && !failed.contains($0.id + $0.leaf.updatedAt) }
         guard !stale.isEmpty, let api = studio.store.api else { return }
         work = Task { [weak self] in
@@ -100,9 +114,10 @@ public final class PagePhotographer {
             try? await Task.sleep(for: delay)
             for card in stale {
                 while self?.isHeld == true, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)) }
-                guard !Task.isCancelled, let self else { return }
+                // Turned meanwhile: whoever sees it turn asks again.
+                guard !Task.isCancelled, let self, window.bounds.size == screen else { return }
                 if let picture = await self.picture(of: card.id, api: api, in: window, studio: studio) {
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, window.bounds.size == screen else { return }
                     self.pictures.keep(picture, for: card, look: look)
                 } else if !Task.isCancelled {
                     self.failed.insert(card.id + card.leaf.updatedAt)

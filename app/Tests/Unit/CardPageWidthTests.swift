@@ -18,6 +18,15 @@ struct CardPageWidthTests {
         }
     }
 
+    @Test func onlyAPhoneOnItsSideTakesNoPicture() {
+        let upright = CGSize(width: 402, height: 874), sideways = CGSize(width: 874, height: 402)
+        #expect(!PagePicture.isTooWide(upright, idiom: .phone))
+        #expect(PagePicture.isTooWide(sideways, idiom: .phone))
+        for idiom: UIUserInterfaceIdiom in [.pad, .mac] {
+            #expect(!PagePicture.isTooWide(sideways, idiom: idiom))
+        }
+    }
+
     @Test func theCardPageIsAboutAnIPhonesWidth() {
         #expect((375...440).contains(PagePicture.cardPageWidth))
     }

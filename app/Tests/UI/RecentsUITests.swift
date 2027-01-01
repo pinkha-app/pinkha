@@ -55,6 +55,27 @@ final class RecentsUITests: XCTestCase {
         sleep(2)
     }
 
+    /// #781: a leaf left on a sideways iPhone keeps an upright card.
+    func testALeafLeftSidewaysKeepsAnUprightCard() {
+        let app = openRecents()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        keep("sideways-before")
+        cards(app).firstMatch.tap()
+        sleep(3)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        app.swipeUp()
+        sleep(1)
+        keep("sideways-leaf")
+        tab("Bureau", in: app).tap()
+        sleep(4)
+        keep("sideways-desk")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(5)
+        keep("sideways-after")
+        XCTAssertTrue(cards(app).firstMatch.exists)
+    }
+
     private func middle(of card: XCUIElement) -> XCUICoordinate {
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
