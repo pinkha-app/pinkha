@@ -1,3 +1,4 @@
+import PinkhaCore
 import SwiftUI
 import UIKit
 
@@ -15,6 +16,9 @@ struct GroupSwipe: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let recognizer = UIPanGestureRecognizer()
         recognizer.maximumNumberOfTouches = 1
+        // Two fingers on the Mac's trackpad. A scroll event reaches no pan
+        // recognizer unless it asks for it.
+        if Platform.isMac { recognizer.allowedScrollTypesMask = .continuous }
         recognizer.delegate = context.coordinator
         return recognizer
     }
