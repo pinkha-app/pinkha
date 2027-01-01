@@ -13,8 +13,8 @@ struct LensMenu: UIViewRepresentable {
     let presenter: Presenter
     let actions: @MainActor () -> [CardAction]
 
-    func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .custom)
+    func makeUIView(context: Context) -> MenuButton {
+        let button = MenuButton(type: .custom)
         let presenter = presenter
         button.showsMenuAsPrimaryAction = true
         button.preferredMenuElementOrder = .fixed
@@ -29,13 +29,58 @@ struct LensMenu: UIViewRepresentable {
         return button
     }
 
-    func updateUIView(_ button: UIButton, context: Context) { presenter.actions = actions }
+    func updateUIView(_ button: MenuButton, context: Context) { presenter.actions = actions }
+
+    /// A button that knows whether its menu is on screen.
+    final class MenuButton: UIButton {
+        fileprivate private(set) var isMenuShown = false
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+            isMenuShown = true
+        }
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+            isMenuShown = false
+        }
+    }
 
     @MainActor
     final class Presenter {
-        fileprivate weak var button: UIButton?
+        fileprivate weak var button: MenuButton?
         fileprivate var actions: @MainActor () -> [CardAction] = { [] }
 
-        func present() { button?.performPrimaryAction() }
+        private let holdFeedback = UIImpactFeedbackGenerator(style: .light)
+        private let openingFeedback = UIImpactFeedbackGenerator(style: .medium)
+
+        /// Wakes the engine at the contact: the first tick came late.
+        func prepareFeedback() {
+            holdFeedback.prepare()
+            openingFeedback.prepare()
+        }
+
+        /// « Understood, keep holding. »
+        func confirmHold() { holdFeedback.impactOccurred() }
+
+        /// While the menu before is still closing, the system ignores the
+        /// opening without a word, and the long press looked lost: asked
+        /// again, for as long as that takes.
+        func present(withHaptics: Bool) {
+            if withHaptics { openingFeedback.impactOccurred() }
+            Task { @MainActor in
+                for _ in 0..<6 {
+                    guard let button, !button.isMenuShown else { return }
+                    button.performPrimaryAction()
+                    try? await Task.sleep(for: .milliseconds(90))
+                }
+            }
+        }
     }
 }
