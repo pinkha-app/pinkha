@@ -49,7 +49,7 @@ extension RecentsView {
     private var browsingButtons: some View {
         HStack(spacing: 0) {
             Button(action: openSearch) {
-                Label("Search the cards", systemImage: "magnifyingglass")
+                Label("Search the leaves", systemImage: "magnifyingglass")
                     .labelStyle(.iconOnly)
                     .frame(width: barButton.size + 11, height: barButton.size)
                     .contentShape(Rectangle())
@@ -86,7 +86,7 @@ extension RecentsView {
             Menu {
                 let arePinned = recents.allCards.filter { ids.contains($0.id) }.allSatisfy(\.isPinned)
                 Button(
-                    arePinned ? "Unpin cards" : "Pin cards", systemImage: arePinned ? "pin.slash" : "pin"
+                    arePinned ? "Unpin leaves" : "Pin leaves", systemImage: arePinned ? "pin.slash" : "pin"
                 ) {
                     withAnimation(settling) { recents.setPinned(ids, !arePinned) }
                 }
@@ -181,7 +181,7 @@ extension RecentsView {
     @ViewBuilder
     private func manageAndSelect(_ all: Set<String>) -> some View {
         Button("Manage groups", systemImage: "list.bullet") { isShowingGroups = true }
-        Button("Select cards", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+        Button("Select leaves", systemImage: "checkmark.circle") { startSelecting(with: nil) }
             .disabled(all.isEmpty)
     }
 
@@ -189,8 +189,8 @@ extension RecentsView {
         Menu {
             Picker("Sort by", selection: Binding(get: { recents.current.order }, set: arrange)) {
                 Label("Last opened", systemImage: "clock").tag(RecentOrderFfi.lastOpened)
-                Label("Book order", systemImage: "book").tag(RecentOrderFfi.book)
                 Label("Free arrangement", systemImage: "hand.draw").tag(RecentOrderFfi.byHand)
+                Label("Book order", systemImage: "book").tag(RecentOrderFfi.book)
             }
             .pickerStyle(.inline)
             .labelsHidden()

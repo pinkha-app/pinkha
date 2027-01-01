@@ -192,7 +192,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         .frame(height: height)
         .pinkhaGlassPlate(in: Capsule())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Card groups"))
+        .accessibilityLabel(Text("Leaf groups"))
         .accessibilityIdentifier("group-switcher")
         .accessibilityValue(Text(verbatim: recents.current.title))
         .accessibilityAdjustableAction { direction in
@@ -304,7 +304,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     }
 
     private func restingOffset(in width: CGFloat) -> CGFloat {
-        if neededWidth <= maxCapsuleWidth { return 0 }
+        if neededWidth <= maxCapsuleWidth {
+            return GroupSwitcherMetrics.centringOffset(rowWidth: rowWidth, in: width)
+        }
         let centered = centeredOffset(on: recents.current.id, in: width)
         let lowest = min(0, width - rowWidth)
         return min(max(centered, lowest), 0)
@@ -444,4 +446,10 @@ enum GroupSwitcherMetrics {
     static let minimumLensWidth: CGFloat = 112
     static let barHeight: CGFloat = 48
     static let buttonDiameter: CGFloat = 49
+
+    /// The capsule has a least width: a short name alone does not fill it,
+    /// and sits in its middle. A row that overflows starts at its edge.
+    static func centringOffset(rowWidth: CGFloat, in width: CGFloat) -> CGFloat {
+        max(0, (width - rowWidth) / 2)
+    }
 }

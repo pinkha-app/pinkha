@@ -310,7 +310,7 @@ public struct RecentsView: View {
                 if group.cards.isEmpty {
                     hint("The leaves you open are laid here, next to the one you are reading.")
                 } else if found != nil && cards.isEmpty && pinned.isEmpty {
-                    hint("No card has this in its title.")
+                    hint("No leaf has this in its title.")
                 }
             }
             .coordinateSpace(.named(CardsSpace.name))
@@ -365,7 +365,7 @@ public struct RecentsView: View {
     /// Next to the name rather than at a fixed distance: a group is called
     /// what its reader wants, at the size he reads.
     private func selectionCount(_ count: Int) -> some View {
-        Text("\(count) cards selected")
+        Text("\(count) leaves selected")
             .font(.pinkha(.body).weight(.medium))
             .dynamicTypeSize(...Self.largestTextInBars)
             .foregroundStyle(.primary)
