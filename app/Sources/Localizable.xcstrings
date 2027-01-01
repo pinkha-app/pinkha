@@ -14412,6 +14412,18 @@
           }
         }
       }
+    },
+    "Take off": {
+      "comment": "Takes the selected leaves off the Desk",
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlever"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

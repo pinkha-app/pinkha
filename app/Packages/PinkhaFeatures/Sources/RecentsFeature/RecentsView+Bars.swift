@@ -85,7 +85,7 @@ extension RecentsView {
                 close(ids)
                 endSelecting()
             } label: {
-                barLabel("Close", systemImage: "xmark", inWords: inWords)
+                barLabel("Take off", systemImage: "xmark", inWords: inWords)
             }
             .buttonStyle(.plain)
             Menu { moveDestinations(ids) } label: {
