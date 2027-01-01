@@ -48,7 +48,7 @@ public struct LibraryView: View {
     /// `.matchedTransitionSource(id:in:)`; the destination LeafView
     /// pairs it with `.navigationTransition(.zoom(sourceID:in:))`.
     @Namespace private var docZoom
-    @State private var selection = RowSelection()
+    @State var selection = RowSelection()
     @State private var showingBulkDeleteConfirm = false
     /// Doc currently being renamed via the contextMenu — drives the
     /// rename alert and `renameDraft` TextField below.
@@ -747,10 +747,6 @@ public struct LibraryView: View {
                         }
                     )
                 }
-                // `.onMove` is only attached when the user opted into
-                // Manual sort. In any other mode the drag handle would
-                // produce a reorder the next `load()` would immediately
-                // overwrite with the date / name ordering.
                 .onMove(perform: pinnedMoveHandler)
                 }
             } header: {
@@ -801,21 +797,22 @@ public struct LibraryView: View {
     }
 
     /// Reorder handler for the PINNED `.onMove`. Captures the new
-    /// arrangement and persists it as the manual order. Only wired
-    /// when `pinnedSortKey == .manual`.
+    /// arrangement and persists it as the manual order, which becomes the
+    /// sort (#783).
     private func movePinned(_ source: IndexSet, _ destination: Int) {
         var ids = sortedPinnedLeaves.map(\.id)
         ids.move(fromOffsets: source, toOffset: destination)
         store.setLeavesManualOrder(orderedIds: ids)
+        pinnedSortKeyRaw = PinnedSortKey.manual.rawValue
     }
 
-    /// Returns the move closure only when Manual sort is active.
+    /// No handles on a sorted list while leaves are being ticked.
     /// SwiftUI's `.onMove(perform:)` takes an optional closure ; when
     /// it's `nil` the system hides the reorder handle automatically.
     /// Extracted out of the call site so the inline ternary doesn't
     /// blow past Swift's type-check budget for the whole expression.
     private var pinnedMoveHandler: ((IndexSet, Int) -> Void)? {
-        guard pinnedSortKey == .manual else { return nil }
+        guard pinnedSortKey == .manual || !selection.isActive else { return nil }
         return { source, destination in
             movePinned(source, destination)
         }
@@ -1004,21 +1001,15 @@ public struct LibraryView: View {
             // underneath. Same menu lives in `ShelfView`'s leaf rows
             // and the Pinned section — `LeafContextMenuContent` is
             // the single source of truth.
-            .contextMenu {
-                LeafContextMenuContent(
-                    doc: doc,
-                    store: store,
-                    onRename: {
-                        renameDraft = doc.titlePlain
-                        renamingDoc = doc
-                    },
-                    onAttachToBook: {
-                        attachLeafId = doc.id
-                    }
-                )
-            } preview: {
-                LeafCardPreview(doc: doc)
-            }
+            .leafContextMenu(
+                doc: doc,
+                store: store,
+                onRename: {
+                    renameDraft = doc.titlePlain
+                    renamingDoc = doc
+                },
+                onAttachToBook: { attachLeafId = doc.id }
+            )
         case .book(let db):
             if Self.opensBeside {
                 RouteLink(route: .book(db.id)) {

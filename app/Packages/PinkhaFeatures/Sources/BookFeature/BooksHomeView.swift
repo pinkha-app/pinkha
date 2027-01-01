@@ -76,10 +76,7 @@ public struct BooksHomeView: View {
                                         .tint(.red)
                                     }
                                 }
-                                // Drag to reorder exists only in Manual: under
-                                // any other key the next load would put the
-                                // row straight back.
-                                .onMove(perform: moveHandler)
+                                .onMove(perform: move)
                             } else {
                                 ProgressView()
                             }
@@ -132,13 +129,12 @@ extension BooksHomeView {
         store.sortedBooks(by: sortKey.ffi, ascending: sortAscending)
     }
 
-    private var moveHandler: ((IndexSet, Int) -> Void)? {
-        guard sortKey.allowsReordering else { return nil }
-        return { source, destination in
-            var ids = sortedBooks.map(\.id)
-            ids.move(fromOffsets: source, toOffset: destination)
-            store.setBooksManualOrder(orderedIds: ids)
-        }
+    /// A book moved by hand makes the sort Manual, from the order on screen.
+    private func move(from source: IndexSet, to destination: Int) {
+        var ids = sortedBooks.map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        store.setBooksManualOrder(orderedIds: ids)
+        sortKeyRaw = BooksSortKey.manual.rawValue
     }
 
     /// The Library's sort menu, same place, same rows: the shared

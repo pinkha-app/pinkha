@@ -87,6 +87,22 @@ final class BooksSortUITests: XCTestCase {
         expectOrder(["Été", "Zèbre", "Abricot"], in: app)
     }
 
+    /// #783: no need to choose Manual first.
+    func testMovingABookMakesTheSortManual() {
+        let app = launch(reset: true)
+        choose("Name", in: app)
+        expectOrder(["Zèbre", "Été", "Abricot"], in: app)
+        app.staticTexts.byLabel("Abricot").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 1.2,
+            thenDragTo: app.staticTexts.byLabel("Zèbre").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6)),
+            withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectOrder(["Abricot", "Zèbre", "Été"], in: app)
+        keep("books-moved")
+        app.buttons["booksSortMenu"].tap()
+        XCTAssertTrue(app.buttons["Name"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Ascending"].exists)
+    }
+
     /// The menu open, for a look at it (run the simulator in dark mode to
     /// check the dark rendering). Kept as an attachment of the run.
     func testTheMenuOffersTheLibrarysKeys() {

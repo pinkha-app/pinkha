@@ -25,9 +25,8 @@ struct BooksSortKeyTests {
         #expect(BooksSortKey.manual.displayDate(of: book) == book.updatedAt)
     }
 
-    @Test func onlyManualCanBeDraggedAndOnlyManualHasNoDirection() {
+    @Test func onlyManualHasNoDirection() {
         for key in BooksSortKey.allCases {
-            #expect(key.allowsReordering == (key == .manual))
             #expect(key.hasDirection == (key != .manual))
         }
     }
