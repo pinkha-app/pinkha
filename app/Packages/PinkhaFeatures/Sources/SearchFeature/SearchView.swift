@@ -16,14 +16,12 @@ public struct SearchView: View {
     public init(store: PinkhaStore) { self.store = store }
     @Bindable public var store: PinkhaStore
     @Environment(AppSettings.self) private var settings
-    @Environment(Composer.self) private var composer
     @State private var query = ""
     /// What `searchedQuery` found. Computed once per settled query: `body`
     /// reads it nine times per pass.
     @State private var results: PinkhaStore.SuperSearchResults = .empty
     /// The query `results` answer, which lags behind the one being typed.
     @State private var searchedQuery = ""
-    @State private var isSearching = false
     /// Long-press menu state — same menu as the Library (`leafContextMenu`).
     @State private var renamingLeaf: LeafMetaFfi?
     @State private var allTags: [TagFfi] = []
@@ -123,7 +121,7 @@ public struct SearchView: View {
             .macCreationToolbar()
             .macShowSidebarButton()
             .navigationTitle("Search")
-            .searchable(text: $query, isPresented: $isSearching, prompt: "Search leaves, content, books, shelves…")
+            .searchable(text: $query, prompt: "Search leaves, content, books, shelves…")
             // iOS 26 : collapse the search field into the trailing nav icon
             // when the user starts scrolling, matching Photos / Mail. The
             // icon expands back when tapped or scrolled to the top.
@@ -178,9 +176,6 @@ public struct SearchView: View {
                     .environment(store)
                     .presentationDetents([.large])
             }
-            .onChange(of: isSearching) { _, isSearching in
-                if !isSearching { leaveWhenClosed() }
-            }
             .onAppear { applySearchBarTint() }
             .onChange(of: settings.cursorFollowsAccent) { _, _ in
                 applySearchBarTint()
@@ -191,18 +186,6 @@ public struct SearchView: View {
             .onChange(of: settings.appearance) { _, _ in
                 applySearchBarTint()
             }
-        }
-    }
-
-    /// The iPhone's ✕ closes the field and stays on the emptied screen: the
-    /// tab view no longer goes back to the tab the search was opened from.
-    private func leaveWhenClosed() {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        Task {
-            // ✕ empties the field just after closing it; opening a result
-            // leaves the words there.
-            try? await Task.sleep(for: .milliseconds(50))
-            if query.isEmpty, !isSearching { composer.leaveSearch() }
         }
     }
 

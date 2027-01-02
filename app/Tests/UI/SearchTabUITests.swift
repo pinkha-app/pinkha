@@ -39,6 +39,14 @@ final class SearchTabUITests: XCTestCase {
         app.buttons.element(matching: NSPredicate(format: "label == %@", "Close"))
     }
 
+    /// iOS closes in two steps: the first ✕ puts the keyboard away and keeps
+    /// what was found, the second leaves the search.
+    private func closeSearch(_ app: XCUIApplication) {
+        closeSearchButton(app).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        closeSearchButton(app).tap()
+    }
+
     func testSelectingSearchTabFocusesTheField() {
         let app = XCUIApplication()
         app.launchArguments += ["--ui-test-data"]
@@ -71,7 +79,7 @@ final class SearchTabUITests: XCTestCase {
         searchTab(app).tap()
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
 
-        closeSearchButton(app).tap()
+        closeSearch(app)
         XCTAssertTrue(books.waitForExistence(timeout: 5))
         XCTAssertTrue(books.isSelected)
 
@@ -80,7 +88,7 @@ final class SearchTabUITests: XCTestCase {
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
         app.searchFields.firstMatch.typeText("Seeded")
         XCTAssertTrue(app.staticTexts["Seeded Leaf 1"].waitForExistence(timeout: 5))
-        closeSearchButton(app).tap()
+        closeSearch(app)
         XCTAssertTrue(books.waitForExistence(timeout: 5))
         XCTAssertTrue(books.isSelected)
     }

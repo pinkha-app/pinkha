@@ -8,6 +8,28 @@
     ],
     "highlights": [
       {
+        "symbol": "scroll",
+        "title": {
+          "fr": "Le parchemin",
+          "en": "Parchment"
+        },
+        "text": {
+          "fr": "Une nouvelle apparence pour toute l’app, crème et bordeaux. Réglages → Apparence.",
+          "en": "A new look for the whole app, cream and burgundy. Settings → Appearance."
+        }
+      },
+      {
+        "symbol": "magnifyingglass",
+        "title": {
+          "fr": "Une recherche rapide",
+          "en": "A fast search"
+        },
+        "text": {
+          "fr": "Elle répond pendant que vous tapez, même dans une grande bibliothèque rangée en fichiers.",
+          "en": "It answers as you type, even in a large library kept in files."
+        }
+      },
+      {
         "symbol": "square.on.square",
         "title": {
           "fr": "Le Bureau",
@@ -85,6 +107,17 @@
         "text": {
           "fr": "Pinkha ne se fige plus pendant la lecture de vos fichiers iCloud.",
           "en": "Pinkha no longer freezes while it reads your iCloud files."
+        }
+      },
+      {
+        "symbol": "lock.open",
+        "title": {
+          "fr": "Le double tap déverrouille",
+          "en": "Double tap to unlock"
+        },
+        "text": {
+          "fr": "Un nouveau réglage ouvre d’un double tap une feuille que vous avez verrouillée vous-même. Réglages → Verrouillage.",
+          "en": "A new setting opens a leaf you locked yourself with a double tap. Settings → Locking."
         }
       }
     ]

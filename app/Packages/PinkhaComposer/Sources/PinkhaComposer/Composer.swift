@@ -89,14 +89,7 @@ public final class Composer {
     /// Currently-selected pinkha tab. Bound to the root `TabView`
     /// `selection:` so we can programmatically switch tabs from
     /// anywhere.
-    public var selectedTab: TabKind = .leaves {
-        didSet { if selectedTab == .search, oldValue != .search { tabBeforeSearch = oldValue } }
-    }
-    private var tabBeforeSearch: TabKind = .leaves
-
-    public func leaveSearch() {
-        if selectedTab == .search { selectedTab = tabBeforeSearch }
-    }
+    public var selectedTab: TabKind = .leaves
 
     /// The Mac's sidebar, ours rather than the system's (#636): folded by
     /// its button and by View ▸ Hide Sidebar.

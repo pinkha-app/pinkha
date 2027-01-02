@@ -298,6 +298,14 @@ struct LockingSettingsPage: View {
                 }
 
                 Section {
+                    Toggle("Double tap always unlocks", isOn: $settings.doubleTapOpensEveryLock)
+                        .accentSwitch()
+                        .onChange(of: settings.doubleTapOpensEveryLock) { _, _ in Haptic.toggle() }
+                } footer: {
+                    Text("A double tap in the text unlocks the leaf and writes there, even when you locked it yourself. Off: only a leaf that locked itself while you were reading opens this way.")
+                }
+
+                Section {
                     Toggle("Full text when locked", isOn: $settings.readsLockedLeavesInFullText)
                         .accentSwitch()
                         .onChange(of: settings.readsLockedLeavesInFullText) { _, _ in Haptic.toggle() }

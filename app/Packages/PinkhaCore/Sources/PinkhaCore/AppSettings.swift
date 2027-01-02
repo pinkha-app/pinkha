@@ -710,6 +710,7 @@ public final class AppSettings {
     private let readerFingerCountKey       = "pinkha.settings.readerLongPressFingerCount"
     private let readerHidesStatusBarKey    = "pinkha.settings.readerHidesStatusBar"
     private let locksLeafOnLeavingKey      = "pinkha.settings.locksLeafOnLeaving"
+    private let doubleTapOpensEveryLockKey = "pinkha.settings.doubleTapOpensEveryLock"
     private let readsLockedLeavesKey       = "pinkha.settings.readsLockedLeavesInFullText"
     private let defaultReaderSettingsKey   = "pinkha.settings.defaultReaderSettings"
     private let locksLeafWhileReadingKey   = "pinkha.settings.locksLeafWhileReading"
@@ -876,6 +877,12 @@ public final class AppSettings {
         didSet {
             UserDefaults.standard.set(locksLeafOnLeaving, forKey: locksLeafOnLeavingKey)
         }
+    }
+
+    /// A double tap in the text unlocks a leaf its reader locked by hand too,
+    /// not only one that reading had locked. Default off.
+    public var doubleTapOpensEveryLock: Bool {
+        didSet { UserDefaults.standard.set(doubleTapOpensEveryLock, forKey: doubleTapOpensEveryLockKey) }
     }
 
     /// Reader mode comes on by itself shortly after a leaf is locked, or is
@@ -1087,6 +1094,7 @@ public final class AppSettings {
         self.readerLongPressFingerCount = (2...3).contains(storedFingers) ? storedFingers : 2
         self.readerHidesStatusBar = UserDefaults.standard.bool(forKey: readerHidesStatusBarKey)
         self.locksLeafOnLeaving = UserDefaults.standard.bool(forKey: locksLeafOnLeavingKey)
+        self.doubleTapOpensEveryLock = UserDefaults.standard.bool(forKey: doubleTapOpensEveryLockKey)
         self.readsLockedLeavesInFullText = UserDefaults.standard.bool(forKey: readsLockedLeavesKey)
         self.defaultReaderSettings = UserDefaults.standard.data(forKey: defaultReaderSettingsKey)
             .flatMap { try? JSONDecoder().decode(LeafReaderSettings.self, from: $0) }
@@ -1137,6 +1145,7 @@ public final class AppSettings {
         if readerLongPressFingerCount != stored.readerLongPressFingerCount { readerLongPressFingerCount = stored.readerLongPressFingerCount }
         if readerHidesStatusBar != stored.readerHidesStatusBar { readerHidesStatusBar = stored.readerHidesStatusBar }
         if locksLeafOnLeaving != stored.locksLeafOnLeaving { locksLeafOnLeaving = stored.locksLeafOnLeaving }
+        if doubleTapOpensEveryLock != stored.doubleTapOpensEveryLock { doubleTapOpensEveryLock = stored.doubleTapOpensEveryLock }
         if readsLockedLeavesInFullText != stored.readsLockedLeavesInFullText { readsLockedLeavesInFullText = stored.readsLockedLeavesInFullText }
         if locksLeafWhileReading != stored.locksLeafWhileReading { locksLeafWhileReading = stored.locksLeafWhileReading }
         if readingLockDelay != stored.readingLockDelay { readingLockDelay = stored.readingLockDelay }
@@ -1166,6 +1175,7 @@ public final class AppSettings {
         readerLongPressFingerCount = 2
         readerHidesStatusBar      = false
         locksLeafOnLeaving        = false
+        doubleTapOpensEveryLock   = false
         readsLockedLeavesInFullText = false
         locksLeafWhileReading     = false
         readingLockDelay          = Self.defaultReadingLockDelay
