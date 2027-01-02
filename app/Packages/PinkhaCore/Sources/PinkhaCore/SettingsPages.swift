@@ -3,6 +3,9 @@ import SwiftUI
 /// The subjects of Settings.
 enum SettingsPage: String, Hashable {
     case appearance, reading, locking, writing, recents, libraryInFiles, whatsNew
+    #if DEBUG
+    case superUser
+    #endif
 
     var title: LocalizedStringKey {
         switch self {
@@ -13,6 +16,9 @@ enum SettingsPage: String, Hashable {
         case .recents: "Desk"
         case .libraryInFiles: "Library in files"
         case .whatsNew: "What’s new"
+        #if DEBUG
+        case .superUser: "Super user"
+        #endif
         }
     }
 
@@ -25,6 +31,9 @@ enum SettingsPage: String, Hashable {
         case .recents: "square.on.square"
         case .libraryInFiles: "folder"
         case .whatsNew: "sparkles"
+        #if DEBUG
+        case .superUser: "wrench.and.screwdriver"
+        #endif
         }
     }
 
@@ -39,6 +48,9 @@ enum SettingsPage: String, Hashable {
         case .libraryInFiles: VaultSettingsView()
         case .whatsNew:
             if let update = AppUpdate.newest { WhatsNewPage(update: update) }
+        #if DEBUG
+        case .superUser: SuperUserSettingsPage()
+        #endif
         }
     }
 }

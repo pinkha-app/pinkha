@@ -42,6 +42,18 @@ public final class PinkhaStore {
     /// the screenshots open its showcase leaf.
     public var demoLibrary: DemoLibraryFfi?
 
+    /// Opened in place of the reader's library; the root view reconnects when
+    /// it changes.
+    public var inventedLibrary = InventedLibrary.chosen {
+        didSet {
+            InventedLibrary.chosen = inventedLibrary
+            startsInventionAfresh = true
+        }
+    }
+    /// Chosen again, an invented library starts from its first state; found at
+    /// launch, it is as it was left.
+    @ObservationIgnored private var startsInventionAfresh = false
+
     @ObservationIgnored public private(set) var api: PinkhaApi?
 
     /// Where the vault mode stands; `.classic` for the classic library
@@ -148,6 +160,7 @@ public final class PinkhaStore {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--ui-test-data") || args.contains("--ui-test-clean")
             || args.contains("--store-screenshots") || args.contains("--ui-test-books")
+            || InventedLibrary.chosen != nil
     }
 
     /// Resolves and reads the vault off the main thread (bookmarks,
@@ -203,13 +216,16 @@ public final class PinkhaStore {
             // `--ui-test-books-reset` starts it, and the tab's sort, afresh.
             let booksTest = args.contains("--ui-test-books")
             let isUITest = args.contains("--ui-test-data") || args.contains("--ui-test-clean")
-                || args.contains("--store-screenshots") || booksTest
+                || args.contains("--store-screenshots") || booksTest || inventedLibrary != nil
             // Application Support, not Documents — the database holds every
             // note in plaintext and Documents is exposed in the Files app by
             // `UIFileSharingEnabled`. `databasePath()` also relocates a
             // pre-existing database on the first launch after the move.
             let path: String
-            if booksTest {
+            if let inventedLibrary {
+                path = try DatabaseLocation.inventedDatabasePath(inventedLibrary, reset: startsInventionAfresh)
+                startsInventionAfresh = false
+            } else if booksTest {
                 let reset = args.contains("--ui-test-books-reset")
                 if reset {
                     UserDefaults.standard.removeObject(forKey: "books.sortKey")
@@ -233,6 +249,10 @@ public final class PinkhaStore {
             if let disk, let api {
                 launchVerdict = LaunchCensus.record(
                     api: api, disk: disk, containerID: LaunchCensus.containerID(in: dir))
+            }
+            if inventedLibrary != nil {
+                if inventedLibrary == .demo, try api?.listLeaves().isEmpty == true { try plantDemo() }
+                return
             }
             if args.contains("--ui-test-data") {
                 _ = try api?.createLeaf(title: "Seeded Leaf 2")
@@ -291,6 +311,13 @@ public final class PinkhaStore {
             // --ui-test-clean: empty ephemeral DB, ideal for testing the empty state.
         }
         if api != nil { load() }
+    }
+
+    /// The invented leaves, and the Desk's cards among them.
+    private func plantDemo() throws {
+        guard let api else { return }
+        demoLibrary = try api.seedDemoLibrary()
+        try RecentsSeed.plantGroups(in: api)
     }
 
     /// « Seeded Book » with three bound leaves, « Page One » to « Page

@@ -14652,6 +14652,116 @@
           }
         }
       }
+    },
+    "Super user": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Super user"
+          }
+        }
+      }
+    },
+    "Open library": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothèque ouverte"
+          }
+        }
+      }
+    },
+    "My library": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ma bibliothèque"
+          }
+        }
+      }
+    },
+    "Demo library": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démonstration"
+          }
+        }
+      }
+    },
+    "Empty library": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothèque vide"
+          }
+        }
+      }
+    },
+    "This version": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette version"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        }
+      }
+    },
+    "Build": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build"
+          }
+        }
+      }
+    },
+    "Share the Notion import log": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager le journal de l’import Notion"
+          }
+        }
+      }
+    },
+    "It holds the text of the imported pages.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il contient le texte des pages importées."
+          }
+        }
+      }
+    },
+    "Your library is closed meanwhile, and nothing in it changes. The other two stay open, even after Pinkha is closed, until you come back to yours. Choosing one again starts it afresh: what you wrote there is lost.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendant ce temps, votre bibliothèque est fermée et rien n’y change. Les deux autres restent ouvertes, même après avoir fermé Pinkha, jusqu’à ce que vous reveniez à la vôtre. En choisir une à nouveau la remet à neuf : ce que vous y avez écrit est perdu."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

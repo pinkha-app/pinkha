@@ -214,7 +214,7 @@ struct ContentView: View {
             .modifier(ContentAlerts(composer: composer, store: store))
             .modifier(WhatsNewAtLaunch(composer: composer, store: store, settings: settings))
             .onAppear {
-                tabManager.switchLibrary(scope: Self.tabScope(for: settings.libraryBackend))
+                tabManager.switchLibrary(scope: tabScope(for: settings.libraryBackend))
                 store.connect(backend: settings.libraryBackend)
             }
             // A leaf was renamed, from its page or from its row in a book:
@@ -228,6 +228,9 @@ struct ContentView: View {
             // open the other (PHASE-2-VAULT-APP § 6.1).
             .onChange(of: settings.libraryBackend) { _, backend in
                 reconnect(to: backend)
+            }
+            .onChange(of: store.inventedLibrary) { _, _ in
+                reconnect(to: settings.libraryBackend)
             }
             .task { composer.bindQuickActions() }
             // Deterministic opening for UI tests and checks by hand, like
@@ -361,12 +364,12 @@ struct ContentView: View {
     /// models of one library never reach the other.
     private func reconnect(to backend: LibraryBackend) {
         store.disconnect()
-        tabManager.switchLibrary(scope: Self.tabScope(for: backend))
+        tabManager.switchLibrary(scope: tabScope(for: backend))
         store.connect(backend: backend)
     }
 
-    private static func tabScope(for backend: LibraryBackend) -> String? {
-        backend.vaultKey.map { "vault.\($0)" }
+    private func tabScope(for backend: LibraryBackend) -> String? {
+        store.inventedLibrary.map { "invented.\($0.rawValue)" } ?? backend.vaultKey.map { "vault.\($0)" }
     }
 
     // ── Root tabs ────────────────────────────────────────────────────────
