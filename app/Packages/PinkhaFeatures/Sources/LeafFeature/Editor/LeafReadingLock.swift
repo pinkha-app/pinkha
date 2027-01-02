@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import PinkhaCore
+import PinkhaRichText
 
 // ── « Lock a leaf while reading it » ─────────────────────────────────────────
 
@@ -107,11 +108,14 @@ struct LockWhileReadingModifier: ViewModifier {
         Task { @MainActor in
             // SwiftUI makes the text editable in the update that follows.
             for _ in 0..<30 where !text.isEditable { try? await Task.sleep(for: .milliseconds(16)) }
-            guard text.becomeFirstResponder() else {
+            if let editor = text.delegate as? RichTextEditorCoordinator {
+                if !editor.takeKeyboard(at: offset) { vm.staysOpen = false }
+            } else if text.becomeFirstResponder() {
+                // A SwiftUI text field: no block of ours to hand over.
+                text.selectedRange = NSRange(location: min(offset, text.text.utf16.count), length: 0)
+            } else {
                 vm.staysOpen = false
-                return
             }
-            text.selectedRange = NSRange(location: min(offset, text.text.utf16.count), length: 0)
         }
     }
 }

@@ -78,6 +78,17 @@ final class TypingHarness {
         textView.removeFromSuperview()
     }
 
+    /// The double tap on a locked leaf: where the caret lands, and whether the
+    /// update pass is told to leave the keyboard there.
+    func takeKeyboard(at offset: Int) -> (taken: Bool, caret: Int, awaitsBinding: Bool) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        window.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { textView.removeFromSuperview(); window.isHidden = true }
+        let taken = editor.takeKeyboard(at: offset)
+        return (taken, textView.selectedRange.location, editor.awaitsFocusBinding)
+    }
+
     func press(_ key: UIKeyboardHIDUsage) -> Bool { editor.slashMenuHandles(key) }
     func moveCaret(to location: Int) { textView.selectedRange = NSRange(location: location, length: 0) }
 
@@ -92,6 +103,24 @@ final class TypingHarness {
 
 private func plain(_ text: String) -> [InlineTextFfi] {
     text.isEmpty ? [] : [InlineTextFfi(content: text, styles: [])]
+}
+
+@MainActor
+@Suite("Typing in a block — keyboard handover")
+struct KeyboardHandoverTests {
+
+    @Test func theCaretGoesWhereItIsAskedAndTheKeyboardStays() throws {
+        let harness = try TypingHarness(text: "hello world")
+        let handover = harness.takeKeyboard(at: 7)
+        #expect(handover.taken)
+        #expect(handover.caret == 7)
+        #expect(handover.awaitsBinding)
+    }
+
+    @Test func aCaretPastTheTextStopsAtItsEnd() throws {
+        let harness = try TypingHarness(text: "hi")
+        #expect(harness.takeKeyboard(at: 9).caret == 2)
+    }
 }
 
 @MainActor
