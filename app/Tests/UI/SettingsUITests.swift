@@ -62,11 +62,11 @@ final class SettingsUITests: XCTestCase {
         let app = openSettings()
         app.buttons["settings-appearance"].tap()
         XCTAssertTrue(app.navigationBars["Apparence"].waitForExistence(timeout: 5))
-        app.segmentedControls.buttons.element(boundBy: 2).tap()
+        app.buttons["Sombre"].tap()
         sleep(1)
         XCTAssertTrue(app.navigationBars["Apparence"].exists)
         keep("appearance")
-        app.segmentedControls.buttons.element(boundBy: 0).tap()
+        app.buttons["Système"].tap()
     }
 
     func testTheCardsCanCloseAfterADelayOfOnesOwn() {

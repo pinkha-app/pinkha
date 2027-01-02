@@ -97,14 +97,23 @@ public enum DatabaseLocation {
     /// first one's library. `reset` removes it, sidecars included.
     public static func uiTestBooksDatabasePath(reset: Bool) throws -> String {
         let url = try directory().appendingPathComponent("pinkha_uitest_books.db")
-        if reset {
-            for file in [url.path, recentsPath(besideDatabase: url.path)] {
-                for suffix in ["", "-wal", "-shm"] {
-                    try? FileManager.default.removeItem(atPath: file + suffix)
-                }
+        if reset { removeDatabase(at: url) }
+        return url.path
+    }
+
+    /// A file of its own for each invented library, never the reader's.
+    static func inventedDatabasePath(_ library: InventedLibrary, reset: Bool) throws -> String {
+        let url = try directory().appendingPathComponent("pinkha_invented_\(library.rawValue).db")
+        if reset { removeDatabase(at: url) }
+        return url.path
+    }
+
+    private static func removeDatabase(at url: URL) {
+        for file in [url.path, recentsPath(besideDatabase: url.path)] {
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: file + suffix)
             }
         }
-        return url.path
     }
 
     /// Moves a legacy `Documents/pinkha.db` (and its WAL sidecars) to

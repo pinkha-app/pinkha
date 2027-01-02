@@ -119,6 +119,9 @@ public struct SettingsView: View {
                 .accessibilityIdentifier("settings-clay-pot")
             }
             #endif
+            #if DEBUG
+            Section("Super user") { link(.superUser) }
+            #endif
         }
         .tint(.primary)
     }
@@ -126,14 +129,16 @@ public struct SettingsView: View {
     @ViewBuilder
     private var library: some View {
         Section("Library") {
-            row("Backup", systemImage: "externaldrive.badge.timemachine") { tool = .backup }
+            // Both would bring the invented leaves among the real ones.
+            let isReal = store.inventedLibrary == nil
+            if isReal { row("Backup", systemImage: "externaldrive.badge.timemachine") { tool = .backup } }
             row("Find duplicates", systemImage: "square.on.square") { tool = .duplicates }
             // The imports write to the classic library; Rust refuses them on
             // a vault (PHASE-2-VAULT-APP § 6.2).
             if !store.isVaultMode { imports }
             row("Notion colors", systemImage: "paintpalette") { tool = .notionColors }
                 .accessibilityIdentifier("settings-notion-colors")
-            link(.libraryInFiles)
+            if isReal { link(.libraryInFiles) }
             row("Compost", systemImage: "trash") { tool = .trash }
                 .accessibilityIdentifier("settings-compost")
         }

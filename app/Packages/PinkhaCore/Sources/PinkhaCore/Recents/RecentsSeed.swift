@@ -29,7 +29,7 @@ enum RecentsSeed {
         _ = try api.changeRecents(change: .selectGroup(groupId: main))
     }
 
-    private static func plantGroups(in api: PinkhaApi) throws {
+    static func plantGroups(in api: PinkhaApi) throws {
         // The fullest pages first: a card shows its leaf.
         let lengths = try api.listLeaves().map { ($0, try api.getLeafJson(id: $0.id).count) }
         let leaves = lengths.sorted { $0.1 > $1.1 }.map(\.0)
