@@ -653,6 +653,9 @@ public struct LeafView: View {
         // keyboard's bar. Raising that edge raises the caret; it ignores
         // `contentMargins`, and a scroll of our own would fight UIKit's.
         .safeAreaPadding(.bottom, keyboardVisible ? Self.roomUnderCaret : 0)
+        .overlay(alignment: .bottom) {
+            if keyboardVisible { TouchesToTheList().frame(height: Self.roomUnderCaret) }
+        }
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
         .onScrollGeometryChange(for: ScrolledTo.self) { geo in
             ScrolledTo(
