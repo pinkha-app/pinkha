@@ -58,7 +58,7 @@ struct DiagramView: View {
                     .frame(width: drawing.size.width * scale, height: drawing.size.height * scale)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .accessibilityLabel(Text("Diagram: \(drawing.words)"))
             .accessibilityHint(Text("Opens full screen"))
             .accessibilityAddTraits(.isImage)

@@ -41,7 +41,7 @@ public struct AddBlockButton: View {
             .pinkhaQuiet(.tertiary)
             .padding(.vertical, 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress)
     }
 }
 

@@ -96,7 +96,7 @@ struct ColumnInfoView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaRowPress)
                 }
                 Button("New option", systemImage: "plus") { draft = OptionDraft(option: nil) }
                     .tint(.primary)

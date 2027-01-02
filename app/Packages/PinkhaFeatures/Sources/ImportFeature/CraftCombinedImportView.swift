@@ -109,7 +109,7 @@ public struct CraftCombinedImportView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
             } header: {
                 Text("Craft Book (.realm)")
             } footer: {
@@ -141,7 +141,7 @@ public struct CraftCombinedImportView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
             } header: {
                 Text("TextBundle Export Shelf")
             } footer: {

@@ -97,7 +97,7 @@ public struct CraftTextBundleImportView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
             } header: {
                 Text("TextBundle Export Shelf")
             } footer: {

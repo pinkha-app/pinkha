@@ -1,3 +1,4 @@
+import PinkhaCore
 import SwiftUI
 
 struct DSCatalogButtonsSection: View {
@@ -26,7 +27,7 @@ struct DSCatalogButtonsSection: View {
                         .buttonStyle(.pinkha)
                         .disabled(true)
                 }
-                sample(".buttonStyle(.pinkhaSoftPress)", description: "Micro-feedback wrapper for any label") {
+                sample(".buttonStyle(.pinkhaPress)", description: "Micro-feedback wrapper for any label") {
                     Button {
                         pressCount += 1
                     } label: {
@@ -35,7 +36,7 @@ struct DSCatalogButtonsSection: View {
                             .padding(14)
                             .background(.regularMaterial, in: Circle())
                     }
-                    .buttonStyle(.pinkhaSoftPress)
+                    .buttonStyle(.pinkhaPress)
                 }
                 Text("Presses: \(pressCount)")
                     .font(.pinkhaFootnote)

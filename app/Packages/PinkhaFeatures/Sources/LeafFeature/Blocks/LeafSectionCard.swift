@@ -18,7 +18,7 @@ struct LeafSectionCard: View {
 
     var body: some View {
         Button { cb.onOpenLeafLink?(url) } label: { card }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenLabel)
             .accessibilityAddTraits(.isButton)

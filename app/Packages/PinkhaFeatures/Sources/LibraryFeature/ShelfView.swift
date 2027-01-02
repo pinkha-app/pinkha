@@ -209,6 +209,7 @@ public struct ShelfView: View {
                         ShelfRow(store: store, shelf: sub) { target in
                             pendingShelfDeletion = target
                         }
+                        .pinkhaListRowPress()
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
@@ -382,6 +383,7 @@ public struct ShelfView: View {
             LibraryRow(item: .leaf(doc),
                        displayDateIso: LibraryOrdering.displayDate(of: .leaf(doc), sortedBy: leafSortKey),
                        store: store)
+                .pinkhaListRowPress()
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {

@@ -67,6 +67,7 @@ public struct BooksHomeView: View {
                                         BookRow(db: db, dateIso: sortKey.displayDate(of: db))
                                             .listRowDrag(ListRowDrag(
                                                 icon: db.icon, symbolWithoutIcon: "tablecells", title: db.titlePlain))
+                                            .pinkhaListRowPress()
                                     }
                                     .matchedTransitionSource(id: db.id, in: dbZoom)
                                     .swipeActions(edge: .trailing) {

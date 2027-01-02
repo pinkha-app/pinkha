@@ -21,6 +21,8 @@ struct RecentCardView: View {
     var titleLanding: CGSize?
     var isActive = false
     var showsActive = true
+    /// The frame is still on its way to this card, drawn by the page.
+    var isOutlineArriving = false
     /// The card as the drag and the menu lift it: the page alone.
     var isLiftImage = false
     var isHeld = false
@@ -54,9 +56,9 @@ struct RecentCardView: View {
 
     init(
         card: RecentCardFfi, isSelected: Bool?, open: @escaping () -> Void = {}, close: @escaping () -> Void = {},
-        actions: [CardAction] = [], lift: @escaping (Bool) -> Void = { _ in }, titleLanding: CGSize? = nil, isActive: Bool = false,
-        showsActive: Bool = true, isLiftImage: Bool = false, isHeld: Bool = false, isTitleHidden: Bool = false,
-        reopenings: Int = 0
+        actions: [CardAction] = [], lift: @escaping (Bool) -> Void = { _ in }, titleLanding: CGSize? = nil,
+        isActive: Bool = false, showsActive: Bool = true, isOutlineArriving: Bool = false,
+        isLiftImage: Bool = false, isHeld: Bool = false, isTitleHidden: Bool = false, reopenings: Int = 0
     ) {
         self.card = card
         self.isSelected = isSelected
@@ -67,6 +69,7 @@ struct RecentCardView: View {
         self.titleLanding = titleLanding
         self.isActive = isActive
         self.showsActive = showsActive
+        self.isOutlineArriving = isOutlineArriving
         self.isLiftImage = isLiftImage
         self.isHeld = isHeld
         self.isTitleHidden = isTitleHidden
@@ -149,11 +152,16 @@ struct RecentCardView: View {
                         .strokeBorder(isSelected == true ? accent : .primary.opacity(0.08),
                                       lineWidth: isSelected == true ? 3 : 0.5)
                 }
+                .overlay {
+                    ReadingOutline()
+                        .opacity(isMarkedActive && !isOutlineArriving ? 1 : 0)
+                        .animation(nil, value: isOutlineArriving)
+                }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: PinkhaRadius.page))
                 .pinkhaHoverCard(cornerRadius: PinkhaRadius.page)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress(in: .rect(cornerRadius: PinkhaRadius.page, style: .continuous)))
     }
 
     @ViewBuilder
@@ -269,6 +277,20 @@ struct PicturedPage: View {
     }
 }
 
+/// The frame of the card being read. It belongs to the card, which gives way,
+/// slides and rises with it; the page draws one only while it goes from a card
+/// to the next.
+struct ReadingOutline: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: PinkhaRadius.page, style: .continuous)
+            .strokeBorder(settings.accentColor, lineWidth: 3)
+            .shadow(color: settings.accentColor.opacity(0.55), radius: 8)
+            .allowsHitTesting(false)
+    }
+}
+
 /// The page of a card without its title: what is lifted, and what the menu
 /// raises.
 struct FaceOnly: Shape {
@@ -327,7 +349,7 @@ struct PinnedCard: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress(in: .capsule))
         .accessibilityLabel(Text(verbatim: card.displayTitle))
         .accessibilityValue(isActive && isSelected == nil ? Text("Pinned leaf, reading") : Text("Pinned leaf"))
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
@@ -352,7 +374,7 @@ struct NewCard: View {
                 }
                 .contentShape(.rect(cornerRadius: PinkhaRadius.page))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress(in: .rect(cornerRadius: PinkhaRadius.page, style: .continuous)))
         .accessibilityLabel(Text("Open another leaf"))
         .accessibilityIdentifier("new-card")
     }

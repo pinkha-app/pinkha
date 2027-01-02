@@ -61,7 +61,7 @@ public struct SearchView: View {
                                 NavigationLink(
                                     destination: OpenedLeaf(leafId: doc.id, api: api,
                                                             onDisappear: store.load)
-                                ) { LibraryRow(item: .leaf(doc), store: store) }
+                                ) { LibraryRow(item: .leaf(doc), store: store).pinkhaListRowPress() }
                                 .leafContextMenu(doc: doc, store: store,
                                                  onRename: { startRename(doc) },
                                                  onAttachToBook: { bindingLeafId = doc.id })
@@ -81,7 +81,7 @@ public struct SearchView: View {
                                             scrollToBlockId: hit.blockId
                                         )
                                     ) {
-                                        SnippetRow(hit: hit, query: query)
+                                        SnippetRow(hit: hit, query: query).pinkhaListRowPress()
                                     }
                                     // A snippet stands for its leaf: the same
                                     // menu, acting on the whole leaf.
@@ -100,7 +100,7 @@ public struct SearchView: View {
                                 NavigationLink(
                                     destination: BookView(bookId: db.id, api: api,
                                                               onDisappear: store.load)
-                                ) { LibraryRow(item: .book(db)) }
+                                ) { LibraryRow(item: .book(db)).pinkhaListRowPress() }
                             }
                         } header: { SectionHeader(title: "Books") }
                     }
@@ -109,7 +109,7 @@ public struct SearchView: View {
                             ForEach(results.shelves, id: \.id) { shelf in
                                 NavigationLink(
                                     destination: ShelfView(store: store, shelf: shelf)
-                                ) { ShelfRow(store: store, shelf: shelf) }
+                                ) { ShelfRow(store: store, shelf: shelf).pinkhaListRowPress() }
                             }
                         } header: { SectionHeader(title: "Shelves") }
                     }
@@ -208,7 +208,7 @@ public struct SearchView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaRowPress)
                     .accessibilityLabel(Text(verbatim: "#\(tag.name)"))
                     .accessibilityValue(Text("\(Int(tag.leaves)) leaves"))
                 }

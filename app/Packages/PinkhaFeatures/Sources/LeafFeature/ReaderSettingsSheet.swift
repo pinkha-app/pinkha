@@ -303,7 +303,7 @@ public struct ReaderSettingsSheet: View {
                 .foregroundStyle(disabled ? .secondary : .primary)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(.pinkhaPress)
         .disabled(disabled)
         .accessibilityLabel(accessibility)
     }
@@ -472,7 +472,7 @@ public struct ReaderSettingsSheet: View {
             .frame(height: BooksSheetMetrics.personnaliserHeight)
             .background(Capsule().fill(Color(.tertiarySystemFill)))
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(.pinkhaRowPress)
         .foregroundStyle(.primary)
         .accessibilityLabel("Customize Theme")
     }
@@ -495,7 +495,7 @@ extension ReaderSettingsSheet {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .foregroundStyle(.primary)
     }
 }
@@ -653,7 +653,7 @@ private struct ThemeTile: View {
             tileBody
                 .padding(4)
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(.pinkhaPress)
         .accessibilityLabel(Text(option.label))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -777,29 +777,5 @@ extension ReaderThemeOption {
             isPreviewBold: theme.boldText,
             isPreviewItalic: false
         )
-    }
-}
-
-// MARK: - Button style
-
-/// Reusable press style that mirrors the feedback Apple uses on
-/// circle close buttons / pill controls : light scale-down + dim on
-/// press, spring back on release. SwiftUI's `.plain` style strips ALL
-/// chrome, including the press animation — which is why our buttons
-/// felt "dead" compared to Apple Books.
-///
-/// Tuned values : 0.92 scale + 0.6 opacity on press, snappy 0.2 s
-/// spring on release. Slightly less aggressive than UIKit's default
-/// (0.85 scale) because our glyphs are dense and bigger scale shifts
-/// look like a glitch.
-struct SoftPressButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
-            .opacity(configuration.isPressed ? 0.6 : 1.0)
-            .animation(
-                .spring(response: 0.2, dampingFraction: 0.7),
-                value: configuration.isPressed
-            )
     }
 }

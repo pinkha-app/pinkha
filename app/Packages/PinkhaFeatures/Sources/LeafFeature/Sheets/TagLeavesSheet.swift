@@ -35,7 +35,7 @@ struct TagLeavesSheet: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
             }
             .tint(.primary)
             .navigationTitle(Text(verbatim: "#\(tag)"))

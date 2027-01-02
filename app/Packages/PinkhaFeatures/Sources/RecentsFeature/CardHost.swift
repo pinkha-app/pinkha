@@ -13,6 +13,8 @@ struct CardHost<Content: View>: UIViewRepresentable {
     /// The page alone, for the drag and the menu to raise.
     let image: @MainActor () -> UIImage?
     let menu: @MainActor () -> UIMenu?
+    /// The menu raised the page, or put it back.
+    let menuRaised: @MainActor (Bool) -> Void
     /// Where the finger took it, in the window.
     let lifted: @MainActor (CGPoint) -> Void
     let began: @MainActor () -> Void
@@ -95,6 +97,19 @@ struct CardHost<Content: View>: UIViewRepresentable {
             _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
             dismissalPreviewForItemWithIdentifier identifier: any NSCopying
         ) -> UITargetedPreview? { menuPreview(of: interaction.view) }
+
+        func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) { host.menuRaised(true) }
+
+        func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            guard let animator else { return host.menuRaised(false) }
+            animator.addCompletion { [weak self] in self?.host.menuRaised(false) }
+        }
 
         private func menuPreview(of view: UIView?) -> UITargetedPreview? {
             guard let view, let lifted = lifted(from: view) else { return nil }

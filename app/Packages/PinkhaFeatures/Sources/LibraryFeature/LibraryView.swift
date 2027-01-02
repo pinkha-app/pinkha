@@ -863,7 +863,7 @@ public struct LibraryView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .pinkhaHoverControl()
             .accessibilityLabel(Text("Pinned"))
             .accessibilityValue(pinnedCollapsed ? Text("Collapsed") : Text("Expanded"))
@@ -1039,6 +1039,7 @@ public struct LibraryView: View {
                 NavigationLink(destination: BookView(bookId: db.id, api: api,
                                                         onDisappear: store.load)) {
                     LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+                        .pinkhaListRowPress()
                 }
             }
         }

@@ -18,7 +18,9 @@ extension RecentsView {
     /// The page of the card, drawn once for the drag or the menu to raise.
     func liftImage(of card: RecentCardFfi) -> UIImage? {
         let renderer = ImageRenderer(
-            content: RecentCardView(card: card, isSelected: nil, isLiftImage: true)
+            content: RecentCardView(
+                card: card, isSelected: nil, isActive: recents.current.activeCardId == card.id,
+                showsActive: selection == nil, isLiftImage: true)
                 .frame(width: reach.frames[card.id]?.width ?? Self.minimumCardWidth)
                 .environment(\.self, environment))
         renderer.scale = displayScale

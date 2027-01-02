@@ -109,7 +109,7 @@ struct VerseRowView: View {
             .font(.pinkha(.footnote))
             .foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress)
         .disabled(webURL == nil)
         .accessibilityLabel(Text("Open \(passage?.label ?? reference) in La Bible ONT"))
     }

@@ -1,4 +1,5 @@
 import Observation
+import PinkhaCore
 import SwiftUI
 
 /// A word after an action, that goes away by itself. `undo` puts back what
@@ -160,7 +161,7 @@ private struct BriefMessageCapsule: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
                 .padding(.bottom, isLarge ? 12 : 0)
                 .accessibilityIdentifier("brief-message-undo")
             }

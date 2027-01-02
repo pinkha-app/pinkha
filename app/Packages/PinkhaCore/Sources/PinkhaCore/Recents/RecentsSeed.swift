@@ -7,15 +7,26 @@ import PinkhaFFI
 /// `--ui-test-recents`: the demo leaves in the main group and in two named
 /// ones, the first card of each being read. `--ui-test-recents 300`: that
 /// many short leaves in the main group, to scroll through.
+/// `--ui-test-recents short-names`: empty groups with names of two and three
+/// letters.
 enum RecentsSeed {
     static func plantIfAsked(in api: PinkhaApi) throws {
         let args = ProcessInfo.processInfo.arguments
         guard let flag = args.firstIndex(of: "--ui-test-recents") else { return }
-        if args.indices.contains(flag + 1), let count = Int(args[flag + 1]) {
+        let next = args.indices.contains(flag + 1) ? args[flag + 1] : ""
+        if next == "short-names" {
+            try plantShortNames(in: api)
+        } else if args.indices.contains(flag + 1), let count = Int(args[flag + 1]) {
             try plant(count, in: api)
         } else {
             try plantGroups(in: api)
         }
+    }
+
+    private static func plantShortNames(in api: PinkhaApi) throws {
+        let main = try api.recents().currentGroupId
+        for name in ["lol", "ok"] { _ = try api.changeRecents(change: .addGroup(name: name)) }
+        _ = try api.changeRecents(change: .selectGroup(groupId: main))
     }
 
     private static func plantGroups(in api: PinkhaApi) throws {

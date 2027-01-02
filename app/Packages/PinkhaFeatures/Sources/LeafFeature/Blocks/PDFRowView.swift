@@ -44,7 +44,7 @@ struct PDFRowView: View {
             .background(Color.pinkhaSurfaceElevated, in: .rect(cornerRadius: 12, style: .continuous))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "PDF, \(pdf.title)"))

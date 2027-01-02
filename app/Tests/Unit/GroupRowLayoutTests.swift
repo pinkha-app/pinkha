@@ -25,4 +25,19 @@ struct GroupRowLayoutTests {
         #expect(row.nameWidths[0] == row.longestName)
         #expect(row.longestName < 200)
     }
+
+    /// Short or long, a name's pill answers a touch by the same proportion.
+    @Test(arguments: [54.0, 190])
+    func thePillSwellsInProportionToItsName(_ rest: CGFloat) {
+        for lift in [GroupSwitcherMetrics.contactLift, GroupSwitcherMetrics.shrunkLift, 1] {
+            #expect(GroupSwitcherMetrics.lensWidth(around: rest, lift: lift, isSliding: false) == rest * lift)
+        }
+    }
+
+    @Test func thePillIsAMagnifyingGlassOnlyWhileTheNamesSlide() {
+        let lift = GroupSwitcherMetrics.lift
+        let width = GroupSwitcherMetrics.lensWidth(around: 54, lift: lift, isSliding: true)
+        #expect(abs(width - GroupSwitcherMetrics.minimumLensWidth) < 0.001)
+        #expect(GroupSwitcherMetrics.lensWidth(around: 190, lift: lift, isSliding: true) == 190 * lift)
+    }
 }

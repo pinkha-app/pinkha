@@ -129,7 +129,7 @@ struct GroupsSheet: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .moveDisabled(group.isMain)
         .contextMenu { if !isEditing { menu(of: group, withCards: true) } }

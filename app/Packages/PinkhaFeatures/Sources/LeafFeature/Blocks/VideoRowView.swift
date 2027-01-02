@@ -68,7 +68,7 @@ struct VideoRowView: View {
             .clipShape(.rect(cornerRadius: 10, style: .continuous))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .disabled(poster == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Video, \(videoTitle(file: file))"))

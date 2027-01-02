@@ -69,7 +69,7 @@ struct ReaderThemeSwatches: View {
                 .padding(3)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(.pinkhaPress)
         // One element named after the theme, not « Aa, Calme ».
         .accessibilityLabel(Text(option.label))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

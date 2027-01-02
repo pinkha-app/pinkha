@@ -255,7 +255,7 @@ public struct BookToolbarView: View {
                 .frame(width: 38, height: 38)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress)
         .pinkhaHoverControl(outset: 0)
         .accessibilityLabel(accessibility)
     }
@@ -274,7 +274,7 @@ public struct BookToolbarView: View {
                     .frame(width: 42, height: 36)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
 
             Rectangle()
                 .fill(.white.opacity(0.25))
@@ -320,7 +320,7 @@ public struct BookToolbarView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
             }
         }
         .padding(.horizontal, 12)

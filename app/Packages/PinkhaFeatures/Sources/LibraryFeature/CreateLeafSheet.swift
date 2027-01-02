@@ -270,7 +270,7 @@ public struct CreateLeafSheet: View {
                                 .lineLimit(1)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaPress)
                     ForEach(Array(recentCovers.enumerated()), id: \.element) { index, name in
                         coverSwatch(
                             label: index == 0 ? "Recents" : " ",
@@ -371,7 +371,7 @@ public struct CreateLeafSheet: View {
                     .lineLimit(1)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress)
         .accessibilityLabel(Text(spoken ?? label))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -399,12 +399,12 @@ public struct CreateLeafSheet: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.tertiary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaPress)
                 }
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     /// Lets the user pre-pick a publish date at creation time. `nil`

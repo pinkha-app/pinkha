@@ -3,14 +3,14 @@ import SwiftUI
 /// A light under the finger. It stays under Reduce Motion: it lights up, and
 /// moves nothing.
 public struct TouchGlow: View {
-    private let x: CGFloat
     private let isLit: Bool
-    private let radius: CGFloat = 92
+    private let radius: CGFloat
+    private let intensity: Double
 
-    /// `x`: from the middle of what is touched.
-    public init(x: CGFloat, isLit: Bool) {
-        self.x = x
+    public init(isLit: Bool, radius: CGFloat, intensity: Double = 1) {
         self.isLit = isLit
+        self.radius = radius
+        self.intensity = intensity
     }
 
     public var body: some View {
@@ -20,12 +20,11 @@ public struct TouchGlow: View {
         )
         .frame(width: radius * 2, height: radius * 2)
         .scaleEffect(isLit ? 1 : 0.6)
-        .opacity(isLit ? 1 : 0)
+        .opacity(isLit ? intensity : 0)
         .animation(.easeOut(duration: isLit ? 0.08 : 0.5), value: isLit)
         // Born under the finger: without this block, lighting up animated its
         // place too, and it came from where the touch before was.
         .geometryGroup()
-        .offset(x: x)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

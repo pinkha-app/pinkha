@@ -50,12 +50,12 @@ struct RouteLink<Label: View>: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
             .pinkhaHoverRow(isOpen: isCurrent, cardRadius: cardRadius)
             .listRowSeparator(isCard ? .hidden : .automatic)
         } else {
-            NavigationLink(value: route) { label }
+            NavigationLink(value: route) { label.pinkhaListRowPress() }
                 .pinkhaHoverRow(cardRadius: cardRadius)
                 .listRowSeparator(isCard ? .hidden : .automatic)
         }

@@ -106,7 +106,7 @@ struct CalloutBoxRowView: View {
                         .frame(minWidth: 44, minHeight: 36)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
                 .accessibilityLabel(cb.isFolded ? Text("Show what it holds") : Text("Hide what it holds"))
             }
         }
