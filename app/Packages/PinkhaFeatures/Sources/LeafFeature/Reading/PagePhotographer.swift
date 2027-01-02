@@ -174,7 +174,7 @@ public final class PagePhotographer {
             followsAmbient: page.followsAmbient)
     }
 
-    private static func list(in view: UIView) -> UICollectionView? {
+    static func list(in view: UIView) -> UICollectionView? {
         if let list = view as? UICollectionView { return list }
         return view.subviews.lazy.compactMap(list).first
     }
@@ -203,13 +203,7 @@ struct StillPageContent: Sendable {
     var followsAmbient: Bool { appearance == .ambient }
     /// Something in it is read from the disk after the page is up.
     var holdsPictures: Bool {
-        cover != nil || blocks.contains {
-            switch $0.content {
-            case .text, .heading, .quote, .todo, .divider, .bulletedListItem, .numberedListItem: false
-            case .code: $0.content.isDiagram
-            default: true
-            }
-        }
+        cover != nil || blocks.contains(where: \.content.isReadLate)
     }
 
     @MainActor
@@ -231,6 +225,30 @@ struct StillPageContent: Sendable {
     }
 }
 
+extension BlockContentFfi {
+    /// Read from the disk, or drawn elsewhere, once its row is up.
+    fileprivate var isReadLate: Bool {
+        switch self {
+        case .text, .heading, .quote, .todo, .divider, .bulletedListItem, .numberedListItem, .table, .math: false
+        case .code: isDiagram
+        default: true
+        }
+    }
+}
+
+extension StillPageContent {
+    /// Whether a row of the list is read late, from its place from the end:
+    /// what comes before the blocks depends on the leaf.
+    func lateRows(folded: Set<String>?) -> (_ row: Int, _ count: Int) -> Bool {
+        let hidden = blocks.rowsHidden(by: folded ?? blocks.foldedCallouts())
+        let late = blocks.filter { !hidden.contains($0.id) }.map(\.content.isReadLate)
+        return { row, count in
+            let block = row - (count - 1 - late.count)
+            return late.indices.contains(block) ? late[block] : block < 0 && cover != nil
+        }
+    }
+}
+
 struct StillPageLook {
     let theme: AppSettings.Theme
     let isDark: Bool
@@ -245,29 +263,46 @@ struct StillPage: View {
     let page: StillPageContent
     let look: StillPageLook
     let api: PinkhaApi
+    /// To be shown around: without the buttons of who writes it.
+    var isWhole = false
+    /// The callouts closed on screen, rather than those that open closed.
+    var tappedFolds: Set<String>?
 
     static func read(_ card: String, api: PinkhaApi, defaults: LeafReaderSettings) async -> StillPageContent? {
         await Task.detached(priority: .utility) {
             guard let page = try? api.recentPage(cardId: card),
                   let leaf = try? JSONDecoder().decode(LeafFfi.self, from: Data(page.leafJson.utf8))
             else { return nil }
-            return StillPageContent(
-                id: leaf.id,
-                title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
-                isLocked: leaf.locked ?? false, direction: leaf.textDirection,
-                theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
-                blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0),
-                properties: try? LeafProperties.read(leafId: leaf.id, api: api), place: page.place)
+            return content(of: leaf, place: page.place, api: api, defaults: defaults)
         }.value
+    }
+
+    /// From its top, whether it has a card or not.
+    static func readWhole(_ leafId: String, api: PinkhaApi, defaults: LeafReaderSettings) async -> StillPageContent? {
+        await Task.detached(priority: .userInitiated) {
+            (try? api.getLeaf(id: leafId)).map { content(of: $0, place: nil, api: api, defaults: defaults) }
+        }.value
+    }
+
+    nonisolated private static func content(
+        of leaf: LeafFfi, place: ResolvedPlaceFfi?, api: PinkhaApi, defaults: LeafReaderSettings
+    ) -> StillPageContent {
+        StillPageContent(
+            id: leaf.id,
+            title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
+            isLocked: leaf.locked ?? false, direction: leaf.textDirection,
+            theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
+            blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0),
+            properties: try? LeafProperties.read(leafId: leaf.id, api: api), place: place)
     }
 
     var body: some View {
         let typography = ReaderTypographyOverrides(page.settings)
-        let folded = page.blocks.foldedCallouts()
+        let folded = tappedFolds ?? page.blocks.foldedCallouts()
         let hidden = page.blocks.rowsHidden(by: folded)
         List {
             LeafDecorView(
-                cover: page.cover, icone: page.icon, recentEmojis: [], verrouille: page.isLocked,
+                cover: page.cover, icone: page.icon, recentEmojis: [], verrouille: page.isLocked || isWhole,
                 onCouverture: { _ in }, onImageData: { _ in }, onImageFichier: { _ in }, onIcone: { _ in })
                 .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
 
@@ -308,6 +343,7 @@ struct StillPage: View {
         .tint(look.accent)
         .environment(\.leafPaper, look.paper)
         .environment(\.asksTheWeb, false)
+        .environment(\.drawsWholePage, isWhole)
         .environment(\.colorScheme, look.isDark ? .dark : .light)
         .transaction { $0.animation = nil }
     }

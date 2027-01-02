@@ -20,6 +20,7 @@ struct DiagramView: View {
     @State private var failure: DiagramRenderer.Failure?
     @State private var isFullScreen = false
     @State private var pageWidth: CGFloat = 0
+    @Environment(\.drawsWholePage) private var drawsWholePage
 
     private struct Request: Equatable {
         let source: String
@@ -51,7 +52,7 @@ struct DiagramView: View {
     /// As large as its text asks for, down to nine tenths of it to fit the
     /// page. Beyond, it scrolls: letters shrunk further cannot be read.
     private func drawing(_ drawing: DiagramRenderer.Drawing, _ picture: UIImage) -> some View {
-        let scale = pageWidth > 0 ? min(1, max(0.9, pageWidth / drawing.size.width)) : 1
+        let scale = pageWidth > 0 ? min(1, max(drawsWholePage ? 0 : 0.9, pageWidth / drawing.size.width)) : 1
         return ScrollView(.horizontal) {
             Button { isFullScreen = true } label: {
                 Image(uiImage: picture).resizable()

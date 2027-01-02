@@ -40,17 +40,19 @@ enum TableNavigation {
     }
 }
 
-/// How wide each column is. The text keeps its size whatever the number of
-/// columns: a table wider than the page scrolls instead of shrinking.
+/// How wide each column is. A table is seen whole as long as no word is cut:
+/// its columns narrow and their text wraps. The text keeps its size: with more
+/// columns than that, the table scrolls.
 @MainActor
 final class TableColumnWidths {
     static let padding: CGFloat = 12
     private struct Key: Hashable { let text: String; let size: CGFloat; let bold: Bool }
     private var measured: [Key: CGFloat] = [:]
+    private var measuredWords: [Key: CGFloat] = [:]
 
     /// Each column fits its longest line, up to about 24 characters, then
     /// wraps. What is left of the page is shared between the columns.
-    func widths(of table: TableFfi, font: UIFont, page: CGFloat) -> [CGFloat] {
+    func widths(of table: TableFfi, font: UIFont, page: CGFloat, padding: CGFloat = padding) -> [CGFloat] {
         let narrowest = font.pointSize * 5, widest = font.pointSize * 13
         var widths = (0..<table.columnCount).map { column in
             let text = table.rows.indices.map { row in
@@ -59,11 +61,47 @@ final class TableColumnWidths {
             // A formula does not wrap.
             let formulas = table.rows.indices.flatMap { table[$0, column] }.filter(\.isFormula)
                 .map { Formula.inText($0.content, font: font).image.size.width + 4 }.max() ?? 0
-            return max(min(max(text, narrowest), widest), formulas) + 2 * Self.padding
+            return max(min(max(text, narrowest), widest), formulas) + 2 * padding
         }
         let spare = page - widths.reduce(0, +)
         if spare > 0 { widths = widths.map { $0 + spare / CGFloat(widths.count) } }
-        return widths
+        guard spare < 0, page > 0 else { return widths }
+        let narrow = zip(widths, leastWidths(of: table, font: font, padding: padding)).map { min($0, $1) }
+        let room = page - narrow.reduce(0, +), wanted = zip(widths, narrow).map { $0 - $1 }.reduce(0, +)
+        guard room >= 0, wanted > 0 else { return widths }
+        // What is left goes to the columns that had the most to say.
+        return zip(widths, narrow).map { $1 + ($0 - $1) * room / wanted }
+    }
+
+    /// The font in which the whole table fits the page, for a picture: nobody
+    /// can scroll it.
+    func fontShowingAll(of table: TableFfi, font: UIFont, page: CGFloat) -> (font: UIFont, padding: CGFloat) {
+        guard page > 0 else { return (font, Self.padding) }
+        var fitting = font
+        var padding: CGFloat { Self.padding * fitting.pointSize / font.pointSize }
+        while fitting.pointSize > font.pointSize * 0.3,
+              widths(of: table, font: fitting, page: page, padding: padding).reduce(0, +) > page + 0.5 {
+            fitting = fitting.withSize(fitting.pointSize * 0.93)
+        }
+        return (fitting, padding)
+    }
+
+    /// Under this, a column would cut a word.
+    private func leastWidths(of table: TableFfi, font: UIFont, padding: CGFloat) -> [CGFloat] {
+        (0..<table.columnCount).map { column in
+            let words = table.rows.indices.map { longestWord(of: table.plainText(row: $0, column: column), font: font) }
+            let formulas = table.rows.indices.flatMap { table[$0, column] }.filter(\.isFormula)
+                .map { Formula.inText($0.content, font: font).image.size.width + 4 }
+            return max(font.pointSize * 2, (words + formulas).max() ?? 0) + 2 * padding
+        }
+    }
+
+    private func longestWord(of text: String, font: UIFont) -> CGFloat {
+        let key = Key(text: text, size: font.pointSize, bold: true)
+        if let known = measuredWords[key] { return known }
+        let widest = Set(text.split(whereSeparator: \.isWhitespace)).map { width(of: String($0), font: font, bold: true) }.max() ?? 0
+        measuredWords[key] = widest
+        return widest
     }
 
     private func width(of text: String, font: UIFont, bold: Bool) -> CGFloat {

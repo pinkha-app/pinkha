@@ -190,9 +190,15 @@ public struct BlockTextEditor: View {
     /// The kind of row this editor was built for.
     @State private var rowKind: BlockRowKind?
 
+    @Environment(\.drawsWholePage) private var drawsWholePage
+
     private var takesKeyboard: Bool { cb.takesKeyboardOnEntry && autoFocusId == block.id }
 
     public var body: some View {
+        if drawsWholePage { StillTextEditor(editor) } else { writtenIn }
+    }
+
+    private var editor: RichTextEditor {
         RichTextEditor(
             spans: $block.spans,
             isFocused: $focused,
@@ -239,6 +245,10 @@ public struct BlockTextEditor: View {
             keyboardAppearance: cb.keyboardAppearance,
             onMentionLookup: isCode ? nil : cb.onMentionLookup,
             onOpenLeafLink: cb.onOpenLeafLink)
+    }
+
+    private var writtenIn: some View {
+        editor
         .autoFocusIfNeeded(blockId: block.id, autoFocusId: $autoFocusId,
                               autoFocusOffset: $autoFocusOffset, cursorAt: $cursorAt, focused: $focused,
                               isBeingReplaced: { rowKind.map { $0 != BlockRowKind(block.content) } ?? false })

@@ -834,7 +834,9 @@ public struct LeafView: View {
             pause: readingPause,
             onLeaving: photograph
         ).frame(width: 0, height: 0))
-        .background(LeafScreenshotHost(vm: vm).frame(width: 0, height: 0))
+        .background(LeafScreenshotHost(
+            vm: vm, studio: .init(settings: settings, ambient: ambientLight, store: store, textSize: textSize)
+        ).frame(width: 0, height: 0))
         .onScrollPhaseChange { _, phase in
             barGatherer.isFingerDriven = phase == .interacting || phase == .decelerating
             if phase == .interacting { vm.staysOpen = false }

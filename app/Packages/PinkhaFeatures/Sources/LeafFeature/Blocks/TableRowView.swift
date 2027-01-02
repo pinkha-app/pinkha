@@ -19,6 +19,7 @@ struct TableRowView: View {
     @Environment(\.readerTheme) private var theme
     @Environment(\.readerFontScale) private var fontScale
     @Environment(\.readerTypography) private var typography
+    @Environment(\.drawsWholePage) private var drawsWholePage
     /// The current cell. It stays current when the keyboard goes, so that a
     /// menu opened from it still knows what it acts on.
     @State private var current: TableCell?
@@ -63,15 +64,17 @@ struct TableRowView: View {
     // MARK: The grid
 
     private var grid: some View {
-        let font = typography.resolvedFont(theme: theme, size: UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale)
-        let widths = columnWidths.widths(of: table, font: font, page: pageWidth)
+        let chosen = typography.resolvedFont(theme: theme, size: UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale)
+        let (font, padding) = drawsWholePage
+            ? columnWidths.fontShowingAll(of: table, font: chosen, page: pageWidth) : (chosen, TableColumnWidths.padding)
+        let widths = columnWidths.widths(of: table, font: font, page: pageWidth, padding: padding)
         return ScrollViewReader { scroll in
             ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(table.rows.indices, id: \.self) { row in
                         HStack(alignment: .top, spacing: 0) {
                             ForEach(0..<table.columnCount, id: \.self) { column in
-                                cell(TableCell(row: row, column: column), font: font)
+                                cell(TableCell(row: row, column: column), font: font, padding: padding)
                                     .frame(width: widths[column])
                                     .frame(maxHeight: .infinity, alignment: .top)
                                     .overlay(alignment: .trailing) {
@@ -102,15 +105,20 @@ struct TableRowView: View {
     private var line: some View { Rectangle().fill(lineColor) }
 
     @ViewBuilder
-    private func cell(_ place: TableCell, font: UIFont) -> some View {
+    private func cell(_ place: TableCell, font: UIFont, padding: CGFloat) -> some View {
         let isHeader = place.row == 0
         let face = isHeader ? fontWithTraits(font, bold: true, italic: false) : font
         let isCurrent = canWrite && cb.isActive && current == place
         Group {
-            if isCurrent && isWriting {
+            if drawsWholePage {
+                StillTextEditor(editor(place, font: face))
+                    .padding(.vertical, max(0, Self.cellMargin - textViewMargin))
+            } else if isCurrent && isWriting {
                 // The text view brings its own margin: the text must not move
                 // when its cell becomes the one written in.
                 editor(place, font: face)
+                    .accessibilityLabel(Text("Cell"))
+                    .accessibilityHint(position(of: place))
                     .padding(.vertical, max(0, Self.cellMargin - textViewMargin))
             } else {
                 // Not a disabled button on a locked leaf: it would be dimmed,
@@ -127,7 +135,7 @@ struct TableRowView: View {
                 .accessibilityIdentifier("cell-\(place.row)-\(place.column)")
             }
         }
-        .padding(.horizontal, TableColumnWidths.padding)
+        .padding(.horizontal, padding)
         .overlay { if isCurrent { Rectangle().stroke(foreground, lineWidth: 2) } }
     }
 
@@ -140,7 +148,7 @@ struct TableRowView: View {
             .contentShape(Rectangle())
     }
 
-    private func editor(_ place: TableCell, font: UIFont) -> some View {
+    private func editor(_ place: TableCell, font: UIFont) -> RichTextEditor {
         RichTextEditor(
             spans: .constant(table[place.row, place.column]),
             isFocused: Binding(get: { isWriting && current == place },
@@ -178,8 +186,6 @@ struct TableRowView: View {
             keyboardAppearance: cb.keyboardAppearance,
             onMentionLookup: cb.onMentionLookup,
             onOpenLeafLink: cb.onOpenLeafLink)
-        .accessibilityLabel(Text("Cell"))
-        .accessibilityHint(position(of: place))
     }
 
     // MARK: Writing
