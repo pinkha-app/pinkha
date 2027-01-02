@@ -150,6 +150,7 @@ public struct TrashView: View {
             systemImage: "trash",
             description: Text("Deleted leaves, books and shelves will appear here.")
         )
+        .pinkhaPaper()
     }
 
     private var list: some View {

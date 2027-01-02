@@ -64,6 +64,7 @@ public struct DuplicatesView: View {
     public var body: some View {
         NavigationStack {
             content
+                .pinkhaPaper()
                 .navigationTitle("Duplicates")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

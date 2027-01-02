@@ -35,6 +35,26 @@ struct ParchmentTests {
                 == rgb(.systemBackground, parchment: true, style: .dark))
     }
 
+    /// An empty screen is not a list: it has to lay the paper itself.
+    @Test @MainActor func anEmptyScreenLiesOnThePaper() throws {
+        func corner(parchment: Bool) throws -> [Int] {
+            let screen = Text("Nothing here").pinkhaPaper()
+                .frame(width: 60, height: 60)
+                .environment(\.isParchment, parchment)
+            let renderer = ImageRenderer(content: screen)
+            let image = try #require(renderer.cgImage)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = try #require(CGContext(
+                data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return pixel.map(Int.init)
+        }
+        #expect(try corner(parchment: true) == [250, 245, 235, 255])
+        #expect(try corner(parchment: false)[3] == 0)
+    }
+
     @Test @MainActor func theAccentIsParchmentsOwnAndTheChosenOneComesBack() {
         let settings = AppSettings()
         let before = settings.appearance

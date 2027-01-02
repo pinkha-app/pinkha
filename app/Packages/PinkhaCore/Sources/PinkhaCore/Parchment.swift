@@ -174,3 +174,28 @@ private struct PaperPage: ViewModifier {
             .background { if laysItsPage { Color.groupedPage.ignoresSafeArea() } }
     }
 }
+
+public extension View {
+    /// For a screen that is not a list — an empty state, a wait, a report of
+    /// failure: a list lays its own paper, these would stay white on it.
+    func pinkhaPaper() -> some View { modifier(BarePage()) }
+}
+
+private struct BarePage: ViewModifier {
+    @Environment(\.isParchment) private var isParchment
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                // Left alone elsewhere: a sheet keeps its own surface in dark.
+                if isParchment {
+                    #if canImport(UIKit)
+                    Color(uiColor: .pinkhaPage).ignoresSafeArea()
+                    #else
+                    Parchment.page.ignoresSafeArea()
+                    #endif
+                }
+            }
+    }
+}

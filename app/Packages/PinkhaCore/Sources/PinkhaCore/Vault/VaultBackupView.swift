@@ -32,6 +32,7 @@ public struct VaultBackupView: View {
                     VaultBackupList(model: model)
                 } else {
                     ContentUnavailableView("No vault is open", systemImage: "folder.badge.questionmark")
+                        .pinkhaPaper()
                 }
             }
             .navigationTitle("Backup")
