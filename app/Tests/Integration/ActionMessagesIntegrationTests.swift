@@ -59,6 +59,7 @@ import Testing
     @Test func aMovedShelfGoesBackUnderItsFormerShelf() throws {
         let outer = try api.createShelf(name: "Outer", parentId: nil)
         let inner = try api.createShelf(name: "Inner", parentId: outer.id)
+        store.load()
 
         store.move(shelf: inner.id, under: nil, telling: messages)
         #expect(store.listShelves().first { $0.id == inner.id }?.parentId == nil)
