@@ -460,8 +460,11 @@ public struct LibraryView: View {
                 listColumn
                     .environment(\.keepsRowCards, true)
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
+                    .containerBackground(Color.pinkhaSurface, for: .navigationSplitView)
             } detail: {
                 detailColumn
+                    // Else the band under the status bar stays white on parchment.
+                    .containerBackground(Color.pinkhaSurface, for: .navigationSplitView)
             }
             // Held upright, an iPad hides the list by itself, and the app opened
             // on an empty page.
@@ -1054,7 +1057,9 @@ public struct LibraryView: View {
     /// picks the localized overload — a raw `String` would render
     /// verbatim and skip the catalog lookup.
     private var greeting: LocalizedStringKey {
-        let h = Calendar.current.component(.hour, from: .now)
+        // The store pictures all show 9:41.
+        let isStorePicture = ProcessInfo.processInfo.arguments.contains("--store-screenshots")
+        let h = isStorePicture ? 9 : Calendar.current.component(.hour, from: .now)
         switch h {
         case 5..<12: return "Good morning."
         case 12..<18: return "Good afternoon."

@@ -2212,7 +2212,7 @@ Invariants hérités d'ONT, chacun payé une fois chez eux :
 **Captures** : `./utilities/scripts/captures.sh`, porté d'ONT (PRO-164). Il
 lance l'app avec `--store-screenshots --screen <library|leaf|book>` : base
 **éphémère** remplie par `seed_demo_library` (Rust, contenu inventé, refuse
-une bibliothèque non vide). Mode clair imposé (choix de l'auteur), 9:41,
+une bibliothèque non vide). Thème **parchemin** imposé (choix de l'auteur, 2027-01-02), 9:41,
 simulateurs « Pinkha Pro Max » et « Pinkha iPadOS », taille vérifiée sur une
 vraie capture, écran vide refusé. Sortie dans `app/Captures/`, que lit
 `fiche.py`. Les captures passent par `$TMPDIR` : le service des simulateurs
