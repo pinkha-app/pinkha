@@ -7015,23 +7015,6 @@
         }
       }
     },
-    "Library in files (beta)": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Library in files (beta)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bibliothèque en fichiers (essai)"
-          }
-        }
-      }
-    },
     "Advanced": {
       "extractionState": "manual",
       "localizations": {

@@ -51,7 +51,7 @@ ECRANS = ("01-library.png", "03-book.png")
 EYEBROW = "PINKHA · NATIVE NOTES"
 TITLE_1 = "Take a leaf."
 TITLE_2 = "Grow a library."
-BASELINE = "iPhone · iPad · Mac — built in Rust, open source."
+BASELINE = "iPhone · iPad — built in Rust, open source."
 
 # Decor.astro, path for path. Each shape: its viewBox and its strokes, in the
 # SVG subset the site uses (M, L, C, Z).

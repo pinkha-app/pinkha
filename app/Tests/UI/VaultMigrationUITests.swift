@@ -17,7 +17,7 @@ final class VaultMigrationUITests: XCTestCase {
         app.launch()
 
         // Settings › Advanced › Library in files, near the bottom of the form.
-        let entry = app.buttons["Library in files (beta)"]
+        let entry = app.buttons["Library in files"]
         for _ in 0..<8 where !(entry.exists && entry.isHittable) {
             app.swipeUp()
         }

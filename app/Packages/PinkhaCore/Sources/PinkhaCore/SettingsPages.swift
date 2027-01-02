@@ -11,7 +11,7 @@ enum SettingsPage: String, Hashable {
         case .locking: "Locked leaves"
         case .writing: "Writing"
         case .recents: "Desk"
-        case .libraryInFiles: "Library in files (beta)"
+        case .libraryInFiles: "Library in files"
         case .whatsNew: "What’s new"
         }
     }

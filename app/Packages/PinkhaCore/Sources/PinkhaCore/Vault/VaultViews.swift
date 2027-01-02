@@ -41,7 +41,7 @@ struct SharedLibraryMissing: LocalizedError {
     }
 }
 
-/// Settings › Advanced › Library in files (beta).
+/// Settings › Advanced › Library in files.
 public struct VaultSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(PinkhaStore.self) private var store
