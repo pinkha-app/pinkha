@@ -262,7 +262,11 @@ public extension LeafView {
             onToggleFold: { withAnimation(.easeInOut(duration: 0.2)) { vm.toggleFold(id: block.id) } },
             onPasteText: { text in vm.pasteBlocks(text, at: block.id) },
             onPasteBlocks: { board in vm.pasteFromBoard(board, at: block.id) },
-            onCopy: { if vm.copyBlock(id: block.id) { Haptic.success() } },
+            onCopy: {
+                guard vm.copyBlock(id: block.id) else { return }
+                Haptic.success()
+                messages?.show(.copied)
+            },
             isActive: vm.activeBlockId == block.id,
             isReadOnly: vm.locked || isSelecting,
             onSettleTyping: { spans in vm.settleTyping(id: block.id, typed: spans) },
@@ -309,7 +313,7 @@ public extension LeafView {
             onOpenInternalLeaf: { leafId in pushedLeaf = PushedLeaf(id: leafId) },
             onOpenLeafLink: { url in openLeafLink(url) },
             onLinkToHeading: {
-                vm.copyLink(toHeading: block)
+                if vm.copyLink(toHeading: block) { messages?.show(.copied) }
             },
             loadSection: { url in vm.section(at: url) },
             resolveLinkedLeaf: { LinkedLeaf(id: $0, shownIn: vm.leafId, api: vm.api) }

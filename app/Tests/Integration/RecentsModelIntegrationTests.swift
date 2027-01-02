@@ -66,6 +66,21 @@ struct RecentsModelIntegrationTests {
         #expect(recents.errorMessage == nil)
     }
 
+    @Test func cardsSentToAnotherGroupComeBack() throws {
+        let library = try Library()
+        let (recents, _) = try open(["One", "Two"], in: library)
+        recents.addGroup(named: "Study")
+        let study = recents.current.id
+        recents.select(group: try #require(recents.groups.first).id)
+        let before = recents.groups
+        let relocation = try #require(recents.move([card("One", in: recents)], toGroup: study))
+        #expect(relocation.movedCards == 1)
+        #expect(titles(recents) == ["Two"])
+        recents.sendBack(relocation)
+        #expect(recents.groups == before)
+        #expect(recents.errorMessage == nil)
+    }
+
     /// While the finger moves, only the screen changes; the drop writes once.
     @Test func aCarriedCardIsWrittenWhenItIsDropped() throws {
         let library = try Library()

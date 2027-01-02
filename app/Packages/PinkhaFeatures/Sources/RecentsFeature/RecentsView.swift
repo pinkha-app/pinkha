@@ -82,7 +82,7 @@ public struct RecentsView: View {
     @FocusState private var isQueryFocused: Bool
 
     @State var copies = 0
-    @State var messages = BriefMessages()
+    @Environment(BriefMessages.self) var messages: BriefMessages?
     @State private var photographer: PagePhotographer?
 
     enum NewGroupTakes: Equatable {
@@ -239,7 +239,7 @@ public struct RecentsView: View {
             if !query.isEmpty { found = recents.matches(query) }
             photograph()
         }
-        .onChange(of: messages.current?.id) { forgetClosedPictures() }
+        .onChange(of: messages?.current?.id) { forgetClosedPictures() }
         .onChange(of: latest) { before, now in
             guard before.group == now.group, now.openedAt > before.openedAt else { return }
             reach.restingScrolls[now.group] = nil
@@ -299,7 +299,7 @@ public struct RecentsView: View {
         // A turn later: the cards leave before the offer to undo is made, and
         // the offer goes before the cards are back.
         Task { @MainActor in
-            guard messages.current == nil else { return }
+            guard messages?.current == nil else { return }
             pictures?.keepOnly(Set(recents.allCards.map(\.id)))
         }
     }
@@ -540,11 +540,17 @@ public struct RecentsView: View {
     private func createGroup() {
         let name = newGroupName
         newGroupName = ""
+        let groupsBefore = recents.groups.count
         withAnimation(settling) {
             switch newGroupTakes {
             case .nothing: recents.addGroup(named: name)
-            case .moving(let cards): recents.addGroup(named: name, moving: cards)
-            case .duplicating(let card): recents.addGroup(named: name, duplicating: card)
+            case .moving(let cards): tell(recents.addGroup(named: name, moving: cards))
+            case .duplicating(let card):
+                recents.addGroup(named: name, duplicating: card)
+                // A blank name makes no group: nothing to say then.
+                if recents.groups.count > groupsBefore, let made = recents.groups.last {
+                    tellAdded(to: made.title)
+                }
             }
         }
         if case .moving = newGroupTakes { selection = nil }

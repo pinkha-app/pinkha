@@ -19,6 +19,7 @@ public struct LibraryView: View {
     @Environment(Composer.self) var composer
     @Environment(AppSettings.self) var settings
     @Environment(TabManager.self) var tabManager
+    @Environment(BriefMessages.self) var messages: BriefMessages?
     /// Programmatic navigation stack so a freshly-created leaf can be
     /// pushed onto the editor right after the create sheet dismisses
     /// — driven by `composer.pendingOpenLeaf`. Must stay `@State` here :
@@ -240,7 +241,7 @@ public struct LibraryView: View {
                         renamingDoc = doc
                     },
                     onDeleteLeaf: { doc in
-                        store.delete(id: doc.id)
+                        store.compost(leaf: doc.id, telling: messages)
                     },
                     onAddToBook: store.books.isEmpty ? nil : { doc in
                         attachLeafId = doc.id
@@ -248,8 +249,7 @@ public struct LibraryView: View {
                     availableShelves: store.listShelves(),
                     onMoveLeafToShelf: { doc, shelfId in
                         withAnimation {
-                            store.moveLeafToShelf(leafId: doc.id, shelfId: shelfId)
-                            store.load()
+                            store.move(leaf: doc.id, toShelf: shelfId, telling: messages)
                         }
                     },
                     onSetLeafPinned: { doc, pinned in
@@ -355,7 +355,7 @@ public struct LibraryView: View {
         .listStyle(.insetGrouped)
         // Dropped here from a shelf, a leaf leaves it.
         .listTakesLeaves { leafId in
-            withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: nil) }
+            withAnimation { store.move(leaf: leafId, toShelf: nil, telling: messages) }
         }
         .pinkhaMacListText()
         // Re-tint the List with the accent so the edit-mode
@@ -390,6 +390,7 @@ public struct LibraryView: View {
         // picked book with the title pre-seeded.
         .sheet(item: attachSheetItemBinding) { wrapper in
             BindLeafToBookSheet(leafId: wrapper.id)
+                .environment(messages)
                 .environment(store)
                 .presentationDetents([.large])
         }

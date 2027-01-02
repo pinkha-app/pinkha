@@ -20,6 +20,7 @@ public struct BindLeafToBookSheet: View {
 
     @Environment(PinkhaStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
 
     /// The books the leaf is a row of: one at most, but for older data.
     @State private var currentBooks: [BookMetaFfi] = []
@@ -239,6 +240,9 @@ public struct BindLeafToBookSheet: View {
             // The book left and the book joined both changed.
             store.load()
             Haptic.success()
+            if let book = store.books.first(where: { $0.id == bookId }) {
+                messages?.show(.added(to: book.titlePlain.isEmpty ? String(localized: "Untitled") : book.titlePlain))
+            }
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

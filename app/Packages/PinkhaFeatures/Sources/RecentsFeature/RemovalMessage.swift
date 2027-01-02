@@ -17,4 +17,15 @@ extension BriefMessage {
             withAnimation(settling) { recents.reopen(removal) }
         }
     }
+
+    /// Says where cards went, and offers to send them back.
+    static func moved(
+        _ relocation: RecentsRelocationFfi, in recents: RecentsModel, settling: Animation?
+    ) -> BriefMessage? {
+        guard let group = recents.groups.first(where: { $0.id == relocation.groupId }) else { return nil }
+        let text = String(localized: "\(Int(relocation.movedCards)) leaves moved to “\(group.title)”")
+        return BriefMessage(text, systemImage: "arrow.right.square") {
+            withAnimation(settling) { recents.sendBack(relocation) }
+        }
+    }
 }

@@ -137,7 +137,7 @@ extension RecentsView {
                     }
                 } else {
                     Button {
-                        withAnimation(settling) { recents.move(ids, toGroup: group.id) }
+                        tell(withAnimation(settling) { recents.move(ids, toGroup: group.id) })
                         endSelecting()
                     } label: {
                         Label { Text(verbatim: group.title) } icon: { Image(systemName: "square.on.square") }

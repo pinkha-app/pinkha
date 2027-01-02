@@ -383,6 +383,7 @@ public struct BlockRowView: View {
     /// block's menu closes them all.
     @State private var openGlosses: Set<GlossKey> = []
     var offersMenu = true
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @State private var isAskingListStart = false
     @State private var typedListStart = ""
 
@@ -760,8 +761,10 @@ public struct BlockRowView: View {
         }
         if case .table = block.content {
             Button {
-                UIPasteboard.general.string = try? block.content.markdown()
+                guard let markdown = try? block.content.markdown() else { return }
+                UIPasteboard.general.string = markdown
                 Haptic.success()
+                messages?.show(.copied)
             } label: {
                 Label {
                     Text("Copy table")

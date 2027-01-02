@@ -16,6 +16,7 @@ public struct SearchView: View {
     public init(store: PinkhaStore) { self.store = store }
     @Bindable public var store: PinkhaStore
     @Environment(AppSettings.self) private var settings
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @State private var query = ""
     /// What `searchedQuery` found. Computed once per settled query: `body`
     /// reads it nine times per pass.
@@ -173,6 +174,7 @@ public struct SearchView: View {
                 set: { bindingLeafId = $0?.id }
             )) { wrapper in
                 BindLeafToBookSheet(leafId: wrapper.id)
+                .environment(messages)
                     .environment(store)
                     .presentationDetents([.large])
             }

@@ -114,7 +114,7 @@ public extension LibraryView {
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
                             switch item {
-                            case .leaf(let d):      store.delete(id: d.id)
+                            case .leaf(let d):      store.compost(leaf: d.id, telling: messages)
                             // Stage the dialog — the user picks whether
                             // the pages inside follow the book.
                             case .book(let db): pendingBookDeletion = db

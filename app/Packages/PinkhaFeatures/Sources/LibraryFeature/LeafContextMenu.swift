@@ -78,6 +78,7 @@ public struct LeafContextMenuContent: View {
     }
 
     @Environment(\.routeOpener) private var opener
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
 
     public var body: some View {
         if let opener, UIDevice.current.userInterfaceIdiom == .mac {
@@ -127,7 +128,7 @@ public struct LeafContextMenuContent: View {
         Menu {
             Button {
                 withAnimation {
-                    store.moveLeafToShelf(leafId: doc.id, shelfId: nil)
+                    store.move(leaf: doc.id, toShelf: nil, telling: messages)
                 }
             } label: {
                 Label("Library root", systemImage: "books.vertical.fill")
@@ -141,7 +142,7 @@ public struct LeafContextMenuContent: View {
                 ForEach(shelves, id: \.id) { shelf in
                     Button {
                         withAnimation {
-                            store.moveLeafToShelf(leafId: doc.id, shelfId: shelf.id)
+                            store.move(leaf: doc.id, toShelf: shelf.id, telling: messages)
                         }
                     } label: {
                         Label(shelf.name, systemImage: "books.vertical.fill")
@@ -156,7 +157,7 @@ public struct LeafContextMenuContent: View {
         Divider()
         Button(role: .destructive) {
             withAnimation {
-                store.delete(id: doc.id)
+                store.compost(leaf: doc.id, telling: messages)
             }
         } label: {
             Label("Delete", systemImage: "trash")

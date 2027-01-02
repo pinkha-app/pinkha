@@ -23,6 +23,7 @@ public struct ShelfView: View {
     /// the user is looking at.
     @Environment(Composer.self) private var composer
     @Environment(TabManager.self) private var tabManager
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
 
     @State private var selection = RowSelection()
     @State private var showingBulkDeleteConfirm = false
@@ -190,7 +191,7 @@ public struct ShelfView: View {
     }
 
     private func file(_ leafId: String, in shelfId: String?) {
-        withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: shelfId) }
+        withAnimation { store.move(leaf: leafId, toShelf: shelfId, telling: messages) }
     }
 
     private var sortedSubShelves: [ShelfMetaFfi] {
@@ -365,6 +366,7 @@ public struct ShelfView: View {
             )
         ) { wrapper in
             BindLeafToBookSheet(leafId: wrapper.id)
+                .environment(messages)
                 .environment(store)
                 .presentationDetents([.large])
         }
@@ -387,7 +389,7 @@ public struct ShelfView: View {
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                store.delete(id: doc.id)
+                store.compost(leaf: doc.id, telling: messages)
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -458,7 +460,7 @@ public struct ShelfView: View {
             Menu {
                 Button {
                     withAnimation {
-                        store.moveShelf(id: shelf.id, newParentId: nil)
+                        store.move(shelf: shelf.id, under: nil, telling: messages)
                         store.load()
                     }
                 } label: {
@@ -473,7 +475,7 @@ public struct ShelfView: View {
                     ForEach(candidates, id: \.id) { other in
                         Button {
                             withAnimation {
-                                store.moveShelf(id: shelf.id, newParentId: other.id)
+                                store.move(shelf: shelf.id, under: other.id, telling: messages)
                                 store.load()
                             }
                         } label: {
@@ -535,6 +537,7 @@ public struct ShelfRow: View {
     public var onDeleteRequest: ((ShelfMetaFfi) -> Void)?
 
     @Environment(\.shelfSpringLoader) private var springLoader
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @State private var showingRename = false
     @State private var renameDraft = ""
     @State private var showingEmojiPicker = false
@@ -587,7 +590,7 @@ public struct ShelfRow: View {
             Menu {
                 Button {
                     withAnimation {
-                        store.moveShelf(id: shelf.id, newParentId: nil)
+                        store.move(shelf: shelf.id, under: nil, telling: messages)
                         store.load()
                     }
                 } label: {
@@ -602,7 +605,7 @@ public struct ShelfRow: View {
                     ForEach(candidates, id: \.id) { other in
                         Button {
                             withAnimation {
-                                store.moveShelf(id: shelf.id, newParentId: other.id)
+                                store.move(shelf: shelf.id, under: other.id, telling: messages)
                                 store.load()
                             }
                         } label: {
@@ -630,7 +633,7 @@ public struct ShelfRow: View {
         .listRowDrag(ListRowDrag(
             icon: shelf.icon, symbolWithoutIcon: "books.vertical", title: shelf.name,
             onDropLeaf: { leafId in
-                withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: shelf.id) }
+                withAnimation { store.move(leaf: leafId, toShelf: shelf.id, telling: messages) }
             },
             onSpringLoad: openUnderLeaf))
         .alert("Rename shelf", isPresented: $showingRename) {

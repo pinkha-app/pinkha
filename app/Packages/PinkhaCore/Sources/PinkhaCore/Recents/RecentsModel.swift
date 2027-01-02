@@ -86,21 +86,27 @@ public final class RecentsModel {
 
     /// What the change took off, for `reopen` to put back.
     @discardableResult
-    public func apply(_ change: RecentChangeFfi) -> RecentsRemovalFfi? {
+    public func apply(_ change: RecentChangeFfi) -> RecentsRemovalFfi? { changed(change)?.removal }
+
+    private func changed(_ change: RecentChangeFfi) -> RecentsFfi? {
         guard let api, let after = tryCatch(into: &errorMessage, { try api.changeRecents(change: change) })
         else { return nil }
         showChanged(after)
-        return after.removal
+        return after
     }
 
     /// How many times cards were put back: a card returns as the very view
     /// that was pushed off the screen.
     public private(set) var reopenings = 0
 
-    public func reopen(_ removal: RecentsRemovalFfi) {
+    public func reopen(_ removal: RecentsRemovalFfi) { undo(removal.id) }
+
+    public func sendBack(_ relocation: RecentsRelocationFfi) { undo(relocation.id) }
+
+    private func undo(_ id: String) {
         reopenings += 1
         guard let api else { return }
-        if let after = tryCatch(into: &errorMessage, { try api.reopenRecents(removalId: removal.id) }) {
+        if let after = tryCatch(into: &errorMessage, { try api.undoRecents(undoId: id) }) {
             show(after)
         }
     }
@@ -122,16 +128,21 @@ public final class RecentsModel {
     public func setPinned(_ cardIds: Set<String>, _ pinned: Bool) {
         apply(.setPinned(cardIds: ordered(cardIds), pinned: pinned))
     }
-    public func move(_ cardIds: Set<String>, toGroup groupId: String) {
-        apply(.moveToGroup(cardIds: ordered(cardIds), groupId: groupId))
+    /// `nil` when the cards arrive on screen: there is nothing to tell.
+    @discardableResult
+    public func move(_ cardIds: Set<String>, toGroup groupId: String) -> RecentsRelocationFfi? {
+        changed(.moveToGroup(cardIds: ordered(cardIds), groupId: groupId))?.relocation
     }
     public func duplicate(_ cardId: String, toGroup groupId: String) {
         apply(.duplicateToGroup(cardIds: [cardId], groupId: groupId))
     }
     public func addGroup(named name: String) { apply(.addGroup(name: name)) }
     /// A new group that takes `cardIds` with it. `opens`: the reader follows.
-    public func addGroup(named name: String, moving cardIds: Set<String>, opens: Bool = false) {
-        apply(.moveToNewGroup(cardIds: ordered(cardIds), name: name, opens: opens))
+    @discardableResult
+    public func addGroup(
+        named name: String, moving cardIds: Set<String>, opens: Bool = false
+    ) -> RecentsRelocationFfi? {
+        changed(.moveToNewGroup(cardIds: ordered(cardIds), name: name, opens: opens))?.relocation
     }
     public func addGroup(named name: String, duplicating cardId: String) {
         apply(.duplicateToNewGroup(cardIds: [cardId], name: name))
