@@ -749,14 +749,23 @@ dictionary RecentsFfi {
     string current_group_id;
     /// What this very change took off, when it can be put back.
     RecentsRemovalFfi? removal;
+    /// The move to another group this very change made, when it can be undone.
+    RecentsRelocationFfi? relocation;
 };
 
-/// What just left the Desk, for `reopen_recents` to put back.
+/// What just left the Desk, for `undo_recents` to put back.
 dictionary RecentsRemovalFfi {
     string id;
     u32 closed_cards;
     /// The name of the group that was deleted, its cards with it.
     string? deleted_group;
+};
+
+/// Cards just sent to another group, for `undo_recents` to send back.
+dictionary RecentsRelocationFfi {
+    string id;
+    u32 moved_cards;
+    string group_id;
 };
 
 /// The main group has an empty name: the app shows a translated one.
@@ -915,9 +924,9 @@ interface PinkhaApi {
     [Throws=PinkhaError]
     RecentsFfi change_recents(RecentChangeFfi change);
 
-    /// Undoes a removal, once. One that is no longer the last is refused.
+    /// Undoes a removal or a move, once.
     [Throws=PinkhaError]
-    RecentsFfi reopen_recents(string removal_id);
+    RecentsFfi undo_recents(string undo_id);
 
     /// Closes the cards whose time has come, in every group. The leaf on
     /// screen (`reading_leaf_id`) keeps its card.

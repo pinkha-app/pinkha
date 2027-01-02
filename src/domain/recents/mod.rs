@@ -14,12 +14,14 @@
 //! every operation here counts places among the cards the reader sees.
 
 mod place;
+mod relocation;
 mod removal;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use place::reading_order;
 pub use place::{BlockPlace, ReadingPlace, ResolvedPlace};
+pub use relocation::RecentsRelocation;
 pub use removal::RecentsRemoval;
 
 use std::collections::{HashMap, HashSet};

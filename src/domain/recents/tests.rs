@@ -932,3 +932,106 @@ fn a_change_that_takes_nothing_off_cannot_be_undone() {
     assert!(removal(&mut recents, |r| r.delete_group(main)).is_none());
     assert!(removal(&mut recents, |r| r.select_group(study)).is_none());
 }
+
+// ── Undoing a move to another group ─────────────────────────────────────
+
+/// What a move to `destination` took from the other groups.
+fn relocation(
+    recents: &mut Recents,
+    destination: Uuid,
+    change: impl FnOnce(&mut Recents),
+) -> Option<super::RecentsRelocation> {
+    let before = recents.clone();
+    change(recents);
+    super::RecentsRelocation::between(before, recents, destination)
+}
+
+#[test]
+fn moved_cards_go_back_where_they_were() {
+    let (mut recents, _, study, _) = three_groups();
+    let before = recents.clone();
+    let [a, _, c] = ids(recents.current())[..] else {
+        panic!("three cards")
+    };
+    let moved = relocation(&mut recents, study, |r| {
+        r.move_to_group(&set([a, c]), study)
+    })
+    .expect("relocation");
+    assert_eq!(moved.moved_count(), 2);
+    assert_eq!(moved.destination(), study);
+    recents.send_back(&moved);
+    assert_eq!(recents, before);
+}
+
+#[test]
+fn sending_back_keeps_what_was_done_since() {
+    let (mut recents, _, study, work) = three_groups();
+    let main = recents.current_group_id();
+    let [a, b, c] = ids(recents.current())[..] else {
+        panic!("three cards")
+    };
+    let moved = relocation(&mut recents, study, |r| {
+        r.move_to_group(&set([a, b, c]), study)
+    })
+    .expect("relocation");
+    recents.move_to_group(&set([a]), work);
+    recents.close_selection(&set([b]));
+    let new = recents.open(Uuid::new_v4(), &at(40));
+    recents.send_back(&moved);
+    assert_eq!(ids(group(&recents, main)), vec![new, c]);
+    assert_eq!(group(&recents, main).active_card_id, Some(new));
+    assert!(ids(group(&recents, work)).contains(&a), "moved on since");
+    assert!(!ids(group(&recents, study)).contains(&c));
+}
+
+#[test]
+fn a_card_merged_into_the_destination_comes_back_and_so_does_the_other() {
+    let (mut recents, _, study, _) = three_groups();
+    let main = recents.current_group_id();
+    let leaf = group(&recents, study).cards[0].leaf_id;
+    recents.select_group(main);
+    let twin = recents.open(leaf, &at(50));
+    let before = recents.clone();
+    let moved = relocation(&mut recents, study, |r| {
+        r.move_to_group(&set([twin]), study)
+    })
+    .expect("relocation");
+    assert!(
+        recents.cards().all(|card| card.id != twin),
+        "one card for a leaf"
+    );
+    recents.send_back(&moved);
+    assert_eq!(recents, before);
+}
+
+#[test]
+fn a_group_made_for_the_move_leaves_with_it() {
+    let (mut recents, ..) = three_groups();
+    let before = recents.clone();
+    let a = ids(recents.current())[0];
+    let mut probe = recents.clone();
+    let aside = probe.add_group_aside("Aside", &at(30)).expect("group");
+    probe.move_to_group(&set([a]), aside);
+    let moved = super::RecentsRelocation::between(recents, &probe, aside).expect("relocation");
+    recents = probe;
+    recents.send_back(&moved);
+    assert_eq!(recents, before);
+}
+
+#[test]
+fn a_move_seen_on_screen_has_nothing_to_undo() {
+    let (mut recents, _, study, _) = three_groups();
+    let main = recents.current_group_id();
+    let theirs = group(&recents, study).cards[0].id;
+    assert!(
+        relocation(&mut recents, main, |r| r
+            .move_to_group(&set([theirs]), main))
+        .is_none(),
+        "they arrive on screen"
+    );
+    let a = ids(recents.current())[0];
+    assert!(
+        relocation(&mut recents, main, |r| r.move_to_group(&set([a]), main)).is_none(),
+        "already there"
+    );
+}

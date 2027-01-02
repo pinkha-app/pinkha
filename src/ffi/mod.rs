@@ -75,8 +75,8 @@ pub use publish::{
 };
 pub use recents::{
     BlockPlaceFfi, ReadingPlaceFfi, RecentCardFfi, RecentChangeFfi, RecentGroupFfi, RecentOrderFfi,
-    RecentPageFfi, RecentReadingFfi, RecentsExpiryFfi, RecentsFfi, RecentsRemovalFfi,
-    ResolvedPlaceFfi,
+    RecentPageFfi, RecentReadingFfi, RecentsExpiryFfi, RecentsFfi, RecentsRelocationFfi,
+    RecentsRemovalFfi, ResolvedPlaceFfi,
 };
 pub use tables::{
     ColumnAlignmentFfi, TableEditFfi, callout_shown_as, content_markdown, edit_table,
@@ -127,7 +127,7 @@ pub struct PinkhaApi {
     /// The Recents tab, kept in a file of its own whatever the backend.
     /// `None` until `open_recents`.
     recents: Mutex<Option<SqliteRecentsStore>>,
-    recents_removal: Mutex<Option<recents::KeptRemoval>>,
+    recents_undo: Mutex<Option<recents::KeptUndo>>,
 }
 
 enum Backend {
@@ -172,7 +172,7 @@ impl PinkhaApi {
         Ok(Self {
             backend: Backend::Classic { docs, dbs, shelves },
             recents: Mutex::new(None),
-            recents_removal: Mutex::new(None),
+            recents_undo: Mutex::new(None),
         })
     }
 
@@ -200,7 +200,7 @@ impl PinkhaApi {
         Ok(Self {
             backend: Backend::Vault { store },
             recents: Mutex::new(None),
-            recents_removal: Mutex::new(None),
+            recents_undo: Mutex::new(None),
         })
     }
 
