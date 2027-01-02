@@ -92,15 +92,17 @@ public struct BlockPickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List(NewBlockType.allCases) { type in
-                Button {
-                    onSelect(type)
-                    dismiss()
-                } label: {
-                    Label(type.displayName, systemImage: type.icone)
-                        .foregroundStyle(.primary)
+            PinkhaList {
+                ForEach(NewBlockType.allCases) { type in
+                    Button {
+                        onSelect(type)
+                        dismiss()
+                    } label: {
+                        Label(type.displayName, systemImage: type.icone)
+                            .foregroundStyle(.primary)
+                    }
+                    .accessibilityIdentifier("pick-\(type)")
                 }
-                .accessibilityIdentifier("pick-\(type)")
             }
             .navigationTitle("Add a block")
             .navigationBarTitleDisplayMode(.inline)

@@ -68,7 +68,10 @@ struct LockWhileReadingModifier: ViewModifier {
         content
             .background(ReadPageHost(page: page).frame(width: 0, height: 0))
             .onAppear {
-                page.wantsDoubleTap = { [weak vm] in vm?.isLockedByReading ?? false }
+                page.wantsDoubleTap = { [weak vm, settings] in
+                    guard let vm, vm.locked else { return false }
+                    return vm.isLockedByReading || settings.doubleTapOpensEveryLock
+                }
                 page.write = write
             }
             .onReceive(Self.editing(UITextView.textDidBeginEditingNotification)) { _ in isWriting = true }
@@ -97,7 +100,7 @@ struct LockWhileReadingModifier: ViewModifier {
     /// `ReaderMode.exit`), then the caret goes where the finger pointed.
     private func write(in text: UITextView, at offset: Int) {
         if readerMode.isActive { readerMode.exit() }
-        withAnimation(ReaderMode.motion) { vm.unlockAfterReading() }
+        withAnimation(ReaderMode.motion) { vm.saveLocked(false) }
         // Until the writing begins: the first keyboard can take longer to come
         // than the delay, and the leaf would lock again under the finger.
         vm.staysOpen = true

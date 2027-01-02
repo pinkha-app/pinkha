@@ -48,7 +48,7 @@ public extension LeafView {
     /// theme palette state, not an appearance preference).
     var appWideIsDark: Bool {
         switch settings.appearance {
-        case .light:  return false
+        case .light, .parchment: return false
         case .dark:   return true
         case .system: return deviceIsDark
         }

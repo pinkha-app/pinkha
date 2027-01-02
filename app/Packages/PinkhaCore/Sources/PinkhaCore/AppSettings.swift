@@ -634,7 +634,7 @@ public final class AppSettings {
     /// pattern most modern apps offer in their own Appearance
     /// section instead of forcing the user out into Settings.app.
     public enum AppearanceMode: String, CaseIterable, Identifiable {
-        case system, light, dark
+        case system, light, parchment, dark
 
         public var id: String { rawValue }
 
@@ -643,7 +643,7 @@ public final class AppSettings {
         public var colorScheme: ColorScheme? {
             switch self {
             case .system: return nil
-            case .light:  return .light
+            case .light, .parchment: return .light
             case .dark:   return .dark
             }
         }
@@ -652,6 +652,7 @@ public final class AppSettings {
             switch self {
             case .system: return "System"
             case .light:  return "Light"
+            case .parchment: return "Parchment"
             case .dark:   return "Dark"
             }
         }
@@ -660,6 +661,7 @@ public final class AppSettings {
             switch self {
             case .system: return "circle.lefthalf.filled"
             case .light:  return "sun.max"
+            case .parchment: return "scroll"
             case .dark:   return "moon"
             }
         }
@@ -708,6 +710,7 @@ public final class AppSettings {
     private let readerFingerCountKey       = "pinkha.settings.readerLongPressFingerCount"
     private let readerHidesStatusBarKey    = "pinkha.settings.readerHidesStatusBar"
     private let locksLeafOnLeavingKey      = "pinkha.settings.locksLeafOnLeaving"
+    private let doubleTapOpensEveryLockKey = "pinkha.settings.doubleTapOpensEveryLock"
     private let readsLockedLeavesKey       = "pinkha.settings.readsLockedLeavesInFullText"
     private let defaultReaderSettingsKey   = "pinkha.settings.defaultReaderSettings"
     private let locksLeafWhileReadingKey   = "pinkha.settings.locksLeafWhileReading"
@@ -876,6 +879,12 @@ public final class AppSettings {
         }
     }
 
+    /// A double tap in the text unlocks a leaf its reader locked by hand too,
+    /// not only one that reading had locked. Default off.
+    public var doubleTapOpensEveryLock: Bool {
+        didSet { UserDefaults.standard.set(doubleTapOpensEveryLock, forKey: doubleTapOpensEveryLockKey) }
+    }
+
     /// Reader mode comes on by itself shortly after a leaf is locked, or is
     /// opened locked. Default off.
     public var readsLockedLeavesInFullText: Bool {
@@ -1000,16 +1009,19 @@ public final class AppSettings {
         #if canImport(UIKit)
         let style: UIUserInterfaceStyle = switch appearance {
         case .system: .unspecified
-        case .light:  .light
+        case .light, .parchment: .light
         case .dark:   .dark
         }
         // Short-circuit when the key window already matches — setting
         // `overrideUserInterfaceStyle` forces a layout pass on every
         // descendant. Skipping the redundant set keeps the
         // backgrounding snapshot fast.
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let isParchment = appearance == .parchment
+        for scene in scenes where scene.traitCollection[ParchmentTrait.self] != isParchment {
+            scene.traitOverrides[ParchmentTrait.self] = isParchment
+        }
+        let windows = scenes.flatMap(\.windows)
         if windows.first?.overrideUserInterfaceStyle == style { return }
         // Animate the override flip so the relayout fades in over
         // 0.25s instead of snapping — the actual layout cost is the
@@ -1024,7 +1036,7 @@ public final class AppSettings {
         // `nil` hands the choice back to the system.
         NSApplication.shared.appearance = switch appearance {
         case .system: nil
-        case .light:  NSAppearance(named: .aqua)
+        case .light, .parchment: NSAppearance(named: .aqua)
         case .dark:   NSAppearance(named: .darkAqua)
         }
         #endif
@@ -1082,6 +1094,7 @@ public final class AppSettings {
         self.readerLongPressFingerCount = (2...3).contains(storedFingers) ? storedFingers : 2
         self.readerHidesStatusBar = UserDefaults.standard.bool(forKey: readerHidesStatusBarKey)
         self.locksLeafOnLeaving = UserDefaults.standard.bool(forKey: locksLeafOnLeavingKey)
+        self.doubleTapOpensEveryLock = UserDefaults.standard.bool(forKey: doubleTapOpensEveryLockKey)
         self.readsLockedLeavesInFullText = UserDefaults.standard.bool(forKey: readsLockedLeavesKey)
         self.defaultReaderSettings = UserDefaults.standard.data(forKey: defaultReaderSettingsKey)
             .flatMap { try? JSONDecoder().decode(LeafReaderSettings.self, from: $0) }
@@ -1105,7 +1118,14 @@ public final class AppSettings {
             storageValue: UserDefaults.standard.string(forKey: libraryBackendKey))
     }
 
-    public var accentColor: Color { accentChoice.color }
+    /// Parchment comes with its own; the chosen one returns with the others.
+    public var accentColor: Color {
+        appearance == .parchment ? Parchment.accent : accentChoice.color
+    }
+
+    public var verseAccentColor: Color {
+        appearance == .parchment ? Parchment.verseAccent : accentColor
+    }
 
     /// Reads the preferences again after another device's were written to
     /// `UserDefaults`. Only what differs is assigned: an assignment writes.
@@ -1125,6 +1145,7 @@ public final class AppSettings {
         if readerLongPressFingerCount != stored.readerLongPressFingerCount { readerLongPressFingerCount = stored.readerLongPressFingerCount }
         if readerHidesStatusBar != stored.readerHidesStatusBar { readerHidesStatusBar = stored.readerHidesStatusBar }
         if locksLeafOnLeaving != stored.locksLeafOnLeaving { locksLeafOnLeaving = stored.locksLeafOnLeaving }
+        if doubleTapOpensEveryLock != stored.doubleTapOpensEveryLock { doubleTapOpensEveryLock = stored.doubleTapOpensEveryLock }
         if readsLockedLeavesInFullText != stored.readsLockedLeavesInFullText { readsLockedLeavesInFullText = stored.readsLockedLeavesInFullText }
         if locksLeafWhileReading != stored.locksLeafWhileReading { locksLeafWhileReading = stored.locksLeafWhileReading }
         if readingLockDelay != stored.readingLockDelay { readingLockDelay = stored.readingLockDelay }
@@ -1154,6 +1175,7 @@ public final class AppSettings {
         readerLongPressFingerCount = 2
         readerHidesStatusBar      = false
         locksLeafOnLeaving        = false
+        doubleTapOpensEveryLock   = false
         readsLockedLeavesInFullText = false
         locksLeafWhileReading     = false
         readingLockDelay          = Self.defaultReadingLockDelay

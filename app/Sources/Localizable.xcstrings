@@ -5494,23 +5494,6 @@
         }
       }
     },
-    "System follows iOS. Light or Dark forces the theme app-wide, regardless of your device setting.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System follows iOS. Light or Dark forces the theme app-wide, regardless of your device setting."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Système suit iOS. Clair ou Sombre force le thème dans toute l'app, indépendamment du réglage de l'appareil."
-          }
-        }
-      }
-    },
     "Take Photo": {
       "extractionState": "manual",
       "localizations": {
@@ -14421,6 +14404,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enlever"
+          }
+        }
+      }
+    },
+    "Parchment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parchment"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parchemin"
+          }
+        }
+      }
+    },
+    "System follows iOS. Light, Parchment or Dark apply to the whole app, whatever your device is set to.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System follows iOS. Light, Parchment or Dark apply to the whole app, whatever your device is set to."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Système suit iOS. Clair, Parchemin et Sombre s'appliquent à toute l'app, quel que soit le réglage de l'appareil."
+          }
+        }
+      }
+    },
+    "Burgundy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burgundy"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bordeaux"
+          }
+        }
+      }
+    },
+    "Parchment has its own color. Yours comes back with the other appearances.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parchment has its own color. Yours comes back with the other appearances."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le parchemin a sa propre couleur. La vôtre revient avec les autres apparences."
+          }
+        }
+      }
+    },
+    "Double tap always unlocks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double tap always unlocks"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le double tap déverrouille toujours"
+          }
+        }
+      }
+    },
+    "A double tap in the text unlocks the leaf and writes there, even when you locked it yourself. Off: only a leaf that locked itself while you were reading opens this way.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A double tap in the text unlocks the leaf and writes there, even when you locked it yourself. Off: only a leaf that locked itself while you were reading opens this way."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un double tap dans le texte déverrouille la feuille et vous y écrivez, même si vous l'avez verrouillée vous-même. Désactivé : seule une feuille qui s'est verrouillée pendant la lecture s'ouvre ainsi."
           }
         }
       }

@@ -52,6 +52,7 @@ ECRANS=(
   "library"   # la bibliothèque : récents, épinglés, étagères
   "leaf"      # une feuille ouverte : couverture, icône, blocs
   "book"      # un book ouvert, en table
+  "recents"   # le Bureau : les cartes des feuilles lues
 )
 
 etape() { printf '\n\033[1m── %s\033[0m\n' "$1"; }
@@ -136,7 +137,9 @@ serie() {
   for ecran in "${ECRANS[@]}"; do
     xcrun simctl terminate "$sim" "$BUNDLE" >/dev/null 2>&1 || true
     sleep 2
-    xcrun simctl launch "$sim" "$BUNDLE" --store-screenshots --screen "$ecran" >/dev/null
+    # Un Bureau vide ne montre rien : ses cartes sont posées d'avance.
+    local bureau=(); [ "$ecran" = recents ] && bureau=(--ui-test-recents)
+    xcrun simctl launch "$sim" "$BUNDLE" --store-screenshots --screen "$ecran" ${bureau[@]+"${bureau[@]}"} >/dev/null
     # Écran d'ouverture, base remplie, navigation : une capture prise trop
     # tôt rend l'écran d'ouverture.
     sleep 8

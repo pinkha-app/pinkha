@@ -201,7 +201,7 @@ public struct ShelfView: View {
         let subShelves = sortedSubShelves
         let docs = store.documentsInShelf(shelfId: shelf.id)
 
-        List(selection: $selection.rows) {
+        PinkhaList(selection: $selection.rows) {
             // ── Sub-shelves ───────────────────────────────────────────────
             Section {
                 ForEach(subShelves, id: \.id) { sub in

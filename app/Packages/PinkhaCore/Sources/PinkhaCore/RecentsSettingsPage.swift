@@ -7,7 +7,7 @@ struct RecentsSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
             Section {
                 Toggle("Desk tab", isOn: $settings.showsRecentsTab)
                     .accentSwitch()
@@ -124,7 +124,7 @@ private struct DelayPage: View {
 
     var body: some View {
         ScrollViewReader { page in
-        Form {
+        PinkhaForm {
             Section {
                 Picker("After", selection: choice) {
                     ForEach(RecentsClosing.presets, id: \.self) { delay in

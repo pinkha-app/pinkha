@@ -754,7 +754,7 @@ extension ReaderThemeOption {
     /// back to semantic colours that track the sheet's own colour
     /// scheme, which is exactly what the leaf does in that case.
     @MainActor public init(theme: AppSettings.Theme) {
-        let light = theme.backgroundColor ?? Color(uiColor: .systemBackground)
+        let light = theme.backgroundColor ?? Color.page
         let lightText = theme.foregroundColor ?? Color(uiColor: .label)
         self.init(
             // `Leaf.theme` stores `nil` for "no override", not the

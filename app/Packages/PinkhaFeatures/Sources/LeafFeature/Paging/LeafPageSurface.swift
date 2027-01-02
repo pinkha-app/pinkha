@@ -32,9 +32,9 @@ extension LeafView {
     var pageSurface: LeafPageSurface {
         let dark = effectiveThemeDarkVariant
         return LeafPageSurface(
-            paper: effectiveTheme.effectiveBackgroundColor(darkVariant: dark)
+            paper: settings.paper(of: effectiveTheme, darkVariant: dark)
                 ?? Color.pinkhaSurface(dark: dark),
-            ink: effectiveTheme.effectiveForegroundColor(darkVariant: dark)
+            ink: settings.ink(of: effectiveTheme, darkVariant: dark)
                 ?? Color.pinkhaLabel(dark: dark)
         )
     }

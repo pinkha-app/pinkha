@@ -21,7 +21,7 @@ public struct VaultConflictSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 Section {
                     Button { resolve(.keepCurrent) } label: {
                         VStack(alignment: .leading, spacing: 4) {

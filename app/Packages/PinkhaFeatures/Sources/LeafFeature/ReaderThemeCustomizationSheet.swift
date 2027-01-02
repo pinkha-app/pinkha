@@ -178,7 +178,7 @@ public struct ReaderThemeCustomizationSheet: View {
                 controls
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.groupedPage)
     }
 
     /// The settings, which scroll under the pinned preview.
@@ -213,7 +213,7 @@ public struct ReaderThemeCustomizationSheet: View {
         // sont alors blanches PAR-DESSUS ce gris. Nous avions les deux
         // à l'envers (page blanche, cartes grises), donc les cartes ne
         // se détachaient pas du fond.
-        .background(Color(.systemGroupedBackground))
+        .background(Color.groupedPage)
     }
 
     // ── Header ────────────────────────────────────────────────────────────

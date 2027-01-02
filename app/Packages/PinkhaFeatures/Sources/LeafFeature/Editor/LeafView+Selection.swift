@@ -103,7 +103,7 @@ extension LeafView {
     /// the lifted card passes over text.
     func blockCard(_ id: String) -> Color? {
         guard isSelecting else { return nil }
-        let ink = effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant)
+        let ink = settings.ink(of: effectiveTheme, darkVariant: effectiveThemeDarkVariant)
             ?? Color(uiColor: .label)
         return leafPaper.mix(with: ink, by: selectedBlocks.contains(id) ? 0.22 : 0.07)
     }

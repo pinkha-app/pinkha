@@ -341,7 +341,7 @@ private final class ListDragCoordinator: NSObject, UICollectionViewDragDelegate,
         let parameters = UIDragPreviewParameters()
         parameters.visiblePath = UIBezierPath(
             roundedRect: CGRect(origin: .zero, size: size), cornerRadius: cornerRadius)
-        parameters.backgroundColor = UIColor.tertiarySystemGroupedBackground.resolvedColor(with: traits)
+        parameters.backgroundColor = UIColor.pinkhaRowNested.resolvedColor(with: traits)
         return parameters
     }
 }

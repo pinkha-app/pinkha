@@ -156,6 +156,7 @@ struct AppSettingsReaderTests {
             "pinkha.settings.locksLeafWhileReading",
             "pinkha.settings.locksLeafOnLeaving",
             "pinkha.settings.readsLockedLeavesInFullText",
+            "pinkha.settings.doubleTapOpensEveryLock",
         ]
         for key in keys {
             UserDefaults.standard.removeObject(forKey: key)
@@ -236,6 +237,7 @@ struct AppSettingsReaderTests {
         let s = AppSettings()
         #expect(!s.locksLeafOnLeaving)
         #expect(!s.readsLockedLeavesInFullText)
+        #expect(!s.doubleTapOpensEveryLock)
     }
 
     @Test func locked_leaf_settings_round_trip_and_reset() {
@@ -244,12 +246,15 @@ struct AppSettingsReaderTests {
         let s = AppSettings()
         s.locksLeafOnLeaving = true
         s.readsLockedLeavesInFullText = true
+        s.doubleTapOpensEveryLock = true
         let reopened = AppSettings()
         #expect(reopened.locksLeafOnLeaving)
         #expect(reopened.readsLockedLeavesInFullText)
+        #expect(reopened.doubleTapOpensEveryLock)
         reopened.resetToDefaults()
         #expect(!reopened.locksLeafOnLeaving)
         #expect(!reopened.readsLockedLeavesInFullText)
+        #expect(!reopened.doubleTapOpensEveryLock)
     }
 }
 

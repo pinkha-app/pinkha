@@ -291,7 +291,7 @@ struct NewGroupReveal: View {
         .background {
             // Once it is the page, the card has no edge.
             RoundedRectangle(cornerRadius: Self.screenCorner, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemBackground))
+                .fill(Color(uiColor: .pinkhaPageCard))
                 .strokeBorder(.primary.opacity(0.14), lineWidth: 1)
                 .padding(.top, -screenInsets.top)
                 .padding(.bottom, -screenInsets.bottom)

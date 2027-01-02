@@ -13,7 +13,7 @@ public struct BookPropertiesSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 Section {
                     ForEach(vm.properties) { prop in
                         PropertyRow(prop: prop, vm: vm)

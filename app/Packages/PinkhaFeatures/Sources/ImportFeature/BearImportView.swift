@@ -76,7 +76,7 @@ public struct BearImportView: View {
     // ── Form ──────────────────────────────────────────────────────────────────
 
     private var formView: some View {
-        Form {
+        PinkhaForm {
             Section {
                 Button {
                     showingFilePicker = true

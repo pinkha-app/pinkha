@@ -59,7 +59,7 @@ public struct VaultSettingsView: View {
     public init() {}
 
     public var body: some View {
-        Form {
+        PinkhaForm {
             Section {
                 Toggle("Library in files", isOn: Binding(
                     get: { settings.libraryBackend != .classic },

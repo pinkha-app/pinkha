@@ -43,6 +43,20 @@ final class PadNavigationUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["No leaf open"].exists, "« \(name) » did not open")
     }
 
+    func testTheListIsThereAtLaunchHoweverTheIPadIsHeld() {
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = orientation
+            let app = launch()
+            XCTAssertTrue(row("Seeded Leaf 1", in: app).waitForExistence(timeout: 20), "\(orientation.rawValue)")
+            XCTAssertTrue(row("Seeded Leaf 1", in: app).isHittable, "\(orientation.rawValue)")
+            keep("launch-\(orientation.rawValue)")
+            open("Seeded Leaf 1", in: app)
+            XCTAssertTrue(row("Seeded Leaf 1", in: app).isHittable, "the list left with the leaf open")
+            app.terminate()
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     func testEachRowOpensBesideTheList() {
         for name in ["Seeded Leaf 1", "Seeded Shelf", "Seeded Book"] {
             let app = launch()

@@ -77,7 +77,7 @@ struct ReaderThemeSwatches: View {
     }
 
     private func paper(of option: ReaderThemeOption) -> Color {
-        guard option.key != nil else { return Color(uiColor: .systemBackground) }
+        guard option.key != nil else { return Color.page }
         return isDarkVariant ? option.darkBackground : option.lightBackground
     }
 

@@ -22,6 +22,13 @@ struct ClayPotDrawingTests {
         try await Task.sleep(for: .seconds(seconds))
     }
 
+    /// Images come at the pace the machine allows: a busy one draws few in a
+    /// second, so what is awaited is the state, not a duration.
+    private func reaches(_ state: () -> Bool) async throws -> Bool {
+        for _ in 0..<300 where !state() { try await settle(0.1) }
+        return state()
+    }
+
     @Test func drawsThePotAndLeavesTheRestTransparent() async throws {
         let studio = try await PotStudio(textureSide: 256)
         let side = 128
@@ -49,8 +56,7 @@ struct ClayPotDrawingTests {
         let (surface, window) = try await surface()
         defer { window.isHidden = true }
         surface.isShown = true
-        try await settle(1)
-        #expect(surface.drawnImages > 3)
+        #expect(try await reaches { surface.drawnImages > 3 })
 
         surface.isShown = false
         let drawn = surface.drawnImages
@@ -68,15 +74,11 @@ struct ClayPotDrawingTests {
         defer { window.isHidden = true }
         surface.reducesMotion = true
         surface.isShown = true
-        try await settle(1)
-        #expect(surface.drawnImages > 0)
-        #expect(!surface.isDrawing)
+        #expect(try await reaches { surface.drawnImages > 0 && !surface.isDrawing })
 
         let drawn = surface.drawnImages
         surface.move { $0.turnAroundItself(by: 0.5) }
-        try await settle(1)
-        #expect(surface.drawnImages > drawn)
-        #expect(!surface.isDrawing)
+        #expect(try await reaches { surface.drawnImages > drawn && !surface.isDrawing })
     }
 
     @Test func theLightPassesOnceAndTheDarkDrawsNothing() async throws {
@@ -93,9 +95,8 @@ struct ClayPotDrawingTests {
         surface.present(try await PotStudio(textureSide: 256))
         surface.isShown = true
 
-        for _ in 0..<100 where told.count < 2 { try await settle(0.1) }
+        _ = try await reaches { told.count == 2 }
         #expect(told == ["begins", "dark again"])
-        try await settle(0.5)
-        #expect(!surface.isDrawing)
+        #expect(try await reaches { !surface.isDrawing })
     }
 }

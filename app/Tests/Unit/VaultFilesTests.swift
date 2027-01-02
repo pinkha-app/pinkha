@@ -41,7 +41,7 @@ struct VaultIoErrorMappingTests {
     }
 
     @Test func noTrashIsUnsupported() {
-        // What the simulator answers to `trashItem` (TrashProbeTests).
+        // What the simulator answers to `trashItem`.
         guard case .Unsupported = VaultIoErrorMapping.map(cocoa(.featureUnsupported), path: "d.md") else {
             Issue.record("featureUnsupported should be Unsupported"); return
         }

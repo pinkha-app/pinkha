@@ -12,6 +12,7 @@ use super::{
     Fingerprint, Vault, VaultCondition, all_tags, body_text, fingerprint, format_error,
     link_targets, now,
 };
+use crate::application::block_text::BlockText;
 use crate::application::error::PinkhaError;
 use crate::domain::book::{Book, PropertyType, PropertyValue};
 use crate::domain::leaf::{Block, BlockContent, Leaf};
@@ -466,7 +467,8 @@ impl Vault<'_> {
         Ok(record)
     }
 
-    /// The index record of a parsed file, and the leaves and books it links to.
+    /// The index record of a parsed file, and the leaves and books it links
+    /// to. Its blocks' text, too big for a record, is put aside on the way.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn record_from(
         &self,
@@ -480,6 +482,8 @@ impl Vault<'_> {
         created_fallback: &str,
     ) -> Result<(LeafRecord, Vec<Uuid>), PinkhaError> {
         let leaf = &parsed.leaf;
+        self.index
+            .set_block_texts(leaf.id, &BlockText::of_blocks(&leaf.blocks))?;
         let mut targets = Vec::new();
         link_targets(&leaf.blocks, &mut targets);
         let mut row_values = HashMap::new();

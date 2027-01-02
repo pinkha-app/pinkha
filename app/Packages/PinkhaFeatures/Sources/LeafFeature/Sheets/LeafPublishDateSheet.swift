@@ -30,7 +30,7 @@ public struct LeafPublishDateSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 DatePicker("Publish date",
                            selection: $selected,
                            displayedComponents: [.date, .hourAndMinute])

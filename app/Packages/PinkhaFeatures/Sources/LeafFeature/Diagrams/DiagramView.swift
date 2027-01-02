@@ -182,7 +182,7 @@ private final class DiagramTiles: CATiledLayer {
 
 extension EnvironmentValues {
     /// What the leaf is written on: its theme's page.
-    @Entry var leafPaper: Color = Color(uiColor: .systemBackground)
+    @Entry var leafPaper: Color = Color.pinkhaSurface
 }
 
 private extension Color {

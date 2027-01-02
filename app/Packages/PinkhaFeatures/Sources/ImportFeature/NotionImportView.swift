@@ -143,7 +143,7 @@ public struct NotionImportView: View {
     // ── Form ──────────────────────────────────────────────────────────────────
 
     private var formView: some View {
-        Form {
+        PinkhaForm {
             connectSection
             tokenSection
             if !token.isEmpty {

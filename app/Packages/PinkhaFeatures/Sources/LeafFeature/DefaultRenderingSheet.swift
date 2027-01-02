@@ -35,9 +35,9 @@ public struct DefaultRenderingSheet: View {
             customLayoutEnabled: editor.binding(\.customLayoutEnabled),
             canReset: editor.canReset,
             // The paper a leaf following this default is painted with.
-            previewBackground: theme.effectiveBackgroundColor(darkVariant: dark)
+            previewBackground: settings.paper(of: theme, darkVariant: dark)
                 ?? Color.pinkhaSurface(dark: dark),
-            previewForeground: theme.effectiveForegroundColor(darkVariant: dark)
+            previewForeground: settings.ink(of: theme, darkVariant: dark)
                 ?? Color(uiColor: .label),
             themeFontFamily: theme.fontFamily,
             themeFontDisplayName: theme.fontDisplayName,
@@ -93,7 +93,7 @@ public struct DefaultRenderingEditor {
     /// has no light sensor reading of its own.
     public func rendersDark(deviceIsDark: Bool) -> Bool {
         let appWideIsDark: Bool = switch settings.appearance {
-        case .light: false
+        case .light, .parchment: false
         case .dark: true
         case .system: deviceIsDark
         }

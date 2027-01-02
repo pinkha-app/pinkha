@@ -1,4 +1,6 @@
+use crate::application::block_text::BlockText;
 use crate::application::error::PinkhaError;
+use crate::application::text_fold::Query;
 use crate::domain::leaf::{Leaf, LeafMeta};
 use crate::domain::tag;
 use uuid::Uuid;
@@ -42,6 +44,15 @@ pub trait LeafRepository: Send + Sync {
         self.list()?
             .into_iter()
             .map(|meta| Ok((meta.id, tag::tags_of(&self.load(meta.id)?.blocks))))
+            .collect()
+    }
+
+    /// The blocks of each live leaf that may hold `query`, to search in. A
+    /// store that keeps them apart answers without reading any leaf.
+    fn block_texts_for(&self, _query: &Query) -> Result<Vec<(Uuid, Vec<BlockText>)>, PinkhaError> {
+        self.list()?
+            .into_iter()
+            .map(|meta| Ok((meta.id, BlockText::of_blocks(&self.load(meta.id)?.blocks))))
             .collect()
     }
 

@@ -232,7 +232,7 @@ private struct DayDetailSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 if entries.isEmpty {
                     Text("No entries for this day.")
                         .foregroundStyle(.secondary)

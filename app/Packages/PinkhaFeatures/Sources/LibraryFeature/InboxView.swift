@@ -16,7 +16,7 @@ public struct InboxView: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 Section {
                     InboxEmptyState()
                         .frame(maxWidth: .infinity)

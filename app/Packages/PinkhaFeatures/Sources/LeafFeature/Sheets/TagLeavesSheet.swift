@@ -20,22 +20,24 @@ struct TagLeavesSheet: View {
 
     var body: some View {
         NavigationStack {
-            List(leaves, id: \.id) { leaf in
-                Button { onOpen(leaf.id) } label: {
-                    Label {
-                        if leaf.titlePlain.isEmpty { Text("Untitled") } else { Text(verbatim: leaf.titlePlain) }
-                    } icon: {
-                        if let icon = leaf.icon, !icon.isEmpty, !icon.contains(":") {
-                            Text(verbatim: icon)
-                        } else {
-                            Image(systemName: "doc.text")
+            PinkhaList {
+                ForEach(leaves, id: \.id) { leaf in
+                    Button { onOpen(leaf.id) } label: {
+                        Label {
+                            if leaf.titlePlain.isEmpty { Text("Untitled") } else { Text(verbatim: leaf.titlePlain) }
+                        } icon: {
+                            if let icon = leaf.icon, !icon.isEmpty, !icon.contains(":") {
+                                Text(verbatim: icon)
+                            } else {
+                                Image(systemName: "doc.text")
+                            }
                         }
+                        .font(.pinkha(.body))
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .font(.pinkha(.body))
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.pinkhaRowPress)
                 }
-                .buttonStyle(.pinkhaRowPress)
             }
             .tint(.primary)
             .navigationTitle(Text(verbatim: "#\(tag)"))

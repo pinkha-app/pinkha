@@ -561,7 +561,7 @@ private struct SelectionPickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 if selected != nil {
                     Button(role: .destructive) { onSelect(nil) } label: {
                         Label("Clear", systemImage: "xmark.circle")
@@ -611,7 +611,7 @@ private struct MultiSelectPickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 ForEach(options, id: \.self) { opt in
                     Button {
                         if current.contains(opt) { current.remove(opt) } else { current.insert(opt) }
@@ -654,7 +654,7 @@ private struct DatePickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 DatePicker("Date", selection: $selected.date,
                            displayedComponents: selected.hasTime ? [.date, .hourAndMinute] : .date)
                     .datePickerStyle(.graphical)
@@ -779,7 +779,7 @@ public struct AddColumnSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 Section {
                     TextField("Column name", text: $name)
                         .submitLabel(.done)

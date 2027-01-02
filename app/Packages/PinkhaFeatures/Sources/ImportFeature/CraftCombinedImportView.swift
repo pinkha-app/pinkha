@@ -86,7 +86,7 @@ public struct CraftCombinedImportView: View {
     // ── Form ──────────────────────────────────────────────────────────────────
 
     private var formView: some View {
-        Form {
+        PinkhaForm {
             // Realm file picker
             Section {
                 Button { showingRealmPicker = true } label: {
