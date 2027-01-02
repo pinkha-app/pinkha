@@ -101,6 +101,9 @@ targets:
         buildPhase: resources
       - path: Resources/Fonts/OFL/Newsreader-BoldItalic.ttf
         buildPhase: resources
+      # Transliterated Hebrew in the ONT Bible's verses, as in its own app.
+      - path: Resources/Fonts/OFL/Literata-Italic.ttf
+        buildPhase: resources
       - path: Resources/Fonts/OFL/PlayfairDisplay-Regular.ttf
         buildPhase: resources
       - path: Resources/Fonts/OFL/PlayfairDisplay-Italic.ttf

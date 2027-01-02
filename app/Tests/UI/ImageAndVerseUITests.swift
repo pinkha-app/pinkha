@@ -99,6 +99,44 @@ final class ImageAndVerseUITests: XCTestCase {
         XCTAssertEqual(closed.count, 2)
     }
 
+    private func chooseBibleBlock(in app: XCUIApplication, from newBlock: String) {
+        let entry = app.staticTexts.byLabel(newBlock)
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        entry.tap()
+        let kind = app.buttons["pick-verse"]
+        XCTAssertTrue(app.buttons["pick-text"].waitForExistence(timeout: 5), "no block list")
+        for _ in 0..<8 where !(kind.exists && kind.isHittable) { app.swipeUp() }
+        kind.tap()
+    }
+
+    func testAPassageIsReadBeforeItIsQuoted() {
+        let app = openLeaf("--ui-test-verse")
+        chooseBibleBlock(in: app, from: "New block")
+
+        let first = app.buttons["verse-1"], second = app.buttons["verse-2"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "the text is not shown: \(app.debugDescription)")
+        XCTAssertTrue(second.label.contains("informe"))
+        XCTAssertTrue(first.isSelected)
+        XCTAssertFalse(second.isSelected)
+        second.tap()
+        XCTAssertTrue(!first.isSelected && second.isSelected, "one touch does not take one verse")
+        first.tap()
+        XCTAssertTrue(first.isSelected && second.isSelected, "two touches do not take a range")
+        keep("passage-picker")
+    }
+
+    /// No simulator has the ONT Bible app, which is the case shown here.
+    func testWithoutTheBibleAppItsCardIsShown() {
+        let app = openLeaf("--ui-test-verse")
+        let source = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'in La Bible ONT'")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 10), "no source line: \(app.debugDescription)")
+        keep("verse")
+        source.tap()
+        XCTAssertTrue(app.buttons["View in the App Store"].waitForExistence(timeout: 5), "no card")
+        XCTAssertTrue(app.buttons["Read on ontbible.com"].exists)
+        keep("bible-card")
+    }
+
     func testTheVerseMenuCollapsesEveryComment() {
         let app = openLeaf("--ui-test-verse")
         let closed = app.links.matching(NSPredicate(format: "label CONTAINS '[…]'"))

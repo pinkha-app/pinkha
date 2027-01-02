@@ -94,6 +94,17 @@
         }
       },
       {
+        "symbol": "text.book.closed",
+        "title": {
+          "fr": "Citer La Bible ONT",
+          "en": "Quoting La Bible ONT"
+        },
+        "text": {
+          "fr": "Lisez le passage avant de l’ajouter, et touchez les versets à citer. La source s’ouvre ensuite dans l’app La Bible ONT.",
+          "en": "Read the passage before adding it, and touch the verses to quote. Its source then opens in the La Bible ONT app."
+        }
+      },
+      {
         "symbol": "magnifyingglass",
         "title": {
           "fr": "Une recherche rapide",

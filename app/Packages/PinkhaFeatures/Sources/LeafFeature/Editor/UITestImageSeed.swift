@@ -73,6 +73,11 @@ enum UITestVerseSeed {
         ProcessInfo.processInfo.arguments.contains("--ui-test-verse")
     }
 
+    static var catalog: [VerseCatalogBookFfi] {
+        let json = #"[{"id":"ui-test","title":"Bereshit","french":"Genèse","hebrew":null,"units":[{"id":"ui-test-1","n":1,"title":"Bereshit 1","verse_count":2}]}]"#
+        return (try? JSONDecoder().decode([VerseCatalogBookFfi].self, from: Data(json.utf8))) ?? []
+    }
+
     static var passage: BlockContentFfi {
         let plain = { (text: String) in PassageRunFfi.text(text, italic: false, strong: false, tone: .plain) }
         return .verse(

@@ -22,6 +22,10 @@ namespace pinkha {
     /// user's own a `note`.
     string callout_shown_as(string kind);
 
+    /// The address, in the ONT Bible app, of a passage given by its address
+    /// on the ONT site; null for any other page.
+    string? ont_app_url(string web_url);
+
     /// The tags of a text.
     sequence<TagRangeFfi> tags_in_text(string text);
 

@@ -14492,6 +14492,146 @@
           }
         }
       }
+    },
+    "Quote La Bible ONT": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citer La Bible ONT"
+          }
+        }
+      }
+    },
+    "Unit": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chapitre"
+          }
+        }
+      }
+    },
+    "From verse": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du verset"
+          }
+        }
+      }
+    },
+    "To verse": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Au verset"
+          }
+        }
+      }
+    },
+    "Insert": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insérer"
+          }
+        }
+      }
+    },
+    "Touch a verse, then another: everything between them is quoted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez un verset, puis un autre : tout ce qui est entre les deux est cité."
+          }
+        }
+      }
+    },
+    "La Bible ONT is unreachable": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La Bible ONT est injoignable"
+          }
+        }
+      }
+    },
+    "Connect to the internet once to load the list of books.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous une fois à internet pour charger la liste des livres."
+          }
+        }
+      }
+    },
+    "The passage could not be read.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le passage n’a pas pu être lu."
+          }
+        }
+      }
+    },
+    "The text of this passage has not been loaded yet.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le texte de ce passage n’est pas encore chargé."
+          }
+        }
+      }
+    },
+    "Open %@ in La Bible ONT": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir %@ dans La Bible ONT"
+          }
+        }
+      }
+    },
+    "Read the whole chapter in its app, with its comments and its lexicon.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lisez tout le chapitre dans son app, avec ses commentaires et son lexique."
+          }
+        }
+      }
+    },
+    "View in the App Store": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir dans l’App Store"
+          }
+        }
+      }
+    },
+    "Read on ontbible.com": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire sur ontbible.com"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

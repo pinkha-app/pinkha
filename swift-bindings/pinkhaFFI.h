@@ -1893,6 +1893,11 @@ RustBuffer uniffi_pinkha_fn_func_leaf_link(RustBuffer url, RustCallStatus *_Nonn
 RustBuffer uniffi_pinkha_fn_func_link_to_heading(RustBuffer leaf_id, RustBuffer words, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_ONT_APP_URL
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_ONT_APP_URL
+RustBuffer uniffi_pinkha_fn_func_ont_app_url(RustBuffer web_url, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_PDF_TITLE
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_FN_FUNC_PDF_TITLE
 RustBuffer uniffi_pinkha_fn_func_pdf_title(RustBuffer file, RustCallStatus *_Nonnull out_status
@@ -2241,6 +2246,12 @@ uint16_t uniffi_pinkha_checksum_func_leaf_link(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_LINK_TO_HEADING
 #define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_LINK_TO_HEADING
 uint16_t uniffi_pinkha_checksum_func_link_to_heading(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_ONT_APP_URL
+#define UNIFFI_FFIDEF_UNIFFI_PINKHA_CHECKSUM_FUNC_ONT_APP_URL
+uint16_t uniffi_pinkha_checksum_func_ont_app_url(void
     
 );
 #endif
