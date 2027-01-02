@@ -83,13 +83,28 @@ public struct SystemBookmarks: BookmarkSystem {
 
     public func resolve(_ data: Data) throws -> (url: URL, isStale: Bool) {
         var stale = false
+        #if targetEnvironment(macCatalyst)
+        // A bookmark kept before the sandbox has no scope: it falls through.
+        if let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope,
+                              relativeTo: nil, bookmarkDataIsStale: &stale) {
+            return (url, stale)
+        }
+        #endif
         let url = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
         return (url, stale)
     }
 
     public func bookmark(for url: URL, minimal: Bool) throws -> Data {
-        try url.bookmarkData(options: minimal ? .minimalBookmark : [],
-                             includingResourceValuesForKeys: nil, relativeTo: nil)
+        #if targetEnvironment(macCatalyst)
+        // Sandboxed, the Mac app only keeps a chosen folder through a scoped
+        // bookmark, and macOS refuses to make one minimal: both kinds are the same.
+        if let scoped = try? url.bookmarkData(options: .withSecurityScope,
+                                              includingResourceValuesForKeys: nil, relativeTo: nil) {
+            return scoped
+        }
+        #endif
+        return try url.bookmarkData(options: minimal ? .minimalBookmark : [],
+                                    includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
     public func startAccessing(_ url: URL) -> Bool { url.startAccessingSecurityScopedResource() }

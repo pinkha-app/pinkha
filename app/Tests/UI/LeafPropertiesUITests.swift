@@ -178,7 +178,7 @@ final class LeafPropertiesUITests: XCTestCase {
     func testTheRowsReadInFrench() {
         let app = launch(["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"])
         openTempo(in: app)
-        XCTAssertTrue(element("leaf-property-Publication", in: app).label.contains("septembre 2019"))
+        XCTAssertTrue(element("leaf-property-Publication", in: app).label.contains("lundi 30 septembre 2019"))
         XCTAssertTrue(element("leaf-properties-more", in: app).label.contains("de plus"))
         picture("leaf-french")
         element("leaf-properties-more", in: app).tap()

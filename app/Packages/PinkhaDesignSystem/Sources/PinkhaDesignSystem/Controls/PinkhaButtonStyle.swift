@@ -1,3 +1,4 @@
+import PinkhaCore
 import SwiftUI
 
 // MARK: - Pinkha button style
@@ -45,17 +46,16 @@ private struct PinkhaButtonBody: View {
                     .fill(fillBackground)
             )
             .contentShape(RoundedRectangle(cornerRadius: PinkhaRadius.l, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .pinkhaPress(configuration.isPressed, scale: PinkhaPress.row,
+                         in: AnyShape(RoundedRectangle(cornerRadius: PinkhaRadius.l, style: .continuous)))
             .opacity(isEnabled ? 1.0 : 0.5)
-            .animation(.spring(response: 0.28, dampingFraction: 0.7),
-                       value: configuration.isPressed)
     }
 
     private var fillBackground: Color {
         if configuration.role == .destructive {
-            return Color.red.opacity(configuration.isPressed ? 0.9 : 1.0)
+            return Color.red
         }
-        return tint.opacity(configuration.isPressed ? 0.85 : 1.0)
+        return tint
     }
 
     private var fillForeground: Color { .white }

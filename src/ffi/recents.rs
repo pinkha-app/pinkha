@@ -11,7 +11,8 @@ use uuid::Uuid;
 use crate::application::recents_repository::RecentsRepository;
 use crate::application::recents_use_cases::{self, RecentReading, RecentsView};
 use crate::domain::recents::{
-    BlockPlace, ReadingPlace, RecentCard, RecentOrder, Recents, RecentsExpiry, ResolvedPlace,
+    BlockPlace, ReadingPlace, RecentCard, RecentOrder, Recents, RecentsExpiry, RecentsRemoval,
+    ResolvedPlace,
 };
 use crate::infrastructure::sqlite_recents_store::SqliteRecentsStore;
 
@@ -24,6 +25,24 @@ use super::{PinkhaApi, PinkhaError};
 pub struct RecentsFfi {
     pub groups: Vec<RecentGroupFfi>,
     pub current_group_id: String,
+    /// What this very change took off, when it can be put back.
+    pub removal: Option<RecentsRemovalFfi>,
+}
+
+/// What just left the Desk. `reopen_recents` puts it back; only the last one
+/// can be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecentsRemovalFfi {
+    pub id: String,
+    pub closed_cards: u32,
+    /// The name of the group that was deleted, its cards with it.
+    pub deleted_group: Option<String>,
+}
+
+/// The last removal, kept in memory only: an undo is offered for seconds.
+pub(super) struct KeptRemoval {
+    id: Uuid,
+    removal: RecentsRemoval,
 }
 
 /// A group. The main one has no name: Swift shows a translated one.
@@ -183,6 +202,7 @@ impl PinkhaApi {
         validate_string(&path, "path")?;
         let store = SqliteRecentsStore::new(&path).map_err(PinkhaError::from)?;
         *self.recents_slot() = Some(store);
+        *self.removal_slot() = None;
         Ok(())
     }
 
@@ -267,11 +287,55 @@ impl PinkhaApi {
 
     /// Makes one change, and returns the tab as it is after.
     pub fn change_recents(&self, change: RecentChangeFfi) -> Result<RecentsFfi, PinkhaError> {
+        let removes = removes(&change);
         let change = parsed(change)?;
+        let (removal, view) = self.with_recents(|store| {
+            recents_use_cases::change_recents(&self.uow(), store, |recents| {
+                let before = removes.then(|| recents.clone());
+                change(recents);
+                before.and_then(|before| RecentsRemoval::between(before, recents))
+            })
+        })?;
+        let removal = removal.map(|removal| self.keep_removal(removal));
+        Ok(RecentsFfi {
+            removal,
+            ..recents_to_ffi(view)
+        })
+    }
+
+    /// Undoes a removal, once. One that is no longer the last is refused.
+    pub fn reopen_recents(&self, removal_id: String) -> Result<RecentsFfi, PinkhaError> {
+        let id = parse_uuid(&removal_id)?;
+        let kept = self
+            .removal_slot()
+            .take_if(|kept| kept.id == id)
+            .ok_or_else(|| PinkhaError::InvalidOperation {
+                detail: "this removal can no longer be undone".to_string(),
+            })?;
         self.with_recents(|store| {
-            recents_use_cases::change_recents(&self.uow(), store, change).map(|(_, view)| view)
+            recents_use_cases::change_recents(&self.uow(), store, |recents| {
+                recents.reopen(&kept.removal)
+            })
+            .map(|(_, view)| view)
         })
         .map(recents_to_ffi)
+    }
+
+    fn keep_removal(&self, removal: RecentsRemoval) -> RecentsRemovalFfi {
+        let id = Uuid::new_v4();
+        let told = RecentsRemovalFfi {
+            id: id.to_string(),
+            closed_cards: u32::try_from(removal.closed_count()).unwrap_or(u32::MAX),
+            deleted_group: removal.deleted_group().map(|group| group.name.clone()),
+        };
+        *self.removal_slot() = Some(KeptRemoval { id, removal });
+        told
+    }
+
+    fn removal_slot(&self) -> std::sync::MutexGuard<'_, Option<KeptRemoval>> {
+        self.recents_removal
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     /// Closes the cards whose time has come, in every group, and returns the
@@ -346,6 +410,20 @@ impl PinkhaApi {
 }
 
 type Change = Box<dyn FnOnce(&mut Recents)>;
+
+/// A moved card can vanish too, into the one its leaf already had there:
+/// nothing is lost, and there is nothing to undo.
+fn removes(change: &RecentChangeFfi) -> bool {
+    use RecentChangeFfi as Ask;
+    matches!(
+        change,
+        Ask::Close { .. }
+            | Ask::CloseSelection { .. }
+            | Ask::CloseOthers { .. }
+            | Ask::CloseAll
+            | Ask::DeleteGroup { .. }
+    )
+}
 
 fn parsed(change: RecentChangeFfi) -> Result<Change, PinkhaError> {
     use RecentChangeFfi as Ask;
@@ -485,6 +563,7 @@ fn recents_to_ffi(view: RecentsView) -> RecentsFfi {
         })
     };
     RecentsFfi {
+        removal: None,
         current_group_id: recents.current_group_id().to_string(),
         groups: recents
             .groups()

@@ -40,7 +40,7 @@ public struct LibraryView: View {
     @State private var listVisibility: NavigationSplitViewVisibility = {
         // A screenshot of the folded list (#636).
         let args = ProcessInfo.processInfo.arguments
-        return args.contains("--store-screenshots") && args.contains("--mac-list-hidden") ? .detailOnly : .automatic
+        return args.contains("--store-screenshots") && args.contains("--mac-list-hidden") ? .detailOnly : .all
     }()
     /// Shared geometry namespace for the Apple Music / Books-style
     /// zoom transition when a doc card opens. Source views (list
@@ -48,7 +48,7 @@ public struct LibraryView: View {
     /// `.matchedTransitionSource(id:in:)`; the destination LeafView
     /// pairs it with `.navigationTransition(.zoom(sourceID:in:))`.
     @Namespace private var docZoom
-    @State private var selection = RowSelection()
+    @State var selection = RowSelection()
     @State private var showingBulkDeleteConfirm = false
     /// Doc currently being renamed via the contextMenu — drives the
     /// rename alert and `renameDraft` TextField below.
@@ -73,6 +73,8 @@ public struct LibraryView: View {
     /// behaviour (most-recently-updated first, no grouping).
     @AppStorage("leaves.sortKey")   var sortKeyRaw: String = SortKey.updatedAt.rawValue
     @AppStorage("leaves.sortAsc")   var sortAscending: Bool = false
+    /// The order made by hand in the « All » list (`Arrangement`).
+    @AppStorage("leaves.arrangement") var arrangement: String = ""
     @AppStorage("leaves.groupBy")   var groupByRaw: String = GroupBy.none.rawValue
     /// When on, books are hidden from the unified library list.
     /// The dedicated "Bases" tab still surfaces them — this flag only
@@ -171,10 +173,11 @@ public struct LibraryView: View {
     }
 
     enum SortKey: String, CaseIterable, Identifiable, SortMenuKey {
-        case lastOpened, name, createdAt, updatedAt, publishedAt
+        case manual, lastOpened, name, createdAt, updatedAt, publishedAt
         var id: String { rawValue }
         var label: LocalizedStringKey {
             switch self {
+            case .manual:      "Manual"
             case .lastOpened:  "Last opened"
             case .name:        "Name"
             case .createdAt:   "Created"
@@ -184,6 +187,7 @@ public struct LibraryView: View {
         }
         var systemImage: String {
             switch self {
+            case .manual:      "hand.draw"
             case .lastOpened:  "clock"
             case .name:        "textformat"
             case .createdAt:   "calendar.badge.plus"
@@ -345,10 +349,14 @@ public struct LibraryView: View {
     /// `onChange/onReceive` notifications.
     @ViewBuilder
     private var stackContent: some View {
-        List(selection: $selection.rows) {
+        PinkhaList(selection: $selection.rows) {
             listContent
         }
         .listStyle(.insetGrouped)
+        // Dropped here from a shelf, a leaf leaves it.
+        .listTakesLeaves { leafId in
+            withAnimation { store.moveLeafToShelf(leafId: leafId, shelfId: nil) }
+        }
         .pinkhaMacListText()
         // Re-tint the List with the accent so the edit-mode
         // selection circles stay readable. Without this they'd
@@ -431,8 +439,11 @@ public struct LibraryView: View {
         if !Self.opensBeside {
             NavigationStack(path: $path) {
                 stackContent
+                    .macShowSidebarButton()
                     .navigationDestination(for: LibraryRoute.self, destination: destination(for:))
             }
+            .environment(\.shelfSpringLoader, pushShelf)
+            .environment(\.leaveWithLeaf, popShelf)
         } else if Platform.isMac {
             // Not `NavigationSplitView`: the Mac draws its first column as a
             // sidebar, which strips the iPhone's cards off the list.
@@ -447,17 +458,31 @@ public struct LibraryView: View {
         } else {
             NavigationSplitView(columnVisibility: $listVisibility, preferredCompactColumn: $compactColumn) {
                 listColumn
+                    .environment(\.keepsRowCards, true)
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
                 detailColumn
             }
+            // Held upright, an iPad hides the list by itself, and the app opened
+            // on an empty page.
+            .navigationSplitViewStyle(.balanced)
         }
+    }
+
+    private func pushShelf(_ id: String) {
+        guard path.last != .shelf(id) else { return }
+        path.append(.shelf(id))
+    }
+
+    private func popShelf() {
+        if case .shelf = path.last { path.removeLast() }
     }
 
     private var listColumn: some View {
         stackContent
             // While rows are being selected, a tap is the list's.
             .environment(\.routeOpener, selection.isActive ? nil : RouteOpener(current: path.first, open: open(_:as:)))
+            .environment(\.shelfSpringLoader) { open(.shelf($0)) }
             .modifier(MacListToggle(visibility: $listVisibility, column: .list))
     }
 
@@ -480,6 +505,9 @@ public struct LibraryView: View {
                             UIDevice.current.userInterfaceIdiom == .mac && path.count <= 1)
                 }
         }
+        .environment(\.shelfSpringLoader, pushShelf)
+        // The first page of the column has nothing behind it.
+        .environment(\.leaveWithLeaf, path.count > 1 ? popShelf : nil)
     }
 
     /// The iPad and the Mac: what the list opens stands beside it.
@@ -743,10 +771,6 @@ public struct LibraryView: View {
                         }
                     )
                 }
-                // `.onMove` is only attached when the user opted into
-                // Manual sort. In any other mode the drag handle would
-                // produce a reorder the next `load()` would immediately
-                // overwrite with the date / name ordering.
                 .onMove(perform: pinnedMoveHandler)
                 }
             } header: {
@@ -797,21 +821,22 @@ public struct LibraryView: View {
     }
 
     /// Reorder handler for the PINNED `.onMove`. Captures the new
-    /// arrangement and persists it as the manual order. Only wired
-    /// when `pinnedSortKey == .manual`.
+    /// arrangement and persists it as the manual order, which becomes the
+    /// sort (#783).
     private func movePinned(_ source: IndexSet, _ destination: Int) {
         var ids = sortedPinnedLeaves.map(\.id)
         ids.move(fromOffsets: source, toOffset: destination)
         store.setLeavesManualOrder(orderedIds: ids)
+        pinnedSortKeyRaw = PinnedSortKey.manual.rawValue
     }
 
-    /// Returns the move closure only when Manual sort is active.
+    /// No handles on a sorted list while leaves are being ticked.
     /// SwiftUI's `.onMove(perform:)` takes an optional closure ; when
     /// it's `nil` the system hides the reorder handle automatically.
     /// Extracted out of the call site so the inline ternary doesn't
     /// blow past Swift's type-check budget for the whole expression.
     private var pinnedMoveHandler: ((IndexSet, Int) -> Void)? {
-        guard pinnedSortKey == .manual else { return nil }
+        guard pinnedSortKey == .manual || !selection.isActive else { return nil }
         return { source, destination in
             movePinned(source, destination)
         }
@@ -842,7 +867,7 @@ public struct LibraryView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .pinkhaHoverControl()
             .accessibilityLabel(Text("Pinned"))
             .accessibilityValue(pinnedCollapsed ? Text("Collapsed") : Text("Expanded"))
@@ -884,7 +909,7 @@ public struct LibraryView: View {
                     }
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down.circle")
+                SortMenuIcon(isSorted: pinnedSortKey != .manual, in: .sectionHeader)
                     .font(.pinkha(.body))
                     .foregroundStyle(.secondary)
             }
@@ -1000,21 +1025,15 @@ public struct LibraryView: View {
             // underneath. Same menu lives in `ShelfView`'s leaf rows
             // and the Pinned section — `LeafContextMenuContent` is
             // the single source of truth.
-            .contextMenu {
-                LeafContextMenuContent(
-                    doc: doc,
-                    store: store,
-                    onRename: {
-                        renameDraft = doc.titlePlain
-                        renamingDoc = doc
-                    },
-                    onAttachToBook: {
-                        attachLeafId = doc.id
-                    }
-                )
-            } preview: {
-                LeafCardPreview(doc: doc)
-            }
+            .leafContextMenu(
+                doc: doc,
+                store: store,
+                onRename: {
+                    renameDraft = doc.titlePlain
+                    renamingDoc = doc
+                },
+                onAttachToBook: { attachLeafId = doc.id }
+            )
         case .book(let db):
             if Self.opensBeside {
                 RouteLink(route: .book(db.id)) {
@@ -1024,6 +1043,7 @@ public struct LibraryView: View {
                 NavigationLink(destination: BookView(bookId: db.id, api: api,
                                                         onDisappear: store.load)) {
                     LibraryRow(item: item, displayDateIso: displayDate(for: item), store: store)
+                        .pinkhaListRowPress()
                 }
             }
         }
@@ -1072,6 +1092,7 @@ private struct MacListToggle: ViewModifier {
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .mac {
             content
+                .macShowSidebarButton(isShown: column == .list || isListHidden)
                 .toolbar(removing: column == .list ? .sidebarToggle : nil)
                 .toolbar {
                     if column == .list {

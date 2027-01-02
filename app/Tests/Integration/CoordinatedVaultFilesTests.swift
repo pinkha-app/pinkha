@@ -7,7 +7,7 @@ import PinkhaFFI
 // `NSFileCoordinator`, and through the real FFI (`PinkhaApi.openVault`).
 // The simulator has no iCloud: a placeholder is played by the legacy
 // `.X.icloud` file the host normalises, and the trash answers
-// `featureUnsupported` (TrashProbeTests).
+// `featureUnsupported`.
 
 /// A folder that stands for a vault, its index and its cache outside it.
 private struct VaultFixture {

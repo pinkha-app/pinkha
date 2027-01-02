@@ -8,7 +8,15 @@ import PinkhaCore
 extension RecentsView {
     var floatingButtons: some View {
         HStack {
-            if isRenamingGroup {
+            if isCreatingGroup {
+                RoundGlassButton("Cancel", systemImage: "xmark", diameter: barButton.size, action: cancelPulledGroup)
+                    .accessibilityIdentifier("cancel-new-group")
+                Spacer()
+                RoundGlassButton(
+                    "Create", systemImage: "checkmark", diameter: barButton.size, isProminent: true,
+                    action: createPulledGroup)
+                .accessibilityIdentifier("create-new-group")
+            } else if isRenamingGroup {
                 RoundGlassButton("Cancel", systemImage: "xmark", diameter: barButton.size, action: endRenaming)
                 Spacer()
                 RoundGlassButton(
@@ -49,7 +57,7 @@ extension RecentsView {
     private var browsingButtons: some View {
         HStack(spacing: 0) {
             Button(action: openSearch) {
-                Label("Search the cards", systemImage: "magnifyingglass")
+                Label("Search the leaves", systemImage: "magnifyingglass")
                     .labelStyle(.iconOnly)
                     .frame(width: barButton.size + 11, height: barButton.size)
                     .contentShape(Rectangle())
@@ -77,7 +85,7 @@ extension RecentsView {
                 close(ids)
                 endSelecting()
             } label: {
-                barLabel("Close", systemImage: "xmark", inWords: inWords)
+                barLabel("Take off", systemImage: "xmark", inWords: inWords)
             }
             .buttonStyle(.plain)
             Menu { moveDestinations(ids) } label: {
@@ -86,7 +94,7 @@ extension RecentsView {
             Menu {
                 let arePinned = recents.allCards.filter { ids.contains($0.id) }.allSatisfy(\.isPinned)
                 Button(
-                    arePinned ? "Unpin cards" : "Pin cards", systemImage: arePinned ? "pin.slash" : "pin"
+                    arePinned ? "Unpin leaves" : "Pin leaves", systemImage: arePinned ? "pin.slash" : "pin"
                 ) {
                     withAnimation(settling) { recents.setPinned(ids, !arePinned) }
                 }
@@ -164,24 +172,43 @@ extension RecentsView {
         }
     }
 
-    /// Held down, the group capsule offers this, as Safari's does.
-    @ViewBuilder
-    var capsuleMenu: some View {
+    /// What the group capsule offers when it is held, as Safari's does.
+    func capsuleMenu() -> [CardAction] {
         let all = Set(recents.current.cards.map(\.id))
-        manageAndSelect(all)
-        Divider()
-        sortMenu.disabled(all.count < 2)
-        Button("Copy references", systemImage: "link") { copy(all) }.disabled(all.isEmpty)
-        Divider()
-        Button("Clear the Desk", systemImage: "xmark", role: .destructive, action: closeAll)
-            .tint(.red)
-            .disabled(all.isEmpty)
+        func order(_ title: String, _ symbol: String, _ order: RecentOrderFfi) -> CardAction {
+            CardAction(title: title, symbol: symbol, isOn: recents.current.order == order) { arrange(order) }
+        }
+        return [
+            CardAction(title: "", kind: .section([
+                CardAction(title: String(localized: "Manage groups"), symbol: "list.bullet") { isShowingGroups = true },
+                CardAction(
+                    title: String(localized: "Select leaves"), symbol: "checkmark.circle", isDisabled: all.isEmpty
+                ) { startSelecting(with: nil) },
+            ])),
+            CardAction(title: " ", kind: .section([
+                CardAction(
+                    title: String(localized: "Sort by"), symbol: "arrow.up.arrow.down",
+                    kind: .submenu([
+                        order(String(localized: "Last opened"), "clock", .lastOpened),
+                        order(String(localized: "Free arrangement"), "hand.draw", .byHand),
+                        order(String(localized: "Book order"), "book", .book),
+                    ]), isDisabled: all.count < 2),
+                CardAction(title: String(localized: "Copy references"), symbol: "link", isDisabled: all.isEmpty) {
+                    copy(all)
+                },
+            ])),
+            CardAction(title: "  ", kind: .section([
+                CardAction(
+                    title: String(localized: "Clear the Desk"), symbol: "xmark", kind: .destructive,
+                    isDisabled: all.isEmpty, run: closeAll)
+            ])),
+        ]
     }
 
     @ViewBuilder
     private func manageAndSelect(_ all: Set<String>) -> some View {
         Button("Manage groups", systemImage: "list.bullet") { isShowingGroups = true }
-        Button("Select cards", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+        Button("Select leaves", systemImage: "checkmark.circle") { startSelecting(with: nil) }
             .disabled(all.isEmpty)
     }
 
@@ -189,8 +216,8 @@ extension RecentsView {
         Menu {
             Picker("Sort by", selection: Binding(get: { recents.current.order }, set: arrange)) {
                 Label("Last opened", systemImage: "clock").tag(RecentOrderFfi.lastOpened)
-                Label("Book order", systemImage: "book").tag(RecentOrderFfi.book)
                 Label("Free arrangement", systemImage: "hand.draw").tag(RecentOrderFfi.byHand)
+                Label("Book order", systemImage: "book").tag(RecentOrderFfi.book)
             }
             .pickerStyle(.inline)
             .labelsHidden()

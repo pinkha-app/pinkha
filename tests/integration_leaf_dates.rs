@@ -128,13 +128,13 @@ fn a_publish_date_set_on_a_bound_row_becomes_the_leafs() {
         .and_then(|e| e["id"].as_str())
         .expect("robot row")
         .to_string();
-    api.update_entry_published_at(book.clone(), robot_row, "2027-01-01".into())
+    api.update_entry_published_at(book.clone(), robot_row, "2999-01-01".into())
         .expect("publish");
     assert_eq!(
         api.get_leaf_meta(leaves[0].clone())
             .expect("meta")
             .published_at,
-        "2027-01-01"
+        "2999-01-01"
     );
     let order: Vec<String> = published_oldest_first(&api, &book)
         .iter()

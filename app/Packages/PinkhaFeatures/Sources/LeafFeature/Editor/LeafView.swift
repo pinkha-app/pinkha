@@ -448,8 +448,7 @@ public struct LeafView: View {
             // surface uses the same bg / fg the user will
             // actually see once they commit.
             previewBackground: leafPaper,
-            previewForeground: effectiveTheme.effectiveForegroundColor(
-                darkVariant: effectiveThemeDarkVariant
+            previewForeground: settings.ink(of: effectiveTheme, darkVariant: effectiveThemeDarkVariant
             ) ?? Color(uiColor: .label),
             // Falls back the preview's font to the active
             // theme's family when the user hasn't picked a
@@ -489,7 +488,7 @@ public struct LeafView: View {
     /// Original. The Customize Theme preview is painted with it too; it used
     /// `systemBackground`, which is not that surface.
     var leafPaper: Color {
-        effectiveTheme.effectiveBackgroundColor(darkVariant: effectiveThemeDarkVariant)
+        settings.paper(of: effectiveTheme, darkVariant: effectiveThemeDarkVariant)
             ?? Color.pinkhaSurface(dark: effectiveThemeDarkVariant)
     }
 
@@ -579,7 +578,7 @@ public struct LeafView: View {
                               let spans = tail.isEmpty ? [] : [InlineTextFfi(content: tail, styles: [])]
                               vm.addBlock(type: .text, initialSpans: spans, atStart: true)
                           },
-                          themeForeground: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant).map(UIColor.init),
+                          themeForeground: settings.ink(of: effectiveTheme, darkVariant: effectiveThemeDarkVariant).map(UIColor.init),
                           keyboardAppearance: effectiveKeyboardAppearance)
             .disabled(vm.locked)
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -589,7 +588,7 @@ public struct LeafView: View {
         if let properties = vm.properties, !properties.showsNothing {
             LeafPropertyRows(
                 properties: properties,
-                ink: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant),
+                ink: settings.ink(of: effectiveTheme, darkVariant: effectiveThemeDarkVariant),
                 onOpen: { showingProperties = true },
                 onOpenPublishDate: { if vm.locked { showingProperties = true } else { showingPublishDateSheet = true } })
                 .modifier(LeafPropertyRowsChrome())
@@ -627,6 +626,7 @@ public struct LeafView: View {
     private func photograph(_ list: UICollectionView, _ ruler: ReadingPlaceRuler) {
         // Away from the phone the card's page is narrower than the screen:
         // `PagePhotographer` draws it, and the reader's page is left alone.
+        guard !PagePicture.isTooWide(list.bounds.size) else { return }
         guard PagePicture.width(onScreen: list.bounds.width) == list.bounds.width else { return }
         guard let readingSession, let picture = PagePicture.taken(
             of: list, ruler: ruler, paper: UIColor(leafPaper), isCovered: vm.cover != nil,
@@ -652,6 +652,9 @@ public struct LeafView: View {
         // keyboard's bar. Raising that edge raises the caret; it ignores
         // `contentMargins`, and a scroll of our own would fight UIKit's.
         .safeAreaPadding(.bottom, keyboardVisible ? Self.roomUnderCaret : 0)
+        .overlay(alignment: .bottom) {
+            if keyboardVisible { TouchesToTheList().frame(height: Self.roomUnderCaret) }
+        }
         .ignoresSafeArea(.container, edges: vm.cover == nil ? [] : .top)
         .onScrollGeometryChange(for: ScrolledTo.self) { geo in
             ScrolledTo(
@@ -833,7 +836,9 @@ public struct LeafView: View {
             pause: readingPause,
             onLeaving: photograph
         ).frame(width: 0, height: 0))
-        .background(LeafScreenshotHost(vm: vm).frame(width: 0, height: 0))
+        .background(LeafScreenshotHost(
+            vm: vm, studio: .init(settings: settings, ambient: ambientLight, store: store, textSize: textSize)
+        ).frame(width: 0, height: 0))
         .onScrollPhaseChange { _, phase in
             barGatherer.isFingerDriven = phase == .interacting || phase == .decelerating
             if phase == .interacting { vm.staysOpen = false }
@@ -1104,7 +1109,7 @@ public struct LeafView: View {
         case nil, .some(_):
             switch settings.appearance {
             case .system: style = .unspecified
-            case .light:  style = .light
+            case .light, .parchment: style = .light
             case .dark:   style = .dark
             }
         }

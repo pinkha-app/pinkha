@@ -48,7 +48,7 @@ struct AppearanceSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
             Section {
                 Picker(selection: $settings.appearance) {
                     ForEach(AppSettings.AppearanceMode.allCases) { mode in
@@ -56,19 +56,28 @@ struct AppearanceSettingsPage: View {
                             .tag(mode)
                     }
                 } label: { Text("Appearance") }
-                .pickerStyle(.segmented)
+                .pickerStyle(.inline)
+                .labelsHidden()
             } header: {
                 Text("Appearance")
             } footer: {
-                Text("System follows iOS. Light or Dark forces the theme app-wide, regardless of your device setting.")
+                Text("System follows iOS. Light, Parchment or Dark apply to the whole app, whatever your device is set to.")
             }
 
             Section {
-                accentColorPicker
+                if settings.appearance == .parchment {
+                    parchmentAccent
+                } else {
+                    accentColorPicker
+                }
             } header: {
                 Text("Accent color")
             } footer: {
-                Text("Applies to the tab bar, selected icons, cursor, and other system controls.")
+                if settings.appearance == .parchment {
+                    Text("Parchment has its own color. Yours comes back with the other appearances.")
+                } else {
+                    Text("Applies to the tab bar, selected icons, cursor, and other system controls.")
+                }
             }
 
             Section {
@@ -95,6 +104,21 @@ struct AppearanceSettingsPage: View {
                 Text("Theme")
             } footer: {
                 Text("Books-style reading theme applied to every doc. Each doc can override via its \"…\" overflow menu.")
+            }
+
+            if Platform.isMac {
+                Section {
+                    Picker(selection: $settings.hidesFoldedSidebar) {
+                        Text("Icons").tag(false)
+                        Text("Hidden").tag(true)
+                    } label: { Text("Folded sidebar") }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings-folded-sidebar")
+                } header: {
+                    Text("Folded sidebar")
+                } footer: {
+                    Text("Icons keeps the sections one click away. Hidden leaves the whole width to the list and the page.")
+                }
             }
 
             // The Mac creates from its toolbar: nothing floats there.
@@ -125,6 +149,17 @@ struct AppearanceSettingsPage: View {
         .tint(.primary)
     }
 
+    private var parchmentAccent: some View {
+        HStack(spacing: 14) {
+            Circle()
+                .fill(settings.accentColor)
+                .frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+            Text("Burgundy")
+        }
+        .padding(.vertical, 4)
+    }
+
     /// Compact swatch row — one tappable circle per accent option.
     /// The currently-selected swatch shows a checkmark, à la iOS
     /// Settings → Wallpaper.
@@ -148,7 +183,7 @@ struct AppearanceSettingsPage: View {
                         Circle().stroke(.primary.opacity(0.15), lineWidth: 0.5)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
                 .accessibilityLabel(choice.label)
                 .accessibilityAddTraits(choice == settings.accentChoice ? [.isSelected] : [])
             }
@@ -163,7 +198,7 @@ struct ReadingSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
             if Platform.isMac {
                 Section {
                     Picker(selection: $settings.pageOpenMode) {
@@ -236,7 +271,7 @@ struct LockingSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
                 Section {
                     Toggle("Lock while reading", isOn: $settings.locksLeafWhileReading)
                         .accentSwitch()
@@ -263,6 +298,14 @@ struct LockingSettingsPage: View {
                 }
 
                 Section {
+                    Toggle("Double tap always unlocks", isOn: $settings.doubleTapOpensEveryLock)
+                        .accentSwitch()
+                        .onChange(of: settings.doubleTapOpensEveryLock) { _, _ in Haptic.toggle() }
+                } footer: {
+                    Text("A double tap in the text unlocks the leaf and writes there, even when you locked it yourself. Off: only a leaf that locked itself while you were reading opens this way.")
+                }
+
+                Section {
                     Toggle("Full text when locked", isOn: $settings.readsLockedLeavesInFullText)
                         .accentSwitch()
                         .onChange(of: settings.readsLockedLeavesInFullText) { _, _ in Haptic.toggle() }
@@ -279,7 +322,7 @@ struct WritingSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
             Section {
                 Toggle("Cursor follows accent", isOn: $settings.cursorFollowsAccent)
                     .accentSwitch()

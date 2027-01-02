@@ -40,9 +40,10 @@ public struct PropertyDate: Equatable, Sendable {
         return Self.formatter(format, zone).string(from: date)
     }
 
-    /// As the reader writes dates.
-    public func text(locale: Locale = .current) -> String {
-        var style = Date.FormatStyle(date: .long, time: hasTime ? .shortened : .omitted, locale: locale)
+    /// As the reader writes dates. A leaf says the day of the week; a book's
+    /// columns are too narrow for it.
+    public func text(withWeekday: Bool = false, locale: Locale = .current) -> String {
+        var style = Date.FormatStyle(date: withWeekday ? .complete : .long, time: hasTime ? .shortened : .omitted, locale: locale)
         style.timeZone = zone
         return date.formatted(style)
     }

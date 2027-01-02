@@ -747,6 +747,16 @@ interface MigrationProgressListener {
 dictionary RecentsFfi {
     sequence<RecentGroupFfi> groups;
     string current_group_id;
+    /// What this very change took off, when it can be put back.
+    RecentsRemovalFfi? removal;
+};
+
+/// What just left the Desk, for `reopen_recents` to put back.
+dictionary RecentsRemovalFfi {
+    string id;
+    u32 closed_cards;
+    /// The name of the group that was deleted, its cards with it.
+    string? deleted_group;
 };
 
 /// The main group has an empty name: the app shows a translated one.
@@ -904,6 +914,10 @@ interface PinkhaApi {
     /// Makes one change, and returns the tab as it is after.
     [Throws=PinkhaError]
     RecentsFfi change_recents(RecentChangeFfi change);
+
+    /// Undoes a removal, once. One that is no longer the last is refused.
+    [Throws=PinkhaError]
+    RecentsFfi reopen_recents(string removal_id);
 
     /// Closes the cards whose time has come, in every group. The leaf on
     /// screen (`reading_leaf_id`) keeps its card.
@@ -1474,6 +1488,16 @@ interface PinkhaApi {
     /// in the sort's direction).
     [Throws=PinkhaError]
     sequence<string> order_library_items(sequence<LibraryOrderItemFfi> items, BookSortKeyFfi key, boolean ascending);
+
+    /// The Library's items in the order made by hand for one screen; those
+    /// never placed come first, newest first.
+    [Throws=PinkhaError]
+    sequence<string> arrange_library_items(sequence<LibraryOrderItemFfi> items, sequence<string> arrangement);
+
+    /// The arrangement once the rows on screen read `shown`; what is not on
+    /// screen keeps its place.
+    [Throws=PinkhaError]
+    sequence<string> rearrange_library_items(sequence<string> arrangement, sequence<string> shown);
 
     /// Persists the Books tab's manual order: first id first.
     [Throws=PinkhaError]

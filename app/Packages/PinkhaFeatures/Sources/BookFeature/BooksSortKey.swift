@@ -43,10 +43,6 @@ public enum BooksSortKey: String, CaseIterable, Identifiable, Sendable, SortMenu
         }
     }
 
-    /// Only a hand-made order can be dragged: under any other key, the next
-    /// load would put a dragged row straight back.
-    public var allowsReordering: Bool { self == .manual }
-
     /// A hand-made order has no direction to choose.
     public var hasDirection: Bool { self != .manual }
 

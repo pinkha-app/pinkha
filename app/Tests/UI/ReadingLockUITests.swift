@@ -93,6 +93,16 @@ final class ReadingLockUITests: XCTestCase {
         XCTAssertTrue(unlock(app).exists)
     }
 
+    func testTheDoubleTapOpensAnyLockWhenAsked() {
+        let app = launch(delay: 10_000, "-pinkha.settings.doubleTapOpensEveryLock", "YES")
+        XCTAssertTrue(lock(app).waitForExistence(timeout: 5))
+        lock(app).tap()
+        XCTAssertTrue(unlock(app).waitForExistence(timeout: 3))
+        doubleTapText(app)
+        XCTAssertTrue(hideKeyboard(app).waitForExistence(timeout: 5))
+        XCTAssertFalse(unlock(app).exists)
+    }
+
     func testUnlockingByHandLeavesTheLeafOpenUntilItIsScrolled() {
         let app = launch()
         XCTAssertTrue(unlock(app).waitForExistence(timeout: 8))

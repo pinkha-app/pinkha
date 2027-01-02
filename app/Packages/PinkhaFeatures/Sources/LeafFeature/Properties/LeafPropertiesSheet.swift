@@ -21,7 +21,7 @@ struct LeafPropertiesSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 if let properties = vm.properties {
                     Section {
                         ForEach(properties.cells) { cell in
@@ -77,7 +77,7 @@ struct LeafPropertiesSheet: View {
 
     @ViewBuilder
     private func publishDate(_ stored: String) -> some View {
-        let shown = Text(verbatim: PropertyDate(stored: stored)?.text() ?? stored)
+        let shown = Text(verbatim: PropertyDate(stored: stored)?.text(withWeekday: true) ?? stored)
         if isLocked {
             line(PropertyIcon(symbol: "paperplane"), Text("Published")) { shown }
         } else {
@@ -85,7 +85,7 @@ struct LeafPropertiesSheet: View {
                 line(PropertyIcon(symbol: "paperplane"), Text("Published")) { shown }
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
         }
     }
 

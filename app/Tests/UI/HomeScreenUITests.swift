@@ -46,6 +46,26 @@ final class HomeScreenUITests: XCTestCase {
         cancel.tap()
         XCTAssertFalse(app.navigationBars["New Leaf"].waitForExistence(timeout: 2))
     }
+
+    /// The menu opens upwards, where iOS reversed it.
+    @MainActor func testTheCreationMenuStartsWithALeafAndEndsWithAShelf() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data"]
+        app.launch()
+        let menu = app.buttons["create-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        menu.tap()
+        let heights = ["New Leaf", "New Book", "New Shelf"].map { name -> CGFloat in
+            let choice = app.buttons[name].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), name)
+            return choice.frame.minY
+        }
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "create-menu"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertEqual(heights, heights.sorted())
+    }
 }
 
 extension XCUIApplication {

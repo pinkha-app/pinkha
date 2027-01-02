@@ -12,6 +12,12 @@ struct RouteOpener {
 extension EnvironmentValues {
     /// Set on the list that stands beside its pages; `nil` in a single stack.
     @Entry var routeOpener: RouteOpener?
+    /// Opens a shelf by its id while a leaf is dragged over it. `nil` where
+    /// nothing opens that way.
+    @Entry var shelfSpringLoader: (@MainActor (String) -> Void)?
+    /// Goes back from a shelf while a leaf is dragged. `nil` where there is
+    /// nowhere to go back to.
+    @Entry var leaveWithLeaf: (@MainActor () -> Void)?
 }
 
 /// A row that opens a leaf or a shelf.
@@ -44,12 +50,12 @@ struct RouteLink<Label: View>: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
             .pinkhaHoverRow(isOpen: isCurrent, cardRadius: cardRadius)
             .listRowSeparator(isCard ? .hidden : .automatic)
         } else {
-            NavigationLink(value: route) { label }
+            NavigationLink(value: route) { label.pinkhaListRowPress() }
                 .pinkhaHoverRow(cardRadius: cardRadius)
                 .listRowSeparator(isCard ? .hidden : .automatic)
         }

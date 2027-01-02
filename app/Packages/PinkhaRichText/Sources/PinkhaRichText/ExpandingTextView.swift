@@ -25,6 +25,19 @@ final class MenuButton: UIButton {
 /// `UITextView` subclass that resizes vertically and intercepts hardware keyboard shortcuts
 /// for Shift+Enter, bold/italic/underline toggles, and inter-block navigation.
 public final class ExpandingTextView: UITextView {
+    /// Built when the keyboard asks for it: a leaf being read has hundreds of
+    /// these views, and none needs the glass and the menus of the bar.
+    var makeKeyboardBar: (() -> UIView?)?
+    private var keyboardBar: UIView?
+
+    public override var inputAccessoryView: UIView? {
+        get {
+            if keyboardBar == nil, isEditable, window != nil { keyboardBar = makeKeyboardBar?() }
+            return keyboardBar
+        }
+        set { keyboardBar = newValue }
+    }
+
     var onShiftEnter: (() -> Void)?
     var onToggleBold: (() -> Void)?
     var onToggleItalic: (() -> Void)?

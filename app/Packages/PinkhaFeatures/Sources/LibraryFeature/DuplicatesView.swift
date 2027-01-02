@@ -103,7 +103,7 @@ public struct DuplicatesView: View {
                     String(localized: "^[\($0) copy](inflect: true) sent to the Compost.")
                 } ?? String(localized: "No two leaves or books share both a title and their content.")))
         } else {
-            List {
+            PinkhaList {
                 Section {
                     Text("Copies are leaves or books with the same title **and** the same content. In each group, pick the one to keep; the others go to the Compost.")
                         .font(.pinkha(.footnote))
@@ -140,7 +140,7 @@ public struct DuplicatesView: View {
                 } label: {
                     memberRow(member, kept: plan.keep[key] == member.id)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
                 .disabled(!included)
             }
             Toggle("Include this group", isOn: Binding(

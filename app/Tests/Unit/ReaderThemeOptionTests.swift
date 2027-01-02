@@ -51,7 +51,7 @@ struct ReaderThemeOptionTests {
     /// hardcode white, which would look wrong in dark mode.
     @Test func originalFallsBackToSemanticColours() {
         let original = ReaderThemeOption(theme: .original)
-        #expect(original.lightBackground == Color(uiColor: .systemBackground))
+        #expect(original.lightBackground == Color(uiColor: .pinkhaPage))
         #expect(original.lightForeground == Color(uiColor: .label))
         #expect(original.hasDarkVariant == false)
     }

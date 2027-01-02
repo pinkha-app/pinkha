@@ -1260,6 +1260,9 @@ rend `TrashUnavailable` (#437). **Jamais de repli sur une suppression.**
 
 ### 5.3 Protocole instrumenté sur l'appareil
 
+> La sonde a été retirée de l'app le 2027-01-02, avant la sortie publique.
+> Son code est dans l'historique : `git log -- '*TrashProbe*'`.
+
 **Outil.** Un écran de diagnostic **DEBUG seulement**, ouvert par l'argument de
 lancement `--vault-trash-probe`, dans `PinkhaCore` (`TrashProbe.swift`). Il
 n'utilise **que** des fichiers qu'il crée lui-même, sous un dossier

@@ -27,6 +27,63 @@ extension View {
     }
 }
 
+extension View {
+    /// Brings back a sidebar that folded away entirely (#790), from the top
+    /// left of a section's first screen. Does nothing elsewhere.
+    public func macShowSidebarButton(isShown: Bool = true) -> some View {
+        modifier(MacShowSidebarButton(isShown: isShown, floats: false))
+    }
+
+    /// The same, over the page: for a screen without a bar, the Desk.
+    public func macFloatingShowSidebarButton() -> some View {
+        modifier(MacShowSidebarButton(isShown: true, floats: true))
+    }
+}
+
+private struct MacShowSidebarButton: ViewModifier {
+    let isShown: Bool
+    let floats: Bool
+    @Environment(Composer.self) private var composer
+    @Environment(AppSettings.self) private var settings
+
+    /// A leaf in full page hides the sidebar on its own: nothing to bring back.
+    private var isNeeded: Bool {
+        isShown && !composer.showsSidebar && settings.hidesFoldedSidebar
+            && !(composer.pageFillsWindow && composer.selectedTab == .leaves)
+    }
+
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom != .mac {
+            content
+        } else if floats {
+            content.overlay(alignment: .topLeading) {
+                if isNeeded {
+                    button
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .padding(12)
+                }
+            }
+        } else {
+            content.toolbar {
+                if isNeeded {
+                    ToolbarItem(placement: .topBarLeading) { button }
+                }
+            }
+        }
+    }
+
+    private var button: some View {
+        Button {
+            composer.showsSidebar = true
+        } label: {
+            Label("Show Sidebar", systemImage: "sidebar.leading")
+        }
+        .tint(.primary)
+        .help(Text("Show Sidebar"))
+    }
+}
+
 private struct MacCreationToolbar: ViewModifier {
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .mac {

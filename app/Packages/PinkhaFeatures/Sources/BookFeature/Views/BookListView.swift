@@ -165,7 +165,7 @@ private struct DateGroupHeader: View {
             .padding(.vertical, indent == 0 ? 8 : 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .animation(.easeOut(duration: 0.18), value: collapsed)
     }
 }
@@ -242,7 +242,7 @@ private struct PublishDatePickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 DatePicker("Publish date",
                            selection: $selected,
                            displayedComponents: [.date, .hourAndMinute])
@@ -305,7 +305,7 @@ private struct ListRow: View {
                         // the whole row rectangle to register taps.
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
             } else {
                 content
             }

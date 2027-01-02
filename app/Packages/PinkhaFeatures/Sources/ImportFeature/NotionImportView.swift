@@ -143,7 +143,7 @@ public struct NotionImportView: View {
     // ── Form ──────────────────────────────────────────────────────────────────
 
     private var formView: some View {
-        Form {
+        PinkhaForm {
             connectSection
             tokenSection
             if !token.isEmpty {
@@ -312,7 +312,7 @@ public struct NotionImportView: View {
                         Image(systemName: "minus.circle.fill")
                             .foregroundStyle(.red)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaPress)
                 }
             }
             Button {
@@ -721,7 +721,7 @@ private struct BookPickerRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     private var displayTitle: String {
@@ -758,7 +758,7 @@ private struct PagePickerRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     private var displayTitle: String {

@@ -4,7 +4,7 @@ import Foundation
 /// compares and merges. A value nobody ever set is not here: the other
 /// devices' then applies.
 public struct MirroredPreferences: @unchecked Sendable {
-    private static let prefixes = ["pinkha.settings.", "leaves.", "pinned.", "shelves.", "books."]
+    private static let prefixes = ["pinkha.settings.", "leaves.", "shelf.leaves.", "pinned.", "shelves.", "books."]
     private static let names: Set<String> = ["leaf.icon.recentEmojis", "pdfDarkPages"]
     /// Where this device's library is: never another's.
     private static let ofThisDevice: Set<String> = ["pinkha.settings.libraryBackend"]

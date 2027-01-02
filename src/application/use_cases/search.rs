@@ -1,8 +1,10 @@
+use std::collections::HashMap;
+
 use super::tags::{leaves_with_tag, list_tags};
 use crate::application::error::PinkhaError;
 use crate::application::text_fold::{Folded, Query, fold_query};
 use crate::application::unit_of_work::UnitOfWork;
-use crate::domain::leaf::{Block, BlockContent, LeafMeta};
+use crate::domain::leaf::LeafMeta;
 use crate::domain::tag::{self, TagCount};
 
 /// Plain text of a rich title, all its runs joined: a word that spans a
@@ -27,17 +29,12 @@ pub fn search_leaves(uow: &dyn UnitOfWork, query: &str) -> Result<Vec<LeafMeta>,
 ///
 /// Returns the metadata of leaves that contain at least one matching block.
 pub fn search_in_blocks(uow: &dyn UnitOfWork, query: &str) -> Result<Vec<LeafMeta>, PinkhaError> {
-    let repo = uow.leaves();
-    let q = Query::new(query);
-    let metas = repo.list()?;
-    let mut results = Vec::new();
-    for meta in metas {
-        let doc = repo.load(meta.id)?;
-        if blocks_contain(&doc.blocks, &q) {
-            results.push(meta);
-        }
-    }
-    Ok(results)
+    let mut seen = std::collections::HashSet::new();
+    Ok(search_in_blocks_with_snippets(uow, query)?
+        .into_iter()
+        .filter(|hit| seen.insert(hit.doc.id))
+        .map(|hit| hit.doc)
+        .collect())
 }
 
 /// Case-insensitive search across book titles.
@@ -88,16 +85,17 @@ pub fn search_in_blocks_with_snippets(
 ) -> Result<Vec<BlockSearchHit>, PinkhaError> {
     let repo = uow.leaves();
     let q = Query::new(query);
-    let metas = repo.list()?;
+    let mut texts: HashMap<_, _> = repo.block_texts_for(&q)?.into_iter().collect();
     let mut hits = Vec::new();
-    for meta in metas {
-        let doc = repo.load(meta.id)?;
-        let mut matches = Vec::new();
-        collect_block_snippets(&doc.blocks, &q, &mut matches);
-        for (block_id, snippet) in matches {
+    for meta in repo.list()? {
+        for block in texts.remove(&meta.id).unwrap_or_default() {
+            let Some(found) = block.find(&q) else {
+                continue;
+            };
+            let snippet = extract_snippet(&block.text, found);
             hits.push(BlockSearchHit {
                 doc: meta.clone(),
-                block_id,
+                block_id: block.block_id,
                 snippet: snippet.text,
                 match_start: snippet.match_start,
                 match_len: snippet.match_len,
@@ -105,57 +103,6 @@ pub fn search_in_blocks_with_snippets(
         }
     }
     Ok(hits)
-}
-
-/// Walks the block tree depth-first and appends `(block_id, snippet)` for
-/// every block whose plain text contains `query`. Used to surface one
-/// preview row per match so the user can pick the specific occurrence
-/// they meant in a doc that contains the term more than once.
-fn collect_block_snippets(blocks: &[Block], query: &Query, out: &mut Vec<(uuid::Uuid, Snippet)>) {
-    for block in blocks {
-        if let Some(text) = block_plain_text(&block.content)
-            && let Some(found) = find_in_block(&block.content, &text, query)
-        {
-            out.push((block.id, extract_snippet(&text, found)));
-        }
-        collect_block_snippets(&block.children, query, out);
-    }
-}
-
-pub(crate) fn block_plain_text(content: &BlockContent) -> Option<String> {
-    match content {
-        BlockContent::Table(table) => Some(table.plain_text()),
-        BlockContent::Code { text, .. }
-        | BlockContent::Math { tex: text }
-        | BlockContent::Comment { text }
-        | BlockContent::Raw { markdown: text } => Some(text.clone()),
-        BlockContent::Verse {
-            passage: Some(passage),
-            ..
-        } => {
-            // Findable by the book's name too, in Hebrew or in French.
-            let french = passage.book_french.as_ref();
-            let french = french.map_or(String::new(), |name| format!(" ({name})"));
-            Some(format!(
-                "{}{french} {}",
-                passage.label(),
-                passage.plain_text()
-            ))
-        }
-        other => other
-            .rich_texts()
-            .first()
-            .map(|runs| runs.iter().map(|run| run.content.as_str()).collect()),
-    }
-}
-
-/// The first match in a block's text, under the rules its kind calls for:
-/// verses are transliterated Hebrew as much as prose.
-fn find_in_block(content: &BlockContent, text: &str, query: &Query) -> Option<(usize, usize)> {
-    match content {
-        BlockContent::Verse { .. } => query.find_in_verse(text),
-        _ => query.find_in_note(text),
-    }
 }
 
 /// A window around a match (`found`, in chars) in `text`, cut from the ORIGINAL text so the snippet keeps the writer's
@@ -246,16 +193,6 @@ pub fn super_search(uow: &dyn UnitOfWork, query: &str) -> Result<SuperSearchResu
         books,
         shelves,
         tags,
-    })
-}
-
-// ── Internal helpers ──────────────────────────────────────────────────────────
-
-fn blocks_contain(blocks: &[Block], query: &Query) -> bool {
-    blocks.iter().any(|block| {
-        block_plain_text(&block.content)
-            .is_some_and(|text| find_in_block(&block.content, &text, query).is_some())
-            || blocks_contain(&block.children, query)
     })
 }
 
@@ -574,9 +511,12 @@ mod tests {
             ),
         ];
         for (content, expected) in cases {
-            assert_eq!(block_plain_text(&content).as_deref(), Some(expected));
+            assert_eq!(
+                crate::application::block_text::plain_text(&content).as_deref(),
+                Some(expected)
+            );
         }
         // Non-textual variants return None.
-        assert!(block_plain_text(&BlockContent::Divider).is_none());
+        assert!(crate::application::block_text::plain_text(&BlockContent::Divider).is_none());
     }
 }

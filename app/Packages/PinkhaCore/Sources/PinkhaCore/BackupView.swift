@@ -48,7 +48,7 @@ public struct BackupView: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 exportSection
                 if missingCovers > 0 || restoringCovers { coversSection }
                 snapshotsSection

@@ -54,6 +54,18 @@ struct RecentsModelIntegrationTests {
         #expect(recents.current.activeCardId == (try card("One", in: recents)))
     }
 
+    @Test func whatWasTakenOffComesBack() throws {
+        let library = try Library()
+        let (recents, _) = try open(["One", "Two", "Three"], in: library)
+        let before = recents.groups
+        let removal = try #require(recents.close([card("Two", in: recents)]))
+        #expect(removal.closedCards == 1)
+        #expect(titles(recents).count == 2)
+        recents.reopen(removal)
+        #expect(recents.groups == before)
+        #expect(recents.errorMessage == nil)
+    }
+
     /// While the finger moves, only the screen changes; the drop writes once.
     @Test func aCarriedCardIsWrittenWhenItIsDropped() throws {
         let library = try Library()

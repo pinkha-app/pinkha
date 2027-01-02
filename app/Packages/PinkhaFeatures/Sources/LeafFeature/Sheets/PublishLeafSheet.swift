@@ -48,7 +48,7 @@ public struct PublishLeafSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 statusSection
                 if case .failed(let message, let offersNewLink) = phase {
                     failureSection(message: message, offersNewLink: offersNewLink)

@@ -282,9 +282,9 @@ public struct RichTextEditor: UIViewRepresentable {
         tv.isScrollEnabled = false
         tv.textContainer.lineFragmentPadding = 0
         tv.textContainerInset = paragraphInsets
-        tv.inputAccessoryView = context.coordinator.makeToolbar()
         context.coordinator.tv = tv
         let coord = context.coordinator
+        tv.makeKeyboardBar = { [weak coord] in coord?.makeToolbarInTime() }
         tv.onShiftEnter = { [weak coord] in
             coord?.shiftEnterTyped = true
             coord?.tv?.insertText("\n")
@@ -516,7 +516,7 @@ public struct RichTextEditor: UIViewRepresentable {
     }
 
     /// Overlays `extraAttrs` (e.g. strikethrough for todo) on top of the span-derived attributes.
-    private func withExtras(_ attr: NSAttributedString) -> NSAttributedString {
+    func withExtras(_ attr: NSAttributedString) -> NSAttributedString {
         guard let extras = extraAttrs, !extras.isEmpty else { return attr }
         let m = NSMutableAttributedString(attributedString: attr)
         m.addAttributes(extras, range: NSRange(location: 0, length: m.length))

@@ -100,7 +100,7 @@ public struct WhatsNewPage: View {
                 .background(.primary, in: .capsule)
                 .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .keyboardShortcut(.defaultAction)
         .padding(.horizontal, 28)
         .padding(.bottom, 12)

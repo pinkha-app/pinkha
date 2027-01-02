@@ -58,6 +58,28 @@ struct TableColumnWidthsTests {
         #expect(widths.allSatisfy { $0 <= 17 * 13 + 24 }, "a long text wraps")
     }
 
+    @Test func aTableIsSeenWholeWhenNoWordIsCut() {
+        let long = "Pinch the tips so that the plant branches out"
+        let table = filled([["Plant", "Height", "Light", "Notes"], ["Basil", "40 cm", "Full sun", long]])
+        let widths = TableColumnWidths().widths(of: table, font: font, page: 362)
+        #expect(abs(widths.reduce(0, +) - 362) < 0.5)
+        #expect(widths[3] == widths.max(), "the longest text has the most room")
+        let bold = UIFont.boldSystemFont(ofSize: 17)
+        for (width, word) in zip(widths, ["Plant", "Height", "Light", "branches"]) {
+            let text = (word as NSString).size(withAttributes: [.font: bold]).width
+            #expect(width - 2 * TableColumnWidths.padding >= text, "\(word) is cut")
+        }
+    }
+
+    @Test func aPictureShowsEveryColumn() {
+        let table = filled([Array(repeating: "Header", count: 9), Array(repeating: "some words", count: 9)])
+        let widths = TableColumnWidths()
+        #expect(widths.widths(of: table, font: font, page: 362).reduce(0, +) > 362)
+        let smaller = widths.fontShowingAll(of: table, font: font, page: 362)
+        #expect(smaller.font.pointSize < 17)
+        #expect(widths.widths(of: table, font: smaller.font, page: 362, padding: smaller.padding).reduce(0, +) <= 362.5)
+    }
+
     @Test func columnsGrowWithTheText() {
         let table = filled([["A header", "B"], ["x", "y"], ["x", "y"], ["x", "y"]])
         let small = TableColumnWidths().widths(of: table, font: font, page: 0)

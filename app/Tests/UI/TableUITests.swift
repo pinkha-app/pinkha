@@ -9,15 +9,19 @@ final class TableUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(_ arguments: String..., opening title: String = "Seeded Leaf 1") -> XCUIApplication {
+    private func launch(_ arguments: String..., largeText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = arguments
+        app.launchArguments = arguments + (largeText ? Self.largeText : [])
         app.launch()
-        let row = app.staticTexts.byLabel(title)
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         return app
     }
+
+    /// Four columns fit an iPhone at the usual size; at this one, a word would
+    /// be cut: the table is wider than the page.
+    private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
 
     private func cell(_ row: Int, _ column: Int, in app: XCUIApplication) -> XCUIElement {
         app.buttons["cell-\(row)-\(column)"]
@@ -81,10 +85,21 @@ final class TableUITests: XCTestCase {
         XCTAssertEqual(cell(0, 2, in: app).label, "Height")
     }
 
+    func testATableOfFourColumnsIsSeenWhole() {
+        let app = launch("--ui-test-data", "--ui-test-markdown")
+        XCTAssertTrue(cell(0, 0, in: app).waitForExistence(timeout: 10))
+        for row in 0..<3 {
+            let last = cell(row, 3, in: app)
+            XCTAssertLessThanOrEqual(last.frame.maxX, app.frame.width, "row \(row) goes past the page")
+            XCTAssertTrue(last.isHittable)
+        }
+        attach("table-seen-whole")
+    }
+
     /// The drag that reveals the other columns is not the row's swipe, and not
     /// a page turn either.
     func testAWideTableScrollsWithoutOpeningTheRowsActions() {
-        let app = launch("--ui-test-data", "--ui-test-markdown")
+        let app = launch("--ui-test-data", "--ui-test-markdown", largeText: true)
         let first = cell(0, 0, in: app)
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         let before = first.frame.minX
@@ -108,7 +123,7 @@ final class TableUITests: XCTestCase {
     /// A locked leaf is one being read: its wide table still scrolls, and a
     /// tap writes nowhere.
     func testALockedTableStillScrollsAndCannotBeWrittenIn() {
-        let app = launch("--ui-test-data", "--ui-test-markdown")
+        let app = launch("--ui-test-data", "--ui-test-markdown", largeText: true)
         XCTAssertTrue(cell(0, 0, in: app).waitForExistence(timeout: 10))
         app.buttons["Lock"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 5))

@@ -84,10 +84,24 @@ public final class RecentsModel {
         showChanged(after)
     }
 
-    public func apply(_ change: RecentChangeFfi) {
+    /// What the change took off, for `reopen` to put back.
+    @discardableResult
+    public func apply(_ change: RecentChangeFfi) -> RecentsRemovalFfi? {
+        guard let api, let after = tryCatch(into: &errorMessage, { try api.changeRecents(change: change) })
+        else { return nil }
+        showChanged(after)
+        return after.removal
+    }
+
+    /// How many times cards were put back: a card returns as the very view
+    /// that was pushed off the screen.
+    public private(set) var reopenings = 0
+
+    public func reopen(_ removal: RecentsRemovalFfi) {
+        reopenings += 1
         guard let api else { return }
-        if let after = tryCatch(into: &errorMessage, { try api.changeRecents(change: change) }) {
-            showChanged(after)
+        if let after = tryCatch(into: &errorMessage, { try api.reopenRecents(removalId: removal.id) }) {
+            show(after)
         }
     }
 
@@ -99,9 +113,12 @@ public final class RecentsModel {
     }
 
     public func activate(_ cardId: String) { apply(.activate(cardId: cardId)) }
-    public func close(_ cardIds: Set<String>) { apply(.closeSelection(cardIds: ordered(cardIds))) }
-    public func closeOthers(than cardId: String) { apply(.closeOthers(cardId: cardId)) }
-    public func closeAll() { apply(.closeAll) }
+    @discardableResult
+    public func close(_ cardIds: Set<String>) -> RecentsRemovalFfi? { apply(.closeSelection(cardIds: ordered(cardIds))) }
+    @discardableResult
+    public func closeOthers(than cardId: String) -> RecentsRemovalFfi? { apply(.closeOthers(cardId: cardId)) }
+    @discardableResult
+    public func closeAll() -> RecentsRemovalFfi? { apply(.closeAll) }
     public func setPinned(_ cardIds: Set<String>, _ pinned: Bool) {
         apply(.setPinned(cardIds: ordered(cardIds), pinned: pinned))
     }
@@ -126,7 +143,8 @@ public final class RecentsModel {
     public func rename(group groupId: String, to name: String) {
         apply(.renameGroup(groupId: groupId, name: name))
     }
-    public func delete(group groupId: String) { apply(.deleteGroup(groupId: groupId)) }
+    @discardableResult
+    public func delete(group groupId: String) -> RecentsRemovalFfi? { apply(.deleteGroup(groupId: groupId)) }
     public func moveGroups(from source: IndexSet, to destination: Int) {
         apply(.moveGroups(from: source.map { UInt32($0) }, destination: UInt32(destination)))
     }

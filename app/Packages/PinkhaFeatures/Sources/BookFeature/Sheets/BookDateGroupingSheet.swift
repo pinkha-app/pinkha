@@ -29,7 +29,7 @@ public struct BookDateGroupingSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 // Inherited at the top of the form so every Button row
                 // (source picker) keeps a primary-coloured icon when
                 // tapped — without it, iOS 26 paints the Label's icon
@@ -115,7 +115,7 @@ public struct BookDateGroupingSheet: View {
                            systemImage: "list.bullet",
                            selected: source == nil)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
 
         sourceRow(label: "Created", systemImage: "calendar.badge.plus",
                   candidate: .created)
@@ -153,7 +153,7 @@ public struct BookDateGroupingSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     @ViewBuilder
@@ -168,7 +168,7 @@ public struct BookDateGroupingSheet: View {
                            systemImage: systemImage,
                            selected: source == candidate)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
     }
 
     /// Forces monochrome rendering + primary foreground on the icon so

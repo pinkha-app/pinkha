@@ -6,14 +6,23 @@ import UIKit
 /// Tells the scene that this leaf is the one on screen (`ScreenshotPages`).
 struct LeafScreenshotHost: UIViewControllerRepresentable {
     let vm: LeafViewModel
+    let studio: PagePhotographer.Studio?
 
-    func makeUIViewController(context: Context) -> LeafScreenshotController { LeafScreenshotController(vm: vm) }
-    func updateUIViewController(_ controller: LeafScreenshotController, context: Context) { controller.vm = vm }
+    func makeUIViewController(context: Context) -> LeafScreenshotController {
+        let controller = LeafScreenshotController(vm: vm)
+        controller.studio = studio
+        return controller
+    }
+    func updateUIViewController(_ controller: LeafScreenshotController, context: Context) {
+        controller.vm = vm
+        controller.studio = studio
+    }
 }
 
 @MainActor
 final class LeafScreenshotController: UIViewController {
     var vm: LeafViewModel
+    var studio: PagePhotographer.Studio?
     private weak var pages: ScreenshotPages?
 
     init(vm: LeafViewModel) {
@@ -49,11 +58,24 @@ final class LeafScreenshotController: UIViewController {
     private func answer() async throws -> ScreenshotPages.Answer {
         // Before the first wait: the reader goes on scrolling and writing.
         vm.flushAllBursts()
+        if let page = await wholePage() { return page }
+        // Paper rather than nothing.
         let top = wordsAtTheTop
         let screen = view.window?.bounds.size ?? .zero
         let pdf = try await LeafPrinter.pdf(leafId: vm.leafId, api: vm.api)
         let place = LeafPrinter.place(of: top.words, at: top.share, in: pdf, screen: screen)
         return ScreenshotPages.Answer(pdf: pdf, page: place?.page ?? 0, visible: place?.area ?? .zero)
+    }
+
+    private func wholePage() async -> ScreenshotPages.Answer? {
+        guard let studio, let window = view.window, let list = nearestList, list.contentSize.height > 0 else { return nil }
+        let share = (list.contentOffset.y + list.adjustedContentInset.top) / list.contentSize.height
+        let page = await WholePage.drawn(
+            of: vm.leafId, api: vm.api, folded: vm.foldedCallouts, width: list.bounds.width, in: window, studio: studio)
+        return page.map {
+            let place = $0.place(at: share, screenHeight: list.bounds.height)
+            return ScreenshotPages.Answer(pdf: $0.pdf, page: place.page, visible: place.area)
+        }
     }
 
     /// The first words under the bar, and how far down the leaf they are.

@@ -13,7 +13,7 @@ public struct BookPropertiesSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 Section {
                     ForEach(vm.properties) { prop in
                         PropertyRow(prop: prop, vm: vm)
@@ -189,7 +189,7 @@ private struct PropertyRow: View {
                 Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
             .fixedSize()
             .accessibilityLabel("Column info")
             Image(systemName: "line.3.horizontal")

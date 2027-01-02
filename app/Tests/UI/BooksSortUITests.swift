@@ -32,6 +32,13 @@ final class BooksSortUITests: XCTestCase {
         }
     }
 
+    private func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     private func choose(_ option: String, in app: XCUIApplication) {
         let menu = app.buttons["booksSortMenu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
@@ -80,22 +87,39 @@ final class BooksSortUITests: XCTestCase {
         expectOrder(["Été", "Zèbre", "Abricot"], in: app)
     }
 
+    /// #783: no need to choose Manual first.
+    func testMovingABookMakesTheSortManual() {
+        let app = launch(reset: true)
+        choose("Name", in: app)
+        expectOrder(["Zèbre", "Été", "Abricot"], in: app)
+        app.staticTexts.byLabel("Abricot").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 1.2,
+            thenDragTo: app.staticTexts.byLabel("Zèbre").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6)),
+            withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectOrder(["Abricot", "Zèbre", "Été"], in: app)
+        keep("books-moved")
+        app.buttons["booksSortMenu"].tap()
+        XCTAssertTrue(app.buttons["Name"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Ascending"].exists)
+    }
+
     /// The menu open, for a look at it (run the simulator in dark mode to
     /// check the dark rendering). Kept as an attachment of the run.
     func testTheMenuOffersTheLibrarysKeys() {
         let app = launch(reset: true)
+        XCTAssertTrue(app.buttons["booksSortMenu"].waitForExistence(timeout: 5))
+        keep("books-sorted")
         app.buttons["booksSortMenu"].tap()
         for option in ["Manual", "Name", "Created", "Updated", "Published",
                        "Ascending", "Descending"] {
             XCTAssertTrue(app.buttons[option].waitForExistence(timeout: 5), option)
         }
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "books-sort-menu"
-        shot.lifetime = .keepAlways
-        add(shot)
+        keep("books-sort-menu")
 
         // Manual hides the direction: a hand-made order has none.
         app.buttons["Manual"].tap()
+        sleep(1)
+        keep("books-by-hand")
         app.buttons["booksSortMenu"].tap()
         XCTAssertTrue(app.buttons["Name"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Ascending"].exists)

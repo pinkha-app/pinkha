@@ -22,7 +22,7 @@ struct LeafInsertionSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 Section {
                     TextField("Name or search", text: $title)
                         .font(.pinkha(.body))
@@ -46,7 +46,7 @@ struct LeafInsertionSheet: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .navigationTitle("Add a leaf")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -20,6 +20,7 @@ struct DiagramView: View {
     @State private var failure: DiagramRenderer.Failure?
     @State private var isFullScreen = false
     @State private var pageWidth: CGFloat = 0
+    @Environment(\.drawsWholePage) private var drawsWholePage
 
     private struct Request: Equatable {
         let source: String
@@ -51,14 +52,14 @@ struct DiagramView: View {
     /// As large as its text asks for, down to nine tenths of it to fit the
     /// page. Beyond, it scrolls: letters shrunk further cannot be read.
     private func drawing(_ drawing: DiagramRenderer.Drawing, _ picture: UIImage) -> some View {
-        let scale = pageWidth > 0 ? min(1, max(0.9, pageWidth / drawing.size.width)) : 1
+        let scale = pageWidth > 0 ? min(1, max(drawsWholePage ? 0 : 0.9, pageWidth / drawing.size.width)) : 1
         return ScrollView(.horizontal) {
             Button { isFullScreen = true } label: {
                 Image(uiImage: picture).resizable()
                     .frame(width: drawing.size.width * scale, height: drawing.size.height * scale)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .accessibilityLabel(Text("Diagram: \(drawing.words)"))
             .accessibilityHint(Text("Opens full screen"))
             .accessibilityAddTraits(.isImage)
@@ -181,7 +182,7 @@ private final class DiagramTiles: CATiledLayer {
 
 extension EnvironmentValues {
     /// What the leaf is written on: its theme's page.
-    @Entry var leafPaper: Color = Color(uiColor: .systemBackground)
+    @Entry var leafPaper: Color = Color.pinkhaSurface
 }
 
 private extension Color {

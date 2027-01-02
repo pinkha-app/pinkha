@@ -13,7 +13,7 @@ public struct BookFilterSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 if vm.filters.isEmpty {
                     Text("No filters. Tap + to add one.")
                         .foregroundStyle(.secondary)

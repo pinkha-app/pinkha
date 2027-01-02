@@ -21,6 +21,7 @@ public struct PagePicture: Sendable {
 /// taken under another one is out of date.
 public struct PageLook: Equatable, Sendable {
     let isDark: Bool
+    let isParchment: Bool
     /// The room's light, for the leaves that follow it.
     let ambientIsDark: Bool
     let width: Int
@@ -31,10 +32,11 @@ public struct PageLook: Equatable, Sendable {
     public init(settings: AppSettings, ambient: AmbientLight, width: CGFloat, textSize: DynamicTypeSize) {
         let device = UITraitCollection.deviceUserInterfaceStyle == .dark
         isDark = switch settings.appearance {
-        case .light: false
+        case .light, .parchment: false
         case .dark: true
         case .system: device
         }
+        isParchment = settings.appearance == .parchment
         ambientIsDark = ambient.isDark
         self.width = Int(width)
         self.textSize = "\(textSize)"
@@ -43,7 +45,7 @@ public struct PageLook: Equatable, Sendable {
         rendering = settings.theme.rawValue + defaults
     }
 
-    var name: String { "\(isDark)|\(width)|\(textSize)|\(rendering)" }
+    var name: String { "\(isDark)|\(isParchment)|\(width)|\(textSize)|\(rendering)" }
 }
 
 private extension JSONEncoder {
