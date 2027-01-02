@@ -199,6 +199,7 @@ private struct RecentNoteCard: View {
 /// (or fallback gradient) filling the top half, an icon overlapping the
 /// cover/content boundary, and the title plus relative date below.
 public struct RecentCard: View {
+    @Environment(\.isParchment) private var isParchment
     let item: WorkspaceItem
 
     private let cornerRadius: CGFloat = 16
@@ -241,7 +242,7 @@ public struct RecentCard: View {
             }
         }
         .frame(width: 165, height: 170, alignment: .leading)
-        .background(.background.secondary)
+        .background(isParchment ? AnyShapeStyle(Color.groupedRow) : AnyShapeStyle(.background.secondary))
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

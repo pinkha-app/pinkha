@@ -101,6 +101,16 @@ final class ReadingLockUITests: XCTestCase {
         doubleTapText(app)
         XCTAssertTrue(hideKeyboard(app).waitForExistence(timeout: 5))
         XCTAssertFalse(unlock(app).exists)
+        assertWritingLandsInsideTheLine(app)
+    }
+
+    /// The caret goes where the finger pointed, not to an end of the line.
+    private func assertWritingLandsInsideTheLine(_ app: XCUIApplication) {
+        app.typeText("Zebra")
+        let written = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Zebra")).firstMatch
+        XCTAssertTrue(written.waitForExistence(timeout: 3))
+        let text = written.value as? String ?? ""
+        XCTAssertFalse(text.hasPrefix("Zebra") || text.hasSuffix("Zebra"), "the caret went to an end: \(text)")
     }
 
     func testUnlockingByHandLeavesTheLeafOpenUntilItIsScrolled() {
