@@ -212,17 +212,25 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
         updateToolbar()
     }
 
-    /// See `RichTextEditor.takesKeyboardOnEntry`.
-    func takeKeyboard() {
-        guard let tv else { return }
+    /// Gives this block the keyboard from outside the update pass, the caret at
+    /// `offset`: for `takesKeyboardOnEntry`, and for the double tap that opens
+    /// a locked leaf. False when the view would not take it.
+    ///
+    /// `isFocused` only follows later. Until it does, `updateUIView` must not
+    /// take the keyboard back — on the Mac it did, then gave it again with the
+    /// caret where the row last had it.
+    @discardableResult
+    public func takeKeyboard(at offset: Int? = nil) -> Bool {
+        guard let tv else { return false }
         awaitsFocusBinding = true
         guard tv.becomeFirstResponder() else {
             // The usual path (`isFocused`) will do it.
             awaitsFocusBinding = false
-            return
+            return false
         }
         let end = tv.textStorage.length
-        tv.selectedRange = NSRange(location: min(parent.focusCursorAt ?? end, end), length: 0)
+        tv.selectedRange = NSRange(location: min(offset ?? parent.focusCursorAt ?? end, end), length: 0)
+        return true
     }
 
     public func textViewDidChangeSelection(_ tv: UITextView) {
