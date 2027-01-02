@@ -2,7 +2,7 @@
   {
     "channel": "beta",
     "version": "1.0",
-    "date": "2026-12-31",
+    "date": "2027-01-02",
     "platforms": [
       "ios"
     ],
@@ -29,6 +29,93 @@
           "en": "It answers as you type, even in a large library kept in files."
         }
       },
+      {
+        "symbol": "camera.viewfinder",
+        "title": {
+          "fr": "La capture pleine page",
+          "en": "The full-page screenshot"
+        },
+        "text": {
+          "fr": "Elle garde le design de votre feuille, avec du vrai texte à copier. Les tableaux y sont entiers.",
+          "en": "It keeps the look of your leaf, with real text to copy. Tables are shown whole."
+        }
+      },
+      {
+        "symbol": "tablecells",
+        "title": {
+          "fr": "Des tableaux entiers",
+          "en": "Whole tables"
+        },
+        "text": {
+          "fr": "Les colonnes se resserrent pour tenir dans la page, sans couper un mot. Sinon, le tableau défile.",
+          "en": "Columns narrow to fit the page without cutting a word. Otherwise the table scrolls."
+        }
+      },
+      {
+        "symbol": "square.on.square",
+        "title": {
+          "fr": "Les groupes du Bureau",
+          "en": "Groups on the Desk"
+        },
+        "text": {
+          "fr": "Glissez la page pour changer de groupe. Tirez après le dernier pour en créer un. Une carte fermée par erreur revient avec Annuler.",
+          "en": "Swipe the page to change group. Pull past the last one to make another. Undo brings back a card closed by mistake."
+        }
+      },
+      {
+        "symbol": "books.vertical",
+        "title": {
+          "fr": "Ranger en glissant",
+          "en": "File by dragging"
+        },
+        "text": {
+          "fr": "Glissez une feuille sur une étagère pour l’y ranger. Restez dessus pour l’ouvrir, et glissez vers le bas pour en sortir la feuille.",
+          "en": "Drag a leaf onto a shelf to file it. Stay over it to open it, and drag to the bottom to take the leaf out."
+        }
+      },
+      {
+        "symbol": "arrow.up.arrow.down",
+        "title": {
+          "fr": "Votre ordre à vous",
+          "en": "Your own order"
+        },
+        "text": {
+          "fr": "Déplacez une feuille dans la Bibliothèque ou une étagère : le tri devient Manuel tout seul.",
+          "en": "Move a leaf in the Library or a shelf: the sort becomes Manual by itself."
+        }
+      },
+      {
+        "symbol": "hand.tap",
+        "title": {
+          "fr": "Des boutons qui répondent",
+          "en": "Buttons that answer"
+        },
+        "text": {
+          "fr": "Boutons, rangées et cartes s’enfoncent sous le doigt. Juste au-dessus du clavier, tout répond au premier toucher.",
+          "en": "Buttons, rows and cards give under your finger. Just above the keyboard, everything answers the first tap."
+        }
+      },
+      {
+        "symbol": "lock.open",
+        "title": {
+          "fr": "Le double tap déverrouille",
+          "en": "Double tap to unlock"
+        },
+        "text": {
+          "fr": "Un nouveau réglage ouvre d’un double tap une feuille que vous avez verrouillée vous-même. Réglages → Feuilles verrouillées.",
+          "en": "A new setting opens a leaf you locked yourself with a double tap. Settings → Locked leaves."
+        }
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-12-31",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
       {
         "symbol": "square.on.square",
         "title": {
@@ -107,17 +194,6 @@
         "text": {
           "fr": "Pinkha ne se fige plus pendant la lecture de vos fichiers iCloud.",
           "en": "Pinkha no longer freezes while it reads your iCloud files."
-        }
-      },
-      {
-        "symbol": "lock.open",
-        "title": {
-          "fr": "Le double tap déverrouille",
-          "en": "Double tap to unlock"
-        },
-        "text": {
-          "fr": "Un nouveau réglage ouvre d’un double tap une feuille que vous avez verrouillée vous-même. Réglages → Verrouillage.",
-          "en": "A new setting opens a leaf you locked yourself with a double tap. Settings → Locking."
         }
       }
     ]
