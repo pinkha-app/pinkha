@@ -27,6 +27,9 @@ struct VerseRowView: View {
 
     /// Glosses the reader opened, by position (`verse.gloss`).
     @Binding var openGlosses: Set<GlossKey>
+    /// Asked for in the block's menu.
+    @Binding var isChangingPassage: Bool
+    let onChange: ((BlockContentFfi) -> Void)?
 
     @State private var showsAppCard = false
 
@@ -73,6 +76,15 @@ struct VerseRowView: View {
             }
             return .handled
         })
+        .sheet(isPresented: $isChangingPassage) {
+            if let api = store.api {
+                VerseInsertionSheet(api: api, replacing: .init(reference: reference, passage: passage)) { content in
+                    openGlosses.removeAll()
+                    onChange?(content)
+                }
+                .presentationDetents([.large])
+            }
+        }
         // One stop per verse: each says whether its comments are open.
         .accessibilityElement(children: .contain)
     }

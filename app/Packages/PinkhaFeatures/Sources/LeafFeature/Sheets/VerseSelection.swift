@@ -1,31 +1,46 @@
-/// The verses chosen in a unit: one, or everything between two.
+import PinkhaFFI
+
+/// The verses ticked in a unit. One rule: a touch ticks a verse, another one
+/// unticks it, and no touch ever changes the other verses.
 struct VerseSelection: Equatable {
-    private(set) var first = 1
-    private(set) var last = 1
-    /// The verse touched last, waiting for the other end.
-    private var pending: Int?
+    private(set) var verses: Set<Int> = []
 
-    func contains(_ verse: Int) -> Bool { (first...last).contains(verse) }
+    init() {}
 
-    /// A first touch takes a verse, a second one takes everything up to it,
-    /// a third starts again.
-    mutating func touch(_ verse: Int) {
-        if let other = pending, other != verse {
-            (first, last) = (min(other, verse), max(other, verse))
-            pending = nil
-        } else {
-            (first, last) = (verse, verse)
-            pending = verse
-        }
+    /// The verses a passage already quotes.
+    init(of passage: VersePassageFfi?) { verses = Set(passage?.verses.map(\.n) ?? []) }
+
+    var isEmpty: Bool { verses.isEmpty }
+    func contains(_ verse: Int) -> Bool { verses.contains(verse) }
+
+    mutating func toggle(_ verse: Int) { verses.formSymmetricDifference([verse]) }
+    mutating func take(all verses: [Int]) { self.verses = Set(verses) }
+    mutating func set(_ range: ClosedRange<Int>, ticked: Bool) {
+        if ticked { verses.formUnion(range) } else { verses.subtract(range) }
+    }
+    mutating func clear() { verses = [] }
+
+    /// `1-3, 7`, to read.
+    var label: String { VersePassageFfi.ranges(of: verses) }
+    /// `1-3,7`: the form the ONT site and app read after `?v=`.
+    var query: String { VersePassageFfi.ranges(of: verses, separator: ",") }
+}
+
+/// What a held finger does: the verse it starts on sets whether it ticks or
+/// unticks, and every verse up to the one under it follows. Going back gives
+/// the verses it leaves their state from before.
+struct VerseSweep {
+    private let before: VerseSelection
+    private let start: Int
+    private let ticks: Bool
+
+    init(from verse: Int, in selection: VerseSelection) {
+        (before, start, ticks) = (selection, verse, !selection.contains(verse))
     }
 
-    mutating func start(at verse: Int) { set(verse, max(last, verse)) }
-    mutating func end(at verse: Int) { set(min(first, verse), verse) }
-
-    private mutating func set(_ first: Int, _ last: Int) {
-        (self.first, self.last, pending) = (first, last, nil)
+    func selection(upTo verse: Int) -> VerseSelection {
+        var selection = before
+        selection.set(min(start, verse)...max(start, verse), ticked: ticks)
+        return selection
     }
-
-    /// `1-3`, or `7`: the form the ONT site reads after `?v=`.
-    var query: String { first == last ? "\(first)" : "\(first)-\(last)" }
 }

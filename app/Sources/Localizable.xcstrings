@@ -14513,42 +14513,12 @@
         }
       }
     },
-    "From verse": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du verset"
-          }
-        }
-      }
-    },
-    "To verse": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Au verset"
-          }
-        }
-      }
-    },
     "Insert": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Insérer"
-          }
-        }
-      }
-    },
-    "Touch a verse, then another: everything between them is quoted.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez un verset, puis un autre : tout ce qui est entre les deux est cité."
           }
         }
       }
@@ -14629,6 +14599,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lire sur ontbible.com"
+          }
+        }
+      }
+    },
+    "Change passage": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer le passage"
+          }
+        }
+      }
+    },
+    "Touch the verses to quote": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez les versets à citer"
+          }
+        }
+      }
+    },
+    "Verses %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versets %@"
+          }
+        }
+      }
+    },
+    "Select all": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout sélectionner"
+          }
+        }
+      }
+    },
+    "Clear selection": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout décocher"
           }
         }
       }

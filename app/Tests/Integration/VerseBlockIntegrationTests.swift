@@ -42,6 +42,27 @@ struct VerseBlockIntegrationTests {
         #expect(vm.blocks.last?.content == content, "the passage is stored with the block")
     }
 
+    @Test func aChangedPassageKeepsItsPlaceAndUndoes() async throws {
+        let (vm, db) = try makeVM(); defer { try? FileManager.default.removeItem(at: db) }
+        let quoted = BlockContentFfi.verse(reference: reference, passage: passage("Quand", fingerprint: "aaa"))
+        vm.addVerse(quoted, afterId: nil)
+        let id = try #require(vm.blocks.last?.id)
+        vm.addBlock(type: .text)
+
+        let other = BlockContentFfi.verse(
+            reference: "bereshit/bereshit-2?v=1", passage: passage("Ainsi", fingerprint: "aaa"))
+        vm.convertBlockContent(id: id, to: other)
+        vm.load()
+        #expect(vm.blocks.first { $0.content.isVerse }?.content == other)
+        #expect(vm.blocks.firstIndex { $0.id == id } == vm.blocks.count - 2, "it stays where it was")
+
+        // Changes made in one turn of the run loop undo together.
+        try await Task.sleep(for: .milliseconds(50))
+        vm.convertBlockContent(id: id, to: quoted)
+        vm.undo()
+        #expect(vm.blocks.first { $0.id == id }?.content == other)
+    }
+
     @Test func aRefreshReplacesOnlyTheVerseBlocksInMemory() throws {
         let (vm, db) = try makeVM(); defer { try? FileManager.default.removeItem(at: db) }
         vm.addBlock(type: .text)
