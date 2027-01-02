@@ -190,3 +190,8 @@ public final class RecentsModel {
         apply(.move(cardId: cardId, destination: UInt32(place)))
     }
 }
+
+extension RecentGroupFfi {
+    /// The main group carries the name of the tab, in the reader's language.
+    public var title: String { isMain ? String(localized: "Desk") : name }
+}

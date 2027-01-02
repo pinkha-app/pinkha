@@ -577,11 +577,6 @@ public struct RecentsView: View {
 
 enum CardsSpace { static let name = "recents-cards" }
 
-extension RecentGroupFfi {
-    /// The main group carries the name of the tab, in the reader's language.
-    var title: String { isMain ? String(localized: "Desk") : name }
-}
-
 /// What the finger and the screen's own work need of the cards, and nothing
 /// draws from.
 @MainActor
