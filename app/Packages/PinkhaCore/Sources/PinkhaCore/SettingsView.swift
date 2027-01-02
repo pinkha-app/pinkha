@@ -119,19 +119,6 @@ public struct SettingsView: View {
                 .accessibilityIdentifier("settings-clay-pot")
             }
             #endif
-            #if DEBUG
-            // Compiled out of release builds. Verbatim strings keep it out
-            // of the string catalog.
-            Section {
-                NavigationLink {
-                    TrashProbeView()
-                } label: {
-                    Label { Text(verbatim: "Trash probe (debug)") } icon: { Image(systemName: "trash.slash") }
-                }
-            } header: {
-                Text(verbatim: "Diagnostics")
-            }
-            #endif
         }
         .tint(.primary)
     }

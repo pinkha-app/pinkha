@@ -35,6 +35,22 @@ struct ParchmentTests {
                 == rgb(.systemBackground, parchment: true, style: .dark))
     }
 
+    @Test @MainActor func theAccentIsParchmentsOwnAndTheChosenOneComesBack() {
+        let settings = AppSettings()
+        let before = settings.appearance
+        defer { settings.appearance = before }
+        settings.appearance = .parchment
+        let accent = UIColor(settings.accentColor)
+        let verse = UIColor(settings.verseAccentColor)
+        #expect(rgb(accent, parchment: true) == [66, 27, 38])
+        #expect(rgb(verse, parchment: true) == [166, 135, 79])
+        #expect(rgb(accent, parchment: true, style: .dark) == [205, 190, 131])
+        #expect(rgb(verse, parchment: true, style: .dark) == [205, 190, 131])
+        settings.appearance = .light
+        #expect(settings.accentColor == settings.accentChoice.color)
+        #expect(settings.verseAccentColor == settings.accentChoice.color)
+    }
+
     @Test @MainActor func aLeafFollowsTheAppUnlessItHasItsTheme() {
         let settings = AppSettings()
         let before = settings.appearance

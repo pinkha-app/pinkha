@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// The warm paper the whole app can be laid on (#812): the same colours as
 /// the ONT reader's parchment.
@@ -9,6 +12,25 @@ public enum Parchment {
     /// What is laid on a card.
     public static let nested = Color(red: 0.9452, green: 0.9219, blue: 0.8791)
     public static let ink = Color(red: 0.16, green: 0.13, blue: 0.11)
+
+    private static let burgundy = Color(red: 0.259, green: 0.106, blue: 0.149)
+    private static let gold = Color(red: 0.804, green: 0.745, blue: 0.514)
+    private static let deepGold = Color(red: 0.65, green: 0.53, blue: 0.31)
+
+    /// The selected tab and the controls.
+    public static let accent = legible(burgundy, onDark: gold)
+    /// The numbers and the terms of a verse.
+    public static let verseAccent = legible(deepGold, onDark: gold)
+
+    /// A leaf may keep a dark theme of its own, where burgundy cannot be read.
+    private static func legible(_ color: Color, onDark dark: Color) -> Color {
+        #if canImport(UIKit)
+        let (color, dark) = (UIColor(color), UIColor(dark))
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : color })
+        #else
+        return color
+        #endif
+    }
 }
 
 public extension AppSettings {
@@ -31,8 +53,6 @@ public extension AppSettings {
 }
 
 #if canImport(UIKit)
-import UIKit
-
 /// Carried by the window scene, so that every window, sheet and UIKit view
 /// resolves the colours below again when the appearance changes.
 public struct ParchmentTrait: UITraitDefinition {

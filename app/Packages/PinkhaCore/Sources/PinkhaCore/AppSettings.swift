@@ -1110,7 +1110,14 @@ public final class AppSettings {
             storageValue: UserDefaults.standard.string(forKey: libraryBackendKey))
     }
 
-    public var accentColor: Color { accentChoice.color }
+    /// Parchment comes with its own; the chosen one returns with the others.
+    public var accentColor: Color {
+        appearance == .parchment ? Parchment.accent : accentChoice.color
+    }
+
+    public var verseAccentColor: Color {
+        appearance == .parchment ? Parchment.verseAccent : accentColor
+    }
 
     /// Reads the preferences again after another device's were written to
     /// `UserDefaults`. Only what differs is assigned: an assignment writes.

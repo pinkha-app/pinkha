@@ -188,6 +188,9 @@ public struct SearchView: View {
             .onChange(of: settings.accentChoice) { _, _ in
                 applySearchBarTint()
             }
+            .onChange(of: settings.appearance) { _, _ in
+                applySearchBarTint()
+            }
         }
     }
 

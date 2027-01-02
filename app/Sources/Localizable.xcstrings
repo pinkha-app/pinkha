@@ -14441,6 +14441,40 @@
           }
         }
       }
+    },
+    "Burgundy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burgundy"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bordeaux"
+          }
+        }
+      }
+    },
+    "Parchment has its own color. Yours comes back with the other appearances.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parchment has its own color. Yours comes back with the other appearances."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le parchemin a sa propre couleur. La vôtre revient avec les autres apparences."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

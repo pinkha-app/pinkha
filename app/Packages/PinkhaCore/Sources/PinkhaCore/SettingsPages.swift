@@ -65,11 +65,19 @@ struct AppearanceSettingsPage: View {
             }
 
             Section {
-                accentColorPicker
+                if settings.appearance == .parchment {
+                    parchmentAccent
+                } else {
+                    accentColorPicker
+                }
             } header: {
                 Text("Accent color")
             } footer: {
-                Text("Applies to the tab bar, selected icons, cursor, and other system controls.")
+                if settings.appearance == .parchment {
+                    Text("Parchment has its own color. Yours comes back with the other appearances.")
+                } else {
+                    Text("Applies to the tab bar, selected icons, cursor, and other system controls.")
+                }
             }
 
             Section {
@@ -139,6 +147,17 @@ struct AppearanceSettingsPage: View {
             }
         }
         .tint(.primary)
+    }
+
+    private var parchmentAccent: some View {
+        HStack(spacing: 14) {
+            Circle()
+                .fill(settings.accentColor)
+                .frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+            Text("Burgundy")
+        }
+        .padding(.vertical, 4)
     }
 
     /// Compact swatch row — one tappable circle per accent option.
