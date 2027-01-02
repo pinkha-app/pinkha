@@ -40,7 +40,7 @@ public struct LibraryView: View {
     @State private var listVisibility: NavigationSplitViewVisibility = {
         // A screenshot of the folded list (#636).
         let args = ProcessInfo.processInfo.arguments
-        return args.contains("--store-screenshots") && args.contains("--mac-list-hidden") ? .detailOnly : .automatic
+        return args.contains("--store-screenshots") && args.contains("--mac-list-hidden") ? .detailOnly : .all
     }()
     /// Shared geometry namespace for the Apple Music / Books-style
     /// zoom transition when a doc card opens. Source views (list
@@ -463,6 +463,9 @@ public struct LibraryView: View {
             } detail: {
                 detailColumn
             }
+            // Held upright, an iPad hides the list by itself, and the app opened
+            // on an empty page.
+            .navigationSplitViewStyle(.balanced)
         }
     }
 
