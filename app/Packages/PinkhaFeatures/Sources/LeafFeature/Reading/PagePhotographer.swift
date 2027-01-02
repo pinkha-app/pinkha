@@ -27,6 +27,18 @@ extension PagePicture {
         width(onScreen: screenWidth, idiom: UIDevice.current.userInterfaceIdiom)
     }
 
+    /// A phone on its side takes no picture: a page that wide is tiny text in
+    /// a card, over empty room (#781). The card keeps the one it has until
+    /// the phone is upright.
+    static func isTooWide(_ screen: CGSize, idiom: UIUserInterfaceIdiom) -> Bool {
+        idiom == .phone && screen.width > screen.height
+    }
+
+    @MainActor
+    static func isTooWide(_ screen: CGSize) -> Bool {
+        isTooWide(screen, idiom: UIDevice.current.userInterfaceIdiom)
+    }
+
     /// The list as it stands, on its paper, without the bars over it.
     @MainActor
     static func taken(
@@ -91,7 +103,9 @@ public final class PagePhotographer {
     /// Another call replaces what was left of this one.
     public func photograph(_ cards: [RecentCardFfi], in window: UIWindow, studio: Studio, after delay: Duration = .zero) {
         work?.cancel()
-        let look = studio.look(width: PagePicture.width(onScreen: window.bounds.width))
+        let screen = window.bounds.size
+        guard !PagePicture.isTooWide(screen) else { return }
+        let look = studio.look(width: PagePicture.width(onScreen: screen.width))
         let stale = cards.filter { !pictures.isCurrent($0, look: look) && !failed.contains($0.id + $0.leaf.updatedAt) }
         guard !stale.isEmpty, let api = studio.store.api else { return }
         work = Task { [weak self] in
@@ -100,9 +114,10 @@ public final class PagePhotographer {
             try? await Task.sleep(for: delay)
             for card in stale {
                 while self?.isHeld == true, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)) }
-                guard !Task.isCancelled, let self else { return }
+                // Turned meanwhile: whoever sees it turn asks again.
+                guard !Task.isCancelled, let self, window.bounds.size == screen else { return }
                 if let picture = await self.picture(of: card.id, api: api, in: window, studio: studio) {
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, window.bounds.size == screen else { return }
                     self.pictures.keep(picture, for: card, look: look)
                 } else if !Task.isCancelled {
                     self.failed.insert(card.id + card.leaf.updatedAt)
@@ -159,7 +174,7 @@ public final class PagePhotographer {
             followsAmbient: page.followsAmbient)
     }
 
-    private static func list(in view: UIView) -> UICollectionView? {
+    static func list(in view: UIView) -> UICollectionView? {
         if let list = view as? UICollectionView { return list }
         return view.subviews.lazy.compactMap(list).first
     }
@@ -188,20 +203,14 @@ struct StillPageContent: Sendable {
     var followsAmbient: Bool { appearance == .ambient }
     /// Something in it is read from the disk after the page is up.
     var holdsPictures: Bool {
-        cover != nil || blocks.contains {
-            switch $0.content {
-            case .text, .heading, .quote, .todo, .divider, .bulletedListItem, .numberedListItem: false
-            case .code: $0.content.isDiagram
-            default: true
-            }
-        }
+        cover != nil || blocks.contains(where: \.content.isReadLate)
     }
 
     @MainActor
     func look(_ settings: AppSettings, ambient: AmbientLight) -> StillPageLook {
         let device = UITraitCollection.deviceUserInterfaceStyle == .dark
         let app = switch settings.appearance {
-        case .light: false
+        case .light, .parchment: false
         case .dark: true
         case .system: device
         }
@@ -210,9 +219,33 @@ struct StillPageContent: Sendable {
         let theme = self.theme.flatMap(AppSettings.Theme.init(rawValue:)) ?? settings.theme
         return StillPageLook(
             theme: theme, isDark: theme.effectiveColorScheme(darkVariant: dark).map { $0 == .dark } ?? dark,
-            paper: theme.effectiveBackgroundColor(darkVariant: dark) ?? Color.pinkhaSurface(dark: dark),
-            ink: theme.effectiveForegroundColor(darkVariant: dark),
+            paper: settings.paper(of: theme, darkVariant: dark) ?? Color.pinkhaSurface(dark: dark),
+            ink: settings.ink(of: theme, darkVariant: dark),
             accent: settings.accentColor)
+    }
+}
+
+extension BlockContentFfi {
+    /// Read from the disk, or drawn elsewhere, once its row is up.
+    fileprivate var isReadLate: Bool {
+        switch self {
+        case .text, .heading, .quote, .todo, .divider, .bulletedListItem, .numberedListItem, .table, .math: false
+        case .code: isDiagram
+        default: true
+        }
+    }
+}
+
+extension StillPageContent {
+    /// Whether a row of the list is read late, from its place from the end:
+    /// what comes before the blocks depends on the leaf.
+    func lateRows(folded: Set<String>?) -> (_ row: Int, _ count: Int) -> Bool {
+        let hidden = blocks.rowsHidden(by: folded ?? blocks.foldedCallouts())
+        let late = blocks.filter { !hidden.contains($0.id) }.map(\.content.isReadLate)
+        return { row, count in
+            let block = row - (count - 1 - late.count)
+            return late.indices.contains(block) ? late[block] : block < 0 && cover != nil
+        }
     }
 }
 
@@ -230,29 +263,46 @@ struct StillPage: View {
     let page: StillPageContent
     let look: StillPageLook
     let api: PinkhaApi
+    /// To be shown around: without the buttons of who writes it.
+    var isWhole = false
+    /// The callouts closed on screen, rather than those that open closed.
+    var tappedFolds: Set<String>?
 
     static func read(_ card: String, api: PinkhaApi, defaults: LeafReaderSettings) async -> StillPageContent? {
         await Task.detached(priority: .utility) {
             guard let page = try? api.recentPage(cardId: card),
                   let leaf = try? JSONDecoder().decode(LeafFfi.self, from: Data(page.leafJson.utf8))
             else { return nil }
-            return StillPageContent(
-                id: leaf.id,
-                title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
-                isLocked: leaf.locked ?? false, direction: leaf.textDirection,
-                theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
-                blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0),
-                properties: try? LeafProperties.read(leafId: leaf.id, api: api), place: page.place)
+            return content(of: leaf, place: page.place, api: api, defaults: defaults)
         }.value
+    }
+
+    /// From its top, whether it has a card or not.
+    static func readWhole(_ leafId: String, api: PinkhaApi, defaults: LeafReaderSettings) async -> StillPageContent? {
+        await Task.detached(priority: .userInitiated) {
+            (try? api.getLeaf(id: leafId)).map { content(of: $0, place: nil, api: api, defaults: defaults) }
+        }.value
+    }
+
+    nonisolated private static func content(
+        of leaf: LeafFfi, place: ResolvedPlaceFfi?, api: PinkhaApi, defaults: LeafReaderSettings
+    ) -> StillPageContent {
+        StillPageContent(
+            id: leaf.id,
+            title: leaf.title.map(\.content).joined(), cover: leaf.cover, icon: leaf.icon,
+            isLocked: leaf.locked ?? false, direction: leaf.textDirection,
+            theme: leaf.theme, settings: leaf.readerSettings ?? defaults,
+            blocks: LeafViewModel.flattenBlocks(leaf.blocks, depth: 0),
+            properties: try? LeafProperties.read(leafId: leaf.id, api: api), place: place)
     }
 
     var body: some View {
         let typography = ReaderTypographyOverrides(page.settings)
-        let folded = page.blocks.foldedCallouts()
+        let folded = tappedFolds ?? page.blocks.foldedCallouts()
         let hidden = page.blocks.rowsHidden(by: folded)
         List {
             LeafDecorView(
-                cover: page.cover, icone: page.icon, recentEmojis: [], verrouille: page.isLocked,
+                cover: page.cover, icone: page.icon, recentEmojis: [], verrouille: page.isLocked || isWhole,
                 onCouverture: { _ in }, onImageData: { _ in }, onImageFichier: { _ in }, onIcone: { _ in })
                 .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
 
@@ -293,6 +343,7 @@ struct StillPage: View {
         .tint(look.accent)
         .environment(\.leafPaper, look.paper)
         .environment(\.asksTheWeb, false)
+        .environment(\.drawsWholePage, isWhole)
         .environment(\.colorScheme, look.isDark ? .dark : .light)
         .transaction { $0.animation = nil }
     }

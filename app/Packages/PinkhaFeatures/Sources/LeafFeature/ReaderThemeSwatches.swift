@@ -69,7 +69,7 @@ struct ReaderThemeSwatches: View {
                 .padding(3)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(.pinkhaPress)
         // One element named after the theme, not « Aa, Calme ».
         .accessibilityLabel(Text(option.label))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -77,7 +77,7 @@ struct ReaderThemeSwatches: View {
     }
 
     private func paper(of option: ReaderThemeOption) -> Color {
-        guard option.key != nil else { return Color(uiColor: .systemBackground) }
+        guard option.key != nil else { return Color.page }
         return isDarkVariant ? option.darkBackground : option.lightBackground
     }
 

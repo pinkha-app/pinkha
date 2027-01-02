@@ -204,7 +204,7 @@ public struct TodoRowView: View {
                     // we plumb an explicit value instead.
                     .foregroundStyle(block.taskState == " " ? Color.secondary : cb.accentColor)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
             .padding(.top, 8)
             .accessibilityLabel(Text("Task"))
             .accessibilityValue(TaskState(rawValue: block.taskState).map { Text($0.label) } ?? Text(verbatim: block.taskState))

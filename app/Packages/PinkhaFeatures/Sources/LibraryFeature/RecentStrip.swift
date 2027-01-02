@@ -81,7 +81,7 @@ public struct RecentStrip: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pinkhaPress(in: .rect(cornerRadius: 16, style: .continuous)))
                             // Pair with the destination's
                             // `.navigationTransition(.zoom(sourceID:in:))`
                             // so opening a DB from the strip flies

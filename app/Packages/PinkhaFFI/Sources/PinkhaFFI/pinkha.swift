@@ -1438,6 +1438,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func addView(bookId: String, viewJson: String) throws  -> String
     
     /**
+     * The Library's items in the order made by hand for one screen; those
+     * never placed come first, newest first.
+     */
+    func arrangeLibraryItems(items: [LibraryOrderItemFfi], arrangement: [String]) throws  -> [String]
+    
+    /**
      * Makes an existing leaf a row of a book, moving it out of the book it
      * was in; bound there already, that row is returned as it is.
      * `values_json` is the same UUID -> PropertyValue map as for
@@ -2080,6 +2086,12 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func queryBookWithRollupsJson(bookId: String, viewId: String) throws  -> String
     
     /**
+     * The arrangement once the rows on screen read `shown`; what is not on
+     * screen keeps its place.
+     */
+    func rearrangeLibraryItems(arrangement: [String], shown: [String]) throws  -> [String]
+    
+    /**
      * Reads the whole vault again into a fresh index.
      */
     func rebuildVaultIndex() throws 
@@ -2111,6 +2123,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func renameProperty(bookId: String, propertyId: String, newName: String) throws 
     
     func renameShelf(id: String, newName: String) throws 
+    
+    /**
+     * Undoes a removal, once. One that is no longer the last is refused.
+     */
+    func reopenRecents(removalId: String) throws  -> RecentsFfi
     
     /**
      * Reorders the root blocks according to the supplied UUID list.
@@ -2692,6 +2709,21 @@ open func addView(bookId: String, viewJson: String)throws  -> String  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(bookId),
         FfiConverterString.lower(viewJson),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Library's items in the order made by hand for one screen; those
+     * never placed come first, newest first.
+     */
+open func arrangeLibraryItems(items: [LibraryOrderItemFfi], arrangement: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_arrange_library_items(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeLibraryOrderItemFfi.lower(items),
+        FfiConverterSequenceString.lower(arrangement),uniffiCallStatus
     )
 })
 }
@@ -4352,6 +4384,21 @@ open func queryBookWithRollupsJson(bookId: String, viewId: String)throws  -> Str
 }
     
     /**
+     * The arrangement once the rows on screen read `shown`; what is not on
+     * screen keeps its place.
+     */
+open func rearrangeLibraryItems(arrangement: [String], shown: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_rearrange_library_items(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(arrangement),
+        FfiConverterSequenceString.lower(shown),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Reads the whole vault again into a fresh index.
      */
 open func rebuildVaultIndex()throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
@@ -4437,6 +4484,19 @@ open func renameShelf(id: String, newName: String)throws   {try rustCallWithErro
         FfiConverterString.lower(newName),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Undoes a removal, once. One that is no longer the last is refused.
+     */
+open func reopenRecents(removalId: String)throws  -> RecentsFfi  {
+    return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_reopen_recents(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(removalId),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -10885,12 +10945,20 @@ public func FfiConverterTypeRecentReadingFfi_lower(_ value: RecentReadingFfi) ->
 public struct RecentsFfi: Equatable, Hashable {
     public var groups: [RecentGroupFfi]
     public var currentGroupId: String
+    /**
+     * What this very change took off, when it can be put back.
+     */
+    public var removal: RecentsRemovalFfi?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(groups: [RecentGroupFfi], currentGroupId: String) {
+    public init(groups: [RecentGroupFfi], currentGroupId: String, 
+        /**
+         * What this very change took off, when it can be put back.
+         */removal: RecentsRemovalFfi?) {
         self.groups = groups
         self.currentGroupId = currentGroupId
+        self.removal = removal
     }
 
     
@@ -10910,13 +10978,15 @@ public struct FfiConverterTypeRecentsFfi: FfiConverterRustBuffer {
         return
             try RecentsFfi(
                 groups: FfiConverterSequenceTypeRecentGroupFfi.read(from: &buf), 
-                currentGroupId: FfiConverterString.read(from: &buf)
+                currentGroupId: FfiConverterString.read(from: &buf), 
+                removal: FfiConverterOptionTypeRecentsRemovalFfi.read(from: &buf)
         )
     }
 
     public static func write(_ value: RecentsFfi, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeRecentGroupFfi.write(value.groups, into: &buf)
         FfiConverterString.write(value.currentGroupId, into: &buf)
+        FfiConverterOptionTypeRecentsRemovalFfi.write(value.removal, into: &buf)
     }
 }
 
@@ -10933,6 +11003,73 @@ public func FfiConverterTypeRecentsFfi_lift(_ buf: RustBuffer) throws -> Recents
 #endif
 public func FfiConverterTypeRecentsFfi_lower(_ value: RecentsFfi) -> RustBuffer {
     return FfiConverterTypeRecentsFfi.lower(value)
+}
+
+
+/**
+ * What just left the Desk, for `reopen_recents` to put back.
+ */
+public struct RecentsRemovalFfi: Equatable, Hashable {
+    public var id: String
+    public var closedCards: UInt32
+    /**
+     * The name of the group that was deleted, its cards with it.
+     */
+    public var deletedGroup: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, closedCards: UInt32, 
+        /**
+         * The name of the group that was deleted, its cards with it.
+         */deletedGroup: String?) {
+        self.id = id
+        self.closedCards = closedCards
+        self.deletedGroup = deletedGroup
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecentsRemovalFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentsRemovalFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentsRemovalFfi {
+        return
+            try RecentsRemovalFfi(
+                id: FfiConverterString.read(from: &buf), 
+                closedCards: FfiConverterUInt32.read(from: &buf), 
+                deletedGroup: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecentsRemovalFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterUInt32.write(value.closedCards, into: &buf)
+        FfiConverterOptionString.write(value.deletedGroup, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsRemovalFfi_lift(_ buf: RustBuffer) throws -> RecentsRemovalFfi {
+    return try FfiConverterTypeRecentsRemovalFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsRemovalFfi_lower(_ value: RecentsRemovalFfi) -> RustBuffer {
+    return FfiConverterTypeRecentsRemovalFfi.lower(value)
 }
 
 
@@ -14932,6 +15069,30 @@ fileprivate struct FfiConverterOptionTypeReadingPlaceFfi: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeRecentsRemovalFfi: FfiConverterRustBuffer {
+    typealias SwiftType = RecentsRemovalFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRecentsRemovalFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRecentsRemovalFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeResolvedPlaceFfi: FfiConverterRustBuffer {
     typealias SwiftType = ResolvedPlaceFfi?
 
@@ -16134,6 +16295,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_add_view() != 27188) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_arrange_library_items() != 47526) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_attach_leaf_to_book() != 4008) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16488,6 +16652,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_query_book_with_rollups_json() != 46582) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_rearrange_library_items() != 18084) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_rebuild_vault_index() != 52026) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16507,6 +16674,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_rename_shelf() != 43187) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_reopen_recents() != 55636) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_reorder_blocks() != 49683) {

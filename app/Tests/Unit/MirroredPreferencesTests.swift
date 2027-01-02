@@ -25,13 +25,14 @@ struct MirroredPreferencesTests {
         defer { phone.forget(); mac.forget() }
         phone.defaults.set("title", forKey: "leaves.sortKey")
         phone.defaults.set(true, forKey: "pinned.sortAsc")
+        phone.defaults.set("b,a", forKey: "shelf.leaves.arrangement.s")
         phone.defaults.set("pink", forKey: "pinkha.settings.accentColor")
         phone.defaults.set(["b", "a"], forKey: "strip.vault.of-the-phone")
         phone.defaults.set("vault:of-the-phone", forKey: "pinkha.settings.libraryBackend")
         phone.defaults.set(420.0, forKey: "pinkha.mac.listWidth")
 
         let sent = phone.preferences.read()
-        #expect(Set(sent.keys) == ["leaves.sortKey", "pinned.sortAsc", "pinkha.settings.accentColor",
+        #expect(Set(sent.keys) == ["leaves.sortKey", "pinned.sortAsc", "shelf.leaves.arrangement.s", "pinkha.settings.accentColor",
                                    "recentlyViewed"])
         mac.preferences.apply(sent)
 

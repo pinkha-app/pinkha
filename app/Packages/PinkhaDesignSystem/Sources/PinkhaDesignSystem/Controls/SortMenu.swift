@@ -10,6 +10,31 @@ where AllCases: RandomAccessCollection {
     var systemImage: String { get }
 }
 
+/// The icon of a sort menu: filled while the list is sorted or grouped,
+/// empty while it is in the order made by hand.
+public struct SortMenuIcon: View {
+    public enum Place: String, CaseIterable, Sendable {
+        case topBar = "line.3.horizontal.decrease.circle"
+        case sectionHeader = "arrow.up.arrow.down.circle"
+    }
+
+    private let isSorted: Bool
+    private let place: Place
+
+    public init(isSorted: Bool, in place: Place = .topBar) {
+        self.isSorted = isSorted
+        self.place = place
+    }
+
+    static func symbol(isSorted: Bool, in place: Place) -> String {
+        isSorted ? place.rawValue + ".fill" : place.rawValue
+    }
+
+    public var body: some View {
+        Image(systemName: Self.symbol(isSorted: isSorted, in: place))
+    }
+}
+
 /// One row of a sort menu, as Mail.app draws it: the selected row trades
 /// its icon for a checkmark in the accent colour; the others keep their
 /// icon in `.primary`, so the eye finds the active row at a glance.

@@ -857,3 +857,78 @@ fn cards_close_in_every_group_and_an_unreadable_date_closes_nothing() {
     assert_eq!(left, vec![kept]);
     assert_eq!(group(&recents, study).active_card_id, Some(kept));
 }
+
+// ── Undoing a close or a deletion ───────────────────────────────────────
+
+/// What `change` took off.
+fn removal(
+    recents: &mut Recents,
+    change: impl FnOnce(&mut Recents),
+) -> Option<super::RecentsRemoval> {
+    let before = recents.clone();
+    change(recents);
+    super::RecentsRemoval::between(before, recents)
+}
+
+#[test]
+fn closed_cards_come_back_where_they_were() {
+    let (mut recents, ..) = three_groups();
+    let before = recents.clone();
+    let [a, _, c] = ids(recents.current())[..] else {
+        panic!("three cards")
+    };
+    let taken = removal(&mut recents, |r| r.close_selection(&set([a, c]))).expect("removal");
+    assert_eq!(taken.closed_count(), 2);
+    assert!(taken.deleted_group().is_none());
+    recents.reopen(&taken);
+    assert_eq!(recents, before);
+}
+
+#[test]
+fn a_deleted_group_comes_back_with_its_cards_and_is_current_again() {
+    let (mut recents, _, study, _) = three_groups();
+    recents.select_group(study);
+    let before = recents.clone();
+    let taken = removal(&mut recents, |r| r.delete_group(study)).expect("removal");
+    assert_eq!(
+        taken.deleted_group().map(|g| g.name.as_str()),
+        Some("Study")
+    );
+    assert_eq!(taken.closed_count(), 2);
+    recents.reopen(&taken);
+    assert_eq!(recents, before);
+}
+
+#[test]
+fn undoing_keeps_what_was_done_since() {
+    let Three {
+        mut recents,
+        leaves,
+        cards: [a, b, c],
+    } = three();
+    let taken = removal(&mut recents, Recents::close_all).expect("removal");
+    let again = recents.open(leaves[1], &at(30));
+    let new = recents.open(Uuid::new_v4(), &at(40));
+    let aside = recents.add_group("Aside", &at(41)).expect("group");
+    recents.reopen(&taken);
+    let main = &recents.groups()[0];
+    assert_eq!(
+        main.active_card_id,
+        Some(new),
+        "the reading was chosen since"
+    );
+    assert_eq!(recents.current_group_id(), aside, "so was the group");
+    let here = ids(main);
+    assert!(here.contains(&a) && here.contains(&c) && here.contains(&again));
+    assert!(!here.contains(&b), "one card for a leaf");
+    assert_eq!(here.len(), 4);
+}
+
+#[test]
+fn a_change_that_takes_nothing_off_cannot_be_undone() {
+    let (mut recents, _, study, _) = three_groups();
+    let main = recents.current_group_id();
+    assert!(removal(&mut recents, |r| r.close(Uuid::new_v4())).is_none());
+    assert!(removal(&mut recents, |r| r.delete_group(main)).is_none());
+    assert!(removal(&mut recents, |r| r.select_group(study)).is_none());
+}

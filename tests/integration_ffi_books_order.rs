@@ -152,3 +152,28 @@ fn on_a_vault_the_manual_order_lives_in_the_base_files() {
     );
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+#[test]
+fn an_arrangement_made_by_hand_orders_the_library() {
+    let api = PinkhaApi::new(temp_db()).expect("open");
+    let item = |n: u128| pinkha::LibraryOrderItemFfi {
+        id: Uuid::from_u128(n).to_string(),
+        title: String::new(),
+        created_at: format!("2026-01-0{n}T00:00:00Z"),
+        updated_at: String::new(),
+        published_at: String::new(),
+        manual_order: None,
+    };
+    let id = |n: u128| Uuid::from_u128(n).to_string();
+    let arrangement = api
+        .rearrange_library_items(vec![], vec![id(2), id(1)])
+        .expect("rearrange");
+    let order = api
+        .arrange_library_items(vec![item(1), item(2), item(3)], arrangement)
+        .expect("arrange");
+    assert_eq!(order, [id(3), id(2), id(1)], "a new leaf comes first");
+    assert!(matches!(
+        api.arrange_library_items(vec![item(1)], vec!["not an id".into()]),
+        Err(PinkhaError::InvalidOperation { .. })
+    ));
+}

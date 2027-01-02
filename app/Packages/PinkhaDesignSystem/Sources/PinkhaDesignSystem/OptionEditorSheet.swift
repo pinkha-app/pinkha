@@ -48,7 +48,7 @@ public struct OptionEditorSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 Section {
                     TextField("Name", text: $name)
                         .focused($isNaming)
@@ -72,7 +72,7 @@ public struct OptionEditorSheet: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pinkhaRowPress)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(choice.label)
                         .accessibilityAddTraits(choice == color ? [.isButton, .isSelected] : .isButton)

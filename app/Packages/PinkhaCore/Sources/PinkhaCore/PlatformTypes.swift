@@ -122,7 +122,7 @@ public extension Color {
     /// The page behind content.
     static var page: Color {
         #if canImport(UIKit)
-        Color(uiColor: .systemBackground)
+        Color(uiColor: .pinkhaPage)
         #else
         Color(nsColor: .windowBackgroundColor)
         #endif
@@ -131,7 +131,7 @@ public extension Color {
     /// The page behind grouped rows.
     static var groupedPage: Color {
         #if canImport(UIKit)
-        Color(uiColor: .systemGroupedBackground)
+        Color(uiColor: .pinkhaGroupedPage)
         #else
         Color(nsColor: .underPageBackgroundColor)
         #endif

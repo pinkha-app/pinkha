@@ -162,6 +162,9 @@
 			<string>Any</string>
 		</dict>
 	</dict>
+	<!-- Apple refuses a Mac upload without it. -->
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
 	<!-- One Pinkha in the Dock, whatever opens it. Ignored by iOS. -->
 	<key>LSMultipleInstancesProhibited</key>
 	<true/>

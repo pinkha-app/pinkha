@@ -39,6 +39,9 @@ extension EnvironmentValues {
     /// at that moment, so no site is told that it was. What was already shown
     /// is shown again; the rest keeps its place.
     @Entry var asksTheWeb = true
+    /// True for a page drawn whole, in a PDF (`WholePage`): nothing in it can
+    /// be scrolled, and its text is taken from its text views.
+    @Entry var drawsWholePage = false
 }
 
 enum WebPicturePhase {

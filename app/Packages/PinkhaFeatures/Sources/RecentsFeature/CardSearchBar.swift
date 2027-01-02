@@ -20,7 +20,7 @@ struct CardSearchBar: View {
         HStack(spacing: spacing.s) {
             HStack(spacing: spacing.s) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Search the cards", text: $query)
+                TextField("Search the leaves", text: $query)
                     .focused(isFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -33,7 +33,7 @@ struct CardSearchBar: View {
                             .frame(width: 32, height: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaPress)
                     .accessibilityLabel(Text("Clear"))
                 }
             }

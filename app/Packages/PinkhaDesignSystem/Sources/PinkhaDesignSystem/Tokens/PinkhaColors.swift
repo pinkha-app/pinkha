@@ -2,6 +2,7 @@
 import UIKit
 #endif
 import SwiftUI
+import PinkhaCore
 
 // MARK: - Semantic color tokens
 //
@@ -32,11 +33,11 @@ public extension Color {
 
     // MARK: Surface (base family)
     /// Root screen background. Use for `LibraryView`, `LeafView`, top-level scenes.
-    static let pinkhaSurface: Color = Color(uiColor: .systemBackground)
+    static let pinkhaSurface: Color = Color(uiColor: .pinkhaPage)
     /// One layer up — cards, callouts, elevated rows over `pinkhaSurface`.
-    static let pinkhaSurfaceElevated: Color = Color(uiColor: .secondarySystemBackground)
+    static let pinkhaSurfaceElevated: Color = Color(uiColor: .pinkhaPageCard)
     /// Nested layer — a card *inside* an elevated card.
-    static let pinkhaSurfaceNested: Color = Color(uiColor: .tertiarySystemBackground)
+    static let pinkhaSurfaceNested: Color = Color(uiColor: .pinkhaPageNested)
 
     /// The ground under objects that are themselves pages (Recents' cards).
     /// Darker than `pinkhaSurface` in the dark, so a page of the app's own
@@ -44,16 +45,16 @@ public extension Color {
     static let pinkhaGround: Color = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(white: 0.055, alpha: 1)
-            : UIColor.systemGroupedBackground.resolvedColor(with: traits)
+            : UIColor.pinkhaGroupedPage.resolvedColor(with: traits)
     })
 
     // MARK: Surface (grouped family — for grouped lists / settings)
     /// Grouped-list root background.
-    static let pinkhaGrouped: Color = Color(uiColor: .systemGroupedBackground)
+    static let pinkhaGrouped: Color = Color(uiColor: .pinkhaGroupedPage)
     /// Grouped-list row/section elevated background.
-    static let pinkhaGroupedElevated: Color = Color(uiColor: .secondarySystemGroupedBackground)
+    static let pinkhaGroupedElevated: Color = Color(uiColor: .pinkhaRow)
     /// Grouped-list nested background.
-    static let pinkhaGroupedNested: Color = Color(uiColor: .tertiarySystemGroupedBackground)
+    static let pinkhaGroupedNested: Color = Color(uiColor: .pinkhaRowNested)
 
     // MARK: Fill tiers (shape backgrounds behind content)
     /// Primary fill — buttons, chips.

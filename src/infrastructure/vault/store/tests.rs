@@ -868,3 +868,22 @@ fn a_vault_reads_the_tags_of_the_property_and_of_the_text() {
     assert_eq!(tags[0], ["recipe", "2024", "typed-in-pinkha"]);
     assert_eq!(tags[1], ["recipe", "Cooking/quick", "idea"]);
 }
+
+/// The file is changed behind the index: a search that read it would miss.
+#[test]
+fn searching_the_text_opens_no_file_and_gives_the_ids_the_app_holds() {
+    let (store, fs) = vault_with(&[("Rien.md", "Autre chose.\n")]);
+    let mut doc = Leaf::new(runs("Une"));
+    doc.add_block(BlockContent::Text(runs("Le désert d'Arrakis.")));
+    LeafRepository::save(&store, &doc).expect("save");
+    let held = LeafRepository::load(&store, doc.id).expect("load").blocks[0].id;
+    let path = store.leaf_path(doc.id).expect("path").expect("indexed");
+    fs.write_atomic(&path, "Autre chose.\n").expect("write");
+
+    let query = crate::application::text_fold::Query::new("desert");
+    let found = store.block_texts_for(&query).expect("search");
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, doc.id);
+    assert_eq!(found[0].1[0].block_id, held);
+}

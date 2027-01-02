@@ -188,7 +188,7 @@ private struct VaultMigrationReportList: View {
     @State private var copied = false
 
     var body: some View {
-        List {
+        PinkhaList {
             verdictSection
             countsSection
             assetsSection

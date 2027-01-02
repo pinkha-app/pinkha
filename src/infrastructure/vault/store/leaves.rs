@@ -7,8 +7,10 @@ use super::index::{Index, LeafRecord, Place};
 use super::paths::{self, in_compost, out_of_compost};
 use super::write::{Ctx, LeafWrite, RowWrite};
 use super::{MarkdownVaultStore, Vault, fingerprint, now, plain};
+use crate::application::block_text::BlockText;
 use crate::application::error::PinkhaError;
 use crate::application::repository::LeafRepository;
+use crate::application::text_fold::Query;
 use crate::domain::leaf::{Leaf, LeafMeta};
 use crate::infrastructure::vault::file_name::file_stem_for_title;
 
@@ -453,6 +455,10 @@ impl LeafRepository for MarkdownVaultStore {
             let records = index.leaves(Place::Live)?;
             Ok(records.into_iter().map(|r| (r.id, r.tags)).collect())
         })
+    }
+
+    fn block_texts_for(&self, query: &Query) -> Result<Vec<(Uuid, Vec<BlockText>)>, PinkhaError> {
+        self.read(|index| index.block_texts_holding(query.folded()))
     }
 
     fn delete(&self, id: Uuid) -> Result<(), PinkhaError> {

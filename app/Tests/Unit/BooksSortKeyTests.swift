@@ -1,7 +1,9 @@
 import Testing
 import Foundation
+import UIKit
 import PinkhaFFI
 @testable import BookFeature
+@testable import PinkhaDesignSystem
 
 /// The Books tab's sort vocabulary: pure Swift, no FFI call.
 @Suite("BooksSortKey")
@@ -23,10 +25,18 @@ struct BooksSortKeyTests {
         #expect(BooksSortKey.manual.displayDate(of: book) == book.updatedAt)
     }
 
-    @Test func onlyManualCanBeDraggedAndOnlyManualHasNoDirection() {
+    @Test func onlyManualHasNoDirection() {
         for key in BooksSortKey.allCases {
-            #expect(key.allowsReordering == (key == .manual))
             #expect(key.hasDirection == (key != .manual))
+        }
+    }
+
+    @Test func theIconIsFilledOnlyWhileTheListIsSorted() {
+        for place in SortMenuIcon.Place.allCases {
+            let (sorted, byHand) = (SortMenuIcon.symbol(isSorted: true, in: place),
+                                    SortMenuIcon.symbol(isSorted: false, in: place))
+            #expect(sorted == byHand + ".fill")
+            #expect(UIImage(systemName: sorted) != nil && UIImage(systemName: byHand) != nil)
         }
     }
 

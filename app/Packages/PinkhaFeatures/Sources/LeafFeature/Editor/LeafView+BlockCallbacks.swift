@@ -304,7 +304,7 @@ public extension LeafView {
             },
             onDuplicate: { vm.duplicateBlock(id: block.id) },
             accentColor: effectiveAccentColor,
-            themeForegroundColor: effectiveTheme.effectiveForegroundColor(darkVariant: effectiveThemeDarkVariant),
+            themeForegroundColor: settings.ink(of: effectiveTheme, darkVariant: effectiveThemeDarkVariant),
             keyboardAppearance: effectiveKeyboardAppearance,
             onOpenInternalLeaf: { leafId in pushedLeaf = PushedLeaf(id: leafId) },
             onOpenLeafLink: { url in openLeafLink(url) },

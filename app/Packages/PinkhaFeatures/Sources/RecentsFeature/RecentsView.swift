@@ -61,8 +61,15 @@ public struct RecentsView: View {
     @State var lifted: String?
 
     // The pages
-    @State private var pagePosition: Double = 0
-    @State private var isSwitching = false
+    @State var pager = GroupPager()
+    /// A group pulled out past the last one is being named.
+    @State var isCreatingGroup = false
+    @State var createdGroupName = ""
+    @FocusState var isCreatedNameFocused: Bool
+    /// The card whose menu is open: its place empties, its page is above.
+    @State private var raisedByMenu: String?
+    /// The card the frame is going to: it waits for it before showing its own.
+    @State private var outlineDestination: String?
     /// Where the outline is: the card being read, in the scrolled content.
     @State private var activePlace: CGRect = .zero
     @State private var hasSettledIn = false
@@ -75,6 +82,7 @@ public struct RecentsView: View {
     @FocusState private var isQueryFocused: Bool
 
     @State var copies = 0
+    @State var messages = BriefMessages()
     @State private var photographer: PagePhotographer?
 
     enum NewGroupTakes: Equatable {
@@ -92,6 +100,7 @@ public struct RecentsView: View {
             content
                 .background(Color.pinkhaGround.ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
+                .macFloatingShowSidebarButton()
                 .navigationTitle("Desk")
                 .alert("New group", isPresented: $isNamingGroup) {
                     TextField("Group name", text: $newGroupName)
@@ -112,7 +121,7 @@ public struct RecentsView: View {
                             composer.showingSettings = true
                         })
                     // A sheet does not reliably inherit them (cf. BackupView).
-                    .environment(recents).environment(settings)
+                    .environment(recents).environment(settings).environment(messages)
                 }
                 .errorAlert(message: Bindable(recents).errorMessage)
                 .sensoryFeedback(.success, trigger: copies) { _, _ in settings.hapticsEnabled }
@@ -145,18 +154,26 @@ public struct RecentsView: View {
     private var content: some View {
         GeometryReader { screen in
             let groups = recents.groups
-            HStack(spacing: 0) {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                    Group {
-                        if abs(Double(index) - pagePosition) < 1.5 { groupPage(group) } else { Color.clear }
+            ZStack(alignment: .topLeading) {
+                NewGroupReveal(
+                    pager: pager, pageWidth: screen.size.width, screenInsets: screen.safeAreaInsets,
+                    isNaming: isCreatingGroup, name: $createdGroupName, isFocused: $isCreatedNameFocused,
+                    create: createPulledGroup)
+                HStack(spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                        Group {
+                            if pager.mounted.contains(index) { groupPage(group) } else { Color.clear }
+                        }
+                        .frame(width: screen.size.width)
+                        .modifier(TouchableWhenHeaded(pager: pager, rank: index))
+                        .accessibilityHidden(isCreatingGroup || group.id != recents.current.id)
                     }
-                    .frame(width: screen.size.width)
-                    .allowsHitTesting(group.id == recents.current.id)
-                    .accessibilityHidden(group.id != recents.current.id)
                 }
+                .modifier(FollowsGroupPager(pager: pager, pageWidth: screen.size.width))
+                .frame(width: screen.size.width, alignment: .leading)
             }
-            .offset(x: -pagePosition * screen.size.width)
-            .frame(width: screen.size.width, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(pageSwipe(across: screen.size.width))
         }
         .safeAreaInset(edge: .top, spacing: 0) { floatingButtons.hidden() }
         .blur(radius: isGridVeiled ? 16 : 0)
@@ -176,6 +193,7 @@ public struct RecentsView: View {
                     .transition(.opacity)
             }
         }
+        .briefMessages(messages)
         .safeAreaInset(edge: .bottom) { bottomBar.dynamicTypeSize(...Self.largestTextInBars) }
         .ignoresSafeArea(.keyboard, edges: isSearching ? [] : .bottom)
         .overlay {
@@ -194,8 +212,9 @@ public struct RecentsView: View {
         }
         .background(WindowReader { reach.window = $0 }.frame(width: 0, height: 0))
         .onAppear {
-            pagePosition = currentIndex
+            if !isCreatingGroup { pager.jump(to: currentRank) }
             photographer = photographer ?? pictures.map(PagePhotographer.init)
+            pager.onMotion = { [photographer] isMoving in photographer?.isHeld = isMoving }
             photograph(after: .milliseconds(700))
         }
         .onDisappear { photographer?.stop() }
@@ -205,25 +224,31 @@ public struct RecentsView: View {
             try? await Task.sleep(for: .milliseconds(900))
             hasSettledIn = true
         }
-        .onChange(of: recents.current.id) {
-            photograph()
-            guard !isSwitching else { return }
-            withAnimation(reduceMotion ? nil : PinkhaMotion.page) { pagePosition = currentIndex }
+        .onChange(of: recents.groups.count, initial: true) { _, count in pager.lastGroup = max(0, count - 1) }
+        .onChange(of: reduceMotion, initial: true) { _, reduces in pager.reduceMotion = reduces }
+        .onChange(of: recents.current.id) { photograph() }
+        // The rank, not the group: deleting one that stands before the
+        // current one moves it without changing it.
+        .onChange(of: currentRank) {
+            guard pager.heading != currentRank else { return }
+            pager.settle(on: currentRank)
         }
+        .onChange(of: pager.landed) { adoptTheLandedGroup() }
         .onChange(of: recents.groups) {
-            pictures?.keepOnly(Set(recents.allCards.map(\.id)))
-            if let index = recents.groups.firstIndex(where: { $0.id == recents.current.id }),
-               !isSwitching, Double(index) != pagePosition {
-                withAnimation(reduceMotion ? nil : PinkhaMotion.page) { pagePosition = Double(index) }
-            }
+            forgetClosedPictures()
             if !query.isEmpty { found = recents.matches(query) }
             photograph()
         }
+        .onChange(of: messages.current?.id) { forgetClosedPictures() }
         .onChange(of: latest) { before, now in
             guard before.group == now.group, now.openedAt > before.openedAt else { return }
+            reach.restingScrolls[now.group] = nil
             pageScrolls[now.group]?.scrollTo(edge: .top)
         }
         .onChange(of: look) { photograph() }
+        // A phone on its side took no picture. The window's width is not
+        // observed: `look` alone does not see it turn.
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { _ in photograph() }
         .onChange(of: query) { _, query in
             withAnimation(reduceMotion ? nil : PinkhaMotion.default) { found = recents.matches(query) }
         }
@@ -236,16 +261,16 @@ public struct RecentsView: View {
                 .transition(.identity)
         } else {
             GroupSwitcherBar(
-                pagePosition: $pagePosition, isSwitching: $isSwitching,
+                pager: pager,
                 newCard: goToLibrary, done: backToReading, manageGroups: { isShowingGroups = true },
-                isSelecting: selection != nil
-            ) { capsuleMenu }
+                releasePastTheLast: { release(velocity: 0) },
+                isSelecting: selection != nil, menu: capsuleMenu)
+            // The keyboard takes its place while a group is named.
+            .opacity(isCreatingGroup ? 0 : 1)
+            .allowsHitTesting(!isCreatingGroup)
+            .accessibilityHidden(isCreatingGroup)
             .transition(.asymmetric(insertion: .offset(y: 52).combined(with: .opacity), removal: .identity))
         }
-    }
-
-    private var currentIndex: Double {
-        Double(recents.groups.firstIndex { $0.id == recents.current.id } ?? 0)
     }
 
     // MARK: - Pictures
@@ -267,6 +292,16 @@ public struct RecentsView: View {
         photographer.photograph(
             inSight.isEmpty ? Array(current.prefix(12)) : inSight, in: window,
             studio: .init(settings: settings, ambient: ambient, store: store, textSize: textSize), after: delay)
+    }
+
+    /// Not while closing can be undone: the cards would come back blank.
+    private func forgetClosedPictures() {
+        // A turn later: the cards leave before the offer to undo is made, and
+        // the offer goes before the cards are back.
+        Task { @MainActor in
+            guard messages.current == nil else { return }
+            pictures?.keepOnly(Set(recents.allCards.map(\.id)))
+        }
     }
 
     private struct Latest: Equatable {
@@ -310,7 +345,7 @@ public struct RecentsView: View {
                 if group.cards.isEmpty {
                     hint("The leaves you open are laid here, next to the one you are reading.")
                 } else if found != nil && cards.isEmpty && pinned.isEmpty {
-                    hint("No card has this in its title.")
+                    hint("No leaf has this in its title.")
                 }
             }
             .coordinateSpace(.named(CardsSpace.name))
@@ -323,7 +358,16 @@ public struct RecentsView: View {
         }
         .onScrollPhaseChange { _, phase in
             photographer?.isHeld = phase != .idle
-            if phase == .idle { photograph() }
+            guard phase == .idle else { return }
+            reach.restingScrolls[group.id] = reach.scrolls[group.id].map { $0.contentOffset.y + $0.contentInsets.top }
+            photograph()
+        }
+        // A page two groups away is no longer drawn, and comes back new.
+        .onAppear {
+            guard let left = reach.restingScrolls[group.id] else { return }
+            var position = pageScrolls[group.id] ?? ScrollPosition()
+            position.scrollTo(y: left)
+            pageScrolls[group.id] = position
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { reach.viewports[group.id] = $0 }
     }
@@ -365,7 +409,7 @@ public struct RecentsView: View {
     /// Next to the name rather than at a fixed distance: a group is called
     /// what its reader wants, at the size he reads.
     private func selectionCount(_ count: Int) -> some View {
-        Text("\(count) cards selected")
+        Text("\(count) leaves selected")
             .font(.pinkha(.body).weight(.medium))
             .dynamicTypeSize(...Self.largestTextInBars)
             .foregroundStyle(.primary)
@@ -400,22 +444,33 @@ public struct RecentsView: View {
         .scrollIndicators(.hidden)
     }
 
-    /// The mark of the card being read, drawn once for the page: it goes from
-    /// one card to the next instead of going out here and lighting up there.
+    /// The frame of the card being read, on its way from one card to the next
+    /// instead of going out here and lighting up there. Once there, it is the
+    /// card's own.
     @ViewBuilder
     private func activeOutline(of group: RecentGroupFfi) -> some View {
         let _ = activePlace
-        if selection == nil, let active = group.activeCardId, dragging != active, lifted != active,
+        if selection == nil, let active = group.activeCardId, dragging != active,
            shown(group).contains(where: { $0.id == active && !$0.isPinned }), let frame = reach.places[active] {
-            RoundedRectangle(cornerRadius: PinkhaRadius.page, style: .continuous)
-                .strokeBorder(settings.accentColor, lineWidth: 3)
-                .shadow(color: settings.accentColor.opacity(0.55), radius: 8)
+            let isTravelling = outlineDestination == active
+            ReadingOutline()
                 .frame(width: frame.width, height: frame.width / RecentCardView.pageRatio)
                 .offset(x: frame.minX, y: frame.minY)
                 .animation(reduceMotion ? nil : PinkhaMotion.glide, value: active)
-                .allowsHitTesting(false)
+                .opacity(isTravelling ? 1 : 0)
+                .animation(nil, value: isTravelling)
+                .onChange(of: active) { _, destination in sendOutline(to: destination) }
                 .accessibilityHidden(true)
-                .transition(.opacity)
+        }
+    }
+
+    private func sendOutline(to card: String) {
+        guard !reduceMotion else { return }
+        outlineDestination = card
+        Task { @MainActor in
+            // The spring goes past its card and comes back: let it settle.
+            try? await Task.sleep(for: .milliseconds(900))
+            if outlineDestination == card { outlineDestination = nil }
         }
     }
 
@@ -427,11 +482,16 @@ public struct RecentsView: View {
             lift: { isLifted in lifted = isLifted ? card.id : (lifted == card.id ? nil : lifted) },
             titleLanding: landing?.card == card.id ? landing?.from : nil,
             isActive: group.activeCardId == card.id, showsActive: selection == nil,
-            isHeld: dragging == card.id, isTitleHidden: dragging == card.id && !isHeldCardDropped)
+            isOutlineArriving: outlineDestination == card.id,
+            isHeld: dragging == card.id || raisedByMenu == card.id, isTitleHidden: dragging == card.id && !isHeldCardDropped,
+            reopenings: recents.reopenings)
         return CardHost(
             card: card.id, canDrag: canReorder,
             image: { liftImage(of: card) },
             menu: { selection == nil ? UIMenu.of(cardActions(card)) : nil },
+            menuRaised: { isRaised in
+                if isRaised { raisedByMenu = card.id } else if raisedByMenu == card.id { raisedByMenu = nil }
+            },
             lifted: { touch in
                 guard let center = faceCenter(of: card.id) else { return }
                 reach.grab = CGSize(width: center.x - touch.x, height: center.y - touch.y)
@@ -528,7 +588,11 @@ final class Reach {
     /// From the finger to the centre of the card it holds.
     var grab: CGSize = .zero
     var finger: CGPoint?
+    /// Where the page was when a swipe took it.
+    var swipeOrigin: Double = 0
     var scrolls: [String: ScrollGeometry] = [:]
+    /// Where the reader left each group.
+    var restingScrolls: [String: CGFloat] = [:]
     var viewports: [String: CGRect] = [:]
     var autoscroll: Task<Void, Never>?
 

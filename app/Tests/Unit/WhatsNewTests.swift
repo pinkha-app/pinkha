@@ -38,6 +38,19 @@ struct WhatsNewTests {
         #expect(memory.unread(next, hasUsedPinkhaBefore: true) == next)
     }
 
+    @Test func aDeviceIsOnlyToldWhatItHas() throws {
+        let update = try JSONDecoder().decode(AppUpdate.self, from: Data("""
+            {"channel":"beta","version":"1.0","date":"2026-12-31","highlights":[
+              {"symbol":"hare","title":{"fr":"a","en":"a"},"text":{"fr":"a","en":"a"}},
+              {"symbol":"hand.raised","title":{"fr":"b","en":"b"},"text":{"fr":"b","en":"b"},
+               "platforms":["ios"]}]}
+            """.utf8))
+        #expect(update.kept(on: "ios")?.highlights.count == 2)
+        #expect(update.kept(on: "macos")?.highlights.map(\.symbol) == ["hare"])
+        // With nothing left for it, a device is told of no update at all.
+        #expect(try self.update("2026-12-31").kept(on: "macos") == nil)
+    }
+
     @Test func theWordsAndTheLinkFollowTheLanguage() {
         let wording = AppUpdate.Wording(en: "Faster", fr: "Plus rapide")
         #expect(wording(["fr-FR"]) == "Plus rapide")

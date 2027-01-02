@@ -52,7 +52,7 @@ struct CodeRowView: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
                 .foregroundStyle(cb.themeForegroundColor ?? .primary)
                 .accessibilityIdentifier("diagram-source")
             }
@@ -152,7 +152,7 @@ struct CodeRowView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaPress)
             .accessibilityLabel(justCopied ? Text("Copied") : Text("Copy code"))
             .accessibilityIdentifier("copy-code")
         }

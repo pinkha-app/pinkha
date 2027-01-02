@@ -16,10 +16,14 @@ enum LibraryOrdering {
     static func sorted(_ items: [WorkspaceItem],
                        by key: LibraryView.SortKey,
                        ascending: Bool,
+                       arrangement: String = "",
                        api: PinkhaApi?,
                        recentlyViewed: [String]) -> [WorkspaceItem] {
         let rustKey: BookSortKeyFfi?
         switch key {
+        case .manual:
+            return inOrder(of: try? api?.arrangeLibraryItems(
+                items: items.map(\.orderItem), arrangement: Arrangement.ids(arrangement)), items)
         case .name:        rustKey = .name
         case .createdAt:   rustKey = .created
         case .updatedAt:   rustKey = .updated
@@ -27,12 +31,8 @@ enum LibraryOrdering {
         case .lastOpened:  rustKey = nil
         }
         if let rustKey {
-            guard let api,
-                  let ids = try? api.orderLibraryItems(
-                      items: items.map(\.orderItem), key: rustKey, ascending: ascending)
-            else { return items }
-            let byId = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return ids.compactMap { byId[$0] }
+            return inOrder(of: try? api?.orderLibraryItems(
+                items: items.map(\.orderItem), key: rustKey, ascending: ascending), items)
         }
         // Last opened is an in-memory MRU list, not data: presentation.
         // Lower MRU index = more recently opened; ascending means "oldest
@@ -44,6 +44,12 @@ enum LibraryOrdering {
             if oa != ob { return ascending ? oa > ob : oa < ob }
             return a.id < b.id
         }
+    }
+
+    private static func inOrder(of ids: [String]?, _ items: [WorkspaceItem]) -> [WorkspaceItem] {
+        guard let ids else { return items }
+        let byId = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { byId[$0] }
     }
 
     /// `items`, already sorted, cut into sections. `.none` gives a single
@@ -82,7 +88,7 @@ enum LibraryOrdering {
         case .createdAt:   return item.createdAt
         case .updatedAt:   return item.updatedAt
         case .publishedAt: return item.publishedAt
-        case .name, .lastOpened: return item.updatedAt
+        case .manual, .name, .lastOpened: return item.updatedAt
         }
     }
 
@@ -152,7 +158,7 @@ struct LibrarySortMenuSections: View {
     let accent: Color
 
     var body: some View {
-        SortMenuSections(key: $sortKey, ascending: $ascending, showsOrder: true, accent: accent)
+        SortMenuSections(key: $sortKey, ascending: $ascending, showsOrder: sortKey != .manual, accent: accent)
         Section("Group by") {
             ForEach(LibraryView.GroupBy.allCases) { key in
                 MenuChoice(isSelected: groupBy == key) { groupBy = key } label: {
@@ -164,14 +170,25 @@ struct LibrarySortMenuSections: View {
     }
 }
 
-/// The glyph of a sort menu: filled while the list is grouped, a passive
-/// hint that it is not one flat sort.
-struct LibrarySortMenuLabel: View {
-    let groupBy: LibraryView.GroupBy
+/// The order made by hand on one screen, as one preference: the devices
+/// exchange it with the sort it goes with.
+enum Arrangement {
+    static func ids(_ stored: String) -> [String] {
+        stored.split(separator: ",").map(String.init)
+    }
 
-    var body: some View {
-        Image(systemName: groupBy == .none
-              ? "line.3.horizontal.decrease.circle"
-              : "line.3.horizontal.decrease.circle.fill")
+    static func stored(_ ids: [String]) -> String {
+        ids.joined(separator: ",")
+    }
+
+    /// What `stored` becomes once a row of `shown` is dropped elsewhere.
+    @MainActor
+    static func moving(
+        _ shown: [WorkspaceItem], from source: IndexSet, to destination: Int, in stored: String, api: PinkhaApi?
+    ) -> String {
+        var moved = shown.map(\.id)
+        moved.move(fromOffsets: source, toOffset: destination)
+        guard let result = try? api?.rearrangeLibraryItems(arrangement: ids(stored), shown: moved) else { return stored }
+        return Self.stored(result)
     }
 }

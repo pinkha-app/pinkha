@@ -49,7 +49,7 @@ struct LeftSwipe: UIGestureRecognizerRepresentable {
 }
 
 /// A finger that rests before it moves wants the drag, not the swipe.
-private final class QuickPan: UIPanGestureRecognizer {
+final class QuickPan: UIPanGestureRecognizer {
     private var touchedAt: TimeInterval?
 
     var hasBeenHeld: Bool {

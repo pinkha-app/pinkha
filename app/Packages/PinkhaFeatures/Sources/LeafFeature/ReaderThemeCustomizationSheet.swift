@@ -178,7 +178,7 @@ public struct ReaderThemeCustomizationSheet: View {
                 controls
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.groupedPage)
     }
 
     /// The settings, which scroll under the pinned preview.
@@ -213,7 +213,7 @@ public struct ReaderThemeCustomizationSheet: View {
         // sont alors blanches PAR-DESSUS ce gris. Nous avions les deux
         // à l'envers (page blanche, cartes grises), donc les cartes ne
         // se détachaient pas du fond.
-        .background(Color(.systemGroupedBackground))
+        .background(Color.groupedPage)
     }
 
     // ── Header ────────────────────────────────────────────────────────────
@@ -252,7 +252,7 @@ public struct ReaderThemeCustomizationSheet: View {
                         .foregroundStyle(readerIsDark ? Color.white : Color.black)
                         .background(Circle().fill(.ultraThinMaterial))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress(in: .circle))
                 .accessibilityLabel("Close")
                 Spacer()
                 Button {
@@ -269,7 +269,7 @@ public struct ReaderThemeCustomizationSheet: View {
                         .foregroundStyle(readerIsDark ? Color.black : Color.white)
                         .background(Circle().fill(readerIsDark ? Color.white : Color.black))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress(in: .circle))
                 .accessibilityLabel("Confirm")
             }
         }
@@ -337,7 +337,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     .padding(.vertical, 14)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
                 .accessibilityIdentifier("reader-font-picker")
                 if fontPickerExpanded { inlineFontList }
                 Divider().padding(.leading, 56)
@@ -452,7 +452,7 @@ public struct ReaderThemeCustomizationSheet: View {
                 .padding(.vertical, 12)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
         }
     }
 
@@ -644,7 +644,7 @@ public struct ReaderThemeCustomizationSheet: View {
                         .fill(Color(.secondarySystemGroupedBackground))
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .disabled(!canReset)
     }
 
@@ -668,7 +668,7 @@ public struct ReaderThemeCustomizationSheet: View {
                             .fill(Color(.secondarySystemGroupedBackground))
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
             .accessibilityIdentifier("reader-apply-to-all")
             .confirmationDialog(
                 Text("Apply these settings to all \(applyToAllLeafCount) leaves?"),

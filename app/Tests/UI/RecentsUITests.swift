@@ -55,6 +55,27 @@ final class RecentsUITests: XCTestCase {
         sleep(2)
     }
 
+    /// #781: a leaf left on a sideways iPhone keeps an upright card.
+    func testALeafLeftSidewaysKeepsAnUprightCard() {
+        let app = openRecents()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        keep("sideways-before")
+        cards(app).firstMatch.tap()
+        sleep(3)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        app.swipeUp()
+        sleep(1)
+        keep("sideways-leaf")
+        tab("Bureau", in: app).tap()
+        sleep(4)
+        keep("sideways-desk")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(5)
+        keep("sideways-after")
+        XCTAssertTrue(cards(app).firstMatch.exists)
+    }
+
     private func middle(of card: XCUIElement) -> XCUICoordinate {
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
@@ -76,6 +97,23 @@ final class RecentsUITests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
         XCTAssertTrue(bar.isHittable)
         XCTAssertLessThan(bar.frame.maxY, app.tabBars.firstMatch.frame.minY + 1)
+    }
+
+    /// A short name alone sat against the left edge of its capsule.
+    func testALoneShortNameIsInTheMiddleOfItsCapsule() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-data", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(tab("Desk", in: app).waitForExistence(timeout: 30))
+        tab("Desk", in: app).tap()
+        XCTAssertTrue(groupSwitcher(app).waitForExistence(timeout: 5))
+        sleep(2)
+        XCTAssertEqual(groupSwitcher(app).value as? String, "Desk")
+        keep("lone-group")
+        let picture = XCTAttachment(screenshot: groupSwitcher(app).screenshot())
+        picture.name = "lone-capsule"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     func testTheTabCanBeTurnedOff() {
@@ -250,15 +288,291 @@ final class RecentsUITests: XCTestCase {
         XCTAssertEqual(labels(app), before, "going and coming back changed the cards")
     }
 
+    // MARK: - Going from group to group, and making one
+
+    private func title(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'group-title' AND label == %@", name)).firstMatch
+    }
+
+    private func goToTheLastGroup(_ app: XCUIApplication) {
+        slideGroups(app, to: 0.1)
+        slideGroups(app, to: 0.1)
+    }
+
+    private func pull(_ bar: XCUIElement, by distance: CGFloat) {
+        let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(
+            forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: -distance, dy: 0)), withVelocity: 160,
+            thenHoldForDuration: 0.8)
+    }
+
+    func testPullingTheBarPastTheLastGroupMakesOne() {
+        let app = openRecents()
+        goToTheLastGroup(app)
+        pull(groupSwitcher(app), by: 185)
+        let name = app.textFields["new-group-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "no group to name")
+        sleep(1)
+        keep("naming-the-new-group")
+        name.typeText("Voyage")
+        app.buttons["create-new-group"].tap()
+        XCTAssertTrue(title("Voyage", in: app).waitForExistence(timeout: 5))
+        sleep(3)
+        keep("the-new-group")
+        XCTAssertEqual(groupSwitcher(app).value as? String, "Voyage")
+    }
+
+    func testAShortPullMakesNothing() {
+        let app = openRecents()
+        goToTheLastGroup(app)
+        let last = groupSwitcher(app).value as? String
+        pull(groupSwitcher(app), by: 60)
+        sleep(2)
+        XCTAssertFalse(app.textFields["new-group-name"].exists)
+        XCTAssertEqual(groupSwitcher(app).value as? String, last)
+        keep("after-a-short-pull")
+    }
+
+    func testCancellingTheNewGroupComesBack() {
+        let app = openRecents()
+        goToTheLastGroup(app)
+        let last = groupSwitcher(app).value as? String
+        pull(groupSwitcher(app), by: 185)
+        XCTAssertTrue(app.buttons["cancel-new-group"].waitForExistence(timeout: 5))
+        app.buttons["cancel-new-group"].tap()
+        sleep(2)
+        XCTAssertFalse(app.textFields["new-group-name"].exists)
+        XCTAssertEqual(groupSwitcher(app).value as? String, last)
+        XCTAssertTrue(groupSwitcher(app).isHittable)
+        keep("after-cancelling")
+    }
+
+    /// From the title: on a card, a push to the left closes it.
+    func testSwipingThePageGoesFromGroupToGroup() {
+        let app = openRecents()
+        let before = labels(app)
+        let main = groupSwitcher(app).value as? String
+        let titlePoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.17))
+        titlePoint.press(
+            forDuration: 0.03, thenDragTo: titlePoint.withOffset(CGVector(dx: -260, dy: 0)), withVelocity: .fast,
+            thenHoldForDuration: 0)
+        sleep(2)
+        XCTAssertNotEqual(groupSwitcher(app).value as? String, main)
+        keep("swiped-to-the-next-group")
+        let card = middle(of: cards(app).firstMatch)
+        card.press(
+            forDuration: 0.03, thenDragTo: card.withOffset(CGVector(dx: 260, dy: 0)), withVelocity: .fast,
+            thenHoldForDuration: 0)
+        sleep(2)
+        XCTAssertEqual(groupSwitcher(app).value as? String, main)
+        XCTAssertEqual(labels(app), before)
+    }
+
+    func testAGroupIsFoundWhereItWasScrolled() {
+        let app = openRecents()
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        let places = cards(app).allElementsBoundByIndex.map(\.frame.minY)
+        keep("before-leaving")
+        goToTheLastGroup(app)
+        slideGroups(app, to: 0.95)
+        slideGroups(app, to: 0.95)
+        sleep(1)
+        keep("after-coming-back")
+        XCTAssertEqual(cards(app).allElementsBoundByIndex.map(\.frame.minY).first ?? 0, places.first ?? 1, accuracy: 2)
+    }
+
+    // MARK: - Undoing
+
+    func testAClosedCardComesBack() {
+        let app = openRecents()
+        let before = labels(app)
+        let places = cards(app).allElementsBoundByIndex.map(\.frame)
+        let start = middle(of: cards(app).element(boundBy: 1))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -420, dy: 0)), withVelocity: .fast,
+            thenHoldForDuration: 0)
+        let undo = app.buttons["brief-message-undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertFalse(labels(app).contains(before[1]))
+        keep("offer-to-undo")
+        undo.tap()
+        sleep(2)
+        keep("undone")
+        XCTAssertEqual(labels(app), before)
+        XCTAssertEqual(cards(app).allElementsBoundByIndex.map(\.frame), places)
+        XCTAssertFalse(undo.exists)
+    }
+
+    func testADeletedGroupComesBackFromTheSheet() {
+        let app = openRecents()
+        groupSwitcher(app).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        let garden = app.buttons.matching(NSPredicate(format: "label == 'Garden'")).firstMatch
+        XCTAssertTrue(garden.waitForExistence(timeout: 5))
+        sleep(1)
+        garden.swipeLeft(velocity: .slow)
+        XCTAssertTrue(app.buttons["Renommer"].firstMatch.waitForExistence(timeout: 5))
+        keep("rename-and-delete")
+        app.buttons["Supprimer"].firstMatch.tap()
+        let undo = app.buttons["brief-message-undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertFalse(garden.exists)
+        keep("group-deleted")
+        undo.tap()
+        XCTAssertTrue(garden.waitForExistence(timeout: 5))
+    }
+
+    func testTheOfferToUndoHoldsAtALargeTextSize() {
+        let app = openRecents(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        let start = middle(of: cards(app).firstMatch)
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -420, dy: 0)), withVelocity: .fast,
+            thenHoldForDuration: 0)
+        let undo = app.buttons["brief-message-undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        sleep(1)
+        keep("offer-to-undo-large")
+        XCTAssertTrue(undo.isHittable)
+    }
+
     func testHoldingTheCapsuleOpensItsMenu() {
         let app = openRecents()
         groupSwitcher(app).press(forDuration: 1.2)
-        for entry in ["Gérer les groupes", "Sélectionner des cartes", "Copier les références", "Tout enlever du bureau"] {
+        for entry in ["Gérer les groupes", "Sélectionner des feuilles", "Copier les références", "Tout enlever du bureau"] {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "« \(entry) » is missing")
         }
         keep("capsule-menu")
-        app.buttons["Sélectionner des cartes"].tap()
+        app.buttons["Sélectionner des feuilles"].tap()
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5))
+    }
+
+    func testHoldingThePillLeavesTheBarInPlace() {
+        let app = openRecents()
+        let bar = groupSwitcher(app)
+        let place = bar.frame
+        let pill = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let entry = app.buttons["Gérer les groupes"]
+        for _ in 0..<2 {
+            pill.press(forDuration: 1.5)
+            XCTAssertTrue(entry.waitForExistence(timeout: 5), "no menu")
+            XCTAssertEqual(bar.frame, place)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+            sleep(2)
+            XCTAssertFalse(app.buttons["Nouveau groupe vide"].exists, "the long press counted as a tap")
+        }
+        pill.tap()
+        XCTAssertTrue(app.buttons["Nouveau groupe vide"].waitForExistence(timeout: 5), "a tap no longer opens the list")
+    }
+
+    /// Each one counts: the finger lifted as soon as the menu is out or long
+    /// after, the menu closed from outside or by an entry.
+    func testEveryLongPressOpensTheMenu() {
+        let app = openRecents()
+        let pill = groupSwitcher(app).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let entry = app.buttons["Copier les références"]
+        var missed: [Int] = []
+        for (rank, duration) in [0.6, 0.6, 0.8, 1.5, 0.6, 2.5, 0.7].enumerated() {
+            pill.press(forDuration: duration)
+            guard entry.waitForExistence(timeout: 2) else { missed.append(rank); continue }
+            if rank.isMultiple(of: 2) { outside.tap() } else { entry.tap() }
+            XCTAssertTrue(entry.waitForNonExistence(timeout: 3))
+        }
+        XCTAssertEqual(missed, [])
+    }
+
+    /// The frame of the leaf being read gives way, rises and slides with its
+    /// card. The film tells; this only makes the gestures.
+    func testTheFrameFollowsItsCard() {
+        let app = openRecents()
+        let card = app.buttons.matching(
+            NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let finger = card.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4))
+        finger.press(forDuration: 1.2)
+        let entry = app.buttons["Épingler la feuille"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.08)).tap()
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+        sleep(2)
+        finger.press(
+            forDuration: 0.05, thenDragTo: finger.withOffset(CGVector(dx: -70, dy: 0)), withVelocity: .slow,
+            thenHoldForDuration: 0.6)
+        sleep(2)
+        XCTAssertTrue(card.exists)
+    }
+
+    /// A single group has nowhere to slide to: the bar gives a little, and
+    /// comes back to its place.
+    func testTheBarOfASingleGroupComesBackToItsPlace() {
+        let app = openRecents(["--ui-test-recents", "6"])
+        let bar = groupSwitcher(app)
+        let atRest = bar.frame
+        let pill = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for reach in [30.0, -30, 90] {
+            pill.press(forDuration: 0.05, thenDragTo: pill.withOffset(CGVector(dx: reach, dy: 0)),
+                       withVelocity: reach == 90 ? .fast : .slow, thenHoldForDuration: 0.4)
+            sleep(3)
+            XCTAssertEqual(bar.frame.midX, atRest.midX, accuracy: 1)
+            XCTAssertEqual(bar.frame.width, atRest.width, accuracy: 1)
+        }
+    }
+
+    /// Filmed: the pill of a short name swelled to three times its width,
+    /// then to a line (2027-01-01).
+    func testShortNamesAreTouchedInTurn() {
+        let app = openRecents(["--ui-test-recents", "short-names"])
+        let bar = groupSwitcher(app)
+        for (place, name) in [(0.6, "lol"), (0.9, "ok"), (0.5, "lol"), (0.15, "Bureau")] {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: place, dy: 0.5)).tap()
+            sleep(2)
+            XCTAssertEqual(bar.value as? String, name)
+        }
+    }
+
+    func testShortTapsGoToTheirGroupAndLeaveTheBarAtRest() {
+        let app = openRecents()
+        let bar = groupSwitcher(app)
+        for _ in 0..<2 {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+            sleep(2)
+            XCTAssertEqual(bar.value as? String, "Garden")
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+            sleep(2)
+            XCTAssertEqual(bar.value as? String, "Bureau")
+        }
+        XCTAssertFalse(app.buttons["Nouveau groupe vide"].exists)
+        keep("after-short-taps")
+    }
+
+    func testSlidingTheNamesSlowly() {
+        let app = openRecents()
+        let bar = groupSwitcher(app)
+        let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        start.press(
+            forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: -110, dy: 0)), withVelocity: 40,
+            thenHoldForDuration: 0.5)
+        sleep(3)
+        XCTAssertNotEqual(bar.value as? String, "Bureau")
+        keep("after-a-slow-slide")
+    }
+
+    func testTheBookOrderIsTheLastWayToSort() {
+        let app = openRecents()
+        app.descendants(matching: .any)["options-menu"].firstMatch.tap()
+        let sort = app.buttons["Trier par"].firstMatch
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
+        keep("options-menu")
+        sort.tap()
+        let heights = ["Dernière ouverte", "Disposition libre", "Ordre du livre"].map { name -> CGFloat in
+            let entry = app.buttons[name].firstMatch
+            XCTAssertTrue(entry.waitForExistence(timeout: 5), "« \(name) » is missing")
+            return entry.frame.minY
+        }
+        keep("sort-menu")
+        XCTAssertEqual(heights, heights.sorted())
     }
 
     // MARK: - Closing and carrying
@@ -341,7 +655,7 @@ final class RecentsUITests: XCTestCase {
     func testASelectionSpansTheGroups() {
         let app = openRecents()
         app.buttons["options-menu"].tap()
-        app.buttons["Sélectionner des cartes"].tap()
+        app.buttons["Sélectionner des feuilles"].tap()
         let done = app.buttons["done-selecting-button"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         let count = app.staticTexts["selection-count"]
@@ -395,7 +709,7 @@ final class RecentsUITests: XCTestCase {
         let first = app.buttons.matching(identifier: "tab-card").firstMatch
         XCTAssertGreaterThan(first.frame.width, screen.width * 0.8)
         app.buttons["options-menu"].tap()
-        app.buttons["Sélectionner des cartes"].tap()
+        app.buttons["Sélectionner des feuilles"].tap()
         first.tap()
         let done = app.buttons["done-selecting-button"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))

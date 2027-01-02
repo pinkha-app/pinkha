@@ -80,7 +80,7 @@ private struct BoardColumn: View {
                 .background(Color.pinkhaGroupedElevated,
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pinkhaRowPress)
         }
     }
 }
@@ -103,7 +103,7 @@ private struct BoardCard: View {
                     api: api,
                     bookOrder: pageOrder,
                     onDisappear: onDisappear
-                )) { card }.buttonStyle(.plain)
+                )) { card }.buttonStyle(.pinkhaPress)
             } else { card }
         }
     }

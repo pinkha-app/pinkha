@@ -16,7 +16,7 @@ public struct InboxView: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 Section {
                     InboxEmptyState()
                         .frame(maxWidth: .infinity)
@@ -28,6 +28,7 @@ public struct InboxView: View {
             .listStyle(.insetGrouped)
             .macReadablePage(startsAtLeading: true)
             .macCreationToolbar()
+            .macShowSidebarButton()
             .navigationTitle("Inbox")
             .navigationBarTitleDisplayMode(.large)
         }

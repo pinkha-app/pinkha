@@ -71,7 +71,7 @@ public struct CraftTextBundleImportView: View {
     // ── Form ──────────────────────────────────────────────────────────────────
 
     private var formView: some View {
-        Form {
+        PinkhaForm {
             Section {
                 Button {
                     showingShelfPicker = true
@@ -97,7 +97,7 @@ public struct CraftTextBundleImportView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaRowPress)
             } header: {
                 Text("TextBundle Export Shelf")
             } footer: {

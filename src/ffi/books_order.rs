@@ -40,6 +40,22 @@ impl From<BookSortKeyFfi> for BookSortKey {
     }
 }
 
+fn parse_items(items: Vec<LibraryOrderItemFfi>) -> Result<Vec<LibraryItem>, PinkhaError> {
+    items
+        .into_iter()
+        .map(|item| {
+            Ok(LibraryItem {
+                id: parse_uuid(&item.id)?,
+                title: item.title,
+                created_at: item.created_at,
+                updated_at: item.updated_at,
+                published_at: item.published_at,
+                manual_order: item.manual_order,
+            })
+        })
+        .collect()
+}
+
 impl PinkhaApi {
     /// Every live book, sorted by `key`. `ascending` is ignored by
     /// `Manual`.
@@ -62,21 +78,31 @@ impl PinkhaApi {
         key: BookSortKeyFfi,
         ascending: bool,
     ) -> Result<Vec<String>, PinkhaError> {
-        let mut items = items
-            .into_iter()
-            .map(|item| {
-                Ok(LibraryItem {
-                    id: parse_uuid(&item.id)?,
-                    title: item.title,
-                    created_at: item.created_at,
-                    updated_at: item.updated_at,
-                    published_at: item.published_at,
-                    manual_order: item.manual_order,
-                })
-            })
-            .collect::<Result<Vec<_>, PinkhaError>>()?;
+        let mut items = parse_items(items)?;
         book_use_cases::sort_items(&mut items, key.into(), ascending);
         Ok(items.into_iter().map(|item| item.id.to_string()).collect())
+    }
+
+    /// The Library's items in the order made by hand for one screen; those
+    /// never placed come first, newest first. Returns the ids.
+    pub fn arrange_library_items(
+        &self,
+        items: Vec<LibraryOrderItemFfi>,
+        arrangement: Vec<String>,
+    ) -> Result<Vec<String>, PinkhaError> {
+        let ids = book_use_cases::arrange(parse_items(items)?, &parse_uuids(arrangement)?);
+        Ok(ids.iter().map(ToString::to_string).collect())
+    }
+
+    /// The arrangement once the rows on screen read `shown`; what is not on
+    /// screen keeps its place.
+    pub fn rearrange_library_items(
+        &self,
+        arrangement: Vec<String>,
+        shown: Vec<String>,
+    ) -> Result<Vec<String>, PinkhaError> {
+        let ids = book_use_cases::rearrange(&parse_uuids(arrangement)?, &parse_uuids(shown)?);
+        Ok(ids.iter().map(ToString::to_string).collect())
     }
 
     /// Persists the Books tab's manual order: the first id gets 0, the next

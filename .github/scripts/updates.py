@@ -40,6 +40,10 @@ def problems(entries):
         if not entry.get("highlights"):
             found.append(f"{where} : au moins une nouveauté")
         for highlight in entry.get("highlights", []):
+            # Absent : la nouveauté vaut partout.
+            if "platforms" in highlight:
+                if not highlight["platforms"] or set(highlight["platforms"]) - set(PLATFORMS):
+                    found.append(f"{where} : platforms d'une nouveauté à prendre dans {PLATFORMS}")
             if not highlight.get("symbol"):
                 found.append(f"{where} : symbol absent")
             for field in ("title", "text"):

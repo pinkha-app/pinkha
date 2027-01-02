@@ -51,7 +51,7 @@ struct VerseRowView: View {
         .padding(.leading, 12)
         .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 1.5)
-                .fill(settings.accentColor.opacity(0.6))
+                .fill(settings.verseAccentColor.opacity(0.6))
                 .frame(width: 3)
         }
         .padding(.vertical, 4)
@@ -109,7 +109,7 @@ struct VerseRowView: View {
             .font(.pinkha(.footnote))
             .foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaPress)
         .disabled(webURL == nil)
         .accessibilityLabel(Text("Open \(passage?.label ?? reference) in La Bible ONT"))
     }
@@ -129,7 +129,7 @@ struct VerseRowView: View {
         var number = AttributedString("\(verse.n)\u{00A0}")
         number.font = .system(size: bodySize * 0.62)
         number.baselineOffset = bodySize * 0.33
-        number.foregroundColor = settings.accentColor
+        number.foregroundColor = settings.verseAccentColor
         out += number
 
         var glossIndex = 0
@@ -154,7 +154,7 @@ struct VerseRowView: View {
             if strong || tone == .term || tone == .name { intent.insert(.stronglyEmphasized) }
             if !intent.isEmpty { s.inlinePresentationIntent = intent }
             switch tone {
-            case .term:           s.foregroundColor = settings.accentColor
+            case .term:           s.foregroundColor = settings.verseAccentColor
             case .name:           s.foregroundColor = Color.orange
             case .crossReference:
                 s.foregroundColor = Color.secondary

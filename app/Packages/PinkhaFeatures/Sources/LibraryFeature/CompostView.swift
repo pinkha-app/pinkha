@@ -153,7 +153,7 @@ public struct TrashView: View {
     }
 
     private var list: some View {
-        List(selection: $selectedIds) {
+        PinkhaList(selection: $selectedIds) {
             if !deletedDocs.isEmpty {
                 Section("Leaves") {
                     ForEach(deletedDocs, id: \.id) { doc in

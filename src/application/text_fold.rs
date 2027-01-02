@@ -177,6 +177,11 @@ impl Query {
         }
     }
 
+    /// What a folded note, or a folded verse, must hold to match.
+    pub fn folded(&self) -> [&str; 2] {
+        [&self.note, &self.transliteration]
+    }
+
     /// The first match in a note's text, as an original char range.
     pub fn find_in_note(&self, text: &str) -> Option<(usize, usize)> {
         Folded::new(text).find(&self.note)

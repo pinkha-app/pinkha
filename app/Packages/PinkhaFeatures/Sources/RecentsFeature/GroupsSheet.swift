@@ -13,6 +13,7 @@ struct GroupsSheet: View {
     let openSettings: () -> Void
 
     @Environment(RecentsModel.self) private var recents
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,13 +28,13 @@ struct GroupsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 ForEach(recents.groups, id: \.id) { group in row(group) }
                     .onMove { source, destination in recents.moveGroups(from: source, to: destination) }
 
                 Section {
                     newGroupRow("New empty group", takesOpenCards: false)
-                    newGroupRow("New group with the open cards", takesOpenCards: true)
+                    newGroupRow("New group with the open leaves", takesOpenCards: true)
                         .disabled(recents.current.cards.isEmpty)
                 }
 
@@ -74,7 +75,7 @@ struct GroupsSheet: View {
                 }
                 Button("Cancel", role: .cancel) { name = "" }
             }
-            .navigationTitle("Card groups")
+            .navigationTitle("Leaf groups")
             .navigationBarTitleDisplayMode(.inline)
             .environment(\.editMode, .constant(isEditing ? .active : .inactive))
             .toolbar {
@@ -90,6 +91,7 @@ struct GroupsSheet: View {
                 }
             }
         }
+        .briefMessages(messages)
         .tint(.primary)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -127,7 +129,7 @@ struct GroupsSheet: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .moveDisabled(group.isMain)
         .contextMenu { if !isEditing { menu(of: group, withCards: true) } }
@@ -135,12 +137,21 @@ struct GroupsSheet: View {
             if !group.isMain {
                 Button(role: .destructive) { delete(group) } label: { Label("Delete", systemImage: "trash") }
                     .tint(.red)
+                // Darker than `.gray`, on which white reads badly.
+                Button("Rename", systemImage: "pencil") { startRenaming(group) }
+                    .tint(Color(white: 0.29))
             }
         }
     }
 
+    private func startRenaming(_ group: RecentGroupFfi) {
+        newName = group.name
+        renaming = group
+    }
+
     private func delete(_ group: RecentGroupFfi) {
-        withAnimation(settling) { recents.delete(group: group.id) }
+        guard let removal = withAnimation(settling, { recents.delete(group: group.id) }) else { return }
+        messages?.show(.removed(removal, from: recents, settling: settling))
     }
 
     @ViewBuilder
@@ -152,10 +163,7 @@ struct GroupsSheet: View {
             .disabled(group.cards.isEmpty)
         if !group.isMain {
             Divider()
-            Button("Rename", systemImage: "pencil") {
-                newName = group.name
-                renaming = group
-            }
+            Button("Rename", systemImage: "pencil") { startRenaming(group) }
             Button("Delete", systemImage: "trash", role: .destructive) { delete(group) }
                 .tint(.red)
         }

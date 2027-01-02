@@ -25,6 +25,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::application::block_text::BlockText;
 use crate::application::error::PinkhaError;
 use crate::domain::book::{BookMeta, PropertyValue};
 use crate::domain::leaf::{InlineText, LeafMeta};
@@ -37,6 +38,7 @@ use super::fs::{Download, EntryKind, FileStat};
 ///
 /// 17: a `.base` says which columns its leaves show (#673). No record holds
 /// it: a book is read from its file.
+/// 18: the text of each block is kept, so that a search reads no file (#813).
 /// 16: a leaf's pictures, PDFs and videos are indexed (#659).
 /// 12: a formula is its TeX, without its dollars.
 /// 13: a comment and a note are their text.
@@ -51,7 +53,7 @@ use super::fs::{Download, EntryKind, FileStat};
 /// search texts indexed before hold its backticks.
 /// 3: `BookRecord.next_book_id`. An older Pinkha may have indexed a `.base`
 /// whose link another device wrote, and the file has not changed since.
-pub const INDEX_VERSION: i32 = 17;
+pub const INDEX_VERSION: i32 = 18;
 
 /// Where an item is: in the library, or in the compost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -305,6 +307,11 @@ CREATE TABLE IF NOT EXISTS block_ids (
 CREATE TABLE IF NOT EXISTS block_ids_text (
     leaf_id TEXT PRIMARY KEY,
     fingerprint TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS block_texts (
+    leaf_id TEXT PRIMARY KEY,
+    folded TEXT NOT NULL,
+    data TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS entries (
     book_id TEXT NOT NULL,
@@ -761,7 +768,66 @@ impl Index {
         self.leaves_where("place = 'live' AND instr(search_text, ?1) > 0", &[&folded])
     }
 
+    pub fn set_block_texts(&self, leaf: Uuid, texts: &[BlockText]) -> Result<(), PinkhaError> {
+        let folded: Vec<String> = texts.iter().map(BlockText::folded).collect();
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO block_texts (leaf_id, folded, data) VALUES (?1, ?2, ?3)",
+                params![leaf.to_string(), folded.join("\n"), to_json(&texts)?],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// The blocks of the live leaves where one of `folded` appears, under
+    /// the ids the app knows them by.
+    pub fn block_texts_holding(
+        &self,
+        folded: [&str; 2],
+    ) -> Result<Vec<(Uuid, Vec<BlockText>)>, PinkhaError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT leaves.id, json_extract(leaves.data, '$.fingerprint'), block_texts.data
+                   FROM block_texts JOIN leaves ON leaves.id = block_texts.leaf_id
+                  WHERE leaves.place = 'live'
+                    AND (instr(block_texts.folded, ?1) > 0 OR instr(block_texts.folded, ?2) > 0)",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map(params![folded[0], folded[1]], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(db)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, fingerprint, data) = row.map_err(db)?;
+            let Ok(id) = Uuid::parse_str(&id) else {
+                continue;
+            };
+            let mut texts: Vec<BlockText> = from_json(&data)?;
+            let kept = self.block_ids(id, &fingerprint)?;
+            for text in &mut texts {
+                if let Some(kept) = kept.get(&text.block_id) {
+                    text.block_id = *kept;
+                }
+            }
+            out.push((id, texts));
+        }
+        Ok(out)
+    }
+
     pub fn remove_leaf(&self, id: Uuid) -> Result<(), PinkhaError> {
+        self.conn
+            .execute(
+                "DELETE FROM block_texts WHERE leaf_id = ?1",
+                params![id.to_string()],
+            )
+            .map_err(db)?;
         self.conn
             .execute("DELETE FROM leaves WHERE id = ?1", params![id.to_string()])
             .map_err(db)?;

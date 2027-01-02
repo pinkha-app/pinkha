@@ -184,7 +184,7 @@ private struct PropertyHeaderCell: View {
             .frame(width: width, height: 40, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .overlay(alignment: .trailing) {
             Rectangle().frame(width: 0.5).foregroundStyle(.separator)
         }
@@ -330,7 +330,7 @@ private struct TitleCell: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 36, height: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
                 // An image alone tells VoiceOver nothing.
                 .accessibilityLabel("Open leaf")
                 .accessibilityIdentifier("book-row-open")
@@ -474,7 +474,7 @@ private struct SelectionCell: View {
             // there's no selection yet) trigger the picker.
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .sheet(isPresented: $showPicker) {
             SelectionPickerSheet(property: property, options: options, selected: selected) { pick in
                 value = .selection(pick)
@@ -512,7 +512,7 @@ private struct MultiSelectCell: View {
                 .frame(minHeight: 44)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .sheet(isPresented: $showPicker) {
             MultiSelectPickerSheet(property: property, options: options, selected: selected) { picks in
                 value = .selectionMultiple(picks)
@@ -540,7 +540,7 @@ private struct DateCell: View {
                 .padding(.horizontal, 10)
                 .frame(minHeight: 44, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pinkhaRowPress)
         .sheet(isPresented: $showPicker) {
             DatePickerSheet(current: date) { picked in
                 if picked != date { value = picked.map { .date($0.stored) } ?? .empty }
@@ -561,7 +561,7 @@ private struct SelectionPickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 if selected != nil {
                     Button(role: .destructive) { onSelect(nil) } label: {
                         Label("Clear", systemImage: "xmark.circle")
@@ -581,7 +581,7 @@ private struct SelectionPickerSheet: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaRowPress)
                 }
             }
             .navigationTitle("Select")
@@ -611,7 +611,7 @@ private struct MultiSelectPickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 ForEach(options, id: \.self) { opt in
                     Button {
                         if current.contains(opt) { current.remove(opt) } else { current.insert(opt) }
@@ -625,7 +625,7 @@ private struct MultiSelectPickerSheet: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pinkhaRowPress)
                 }
             }
             .navigationTitle("Select")
@@ -654,7 +654,7 @@ private struct DatePickerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 DatePicker("Date", selection: $selected.date,
                            displayedComponents: selected.hasTime ? [.date, .hourAndMinute] : .date)
                     .datePickerStyle(.graphical)
@@ -720,7 +720,7 @@ private struct UrlCell: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 36, height: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pinkhaPress)
             } else {
                 Spacer().frame(width: 36)
             }
@@ -779,7 +779,7 @@ public struct AddColumnSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 Section {
                     TextField("Column name", text: $name)
                         .submitLabel(.done)
@@ -810,7 +810,7 @@ public struct AddColumnSheet: View {
                                     Image(systemName: "plus.circle.fill")
                                         .foregroundStyle(.tint)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pinkhaPress)
                             }
                         }
                     } header: {
