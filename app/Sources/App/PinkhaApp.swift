@@ -55,7 +55,9 @@ struct PinkhaApp: App {
             #if DEBUG
             .modifier(ClayPotUnderTest())
             #endif
-            .task { MacContrast.raise() }
+            .task(id: settings.appearance) {
+                MacWindowTraits.follow(parchment: settings.appearance == .parchment)
+            }
             .task {
                 // Honour the stored appearance preference at cold
                 // launch — `AppSettings.init()` can't apply it

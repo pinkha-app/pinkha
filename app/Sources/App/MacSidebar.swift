@@ -17,6 +17,7 @@ import PinkhaCore
 struct MacSidebar: View {
     @Bindable var composer: Composer
     let hasInboxNotification: Bool
+    @Environment(\.isParchment) private var isParchment
     @Environment(AppSettings.self) private var settings
     @FocusState private var hasKeyboard: Bool
 
@@ -34,7 +35,8 @@ struct MacSidebar: View {
         .padding(.horizontal, MacTextSize.metric(10))
         .frame(width: composer.showsSidebar ? MacTextSize.metric(230) : MacTextSize.metric(64), alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(.background.secondary)
+        // A shade under the list's paper, as the system's is under its page.
+        .background(isParchment ? AnyShapeStyle(Parchment.nested) : AnyShapeStyle(.background.secondary))
         .animation(.snappy(duration: 0.25), value: composer.showsSidebar)
         // `onMoveCommand`, the Mac's own, does not exist under Catalyst.
         .focusable()
