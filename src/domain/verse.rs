@@ -29,7 +29,7 @@ const SITE_READER_FOLDERS: [&str; 4] = ["lire", "bible", "liseuse", "webapp"];
 /// Who the text belongs to, shown on every verse block.
 pub const ONT_ATTRIBUTION: &str = "La Bible ONT";
 
-/// A passage: one unit of one book, and optionally a run of its verses.
+/// A passage: one unit of one book, and optionally some of its verses.
 ///
 /// `unit` is the unit's identifier (`bereshit-1`), not its number: units
 /// do not follow chapters (`bereshit-7` covers chapters 7 and 8) and the
@@ -38,20 +38,75 @@ pub const ONT_ATTRIBUTION: &str = "La Bible ONT";
 pub struct VerseReference {
     pub book: String,
     pub unit: String,
-    pub verses: Option<VerseRange>,
+    pub verses: Option<VerseSet>,
 }
 
-/// Verse numbers inside a unit, both ends included. ONT numbers verses per
-/// unit, from 1, which is also what `?v=` means on the site.
+/// Verse numbers inside a unit, apart or in a row: `1-3,7`. ONT numbers
+/// verses per unit, from 1, which is also what `?v=` means on the site.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerseSet(Vec<VerseRange>);
+
+/// Verses in a row, both ends included.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VerseRange {
-    pub first: u32,
-    pub last: u32,
+struct VerseRange {
+    first: u32,
+    last: u32,
+}
+
+impl VerseSet {
+    fn parse(value: &str) -> Option<Self> {
+        value
+            .split(',')
+            .map(VerseRange::parse)
+            .collect::<Option<Vec<_>>>()
+            .map(Self)
+    }
+
+    /// The shortest writing of ascending `numbers`.
+    fn of(numbers: impl IntoIterator<Item = u32>) -> Self {
+        let mut ranges: Vec<VerseRange> = Vec::new();
+        for n in numbers {
+            match ranges.last_mut() {
+                Some(range) if range.last + 1 == n => range.last = n,
+                _ => ranges.push(VerseRange { first: n, last: n }),
+            }
+        }
+        Self(ranges)
+    }
+
+    pub fn contains(&self, n: u32) -> bool {
+        self.0.iter().any(|r| (r.first..=r.last).contains(&n))
+    }
+
+    fn written(&self, separator: &str) -> String {
+        self.0
+            .iter()
+            .map(VerseRange::to_string)
+            .collect::<Vec<_>>()
+            .join(separator)
+    }
 }
 
 impl VerseRange {
-    pub fn contains(&self, n: u32) -> bool {
-        (self.first..=self.last).contains(&n)
+    fn parse(value: &str) -> Option<Self> {
+        let (first, last) = match value.split_once('-') {
+            Some((a, b)) => (a.parse().ok()?, b.parse().ok()?),
+            None => {
+                let n = value.parse().ok()?;
+                (n, n)
+            }
+        };
+        (first >= 1 && first <= last).then_some(Self { first, last })
+    }
+}
+
+impl std::fmt::Display for VerseRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.first == self.last {
+            write!(f, "{}", self.first)
+        } else {
+            write!(f, "{}-{}", self.first, self.last)
+        }
     }
 }
 
@@ -60,7 +115,7 @@ impl VerseRange {
 pub struct InvalidVerseReference(pub String);
 
 impl VerseReference {
-    /// Reads `book/unit`, `book/unit?v=7` or `book/unit?v=1-3`.
+    /// Reads `book/unit`, `book/unit?v=7` or `book/unit?v=1-3,7`.
     pub fn parse(input: &str) -> Result<Self, InvalidVerseReference> {
         let refuse = || InvalidVerseReference(input.to_string());
         let (path, query) = match input.trim().split_once('?') {
@@ -80,7 +135,7 @@ impl VerseReference {
             None => None,
             Some(query) => {
                 let value = query.strip_prefix("v=").ok_or_else(refuse)?;
-                Some(Self::parse_range(value).ok_or_else(refuse)?)
+                Some(VerseSet::parse(value).ok_or_else(refuse)?)
             }
         };
         Ok(Self {
@@ -88,17 +143,6 @@ impl VerseReference {
             unit: unit.to_string(),
             verses,
         })
-    }
-
-    fn parse_range(value: &str) -> Option<VerseRange> {
-        let (first, last) = match value.split_once('-') {
-            Some((a, b)) => (a.parse().ok()?, b.parse().ok()?),
-            None => {
-                let n = value.parse().ok()?;
-                (n, n)
-            }
-        };
-        (first >= 1 && first <= last).then_some(VerseRange { first, last })
     }
 
     /// The link to the passage on the ONT site.
@@ -128,9 +172,8 @@ impl VerseReference {
 impl std::fmt::Display for VerseReference {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}/{}", self.book, self.unit)?;
-        match self.verses {
-            Some(r) if r.first == r.last => write!(f, "?v={}", r.first),
-            Some(r) => write!(f, "?v={}-{}", r.first, r.last),
+        match &self.verses {
+            Some(verses) => write!(f, "?v={}", verses.written(",")),
             None => Ok(()),
         }
     }
@@ -153,18 +196,14 @@ pub struct VersePassage {
 }
 
 impl VersePassage {
-    /// `Bereshit 1:1-3`, the label the ONT site gives the same passage.
+    /// `Bereshit 1:1-3, 7`, the label the ONT site gives the same passage.
     pub fn label(&self) -> String {
-        let numbers: Vec<u32> = self.verses.iter().map(|v| v.n).collect();
-        match (numbers.first(), numbers.last()) {
-            (Some(first), Some(last)) if first == last => {
-                format!("{} {}:{first}", self.book_title, self.unit_number)
-            }
-            (Some(first), Some(last)) => {
-                format!("{} {}:{first}-{last}", self.book_title, self.unit_number)
-            }
-            _ => format!("{} {}", self.book_title, self.unit_number),
+        let unit = format!("{} {}", self.book_title, self.unit_number);
+        if self.verses.is_empty() {
+            return unit;
         }
+        let verses = VerseSet::of(self.verses.iter().map(|v| v.n));
+        format!("{unit}:{}", verses.written(", "))
     }
 
     /// The reading text, glosses left out: what search matches and what a
@@ -255,13 +294,17 @@ mod tests {
             "bereshit/bereshit-1",
             "bereshit/bereshit-1?v=7",
             "bereshit/bereshit-1?v=1-3",
+            "bereshit/bereshit-1?v=1-3,7,9-10",
         ] {
             let reference = VerseReference::parse(text).expect(text);
             assert_eq!(reference.to_string(), text);
         }
-        let range =
-            VerseReference::parse("be-reshit/be-reshit-2?v=4-25").expect("ascii renamed ids");
-        assert_eq!(range.verses, Some(VerseRange { first: 4, last: 25 }));
+        let verses = VerseReference::parse("be-reshit/be-reshit-2?v=4-6,9")
+            .expect("ascii renamed ids")
+            .verses
+            .expect("verses");
+        let named: Vec<u32> = (1..12).filter(|&n| verses.contains(n)).collect();
+        assert_eq!(named, [4, 5, 6, 9]);
     }
 
     #[test]
@@ -274,6 +317,7 @@ mod tests {
             "bereshit/bereshit-1?v=",
             "bereshit/bereshit-1?v=3-1",
             "bereshit/bereshit-1?v=0",
+            "bereshit/bereshit-1?v=1,",
             "bereshit/bereshit-1?x=1",
             "bereshit/../etc",
             "bereshit/bereshit-1/extra",
@@ -359,6 +403,7 @@ mod tests {
     fn the_label_matches_the_site() {
         assert_eq!(passage(&[1, 2, 3]).label(), "Bereshit 1:1-3");
         assert_eq!(passage(&[7]).label(), "Bereshit 1:7");
+        assert_eq!(passage(&[1, 2, 3, 7]).label(), "Bereshit 1:1-3, 7");
     }
 
     #[test]

@@ -116,13 +116,70 @@ final class ImageAndVerseUITests: XCTestCase {
         let first = app.buttons["verse-1"], second = app.buttons["verse-2"]
         XCTAssertTrue(second.waitForExistence(timeout: 5), "the text is not shown: \(app.debugDescription)")
         XCTAssertTrue(second.label.contains("informe"))
-        XCTAssertTrue(first.isSelected)
-        XCTAssertFalse(second.isSelected)
+        XCTAssertFalse(app.buttons["Insert"].isEnabled, "nothing is chosen yet")
+        for _ in 0..<3 {
+            second.tap()
+            XCTAssertTrue(!first.isSelected && second.isSelected)
+            second.tap()
+            XCTAssertTrue(!first.isSelected && !second.isSelected, "a second touch does not untick")
+        }
         second.tap()
-        XCTAssertTrue(!first.isSelected && second.isSelected, "one touch does not take one verse")
         first.tap()
-        XCTAssertTrue(first.isSelected && second.isSelected, "two touches do not take a range")
+        XCTAssertTrue(first.isSelected && second.isSelected, "one verse unticked the other")
+        XCTAssertTrue(app.buttons["Insert"].isEnabled)
         keep("passage-picker")
+    }
+
+    func testAHeldFingerSelectsWhatItSlidesOver() {
+        let app = openLeaf("--ui-test-verse")
+        chooseBibleBlock(in: app, from: "New block")
+        let third = app.buttons["verse-3"], fifth = app.buttons["verse-5"]
+        XCTAssertTrue(fifth.waitForExistence(timeout: 5))
+        third.press(forDuration: 0.7, thenDragTo: fifth)
+        for n in 3...5 { XCTAssertTrue(app.buttons["verse-\(n)"].isSelected, "verse \(n) is left out") }
+        XCTAssertFalse(app.buttons["verse-2"].isSelected || app.buttons["verse-6"].isSelected)
+        app.buttons["verse-6"].tap()
+        XCTAssertTrue(app.buttons["verse-6"].isSelected, "touches no longer work after a hold")
+        app.swipeUp()
+        XCTAssertFalse(app.buttons["verse-2"].exists && app.buttons["verse-2"].isHittable, "the list no longer scrolls")
+    }
+
+    func testAnotherFingerScrollsUnderTheHeldOne() throws {
+        let app = openLeaf("--ui-test-verse")
+        chooseBibleBlock(in: app, from: "New block")
+        let fifth = app.buttons["verse-5"]
+        XCTAssertTrue(fifth.waitForExistence(timeout: 5))
+        let held = CGPoint(x: fifth.frame.minX + 60, y: fifth.frame.midY)
+        let low = CGPoint(x: app.frame.maxX - 60, y: app.frame.maxY - 180)
+        try MultiTouch.perform([
+            .drag(held, to: held, holdFor: 0.6, liftsAt: 3),
+            .swipe(low, to: CGPoint(x: low.x, y: low.y - 300), at: 1),
+        ])
+        let fifthMoved = app.buttons["verse-5"]
+        XCTAssertTrue(!fifthMoved.exists || fifthMoved.frame.midY < held.y - 100, "the list did not scroll")
+        let reached = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'verse-' AND selected == true"))
+        XCTAssertGreaterThan(reached.count, 2, "the selection did not follow the scroll")
+        let under = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'verse-'")).allElementsBoundByIndex
+            .first { $0.frame.minY...$0.frame.maxY ~= held.y }
+        XCTAssertEqual(under?.isSelected, true, "the verse under the held finger is left out")
+        XCTAssertTrue(app.staticTexts["chosen-verses"].isHittable, "the chosen verses are out of view")
+        keep("held-and-scrolled")
+    }
+
+    func testTheVerseMenuChangesThePassage() {
+        let app = openLeaf("--ui-test-verse")
+        let verse = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'informe'")).firstMatch
+        XCTAssertTrue(verse.waitForExistence(timeout: 10))
+        verse.press(forDuration: 1.0)
+        let change = app.buttons["Change passage"]
+        XCTAssertTrue(change.waitForExistence(timeout: 5), "the menu does not offer it")
+        keep("verse-menu-change")
+        change.tap()
+        let second = app.buttons["verse-2"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["verse-1"].isSelected && second.isSelected, "it does not open on the quoted verses")
+        XCTAssertTrue(app.buttons["Replace"].isEnabled)
+        keep("passage-changed")
     }
 
     /// No simulator has the ONT Bible app, which is the case shown here.

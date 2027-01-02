@@ -38,6 +38,7 @@ struct OntBibleCard: View {
             .padding(24)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .pinkhaPaper()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }

@@ -74,8 +74,19 @@ enum UITestVerseSeed {
     }
 
     static var catalog: [VerseCatalogBookFfi] {
-        let json = #"[{"id":"ui-test","title":"Bereshit","french":"Genèse","hebrew":null,"units":[{"id":"ui-test-1","n":1,"title":"Bereshit 1","verse_count":2}]}]"#
+        let json = #"[{"id":"ui-test","title":"Bereshit","french":"Genèse","hebrew":null,"units":[{"id":"ui-test-1","n":1,"title":"Bereshit 1","verse_count":40}]}]"#
         return (try? JSONDecoder().decode([VerseCatalogBookFfi].self, from: Data(json.utf8))) ?? []
+    }
+
+    /// The quoted verses, and enough after them for the list to scroll.
+    static var unit: VersePassageFfi? {
+        guard case .verse(_, let quoted?) = passage else { return nil }
+        let others = (3...40).map { n in
+            PassageVerseFfi(n: n, runs: [.text("Verset numéro \(n).", italic: false, strong: false, tone: .plain)])
+        }
+        return VersePassageFfi(
+            bookTitle: quoted.bookTitle, bookFrench: quoted.bookFrench, unitNumber: quoted.unitNumber,
+            verses: quoted.verses + others, fingerprint: quoted.fingerprint)
     }
 
     static var passage: BlockContentFfi {

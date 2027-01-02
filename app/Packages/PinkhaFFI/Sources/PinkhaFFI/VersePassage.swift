@@ -24,15 +24,24 @@ public struct VersePassageFfi: Codable, Equatable, Sendable {
         self.unitNumber = unitNumber; self.verses = verses; self.fingerprint = fingerprint
     }
 
-    /// `Bereshit 1:1-3`, the label the ONT site gives the same passage.
+    /// `Bereshit 1:1-3, 7`, the label the ONT site gives the same passage.
     /// Same rule as Rust `VersePassage::label`.
     public var label: String {
-        guard let first = verses.first?.n, let last = verses.last?.n else {
-            return "\(bookTitle) \(unitNumber)"
+        let unit = "\(bookTitle) \(unitNumber)"
+        return verses.isEmpty ? unit : "\(unit):\(Self.ranges(of: verses.map(\.n)))"
+    }
+
+    /// `1-3, 7`: verse numbers, the ones in a row written by their ends.
+    public static func ranges(of numbers: some Sequence<Int>, separator: String = ", ") -> String {
+        numbers.sorted().reduce(into: [ClosedRange<Int>]()) { ranges, n in
+            if let range = ranges.last, range.upperBound + 1 == n {
+                ranges[ranges.count - 1] = range.lowerBound...n
+            } else {
+                ranges.append(n...n)
+            }
         }
-        return first == last
-            ? "\(bookTitle) \(unitNumber):\(first)"
-            : "\(bookTitle) \(unitNumber):\(first)-\(last)"
+        .map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound)-\($0.upperBound)" }
+        .joined(separator: separator)
     }
 }
 

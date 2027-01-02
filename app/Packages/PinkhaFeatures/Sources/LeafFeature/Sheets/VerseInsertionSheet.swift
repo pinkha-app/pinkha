@@ -2,11 +2,20 @@ import SwiftUI
 import PinkhaFFI
 import PinkhaCore
 
-/// Chooses a passage of the ONT Bible to quote: a book, a unit, a run of
-/// verses, its text in view before it is inserted. Books and units come from the corpus itself (its table of
-/// contents), never from a list written in the app — the ONT renames books.
+/// Chooses a passage of the ONT Bible to quote: a book, a unit, its
+/// verses, their text in view before it is inserted. Books and units come from
+/// the corpus itself (its table of contents), never from a list written in the
+/// app — the ONT renames books.
 struct VerseInsertionSheet: View {
+    /// A passage already in the leaf.
+    struct Quoted {
+        let reference: String
+        let passage: VersePassageFfi?
+    }
+
     let api: PinkhaApi
+    /// The passage to choose again; `nil` for a new one.
+    var replacing: Quoted?
     let onInsert: (BlockContentFfi) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +28,9 @@ struct VerseInsertionSheet: View {
     @State private var bookId: String?
     @State private var unitId: String?
     @State private var selection = VerseSelection()
+    /// The verses under the finger held on the list.
+    @State private var sweep: VerseSweep?
+    @State private var places = VersePlaces()
     /// The chosen unit's whole text.
     @State private var unitText: VersePassageFfi?
     @State private var unitFailure: String?
@@ -36,34 +48,51 @@ struct VerseInsertionSheet: View {
         return "\(bookId)/\(unitId)"
     }
 
-    /// `bereshit/bereshit-1?v=1-3` — the form the ONT site reads.
-    private var reference: String? { unitReference.map { "\($0)?v=\(selection.query)" } }
+    /// `bereshit/bereshit-1?v=1-3,7` — the form the ONT site reads.
+    private var reference: String? {
+        guard let unitReference, !selection.isEmpty else { return nil }
+        return "\(unitReference)?v=\(selection.query)"
+    }
 
     var body: some View {
         NavigationStack {
-            PinkhaForm {
-                if loading {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                } else if books.isEmpty {
-                    ContentUnavailableView(
-                        "La Bible ONT is unreachable",
-                        systemImage: "wifi.slash",
-                        description: Text(failure ?? String(localized: "Connect to the internet once to load the list of books."))
-                    )
-                } else {
-                    passagePicker
+            ScrollViewReader { scroll in
+                PinkhaForm {
+                    if loading {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                    } else if books.isEmpty {
+                        ContentUnavailableView(
+                            "La Bible ONT is unreachable",
+                            systemImage: "wifi.slash",
+                            description: Text(failure ?? String(localized: "Connect to the internet once to load the list of books."))
+                        )
+                    } else {
+                        passagePicker
+                    }
+                }
+                .onChange(of: unitText) { _, text in
+                    // The quoted verses may be far down their chapter.
+                    if text != nil, replacing != nil, let first = selection.verses.min(), first > 1 {
+                        scroll.scrollTo(first, anchor: .center)
+                    }
                 }
             }
+            .gesture(HeldVerseSelection(onHold: hold))
+            // Out of the list: what is chosen stays in view however far the
+            // chapter is scrolled.
+            .safeAreaInset(edge: .bottom) {
+                if let unitText { chosenVerses(among: unitText.verses.map(\.n)) }
+            }
             .tint(.primary)
-            .navigationTitle("Quote La Bible ONT")
+            .navigationTitle(replacing == nil ? "Quote La Bible ONT" : "Change passage")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.tint(.primary).macGlassButton()
+                    cancelButton
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Insert") { Task { await insert() } }
+                    Button(replacing == nil ? "Insert" : "Replace") { Task { await insert() } }
                         .tint(.primary)
                         .disabled(reference == nil || inserting)
                 }
@@ -75,41 +104,62 @@ struct VerseInsertionSheet: View {
     }
 
     @ViewBuilder
+    private var cancelButton: some View {
+        if Platform.isMac {
+            // A word is cut short in a sheet this narrow.
+            Button { dismiss() } label: { Image(systemName: "xmark") }
+                .macGlassButton()
+                .accessibilityLabel("Cancel")
+        } else {
+            Button("Cancel") { dismiss() }.tint(.primary)
+        }
+    }
+
+    private func choose(book id: String?) {
+        bookId = id
+        choose(unit: book?.units.first?.id)
+    }
+
+    private func choose(unit id: String?) {
+        unitId = id
+        selection = VerseSelection()
+    }
+
+    /// Opens on the passage to replace, or on the first unit of the corpus.
+    private func show(_ catalog: [VerseCatalogBookFfi]) {
+        books = catalog
+        for book in catalog {
+            for unit in book.units where replacing?.reference.split(separator: "?").first == "\(book.id)/\(unit.id)" {
+                (bookId, unitId) = (book.id, unit.id)
+                selection = VerseSelection(of: replacing?.passage)
+                return
+            }
+        }
+        choose(book: catalog.first?.id)
+    }
+
+    @ViewBuilder
     private var passagePicker: some View {
         Section {
-            Picker("Book", selection: $bookId) {
+            Picker(selection: Binding(get: { bookId }, set: { choose(book: $0) })) {
                 ForEach(books) { book in
                     Text(book.french.map { "\(book.title) (\($0))" } ?? book.title)
                         .tag(Optional(book.id))
                 }
-            }
-            .onChange(of: bookId) { _, _ in
-                unitId = book?.units.first?.id
+            } label: {
+                Text("Book").fixedSize()
             }
             if let book {
-                Picker("Unit", selection: $unitId) {
+                Picker(selection: Binding(get: { unitId }, set: { choose(unit: $0) })) {
                     ForEach(book.units) { unit in
                         Text(unit.title).tag(Optional(unit.id))
                     }
-                }
-                .onChange(of: unitId) { _, _ in
-                    selection = VerseSelection()
+                } label: {
+                    Text("Unit").fixedSize()
                 }
             }
         }
-        if let unit {
-            Section {
-                Stepper(value: Binding(get: { selection.first }, set: { selection.start(at: $0) }),
-                        in: 1...max(1, unit.verseCount)) {
-                    LabeledContent("From verse", value: "\(selection.first)")
-                }
-                Stepper(value: Binding(get: { selection.last }, set: { selection.end(at: $0) }),
-                        in: 1...max(1, unit.verseCount)) {
-                    LabeledContent("To verse", value: "\(selection.last)")
-                }
-            } footer: {
-                Text("Touch a verse, then another: everything between them is quoted.")
-            }
+        if unit != nil {
             unitVerses
         }
         if let failure {
@@ -137,6 +187,50 @@ struct VerseInsertionSheet: View {
         }
     }
 
+    private func hold(_ phase: HeldVerseSelection.Phase, at point: CGPoint) {
+        guard phase != .ended else {
+            sweep = nil
+            return
+        }
+        guard let verse = places.verse(at: point) else { return }
+        if phase == .began { sweep = VerseSweep(from: verse, in: selection) }
+        guard let swept = sweep?.selection(upTo: verse), swept != selection else { return }
+        selection = swept
+        Haptic.soft()
+    }
+
+    private func chosenVerses(among all: [Int]) -> some View {
+        HStack(spacing: 16) {
+            Group {
+                if selection.isEmpty {
+                    Text("Touch the verses to quote")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Verses \(selection.label)")
+                        .fontWeight(.semibold)
+                }
+            }
+            .lineLimit(3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("chosen-verses")
+            Button(selection.isEmpty ? "Select all" : "Clear selection") {
+                if selection.isEmpty { selection.take(all: all) } else { selection.clear() }
+                Haptic.soft()
+            }
+            .fixedSize()
+        }
+        .font(.pinkha(.body))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        // Opaque, and not glass: the verses going by behind it would be read
+        // through the numbers.
+        .background(Color.groupedRow, in: .rect(cornerRadius: 26))
+        .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.tertiary) }
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 2)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
     private var typesetter: VerseTypesetter {
         VerseTypesetter(
             bodyFont: typography.resolvedFont(
@@ -148,23 +242,26 @@ struct VerseInsertionSheet: View {
 
     private func verseRow(_ verse: PassageVerseFfi) -> some View {
         let isChosen = selection.contains(verse.n)
-        return Button {
-            selection.touch(verse.n)
-            Haptic.soft()
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isChosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-                    .accessibilityHidden(true)
-                Text(typesetter.attributed(verse))
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .contentShape(.rect)
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isChosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                .accessibilityHidden(true)
+            Text(typesetter.attributed(verse))
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .contentShape(.rect)
+        .background(VerseMarker(verse: verse.n, places: places))
+        // Not a `Button`: it takes the finger as soon as it lands, and the
+        // held finger would never get it.
+        .onTapGesture {
+            selection.toggle(verse.n)
+            Haptic.soft()
+        }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("verse-\(verse.n)")
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { selection.toggle(verse.n) }
     }
 
     private func loadUnitText() async {
@@ -172,7 +269,7 @@ struct VerseInsertionSheet: View {
         unitFailure = nil
         guard let unitReference else { return }
         if UITestVerseSeed.isRequested {
-            if case .verse(_, let passage) = UITestVerseSeed.passage { unitText = passage }
+            unitText = UITestVerseSeed.unit
             return
         }
         let result = await fetchBlock(unitReference)
@@ -206,9 +303,7 @@ struct VerseInsertionSheet: View {
         guard books.isEmpty else { return }
         if UITestVerseSeed.isRequested {
             loading = false
-            books = UITestVerseSeed.catalog
-            bookId = books.first?.id
-            unitId = books.first?.units.first?.id
+            show(UITestVerseSeed.catalog)
             return
         }
         let api = self.api
@@ -221,9 +316,7 @@ struct VerseInsertionSheet: View {
         switch result {
         case .success(let catalog):
             failure = nil
-            books = catalog
-            bookId = catalog.first?.id
-            unitId = catalog.first?.units.first?.id
+            show(catalog)
         case .failure(let error):
             failure = message(for: error)
         }

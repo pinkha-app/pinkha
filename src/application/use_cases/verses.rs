@@ -38,7 +38,7 @@ pub fn resolve_passage(
     let verses: Vec<_> = unit
         .verses
         .iter()
-        .filter(|v| parsed.verses.is_none_or(|r| r.contains(v.n)))
+        .filter(|v| parsed.verses.as_ref().is_none_or(|set| set.contains(v.n)))
         .cloned()
         .collect();
     if verses.is_empty() {

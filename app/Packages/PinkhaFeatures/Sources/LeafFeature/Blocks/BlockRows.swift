@@ -384,6 +384,7 @@ public struct BlockRowView: View {
     @State private var openGlosses: Set<GlossKey> = []
     var offersMenu = true
     @State private var isAskingListStart = false
+    @State private var isChangingPassage = false
     @State private var typedListStart = ""
 
     public var body: some View {
@@ -444,7 +445,8 @@ public struct BlockRowView: View {
             case .video(let file, let width):
                 VideoRowView(file: file, width: width)
             case .verse(let reference, let passage):
-                VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses)
+                VerseRowView(reference: reference, passage: passage, openGlosses: $openGlosses,
+                             isChangingPassage: $isChangingPassage, onChange: cb.onConvertContent)
             case .raw(let markdown):
                 RawBlockRowView(markdown: markdown, cb: cb)
             case .unknown(let json):
@@ -770,6 +772,18 @@ public struct BlockRowView: View {
                 }
             }
             Divider()
+        }
+        if block.content.isVerse, cb.onConvertContent != nil {
+            Button {
+                isChangingPassage = true
+            } label: {
+                Label {
+                    Text("Change passage")
+                } icon: {
+                    Image(uiImage: Self.neutralIcon("book"))
+                }
+            }
+            if openGlosses.isEmpty { Divider() }
         }
         if !openGlosses.isEmpty {
             Button {
