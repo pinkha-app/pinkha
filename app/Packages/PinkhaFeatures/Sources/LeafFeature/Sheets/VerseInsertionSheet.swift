@@ -101,6 +101,8 @@ struct VerseInsertionSheet: View {
         .task { await loadCatalog() }
         .task(id: unitReference) { await loadUnitText() }
         .pinkhaSoftScrollEdges()
+        // The text being chosen is what the sheet is for.
+        .pinkhaMacPageSheet()
     }
 
     @ViewBuilder
