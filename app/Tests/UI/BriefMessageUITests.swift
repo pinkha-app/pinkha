@@ -26,7 +26,7 @@ final class BriefMessageUITests: XCTestCase {
 
     func testALeafSwipedToTheCompostComesBack() {
         let app = launch()
-        let row = app.staticTexts.byLabel("Seeded Note 1")
+        let row = app.staticTexts.byLabel("Seeded Leaf 1")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.swipeLeft(velocity: .slow)
         app.buttons["Supprimer"].firstMatch.tap()
@@ -42,7 +42,7 @@ final class BriefMessageUITests: XCTestCase {
 
     func testALeafMovedToAShelfComesBack() {
         let app = launch()
-        let row = app.staticTexts.byLabel("Seeded Note 2")
+        let row = app.staticTexts.byLabel("Seeded Leaf 2")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.press(forDuration: 1.2)
         app.buttons["Move to shelf…"].firstMatch.tap()

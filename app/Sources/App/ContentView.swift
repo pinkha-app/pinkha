@@ -394,7 +394,7 @@ struct ContentView: View {
             Tab("Library", systemImage: "books.vertical.fill",
                 value: Composer.TabKind.leaves) {
                 LibraryView(store: store)
-                    .briefMessages(messages)
+                    .briefMessages(messages, isShowing: composer.selectedTab == .leaves)
                     .modifier(TabBarHiddenOnMac())
             }
             if settings.showsRecentsTab {
@@ -406,19 +406,19 @@ struct ContentView: View {
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
                 BooksHomeView(store: store, openOnAppear: screenshotBookId)
-                    .briefMessages(messages)
+                    .briefMessages(messages, isShowing: composer.selectedTab == .books)
                     .modifier(TabBarHiddenOnMac())
             }
             Tab("Inbox",
                 systemImage: store.hasInboxNotification ? "tray.badge.fill" : "tray.fill",
                 value: Composer.TabKind.inbox) {
                 InboxView(store: store)
-                    .briefMessages(messages)
+                    .briefMessages(messages, isShowing: composer.selectedTab == .inbox)
                     .modifier(TabBarHiddenOnMac())
             }
             Tab(value: Composer.TabKind.search, role: .search) {
                 SearchView(store: store)
-                    .briefMessages(messages)
+                    .briefMessages(messages, isShowing: composer.selectedTab == .search)
                     .modifier(TabBarHiddenOnMac())
             }
         }

@@ -193,7 +193,7 @@ public struct RecentsView: View {
                     .transition(.opacity)
             }
         }
-        .briefMessages(messages)
+        .briefMessages(messages, isShowing: composer.selectedTab == .recents)
         .safeAreaInset(edge: .bottom) { bottomBar.dynamicTypeSize(...Self.largestTextInBars) }
         .ignoresSafeArea(.keyboard, edges: isSearching ? [] : .bottom)
         .overlay {
