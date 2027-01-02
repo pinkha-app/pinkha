@@ -299,7 +299,11 @@ final class BlockTypingUITests: XCTestCase {
         row.tap()
         let diagram = app.buttons["diagram"].firstMatch
         XCTAssertTrue(diagram.waitForExistence(timeout: 20))
-        XCTAssertTrue(diagram.label.contains("Start, No, Good?, Yes, Keep"), "read aloud: \(diagram.label)")
+        // Each diagram comes when it is drawn, and the first drawn is not the
+        // first of the page.
+        let start = app.buttons.matching(NSPredicate(
+            format: "identifier == 'diagram' AND label CONTAINS 'Start, No, Good?, Yes, Keep'")).firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "read aloud: \(diagram.label)")
         attach(app, "diagrams")
         diagram.tap()
         let close = app.buttons.byLabel("Close").firstMatch

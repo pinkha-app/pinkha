@@ -5,6 +5,15 @@ import PinkhaCore
 
 extension RichTextEditorCoordinator {
 
+    /// The bar, in the state the block is in by now.
+    func makeToolbarInTime() -> UIView {
+        lastCanUndo = nil
+        lastCanRedo = nil
+        let bar = makeToolbar()
+        updateToolbar()
+        return bar
+    }
+
     func makeToolbar() -> UIView {
         let pillH: CGFloat  = 64
         let margeV: CGFloat = 8
