@@ -5494,23 +5494,6 @@
         }
       }
     },
-    "System follows iOS. Light or Dark forces the theme app-wide, regardless of your device setting.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System follows iOS. Light or Dark forces the theme app-wide, regardless of your device setting."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Système suit iOS. Clair ou Sombre force le thème dans toute l'app, indépendamment du réglage de l'appareil."
-          }
-        }
-      }
-    },
     "Take Photo": {
       "extractionState": "manual",
       "localizations": {
@@ -14421,6 +14404,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enlever"
+          }
+        }
+      }
+    },
+    "Parchment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parchment"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parchemin"
+          }
+        }
+      }
+    },
+    "System follows iOS. Light, Parchment or Dark apply to the whole app, whatever your device is set to.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System follows iOS. Light, Parchment or Dark apply to the whole app, whatever your device is set to."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Système suit iOS. Clair, Parchemin et Sombre s'appliquent à toute l'app, quel que soit le réglage de l'appareil."
           }
         }
       }

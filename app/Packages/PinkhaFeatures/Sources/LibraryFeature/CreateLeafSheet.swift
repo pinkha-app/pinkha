@@ -79,7 +79,7 @@ public struct CreateLeafSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 Section {
                     TextField(prompt, text: $title)
                         .focused($focused)

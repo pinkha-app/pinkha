@@ -28,7 +28,7 @@ struct GroupsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 ForEach(recents.groups, id: \.id) { group in row(group) }
                     .onMove { source, destination in recents.moveGroups(from: source, to: destination) }
 

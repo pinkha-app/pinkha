@@ -85,7 +85,7 @@ public struct SettingsView: View {
     }
 
     private var subjects: some View {
-        List {
+        PinkhaList {
             Section("Display") {
                 link(.appearance)
                 // A sheet, not a push: the Customize Theme sheet carries its

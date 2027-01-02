@@ -48,7 +48,7 @@ struct AppearanceSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
             Section {
                 Picker(selection: $settings.appearance) {
                     ForEach(AppSettings.AppearanceMode.allCases) { mode in
@@ -56,11 +56,12 @@ struct AppearanceSettingsPage: View {
                             .tag(mode)
                     }
                 } label: { Text("Appearance") }
-                .pickerStyle(.segmented)
+                .pickerStyle(.inline)
+                .labelsHidden()
             } header: {
                 Text("Appearance")
             } footer: {
-                Text("System follows iOS. Light or Dark forces the theme app-wide, regardless of your device setting.")
+                Text("System follows iOS. Light, Parchment or Dark apply to the whole app, whatever your device is set to.")
             }
 
             Section {
@@ -178,7 +179,7 @@ struct ReadingSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
             if Platform.isMac {
                 Section {
                     Picker(selection: $settings.pageOpenMode) {
@@ -251,7 +252,7 @@ struct LockingSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
                 Section {
                     Toggle("Lock while reading", isOn: $settings.locksLeafWhileReading)
                         .accentSwitch()
@@ -294,7 +295,7 @@ struct WritingSettingsPage: View {
 
     var body: some View {
         @Bindable var settings = settings
-        Form {
+        PinkhaForm {
             Section {
                 Toggle("Cursor follows accent", isOn: $settings.cursorFollowsAccent)
                     .accentSwitch()

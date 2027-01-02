@@ -634,7 +634,7 @@ public final class AppSettings {
     /// pattern most modern apps offer in their own Appearance
     /// section instead of forcing the user out into Settings.app.
     public enum AppearanceMode: String, CaseIterable, Identifiable {
-        case system, light, dark
+        case system, light, parchment, dark
 
         public var id: String { rawValue }
 
@@ -643,7 +643,7 @@ public final class AppSettings {
         public var colorScheme: ColorScheme? {
             switch self {
             case .system: return nil
-            case .light:  return .light
+            case .light, .parchment: return .light
             case .dark:   return .dark
             }
         }
@@ -652,6 +652,7 @@ public final class AppSettings {
             switch self {
             case .system: return "System"
             case .light:  return "Light"
+            case .parchment: return "Parchment"
             case .dark:   return "Dark"
             }
         }
@@ -660,6 +661,7 @@ public final class AppSettings {
             switch self {
             case .system: return "circle.lefthalf.filled"
             case .light:  return "sun.max"
+            case .parchment: return "scroll"
             case .dark:   return "moon"
             }
         }
@@ -1000,16 +1002,19 @@ public final class AppSettings {
         #if canImport(UIKit)
         let style: UIUserInterfaceStyle = switch appearance {
         case .system: .unspecified
-        case .light:  .light
+        case .light, .parchment: .light
         case .dark:   .dark
         }
         // Short-circuit when the key window already matches — setting
         // `overrideUserInterfaceStyle` forces a layout pass on every
         // descendant. Skipping the redundant set keeps the
         // backgrounding snapshot fast.
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let isParchment = appearance == .parchment
+        for scene in scenes where scene.traitCollection[ParchmentTrait.self] != isParchment {
+            scene.traitOverrides[ParchmentTrait.self] = isParchment
+        }
+        let windows = scenes.flatMap(\.windows)
         if windows.first?.overrideUserInterfaceStyle == style { return }
         // Animate the override flip so the relayout fades in over
         // 0.25s instead of snapping — the actual layout cost is the
@@ -1024,7 +1029,7 @@ public final class AppSettings {
         // `nil` hands the choice back to the system.
         NSApplication.shared.appearance = switch appearance {
         case .system: nil
-        case .light:  NSAppearance(named: .aqua)
+        case .light, .parchment: NSAppearance(named: .aqua)
         case .dark:   NSAppearance(named: .darkAqua)
         }
         #endif

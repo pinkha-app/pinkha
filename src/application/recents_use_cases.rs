@@ -225,7 +225,7 @@ fn page_from(
             let fits = rows < PAGE_BLOCKS && characters < PAGE_CHARACTERS;
             for block in reading_order(std::slice::from_ref(root)) {
                 rows += 1;
-                characters += use_cases::block_plain_text(&block.content)
+                characters += crate::application::block_text::plain_text(&block.content)
                     .map_or(0, |text| text.chars().count());
             }
             fits

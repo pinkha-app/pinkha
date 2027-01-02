@@ -84,7 +84,7 @@ private struct VaultBackupList: View {
     @Environment(PinkhaStore.self) private var store: PinkhaStore?
 
     var body: some View {
-        List {
+        PinkhaList {
             exportSection
             if let restore = model.lastRestore { outcomeSection(restore) }
             snapshotsSection

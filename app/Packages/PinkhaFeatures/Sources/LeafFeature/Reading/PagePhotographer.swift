@@ -210,7 +210,7 @@ struct StillPageContent: Sendable {
     func look(_ settings: AppSettings, ambient: AmbientLight) -> StillPageLook {
         let device = UITraitCollection.deviceUserInterfaceStyle == .dark
         let app = switch settings.appearance {
-        case .light: false
+        case .light, .parchment: false
         case .dark: true
         case .system: device
         }
@@ -219,8 +219,8 @@ struct StillPageContent: Sendable {
         let theme = self.theme.flatMap(AppSettings.Theme.init(rawValue:)) ?? settings.theme
         return StillPageLook(
             theme: theme, isDark: theme.effectiveColorScheme(darkVariant: dark).map { $0 == .dark } ?? dark,
-            paper: theme.effectiveBackgroundColor(darkVariant: dark) ?? Color.pinkhaSurface(dark: dark),
-            ink: theme.effectiveForegroundColor(darkVariant: dark),
+            paper: settings.paper(of: theme, darkVariant: dark) ?? Color.pinkhaSurface(dark: dark),
+            ink: settings.ink(of: theme, darkVariant: dark),
             accent: settings.accentColor)
     }
 }

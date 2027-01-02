@@ -48,7 +48,7 @@ public struct OptionEditorSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 Section {
                     TextField("Name", text: $name)
                         .focused($isNaming)

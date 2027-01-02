@@ -29,7 +29,7 @@ public struct BookDateGroupingSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 // Inherited at the top of the form so every Button row
                 // (source picker) keeps a primary-coloured icon when
                 // tapped — without it, iOS 26 paints the Label's icon

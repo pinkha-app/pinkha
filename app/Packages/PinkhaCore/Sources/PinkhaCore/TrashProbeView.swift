@@ -109,7 +109,7 @@ public struct TrashProbeView: View {
     public init() {}
 
     public var body: some View {
-        Form {
+        PinkhaForm {
             introduction
             actions
             if let report = model.report {

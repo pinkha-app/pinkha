@@ -50,7 +50,7 @@ private struct LinkedBookPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List {
+        PinkhaList {
             Section {
                 row(Text("No book"), id: nil)
                 ForEach(vm.linkableBooks, id: \.id) { book in

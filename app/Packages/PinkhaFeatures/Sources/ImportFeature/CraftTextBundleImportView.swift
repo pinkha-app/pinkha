@@ -71,7 +71,7 @@ public struct CraftTextBundleImportView: View {
     // ── Form ──────────────────────────────────────────────────────────────────
 
     private var formView: some View {
-        Form {
+        PinkhaForm {
             Section {
                 Button {
                     showingShelfPicker = true

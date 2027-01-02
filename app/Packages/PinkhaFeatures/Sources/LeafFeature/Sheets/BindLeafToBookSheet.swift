@@ -51,7 +51,7 @@ public struct BindLeafToBookSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 if isMove { currentBookSection }
                 pickerSection
                 if pickedBookId != nil, picked == nil {

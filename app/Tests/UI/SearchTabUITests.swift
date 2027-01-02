@@ -73,5 +73,33 @@ final class SearchTabUITests: XCTestCase {
 
         closeSearchButton(app).tap()
         XCTAssertTrue(books.waitForExistence(timeout: 5))
+        XCTAssertTrue(books.isSelected)
+
+        // With words in the field.
+        searchTab(app).tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        app.searchFields.firstMatch.typeText("Seeded")
+        XCTAssertTrue(app.staticTexts["Seeded Leaf 1"].waitForExistence(timeout: 5))
+        closeSearchButton(app).tap()
+        XCTAssertTrue(books.waitForExistence(timeout: 5))
+        XCTAssertTrue(books.isSelected)
+    }
+
+    func testOpeningAResultKeepsTheSearchBehindIt() {
+        let app = XCUIApplication()
+        app.launchArguments += ["--ui-test-data"]
+        app.launch()
+        XCTAssertTrue(searchTab(app).waitForExistence(timeout: 8))
+        searchTab(app).tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        app.searchFields.firstMatch.typeText("Seeded")
+        let result = app.staticTexts["Seeded Leaf 1"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.tap()
+        let back = app.buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        sleep(1)
+        back.tap()
+        XCTAssertTrue(app.staticTexts["Seeded Leaf 2"].waitForExistence(timeout: 5))
     }
 }

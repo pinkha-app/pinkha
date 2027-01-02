@@ -21,7 +21,7 @@ struct LeafPropertiesSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 if let properties = vm.properties {
                     Section {
                         ForEach(properties.cells) { cell in

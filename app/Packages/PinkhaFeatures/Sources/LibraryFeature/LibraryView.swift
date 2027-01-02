@@ -349,7 +349,7 @@ public struct LibraryView: View {
     /// `onChange/onReceive` notifications.
     @ViewBuilder
     private var stackContent: some View {
-        List(selection: $selection.rows) {
+        PinkhaList(selection: $selection.rows) {
             listContent
         }
         .listStyle(.insetGrouped)
@@ -458,6 +458,7 @@ public struct LibraryView: View {
         } else {
             NavigationSplitView(columnVisibility: $listVisibility, preferredCompactColumn: $compactColumn) {
                 listColumn
+                    .environment(\.keepsRowCards, true)
                     .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             } detail: {
                 detailColumn

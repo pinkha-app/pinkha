@@ -957,6 +957,23 @@ public final class PinkhaStore {
     /// shows up once, in the title hits) happens on the Rust side.
     public func superSearch(query: String) -> SuperSearchResults {
         guard !query.isEmpty, let api else { return .empty }
+        return Self.superSearch(query: query, in: api)
+    }
+
+    /// The same, with the screen left free meanwhile.
+    public func superSearchInBackground(query: String) async -> SuperSearchResults {
+        guard !query.isEmpty, let api else { return .empty }
+        return await Task.detached(priority: .userInitiated) {
+            Self.superSearch(query: query, in: api)
+        }.value
+    }
+
+    public func tagsInBackground() async -> [TagFfi] {
+        guard let api else { return [] }
+        return await Task.detached(priority: .userInitiated) { (try? api.listTags()) ?? [] }.value
+    }
+
+    nonisolated private static func superSearch(query: String, in api: PinkhaApi) -> SuperSearchResults {
         guard let results = try? api.superSearch(query: query) else { return .empty }
         return SuperSearchResults(
             leavesByTitle: results.leavesByTitle,

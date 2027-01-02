@@ -112,7 +112,7 @@ private struct LeafExit: View {
                     .padding(.vertical, 14)
                     .frame(maxWidth: 520, minHeight: 76)
                     .frame(maxWidth: .infinity)
-                    .background(Color(uiColor: .tertiarySystemGroupedBackground), in: shape)
+                    .background(Color(uiColor: .pinkhaRowNested), in: shape)
                     .overlay {
                         shape.strokeBorder(
                             Color(uiColor: isAimedAt ? .label : .separator), lineWidth: isAimedAt ? 2.5 : 1)

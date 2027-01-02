@@ -1,0 +1,51 @@
+import PinkhaCore
+import PinkhaDesignSystem
+import SwiftUI
+import Testing
+import UIKit
+
+@Suite("Parchment")
+struct ParchmentTests {
+    private func rgb(_ color: UIColor, parchment: Bool, style: UIUserInterfaceStyle = .light) -> [Int] {
+        let traits = UITraitCollection {
+            $0[ParchmentTrait.self] = parchment
+            $0.userInterfaceStyle = style
+        }
+        var (r, g, b): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+        color.resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: nil)
+        return [r, g, b].map { Int(($0 * 255).rounded()) }
+    }
+
+    @Test func surfacesTakeThePaper() {
+        #expect(rgb(.pinkhaGroupedPage, parchment: true) == [250, 245, 235])
+        #expect(rgb(.pinkhaPage, parchment: true) == [250, 245, 235])
+        #expect(rgb(.pinkhaRow, parchment: true) == [255, 252, 246])
+        #expect(rgb(UIColor(Color.pinkhaSurface), parchment: true) == [250, 245, 235])
+    }
+
+    @Test func otherAppearancesKeepTheSystemsColours() {
+        #expect(rgb(.pinkhaPage, parchment: false) == rgb(.systemBackground, parchment: false))
+        #expect(rgb(.pinkhaRow, parchment: false)
+                == rgb(.secondarySystemGroupedBackground, parchment: false))
+    }
+
+    /// A leaf with a dark theme opened from a parchment library.
+    @Test func aDarkPageStaysDark() {
+        #expect(rgb(.pinkhaPage, parchment: true, style: .dark)
+                == rgb(.systemBackground, parchment: true, style: .dark))
+    }
+
+    @Test @MainActor func aLeafFollowsTheAppUnlessItHasItsTheme() {
+        let settings = AppSettings()
+        let before = settings.appearance
+        defer { settings.appearance = before }
+        settings.appearance = .parchment
+        #expect(settings.paper(of: .original, darkVariant: false) == Parchment.page)
+        #expect(settings.ink(of: .original, darkVariant: false) == Parchment.ink)
+        #expect(settings.paper(of: .original, darkVariant: true) == nil)
+        #expect(settings.paper(of: .calme, darkVariant: false)
+                == AppSettings.Theme.calme.backgroundColor)
+        settings.appearance = .light
+        #expect(settings.paper(of: .original, darkVariant: false) == nil)
+    }
+}

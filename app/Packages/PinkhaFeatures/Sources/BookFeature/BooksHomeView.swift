@@ -46,7 +46,7 @@ public struct BooksHomeView: View {
 
     public var body: some View { 
         NavigationStack {
-            List {
+            PinkhaList {
                     if store.books.isEmpty {
                         Section {
                             BooksEmptyState()

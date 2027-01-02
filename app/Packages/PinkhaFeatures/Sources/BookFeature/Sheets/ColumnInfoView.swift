@@ -13,7 +13,7 @@ struct ColumnInfoView: View {
     @State private var draft: OptionDraft?
 
     var body: some View {
-        List {
+        PinkhaList {
             Section {
                 // Not a `Label`: inside `LabeledContent` the list measured
                 // it as a row several times its height at default text sizes.

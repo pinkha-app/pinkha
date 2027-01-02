@@ -16,18 +16,14 @@ public struct SearchView: View {
     public init(store: PinkhaStore) { self.store = store }
     @Bindable public var store: PinkhaStore
     @Environment(AppSettings.self) private var settings
+    @Environment(Composer.self) private var composer
     @State private var query = ""
-    /// Cached search results.
-    ///
-    /// This used to be a computed property calling `store.superSearch`
-    /// directly — and `body` reads it nine times per pass, so every
-    /// keystroke ran nine full-library full-text searches synchronously on
-    /// the main actor. `super_search` loads and JSON-decodes the complete
-    /// block tree of *every* leaf, so on an imported library a ten-character
-    /// query meant on the order of ninety full scans.
-    ///
-    /// Now computed once per settled query, off the main actor, and stored.
+    /// What `searchedQuery` found. Computed once per settled query: `body`
+    /// reads it nine times per pass.
     @State private var results: PinkhaStore.SuperSearchResults = .empty
+    /// The query `results` answer, which lags behind the one being typed.
+    @State private var searchedQuery = ""
+    @State private var isSearching = false
     /// Long-press menu state — same menu as the Library (`leafContextMenu`).
     @State private var renamingLeaf: LeafMetaFfi?
     @State private var allTags: [TagFfi] = []
@@ -36,7 +32,7 @@ public struct SearchView: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            PinkhaList {
                 if query.isEmpty {
                     Label("Type to search", systemImage: "text.magnifyingglass")
                         .foregroundStyle(.secondary)
@@ -45,6 +41,12 @@ public struct SearchView: View {
                         .listRowSeparator(.hidden)
                         .padding(.top, 32)
                     tagSection(allTags)
+                } else if results.isEmpty, searchedQuery != query {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .padding(.top, 32)
                 } else if results.isEmpty {
                     // System no-results layout — matches Photos / Mail's
                     // "No Results for X" page, including the localized
@@ -121,27 +123,16 @@ public struct SearchView: View {
             .macCreationToolbar()
             .macShowSidebarButton()
             .navigationTitle("Search")
-            .searchable(text: $query, prompt: "Search leaves, content, books, shelves…")
+            .searchable(text: $query, isPresented: $isSearching, prompt: "Search leaves, content, books, shelves…")
             // iOS 26 : collapse the search field into the trailing nav icon
             // when the user starts scrolling, matching Photos / Mail. The
             // icon expands back when tapped or scrolled to the top.
             .searchToolbarBehavior(.minimize)
             .autocorrectionDisabled()
-            // Debounced search. `.task(id:)` cancels the previous run
-            // whenever `query` changes, so mid-typing keystrokes never reach
-            // the FFI — only the query the user settles on for 250 ms does.
+            // `.task(id:)` cancels the previous run whenever `query` changes:
+            // only what the reader settles on for 150 ms is looked for. What
+            // was found before stays until the answer comes.
             //
-            // That is the whole win: `results` was a computed property that
-            // `body` reads nine times per pass, so each keystroke ran nine
-            // full-library searches. `super_search` loads and JSON-decodes
-            // every leaf's block tree, so a ten-character query cost on the
-            // order of ninety full scans.
-            //
-            // The call still runs on the main actor — `PinkhaStore` is
-            // `@MainActor`, so awaiting it hops back regardless of where the
-            // task starts. Getting it genuinely off-main means reaching for
-            // `store.api` (which is `@unchecked Sendable`) directly; worth
-            // doing, but it is a separate change from the debounce.
             // Keyed on the library's load generation too: a rename, pin or
             // compost made from the long-press menu reloads the store, and
             // the cached results must follow instead of showing the old state.
@@ -149,12 +140,16 @@ public struct SearchView: View {
                 let pending = query
                 guard !pending.isEmpty else {
                     results = .empty
-                    allTags = store.listTags()
+                    searchedQuery = ""
+                    allTags = await store.tagsInBackground()
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled else { return }
-                results = store.superSearch(query: pending)
+                let found = await store.superSearchInBackground(query: pending)
+                guard !Task.isCancelled else { return }
+                results = found
+                searchedQuery = pending
             }
             // `.searchable` is backed by `UISearchTextField` which
             // ignores SwiftUI's `.tint` env. We push the colour
@@ -183,6 +178,9 @@ public struct SearchView: View {
                     .environment(store)
                     .presentationDetents([.large])
             }
+            .onChange(of: isSearching) { _, isSearching in
+                if !isSearching { leaveWhenClosed() }
+            }
             .onAppear { applySearchBarTint() }
             .onChange(of: settings.cursorFollowsAccent) { _, _ in
                 applySearchBarTint()
@@ -190,6 +188,18 @@ public struct SearchView: View {
             .onChange(of: settings.accentChoice) { _, _ in
                 applySearchBarTint()
             }
+        }
+    }
+
+    /// The iPhone's ✕ closes the field and stays on the emptied screen: the
+    /// tab view no longer goes back to the tab the search was opened from.
+    private func leaveWhenClosed() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        Task {
+            // ✕ empties the field just after closing it; opening a result
+            // leaves the words there.
+            try? await Task.sleep(for: .milliseconds(50))
+            if query.isEmpty, !isSearching { composer.leaveSearch() }
         }
     }
 

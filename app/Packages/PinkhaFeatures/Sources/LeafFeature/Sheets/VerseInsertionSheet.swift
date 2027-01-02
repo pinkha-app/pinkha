@@ -32,7 +32,7 @@ struct VerseInsertionSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 if loading {
                     ProgressView()
                         .frame(maxWidth: .infinity)

@@ -30,7 +30,7 @@ public struct NotionColorsView: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            PinkhaForm {
                 Section {
                     Button(action: bringColors) {
                         HStack {

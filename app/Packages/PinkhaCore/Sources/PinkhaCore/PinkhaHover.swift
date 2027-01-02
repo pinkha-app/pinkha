@@ -79,6 +79,8 @@ private struct HoverCard: ViewModifier {
 private struct HoverRow: ViewModifier {
     let isOpen: Bool
     let cardRadius: CGFloat?
+    @Environment(\.isParchment) private var isParchment
+    @Environment(\.keepsRowCards) private var keepsRowCards
     @State private var isHovered = false
 
     /// What a list leaves around a row's content, which the pointer must
@@ -100,19 +102,11 @@ private struct HoverRow: ViewModifier {
     /// `nil` leaves the row its system background.
     private var background: AnyView? {
         let veil = isOpen ? PinkhaHover.openVeil : isHovered ? PinkhaHover.veil : 0
-        if cardRadius == nil && veil == 0 { return nil }
+        if cardRadius == nil && veil == 0 && !isParchment && !keepsRowCards { return nil }
         let shape = RoundedRectangle(cornerRadius: cardRadius ?? 0, style: .continuous)
         return AnyView(
-            shape.fill(Self.rowColor)
+            shape.fill(Color.groupedRow)
                 .overlay(Color.primary.opacity(veil), in: shape)
                 .padding(.vertical, cardRadius == nil ? 0 : 3))
-    }
-
-    private static var rowColor: Color {
-        #if canImport(UIKit)
-        Color(uiColor: .secondarySystemGroupedBackground)
-        #else
-        Color(nsColor: .controlBackgroundColor)
-        #endif
     }
 }
