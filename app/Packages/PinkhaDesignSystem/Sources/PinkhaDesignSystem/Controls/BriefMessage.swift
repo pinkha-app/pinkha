@@ -170,7 +170,7 @@ private struct BriefMessageCapsule: View {
         .padding(.leading, 18)
         .padding(.trailing, message.undo == nil || isLarge ? 18 : 8)
         // Under the glass: cards pass there, and two texts would mix.
-        .background(Color(uiColor: .secondarySystemBackground).opacity(0.8), in: shape)
+        .background(Color(uiColor: .pinkhaPageCard).opacity(0.8), in: shape)
         .pinkhaGlassPlate(in: shape)
         .contentShape(shape)
         .gesture(

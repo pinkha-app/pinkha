@@ -168,7 +168,8 @@ struct ContentView: View {
                 tabManager.vaultFilesChanged(leafIds: change.leafIds)
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .background, let api = store.api else { return }
+                // An invented library must not enter the reader's own snapshots.
+                guard phase == .background, !PinkhaStore.isEphemeralRun, let api = store.api else { return }
                 // On a vault, the vault's own snapshots — and never the
                 // classic ones: nothing changes in the classic library then,
                 // and its rotation must not run (PHASE-2-VAULT-APP § 6.3).

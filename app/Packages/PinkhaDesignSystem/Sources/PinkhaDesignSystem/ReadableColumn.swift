@@ -113,11 +113,13 @@ public extension View {
 /// A bar's material, to the panel's edges from inside the column.
 public struct ColumnWideBar: View {
     @Environment(\.readableColumnMargin) private var margin
+    @Environment(\.isParchment) private var isParchment
 
     public init() {}
 
     public var body: some View {
-        Rectangle().fill(.bar).padding(.horizontal, -margin)
+        // The system's material is white, and shows as a band on the paper.
+        Rectangle().fill(isParchment ? AnyShapeStyle(Parchment.page) : AnyShapeStyle(.bar)).padding(.horizontal, -margin)
     }
 }
 #endif

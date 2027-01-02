@@ -336,13 +336,13 @@ public struct LeafCardPreview: View {
                 .frame(width: iconSize, height: iconSize)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .fill(Color.groupedRow)
                 )
                 .padding(.leading, 16)
                 .offset(y: -iconSize / 2)
             }
         }
         .frame(width: 240)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .background(Color.groupedRow)
     }
 }

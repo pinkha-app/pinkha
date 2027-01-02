@@ -137,7 +137,7 @@ struct RemoveButton: View {
                 .font(.pinkha(.headline))
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Color(uiColor: .secondarySystemBackground), in: .capsule)
+                .background(Color(uiColor: .pinkhaPageCard), in: .capsule)
                 .contentShape(.capsule)
         }
         .buttonStyle(.pinkhaRowPress)

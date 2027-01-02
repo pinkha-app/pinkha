@@ -113,7 +113,7 @@ public struct BookListView: View {
             onDisappear: onDisappear
         )
         .background(
-            Color(.secondarySystemGroupedBackground),
+            Color.groupedRow,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .pinkhaHoverCard(cornerRadius: 12, lifts: false)

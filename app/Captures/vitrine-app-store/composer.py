@@ -47,6 +47,9 @@ INK_900 = (0x18, 0x10, 0x0A)
 # clay tones. The library and the book carry no coloured cover.
 ECRANS = ("01-library.png", "03-book.png")
 
+# The camera cutout of a 1320 x 2868 capture, measured on one that shows it.
+CAMERA = (472, 42, 847, 151)
+
 # The site's hero copy (ui.ts, English).
 EYEBROW = "PINKHA · NATIVE NOTES"
 TITLE_1 = "Take a leaf."
@@ -192,6 +195,9 @@ def bol_avec_halo(toile: Image.Image, hauteur: int, xy: tuple[int, int]) -> None
 def telephone(nom: str, hauteur: int) -> Image.Image:
     """A screenshot with an iPhone's rounded corners and dark bezel."""
     c = Image.open(CAPTURES / nom).convert("RGB")
+    # The simulator draws the camera cutout on some captures and not on others:
+    # two phones side by side would not be the same iPhone.
+    ImageDraw.Draw(c).rounded_rectangle(CAMERA, radius=(CAMERA[3] - CAMERA[1]) // 2, fill=(0, 0, 0))
     largeur = int(c.width * hauteur / c.height)
     c = c.resize((largeur, hauteur), Image.LANCZOS)
     rayon, bord = int(largeur * .13), max(6, int(largeur * .022))

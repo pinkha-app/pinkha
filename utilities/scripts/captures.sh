@@ -119,9 +119,9 @@ serie() {
   xcrun simctl uninstall "$sim" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl install "$sim" "$APP"
 
-  # **L'apparence, imposée** : clair, choix de l'auteur du 2026-12-02. Le
-  # passer à `dark` change toute la vitrine d'un mot — c'est une décision de
-  # l'auteur, pas un réglage technique.
+  # **L'apparence, imposée** : le parchemin de Pinkha, choix de l'auteur du
+  # 2027-01-02 (le clair avant lui). Il est posé au lancement, plus bas ;
+  # le simulateur, lui, reste en clair, comme le parchemin.
   xcrun simctl ui "$sim" appearance light >/dev/null 2>&1 || true
 
   # La barre d'état, figée : 9:41, réseau plein, pile pleine. `discharging` et
@@ -142,7 +142,8 @@ serie() {
     sleep 2
     # Un Bureau vide ne montre rien : ses cartes sont posées d'avance.
     local bureau=(); [ "$ecran" = recents ] && bureau=(--ui-test-recents)
-    xcrun simctl launch "$sim" "$BUNDLE" --store-screenshots --screen "$ecran" ${bureau[@]+"${bureau[@]}"} >/dev/null
+    xcrun simctl launch "$sim" "$BUNDLE" --store-screenshots --screen "$ecran" \
+      -pinkha.settings.appearance parchment ${bureau[@]+"${bureau[@]}"} >/dev/null
     # Écran d'ouverture, base remplie, navigation : une capture prise trop
     # tôt rend l'écran d'ouverture.
     sleep 8

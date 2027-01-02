@@ -358,7 +358,7 @@ public struct ReaderThemeCustomizationSheet: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
+                    .fill(Color.groupedRow)
             )
         }
     }
@@ -375,7 +375,7 @@ public struct ReaderThemeCustomizationSheet: View {
                 onSelect: { onSelectTheme?($0) })
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
+                    .fill(Color.groupedRow)
             )
         }
     }
@@ -574,7 +574,7 @@ public struct ReaderThemeCustomizationSheet: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
+                    .fill(Color.groupedRow)
             )
         }
     }
@@ -622,7 +622,7 @@ public struct ReaderThemeCustomizationSheet: View {
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
+                .fill(Color.groupedRow)
         )
     }
 
@@ -641,7 +641,7 @@ public struct ReaderThemeCustomizationSheet: View {
                 .padding(.vertical, 14)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(.secondarySystemGroupedBackground))
+                        .fill(Color.groupedRow)
                 )
         }
         .buttonStyle(.pinkhaRowPress)
@@ -665,7 +665,7 @@ public struct ReaderThemeCustomizationSheet: View {
                     .padding(.vertical, 14)
                     .background(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(.secondarySystemGroupedBackground))
+                            .fill(Color.groupedRow)
                     )
             }
             .buttonStyle(.pinkhaRowPress)
