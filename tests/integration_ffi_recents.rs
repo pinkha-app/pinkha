@@ -588,11 +588,11 @@ fn what_is_closed_comes_back_once_with_its_place() {
     assert_eq!((removal.closed_cards, &removal.deleted_group), (1, &None));
     assert!(current(&closed).cards.is_empty());
 
-    let back = api.reopen_recents(removal.id.clone()).expect("reopen");
+    let back = api.undo_recents(removal.id.clone()).expect("reopen");
     assert_eq!(current(&back).cards[0].id, card);
     assert!(!current(&back).cards[0].place_stamp.is_empty());
     assert!(back.removal.is_none());
-    assert!(api.reopen_recents(removal.id).is_err(), "only once");
+    assert!(api.undo_recents(removal.id).is_err(), "only once");
 }
 
 #[test]
@@ -612,7 +612,46 @@ fn a_deleted_group_says_its_name_and_only_the_last_removal_is_undone() {
     .expect("a removal");
     assert_eq!(deleted.deleted_group.as_deref(), Some("Study"));
     let closed = change(RecentChangeFfi::Close { card_id: card });
-    assert!(api.reopen_recents(deleted.id).is_err());
-    let back = api.reopen_recents(closed.removal.expect("removal").id);
+    assert!(api.undo_recents(deleted.id).is_err());
+    let back = api.undo_recents(closed.removal.expect("removal").id);
     assert_eq!(current(&back.expect("reopen")).cards.len(), 1);
+}
+
+#[test]
+fn a_move_to_another_group_is_undone_and_so_is_the_group_made_for_it() {
+    let folder = Folder::new();
+    let api = classic(&folder);
+    let change = |change| api.change_recents(change).expect("change");
+    let card = api.open_recent(leaf(&api, "One")).expect("open").card_id;
+    let main = api.recents().expect("recents").current_group_id;
+
+    let sent = change(RecentChangeFfi::MoveToNewGroup {
+        card_ids: vec![card.clone()],
+        name: "Study".into(),
+        opens: false,
+    });
+    let relocation = sent.relocation.clone().expect("a relocation");
+    assert_eq!(relocation.moved_cards, 1);
+    assert_eq!(relocation.group_id, sent.groups[1].id);
+    assert!(sent.removal.is_none());
+
+    let back = api.undo_recents(relocation.id.clone()).expect("undo");
+    assert_eq!(back.groups.len(), 1, "the group made for the move is gone");
+    assert_eq!(current(&back).id, main);
+    assert_eq!(current(&back).cards[0].id, card);
+    assert!(api.undo_recents(relocation.id).is_err(), "only once");
+}
+
+#[test]
+fn a_move_into_the_group_on_screen_offers_nothing_to_undo() {
+    let folder = Folder::new();
+    let api = classic(&folder);
+    let change = |change| api.change_recents(change).expect("change");
+    let card = api.open_recent(leaf(&api, "One")).expect("open").card_id;
+    let opened = change(RecentChangeFfi::MoveToNewGroup {
+        card_ids: vec![card],
+        name: "Study".into(),
+        opens: true,
+    });
+    assert!(opened.relocation.is_none(), "the reader follows the card");
 }

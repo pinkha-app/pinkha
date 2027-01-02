@@ -41,7 +41,11 @@ public final class BriefMessages {
 
     public init() {}
 
-    func attach(_ host: UUID) { hosts.append(host) }
+    /// Attaching again moves the host in front, without a second entry.
+    func attach(_ host: UUID) {
+        hosts.removeAll { $0 == host }
+        hosts.append(host)
+    }
 
     /// With nowhere left to show, the message is gone: coming back later to
     /// an offer to undo would be puzzling.
@@ -77,14 +81,25 @@ public final class BriefMessages {
 
 extension View {
     /// Shows the messages at the bottom of this view, within thumb's reach.
+    ///
+    /// A section of the tab bar passes `isShowing`: a tab that is not the
+    /// selected one can appear after the one on screen, and would take the
+    /// message with it. `lift` keeps the message above what floats at the foot
+    /// of the screen.
     @ViewBuilder
-    public func briefMessages(_ messages: BriefMessages?) -> some View {
-        if let messages { modifier(BriefMessagesHost(messages: messages)) } else { self }
+    public func briefMessages(_ messages: BriefMessages?, isShowing: Bool = true, lift: CGFloat = 0) -> some View {
+        if let messages {
+            modifier(BriefMessagesHost(messages: messages, isShowing: isShowing, lift: lift))
+        } else {
+            self
+        }
     }
 }
 
 private struct BriefMessagesHost: ViewModifier {
     let messages: BriefMessages
+    let isShowing: Bool
+    let lift: CGFloat
 
     @State private var id = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -95,8 +110,11 @@ private struct BriefMessagesHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { messages.attach(id) }
+            .onAppear { if isShowing { messages.attach(id) } }
             .onDisappear { messages.detach(id) }
+            .onChange(of: isShowing) { _, shows in
+                if shows { messages.attach(id) } else { messages.detach(id) }
+            }
             .overlay(alignment: .bottom) {
                 ZStack(alignment: .bottom) {
                     if let message = shown {
@@ -106,6 +124,7 @@ private struct BriefMessagesHost: ViewModifier {
                                 reduceMotion ? .opacity : .offset(y: 40).combined(with: .opacity))
                     }
                 }
+                .padding(.bottom, lift)
                 .animation(reduceMotion ? .easeOut(duration: 0.2) : PinkhaMotion.settle, value: shown?.id)
             }
             // On the content, which is always there: on the capsule, the

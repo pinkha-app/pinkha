@@ -2125,11 +2125,6 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
     func renameShelf(id: String, newName: String) throws 
     
     /**
-     * Undoes a removal, once. One that is no longer the last is refused.
-     */
-    func reopenRecents(removalId: String) throws  -> RecentsFfi
-    
-    /**
      * Reorders the root blocks according to the supplied UUID list.
      */
     func reorderBlocks(leafId: String, order: [String]) throws 
@@ -2396,6 +2391,11 @@ public protocol PinkhaApiProtocol: AnyObject, Sendable {
      * snippets, books, shelves) with the leaf axis deduplicated.
      */
     func superSearch(query: String) throws  -> SuperSearchResultsFfi
+    
+    /**
+     * Undoes a removal or a move, once.
+     */
+    func undoRecents(undoId: String) throws  -> RecentsFfi
     
     func unlinkNextBook(bookId: String) throws 
     
@@ -4487,19 +4487,6 @@ open func renameShelf(id: String, newName: String)throws   {try rustCallWithErro
 }
     
     /**
-     * Undoes a removal, once. One that is no longer the last is refused.
-     */
-open func reopenRecents(removalId: String)throws  -> RecentsFfi  {
-    return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
-        uniffiCallStatus in
-    uniffi_pinkha_fn_method_pinkhaapi_reopen_recents(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(removalId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Reorders the root blocks according to the supplied UUID list.
      */
 open func reorderBlocks(leafId: String, order: [String])throws   {try rustCallWithError(FfiConverterTypePinkhaError_lift) {
@@ -5157,6 +5144,19 @@ open func superSearch(query: String)throws  -> SuperSearchResultsFfi  {
     uniffi_pinkha_fn_method_pinkhaapi_super_search(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Undoes a removal or a move, once.
+     */
+open func undoRecents(undoId: String)throws  -> RecentsFfi  {
+    return try  FfiConverterTypeRecentsFfi_lift(try rustCallWithError(FfiConverterTypePinkhaError_lift) {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_method_pinkhaapi_undo_recents(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(undoId),uniffiCallStatus
     )
 })
 }
@@ -10949,16 +10949,24 @@ public struct RecentsFfi: Equatable, Hashable {
      * What this very change took off, when it can be put back.
      */
     public var removal: RecentsRemovalFfi?
+    /**
+     * The move to another group this very change made, when it can be undone.
+     */
+    public var relocation: RecentsRelocationFfi?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(groups: [RecentGroupFfi], currentGroupId: String, 
         /**
          * What this very change took off, when it can be put back.
-         */removal: RecentsRemovalFfi?) {
+         */removal: RecentsRemovalFfi?, 
+        /**
+         * The move to another group this very change made, when it can be undone.
+         */relocation: RecentsRelocationFfi?) {
         self.groups = groups
         self.currentGroupId = currentGroupId
         self.removal = removal
+        self.relocation = relocation
     }
 
     
@@ -10979,7 +10987,8 @@ public struct FfiConverterTypeRecentsFfi: FfiConverterRustBuffer {
             try RecentsFfi(
                 groups: FfiConverterSequenceTypeRecentGroupFfi.read(from: &buf), 
                 currentGroupId: FfiConverterString.read(from: &buf), 
-                removal: FfiConverterOptionTypeRecentsRemovalFfi.read(from: &buf)
+                removal: FfiConverterOptionTypeRecentsRemovalFfi.read(from: &buf), 
+                relocation: FfiConverterOptionTypeRecentsRelocationFfi.read(from: &buf)
         )
     }
 
@@ -10987,6 +10996,7 @@ public struct FfiConverterTypeRecentsFfi: FfiConverterRustBuffer {
         FfiConverterSequenceTypeRecentGroupFfi.write(value.groups, into: &buf)
         FfiConverterString.write(value.currentGroupId, into: &buf)
         FfiConverterOptionTypeRecentsRemovalFfi.write(value.removal, into: &buf)
+        FfiConverterOptionTypeRecentsRelocationFfi.write(value.relocation, into: &buf)
     }
 }
 
@@ -11007,7 +11017,68 @@ public func FfiConverterTypeRecentsFfi_lower(_ value: RecentsFfi) -> RustBuffer 
 
 
 /**
- * What just left the Desk, for `reopen_recents` to put back.
+ * Cards just sent to another group, for `undo_recents` to send back.
+ */
+public struct RecentsRelocationFfi: Equatable, Hashable {
+    public var id: String
+    public var movedCards: UInt32
+    public var groupId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, movedCards: UInt32, groupId: String) {
+        self.id = id
+        self.movedCards = movedCards
+        self.groupId = groupId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecentsRelocationFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecentsRelocationFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecentsRelocationFfi {
+        return
+            try RecentsRelocationFfi(
+                id: FfiConverterString.read(from: &buf), 
+                movedCards: FfiConverterUInt32.read(from: &buf), 
+                groupId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecentsRelocationFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterUInt32.write(value.movedCards, into: &buf)
+        FfiConverterString.write(value.groupId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsRelocationFfi_lift(_ buf: RustBuffer) throws -> RecentsRelocationFfi {
+    return try FfiConverterTypeRecentsRelocationFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecentsRelocationFfi_lower(_ value: RecentsRelocationFfi) -> RustBuffer {
+    return FfiConverterTypeRecentsRelocationFfi.lower(value)
+}
+
+
+/**
+ * What just left the Desk, for `undo_recents` to put back.
  */
 public struct RecentsRemovalFfi: Equatable, Hashable {
     public var id: String
@@ -15069,6 +15140,30 @@ fileprivate struct FfiConverterOptionTypeReadingPlaceFfi: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeRecentsRelocationFfi: FfiConverterRustBuffer {
+    typealias SwiftType = RecentsRelocationFfi?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRecentsRelocationFfi.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRecentsRelocationFfi.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeRecentsRemovalFfi: FfiConverterRustBuffer {
     typealias SwiftType = RecentsRemovalFfi?
 
@@ -16676,9 +16771,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pinkha_checksum_method_pinkhaapi_rename_shelf() != 43187) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pinkha_checksum_method_pinkhaapi_reopen_recents() != 55636) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_pinkha_checksum_method_pinkhaapi_reorder_blocks() != 49683) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16818,6 +16910,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_super_search() != 47711) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_method_pinkhaapi_undo_recents() != 13019) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_method_pinkhaapi_unlink_next_book() != 28523) {

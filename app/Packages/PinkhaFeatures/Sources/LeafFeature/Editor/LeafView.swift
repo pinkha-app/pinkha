@@ -109,6 +109,7 @@ public struct LeafView: View {
     /// `LeafView` without it simply get no Publish entry.
     @Environment(RecentsModel.self) var recents: RecentsModel?
     @Environment(PublishCenter.self) var publishing: PublishCenter?
+    @Environment(BriefMessages.self) var messages: BriefMessages?
     @State var showingPublishSheet = false
     /// PRO-62 : "Themes & settings" sheet (text size + theme grid +
     /// brightness + customize theme sub-sheet). Triggered from the
@@ -1052,6 +1053,7 @@ public struct LeafView: View {
         }
         .sheet(isPresented: $showingAttachToBookSheet) {
             BindLeafToBookSheet(leafId: vm.leafId)
+                .environment(messages)
                 .environment(store)
                 .presentationDetents([.large])
         }

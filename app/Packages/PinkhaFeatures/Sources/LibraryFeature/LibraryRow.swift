@@ -1,3 +1,4 @@
+import LeafFeature
 import SwiftUI
 import PinkhaCore
 import PinkhaDesignSystem
@@ -107,14 +108,14 @@ public struct LibraryRow: View {
     private struct LeafMoveMenuModifier: ViewModifier {
         let item: WorkspaceItem
         let store: PinkhaStore?
+        @Environment(BriefMessages.self) private var messages: BriefMessages?
 
         func body(content: Content) -> some View {
             if case .leaf(let doc) = item, let store {
                 content.contextMenu {
                     Menu {
                         Button {
-                            store.moveLeafToShelf(leafId: doc.id, shelfId: nil)
-                            store.load()
+                            store.move(leaf: doc.id, toShelf: nil, telling: messages)
                         } label: {
                             Label("Library root", systemImage: "books.vertical.fill")
                         }
@@ -125,8 +126,7 @@ public struct LibraryRow: View {
                         } else {
                             ForEach(shelves, id: \.id) { shelf in
                                 Button {
-                                    store.moveLeafToShelf(leafId: doc.id, shelfId: shelf.id)
-                                    store.load()
+                                    store.move(leaf: doc.id, toShelf: shelf.id, telling: messages)
                                 } label: {
                                     Label(shelf.name, systemImage: "books.vertical.fill")
                                 }

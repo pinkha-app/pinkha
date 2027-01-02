@@ -851,10 +851,11 @@ public final class PinkhaStore {
     }
 
     /// Soft-deletes a leaf by id and reloads.
-    public func delete(id: String) {
-        if tryCatch(into: &errorMessage, { try api?.deleteLeaf(id: id) }) != nil {
-            load()
-        }
+    @discardableResult
+    public func delete(id: String) -> Bool {
+        guard tryCatch(into: &errorMessage, { try api?.deleteLeaf(id: id) }) != nil else { return false }
+        load()
+        return true
     }
 
     /// Soft-deletes a mixed selection — the "Delete (N)" bulk action.
@@ -1079,16 +1080,20 @@ public final class PinkhaStore {
     }
 
     /// Moves a leaf into a shelf (or to root when `shelfId` is nil) and reloads.
-    public func moveLeafToShelf(leafId: String, shelfId: String?) {
-        tryCatch(into: &errorMessage) { try api?.moveLeafToShelf(leafId: leafId, shelfId: shelfId) }
+    @discardableResult
+    public func moveLeafToShelf(leafId: String, shelfId: String?) -> Bool {
+        let done = tryCatch(into: &errorMessage) { try api?.moveLeafToShelf(leafId: leafId, shelfId: shelfId) } != nil
         load()
+        return done
     }
 
     /// Moves a shelf under another shelf (or to root when `newParentId` is nil)
     /// and reloads. Used by the shelf-in-shelf UI.
-    public func moveShelf(id: String, newParentId: String?) {
-        tryCatch(into: &errorMessage) { try api?.moveShelfTo(id: id, newParentId: newParentId) }
+    @discardableResult
+    public func moveShelf(id: String, newParentId: String?) -> Bool {
+        let done = tryCatch(into: &errorMessage) { try api?.moveShelfTo(id: id, newParentId: newParentId) } != nil
         load()
+        return done
     }
 
     /// Returns the direct children of `parentId` (`nil` = root-level shelves).
@@ -1129,9 +1134,11 @@ public final class PinkhaStore {
     }
 
     /// Restores a soft-deleted leaf.
-    public func restoreLeaf(id: String) {
-        tryCatch(into: &errorMessage) { try api?.restoreLeaf(id: id) }
+    @discardableResult
+    public func restoreLeaf(id: String) -> Bool {
+        let done = tryCatch(into: &errorMessage) { try api?.restoreLeaf(id: id) } != nil
         load()
+        return done
     }
 
     /// Permanently deletes a soft-deleted leaf.
@@ -1151,9 +1158,11 @@ public final class PinkhaStore {
     }
 
     /// Restores a soft-deleted shelf.
-    public func restoreShelf(id: String) {
-        tryCatch(into: &errorMessage) { try api?.restoreShelf(id: id) }
+    @discardableResult
+    public func restoreShelf(id: String) -> Bool {
+        let done = tryCatch(into: &errorMessage) { try api?.restoreShelf(id: id) } != nil
         load()
+        return done
     }
 
     /// Permanently deletes a soft-deleted shelf.

@@ -32,6 +32,7 @@ extension RecentsView {
                 title: String(localized: "Duplicate in"), symbol: "plus.square.on.square",
                 kind: .submenu(destinations(others, newGroupTakes: .duplicating(card.id)) { group in
                     recents.duplicate(card.id, toGroup: group)
+                    if let title = recents.groups.first(where: { $0.id == group })?.title { tellAdded(to: title) }
                 })),
             CardAction(title: String(localized: "Select leaves"), symbol: "checkmark.circle") {
                 startSelecting(with: card.id)
@@ -39,7 +40,7 @@ extension RecentsView {
             CardAction(
                 title: String(localized: "Move to"), symbol: "arrow.right.square",
                 kind: .submenu(destinations(others, newGroupTakes: .moving(ids)) { group in
-                    recents.move(ids, toGroup: group)
+                    tell(recents.move(ids, toGroup: group))
                 })),
             CardAction(title: "", kind: .section([
                 CardAction(title: String(localized: "Take off the Desk"), symbol: "xmark", kind: .destructive) { close(ids) },
@@ -127,7 +128,18 @@ extension RecentsView {
 
     private func tell(_ removal: RecentsRemovalFfi?) {
         guard let removal else { return }
-        messages.show(.removed(removal, from: recents, settling: settling))
+        messages?.show(.removed(removal, from: recents, settling: settling))
+    }
+
+    func tell(_ relocation: RecentsRelocationFfi?) {
+        guard let relocation, let message = BriefMessage.moved(relocation, in: recents, settling: settling)
+        else { return }
+        messages?.show(message)
+    }
+
+    /// A second card for a leaf, in a group that is not on screen.
+    func tellAdded(to group: String) {
+        messages?.show(.added(to: group))
     }
 
     func arrange(_ order: RecentOrderFfi) {
@@ -139,6 +151,7 @@ extension RecentsView {
         guard !lines.isEmpty else { return }
         UIPasteboard.general.string = lines.joined(separator: "\n\n")
         copies += 1
+        messages?.show(.copied)
     }
 
     /// A leaf's name and its link: what the library itself opens.

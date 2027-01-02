@@ -31,6 +31,9 @@ struct ContentView: View {
     /// via `@Environment` so any leaf can read its `isDark` derived
     /// value without spinning up its own brightness observer.
     @State private var ambientLight = AmbientLight()
+    /// The one word said after an action. Each section shows it at its foot,
+    /// and a sheet that acts keeps its own.
+    @State private var messages = BriefMessages()
     @Environment(AppSettings.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
 
@@ -197,6 +200,7 @@ struct ContentView: View {
             // when they appear / disappear without having to be passed
             // through every NavigationLink call site.
             .environment(composer)
+            .environment(messages)
             .environment(tabManager)
             .environment(recents)
             .environment(cardPictures)
@@ -390,6 +394,7 @@ struct ContentView: View {
             Tab("Library", systemImage: "books.vertical.fill",
                 value: Composer.TabKind.leaves) {
                 LibraryView(store: store)
+                    .briefMessages(in: .leaves, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
             if settings.showsRecentsTab {
@@ -401,16 +406,19 @@ struct ContentView: View {
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
                 BooksHomeView(store: store, openOnAppear: screenshotBookId)
+                    .briefMessages(in: .books, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
             Tab("Inbox",
                 systemImage: store.hasInboxNotification ? "tray.badge.fill" : "tray.fill",
                 value: Composer.TabKind.inbox) {
                 InboxView(store: store)
+                    .briefMessages(in: .inbox, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
             Tab(value: Composer.TabKind.search, role: .search) {
                 SearchView(store: store)
+                    .briefMessages(in: .search, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
         }
@@ -752,3 +760,11 @@ private struct ContentAlerts: ViewModifier {
         .tint(AppSettings().accentColor)
 }
 #endif
+
+private extension View {
+    /// The message host of one section: in front while the section is the
+    /// selected one, above where its floating button would be.
+    func briefMessages(in tab: Composer.TabKind, _ messages: BriefMessages, _ composer: Composer) -> some View {
+        briefMessages(messages, isShowing: composer.selectedTab == tab, lift: floatingActionClearance)
+    }
+}

@@ -1,4 +1,5 @@
 import PinkhaCore
+import LeafFeature
 import PinkhaDesignSystem
 import PinkhaFFI
 import SwiftUI
@@ -159,7 +160,10 @@ struct GroupsSheet: View {
         let text = text(group)
         ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
             .disabled(group.cards.isEmpty)
-        Button("Copy references", systemImage: "link") { UIPasteboard.general.string = text }
+        Button("Copy references", systemImage: "link") {
+            UIPasteboard.general.string = text
+            messages?.show(.copied)
+        }
             .disabled(group.cards.isEmpty)
         if !group.isMain {
             Divider()

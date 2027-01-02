@@ -1,6 +1,8 @@
 import SwiftUI
 import PinkhaFFI
 import PinkhaCore
+import PinkhaDesignSystem
+import LeafFeature
 
 /// Trash view — shows soft-deleted leaves, books, and shelves with
 /// per-item restore / delete-forever actions plus a global "Empty Trash" button.
@@ -16,6 +18,8 @@ public struct TrashView: View {
     @State private var deletedBooks: [BookMetaFfi] = []
     @State private var deletedShelves: [ShelfMetaFfi] = []
     @State private var showEmptyConfirm = false
+    /// The Compost is a sheet: it shows its own word.
+    @State private var messages = BriefMessages()
     /// Multi-select state. `editMode` toggles via the Select button;
     /// `selectedIds` collects the chosen rows across all three sections
     /// — the id-space is unified at the FFI level so a single Set is
@@ -40,6 +44,7 @@ public struct TrashView: View {
                     list
                 }
             }
+            .briefMessages(messages)
             .navigationTitle("Trash")
             .navigationBarTitleDisplayMode(.large)
             .environment(\.editMode, $editMode)
@@ -184,7 +189,7 @@ public struct TrashView: View {
             title: doc.titlePlain.isEmpty ? "Untitled" : doc.titlePlain,
             icon: "doc.text",
             onRestore: {
-                store.restoreLeaf(id: doc.id)
+                if store.restoreLeaf(id: doc.id) { messages.show(.restored) }
                 reload()
             },
             onPurge: {
@@ -215,7 +220,7 @@ public struct TrashView: View {
             title: shelf.name,
             icon: "books.vertical",
             onRestore: {
-                store.restoreShelf(id: shelf.id)
+                if store.restoreShelf(id: shelf.id) { messages.show(.restored) }
                 reload()
             },
             onPurge: {
@@ -243,7 +248,7 @@ public struct TrashView: View {
         let bookIds  = deletedBooks.map(\.id).filter(selectedIds.contains)
         let fIds   = deletedShelves.map(\.id).filter(selectedIds.contains)
         clearSelectionAndExitEdit()
-        store.restoreItems(leafIds: leafIds, bookIds: bookIds, shelfIds: fIds)
+        if store.restoreItems(leafIds: leafIds, bookIds: bookIds, shelfIds: fIds) > 0 { messages.show(.restored) }
         reload()
     }
 
