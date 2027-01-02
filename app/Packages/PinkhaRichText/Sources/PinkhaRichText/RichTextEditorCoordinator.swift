@@ -416,6 +416,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
     /// only path that fires inside an *editable* UITextView — the
     /// older `shouldInteractWith` delegate is silent. We route:
     ///   - a link to a leaf, or to a place in one → parent's `onOpenLeafLink`
+    ///   - a passage of the ONT Bible → its app, when it is installed
     ///   - any other URL → `UIApplication.shared.open` (Safari)
     /// Non-link text items (data detectors, etc.) keep their
     /// default action.
@@ -439,7 +440,7 @@ public final class RichTextEditorCoordinator: NSObject, UITextViewDelegate {
                 return UIAction { [weak self] _ in self?.parent.onOpenTag?(name) }
             }
             return UIAction { _ in
-                UIApplication.shared.open(url)
+                OntBible.open(url) { UIApplication.shared.open(url) }
             }
         }
         return defaultAction

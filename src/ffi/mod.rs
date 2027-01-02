@@ -98,6 +98,7 @@ pub use vault_files::{
     ForeignFileSystem, LocalVaultFiles, VaultDownload, VaultEntryKind, VaultFiles, VaultIoError,
     VaultRead, VaultStat, VaultWalkEntry,
 };
+pub use verses::ont_app_url;
 
 use std::sync::{Arc, Mutex};
 

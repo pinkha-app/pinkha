@@ -99,7 +99,8 @@ struct BlockInsertionChoosers: ViewModifier {
                 VerseInsertionSheet(api: vm.api) { content in
                     vm.addVerse(content, afterId: insertion.afterId)
                 }
-                .presentationDetents([.medium, .large])
+                // Tall: the text being chosen is what the sheet is for.
+                .presentationDetents([.large])
             }
     }
 }

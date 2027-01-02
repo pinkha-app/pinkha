@@ -62,7 +62,11 @@ gras italique) générées avec `fontTools.varLib.instancer`, à `wght 400/700` 
 `opsz 16`. 1,2 Mo au total, contre 2,9 Mo pour les `.ttc` retirés.
 
 Les licences accompagnent les fichiers (`OFL-Newsreader.txt`,
-`OFL-PlayfairDisplay.txt`), comme la SIL OFL l'exige.
+`OFL-PlayfairDisplay.txt`, `OFL-Literata.txt`), comme la SIL OFL l'exige.
+
+`Literata-Italic.ttf` s'y ajoute depuis le 2027-01-02 : ce n'est pas un thème,
+c'est la fonte de l'hébreu translittéré dans les versets de La Bible ONT, comme
+dans son app. `VerseTypesetter` la met à la hauteur d'x du texte voisin.
 
 ### Noms PostScript
 

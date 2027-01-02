@@ -3,7 +3,7 @@ import PinkhaFFI
 import PinkhaCore
 
 /// Chooses a passage of the ONT Bible to quote: a book, a unit, a run of
-/// verses. Books and units come from the corpus itself (its table of
+/// verses, its text in view before it is inserted. Books and units come from the corpus itself (its table of
 /// contents), never from a list written in the app — the ONT renames books.
 struct VerseInsertionSheet: View {
     let api: PinkhaApi
@@ -18,17 +18,26 @@ struct VerseInsertionSheet: View {
 
     @State private var bookId: String?
     @State private var unitId: String?
-    @State private var first = 1
-    @State private var last = 1
+    @State private var selection = VerseSelection()
+    /// The chosen unit's whole text.
+    @State private var unitText: VersePassageFfi?
+    @State private var unitFailure: String?
+
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.readerTheme) private var theme
+    @Environment(\.readerTypography) private var typography
+    @Environment(\.readerFontScale) private var fontScale
 
     private var book: VerseCatalogBookFfi? { books.first { $0.id == bookId } }
     private var unit: VerseCatalogUnitFfi? { book?.units.first { $0.id == unitId } }
 
-    /// `bereshit/bereshit-1?v=1-3` — the form the ONT site reads.
-    private var reference: String? {
+    private var unitReference: String? {
         guard let bookId, let unitId else { return nil }
-        return first == last ? "\(bookId)/\(unitId)?v=\(first)" : "\(bookId)/\(unitId)?v=\(first)-\(last)"
+        return "\(bookId)/\(unitId)"
     }
+
+    /// `bereshit/bereshit-1?v=1-3` — the form the ONT site reads.
+    private var reference: String? { unitReference.map { "\($0)?v=\(selection.query)" } }
 
     var body: some View {
         NavigationStack {
@@ -61,6 +70,7 @@ struct VerseInsertionSheet: View {
             }
         }
         .task { await loadCatalog() }
+        .task(id: unitReference) { await loadUnitText() }
         .pinkhaSoftScrollEdges()
     }
 
@@ -83,23 +93,24 @@ struct VerseInsertionSheet: View {
                     }
                 }
                 .onChange(of: unitId) { _, _ in
-                    first = 1
-                    last = 1
+                    selection = VerseSelection()
                 }
             }
         }
         if let unit {
             Section {
-                Stepper(value: $first, in: 1...max(1, unit.verseCount)) {
-                    LabeledContent("From verse", value: "\(first)")
+                Stepper(value: Binding(get: { selection.first }, set: { selection.start(at: $0) }),
+                        in: 1...max(1, unit.verseCount)) {
+                    LabeledContent("From verse", value: "\(selection.first)")
                 }
-                .onChange(of: first) { _, new in if last < new { last = new } }
-                Stepper(value: $last, in: first...max(first, unit.verseCount)) {
-                    LabeledContent("To verse", value: "\(last)")
+                Stepper(value: Binding(get: { selection.last }, set: { selection.end(at: $0) }),
+                        in: 1...max(1, unit.verseCount)) {
+                    LabeledContent("To verse", value: "\(selection.last)")
                 }
             } footer: {
-                Text("\(unit.verseCount) verses in \(unit.title).")
+                Text("Touch a verse, then another: everything between them is quoted.")
             }
+            unitVerses
         }
         if let failure {
             Section {
@@ -110,7 +121,96 @@ struct VerseInsertionSheet: View {
         }
     }
 
+    @ViewBuilder
+    private var unitVerses: some View {
+        Section {
+            if let unitText {
+                ForEach(unitText.verses, id: \.n) { verseRow($0) }
+            } else if let unitFailure {
+                Text(unitFailure)
+                    .font(.pinkha(.footnote))
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var typesetter: VerseTypesetter {
+        VerseTypesetter(
+            bodyFont: typography.resolvedFont(
+                theme: theme,
+                size: UIFont.pinkhaPreferred(forTextStyle: .body).pointSize * fontScale),
+            accent: settings.verseAccentColor,
+            openGlosses: nil)
+    }
+
+    private func verseRow(_ verse: PassageVerseFfi) -> some View {
+        let isChosen = selection.contains(verse.n)
+        return Button {
+            selection.touch(verse.n)
+            Haptic.soft()
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isChosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                    .accessibilityHidden(true)
+                Text(typesetter.attributed(verse))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("verse-\(verse.n)")
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    private func loadUnitText() async {
+        unitText = nil
+        unitFailure = nil
+        guard let unitReference else { return }
+        if UITestVerseSeed.isRequested {
+            if case .verse(_, let passage) = UITestVerseSeed.passage { unitText = passage }
+            return
+        }
+        let result = await fetchBlock(unitReference)
+        guard !Task.isCancelled else { return }
+        switch result {
+        case .success(.verse(_, let passage?)): unitText = passage
+        case .success: unitFailure = String(localized: "The passage could not be read.")
+        case .failure(let error): unitFailure = message(for: error)
+        }
+    }
+
+    private func fetchBlock(_ reference: String) async -> Result<BlockContentFfi, Error> {
+        let api = self.api
+        // JSON across the actor hop: `BlockContentFfi` is not `Sendable`.
+        let json = await Task.detached(priority: .userInitiated) { () -> Result<String, Error> in
+            Result {
+                try api.ontVerseBlock(reference: reference, cacheDir: try VerseCorpusCache.directory())
+            }
+        }.value
+        return json.flatMap { json in
+            Result { try JSONDecoder().decode(BlockContentFfi.self, from: Data(json.utf8)) }
+        }
+    }
+
+    private func message(for error: Error) -> String {
+        (error as? PinkhaError)?.userMessage ?? error.localizedDescription
+    }
+
     private func loadCatalog() async {
+        // The sheet's task runs again each time the sheet reappears.
+        guard books.isEmpty else { return }
+        if UITestVerseSeed.isRequested {
+            loading = false
+            books = UITestVerseSeed.catalog
+            bookId = books.first?.id
+            unitId = books.first?.units.first?.id
+            return
+        }
         let api = self.api
         let result = await Task.detached(priority: .userInitiated) { () -> Result<[VerseCatalogBookFfi], Error> in
             Result {
@@ -120,11 +220,12 @@ struct VerseInsertionSheet: View {
         loading = false
         switch result {
         case .success(let catalog):
+            failure = nil
             books = catalog
             bookId = catalog.first?.id
             unitId = catalog.first?.units.first?.id
         case .failure(let error):
-            failure = error.localizedDescription
+            failure = message(for: error)
         }
     }
 
@@ -132,25 +233,14 @@ struct VerseInsertionSheet: View {
         guard let reference else { return }
         inserting = true
         failure = nil
-        let api = self.api
-        // JSON across the actor hop: `BlockContentFfi` is not `Sendable`.
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<String, Error> in
-            Result {
-                try api.ontVerseBlock(reference: reference, cacheDir: try VerseCorpusCache.directory())
-            }
-        }.value
+        let result = await fetchBlock(reference)
         inserting = false
         switch result {
-        case .success(let json):
-            guard let data = json.data(using: .utf8),
-                  let content = try? JSONDecoder().decode(BlockContentFfi.self, from: data) else {
-                failure = String(localized: "The passage could not be read.")
-                return
-            }
+        case .success(let content):
             onInsert(content)
             dismiss()
         case .failure(let error):
-            failure = error.localizedDescription
+            failure = message(for: error)
         }
     }
 }

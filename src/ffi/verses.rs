@@ -20,6 +20,12 @@ use super::extractors::tokio_runtime;
 use super::validation::{parse_uuid, validate_string};
 use super::{PinkhaApi, PinkhaError};
 
+/// Where an address of the ONT site opens in the ONT Bible app; `None` for
+/// any address that is not a passage.
+pub fn ont_app_url(web_url: String) -> Option<String> {
+    VerseReference::from_web_url(&web_url).map(|r| r.app_url())
+}
+
 fn live_corpus(cache_dir: &str) -> Result<OntCorpus, PinkhaError> {
     validate_string(cache_dir, "cache_dir")?;
     Ok(OntCorpus::new(

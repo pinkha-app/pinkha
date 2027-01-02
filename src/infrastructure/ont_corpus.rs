@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -353,6 +354,10 @@ pub enum CorpusRoot {
     Local(PathBuf),
 }
 
+/// Starts the name of a file still being written. First in the name, so that
+/// it never looks like an older version of a book.
+const PARTIAL_PREFIX: &str = ".partial-";
+
 /// The corpus as read from `root`, with files kept in `cache_dir` so that
 /// verse blocks can be refreshed and inserted from what was last seen when
 /// the network is gone.
@@ -454,8 +459,13 @@ impl OntCorpus {
             fs::create_dir_all(parent)?;
         }
         // Whole or nothing: a half-written manifest would be refused on
-        // every launch until the next download.
-        let partial = path.with_extension("partial");
+        // every launch until the next download. A name per write: a leaf
+        // refreshing its verses and the passage picker read the corpus at the
+        // same moment, and would take each other's file away.
+        static WRITES: AtomicU64 = AtomicU64::new(0);
+        let write = WRITES.fetch_add(1, Ordering::Relaxed);
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let partial = path.with_file_name(format!("{PARTIAL_PREFIX}{write}-{name}"));
         fs::write(&partial, bytes)?;
         fs::rename(partial, path)?;
         Ok(())
@@ -739,5 +749,26 @@ mod tests {
             assert!(safe_relative_path(bad).is_none(), "{bad}");
         }
         assert!(safe_relative_path("livres/be-reshit.ca25.json").is_some());
+    }
+
+    #[test]
+    fn readers_at_the_same_moment_do_not_take_each_others_files() {
+        let dir = std::env::temp_dir().join(format!("ont-cache-{}", uuid::Uuid::new_v4()));
+        let runtime = Box::leak(Box::new(tokio::runtime::Runtime::new().expect("a runtime")));
+        let corpus = OntCorpus::new(CorpusRoot::Local(dir.clone()), &dir, runtime);
+        let file = dir.join("livres/bereshit.aaa.json");
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..50 {
+                        corpus.write_cache(&file, b"text").expect("written");
+                    }
+                });
+            }
+        });
+        assert_eq!(fs::read(&file).expect("kept"), b"text");
+        let left = fs::read_dir(dir.join("livres")).expect("folder").count();
+        assert_eq!(left, 1, "no partial file stays behind");
+        fs::remove_dir_all(dir).ok();
     }
 }

@@ -16139,6 +16139,18 @@ public func linkToHeading(leafId: String, words: String)throws  -> String  {
 })
 }
 /**
+ * The address, in the ONT Bible app, of a passage given by its address
+ * on the ONT site; null for any other page.
+ */
+public func ontAppUrl(webUrl: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pinkha_fn_func_ont_app_url(
+        FfiConverterString.lower(webUrl),uniffiCallStatus
+    )
+})
+}
+/**
  * The name a PDF is shown under, from its file's.
  */
 public func pdfTitle(file: String) -> String  {
@@ -16242,6 +16254,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_link_to_heading() != 18188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pinkha_checksum_func_ont_app_url() != 42316) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pinkha_checksum_func_pdf_title() != 3441) {

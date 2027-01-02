@@ -17,6 +17,15 @@ use serde::{Deserialize, Serialize};
 /// included); it is the one the ONT itself shares.
 pub const SITE_PASSAGE_ROOT: &str = "https://ontbible.com/fr/lire";
 
+/// How the ONT Bible app opens a passage, its verses already selected.
+pub const APP_PASSAGE_ROOT: &str = "ont://read";
+
+/// The hosts the ONT reader has lived on, and the folders it was served
+/// from. A link copied from a browser carries the newest, a shared one the
+/// oldest.
+const SITE_HOSTS: [&str; 3] = ["ontbible.com", "www.ontbible.com", "app.ontbible.com"];
+const SITE_READER_FOLDERS: [&str; 4] = ["lire", "bible", "liseuse", "webapp"];
+
 /// Who the text belongs to, shown on every verse block.
 pub const ONT_ATTRIBUTION: &str = "La Bible ONT";
 
@@ -95,6 +104,24 @@ impl VerseReference {
     /// The link to the passage on the ONT site.
     pub fn web_url(&self) -> String {
         format!("{SITE_PASSAGE_ROOT}/{self}")
+    }
+
+    /// The link to the passage in the ONT Bible app.
+    pub fn app_url(&self) -> String {
+        format!("{APP_PASSAGE_ROOT}/{self}")
+    }
+
+    /// The passage an address of the ONT site leads to; `None` for any other
+    /// page, the site's own included.
+    pub fn from_web_url(url: &str) -> Option<Self> {
+        let address = url.trim().strip_prefix("https://")?;
+        let address = address.split('#').next()?;
+        let (host, path) = address.split_once('/')?;
+        let (_language, page) = path.split_once('/')?;
+        let (folder, reference) = page.split_once('/')?;
+        (SITE_HOSTS.contains(&host) && SITE_READER_FOLDERS.contains(&folder))
+            .then(|| Self::parse(reference).ok())
+            .flatten()
     }
 }
 
@@ -265,6 +292,32 @@ mod tests {
             reference.web_url(),
             "https://ontbible.com/fr/lire/bereshit/bereshit-1?v=1-3"
         );
+    }
+
+    #[test]
+    fn an_address_of_the_site_opens_the_same_passage_in_the_app() {
+        let app_url = |url| VerseReference::from_web_url(url).map(|r| r.app_url());
+        for address in [
+            "https://ontbible.com/fr/lire/bereshit/bereshit-1?v=1-3",
+            "https://app.ontbible.com/fr/bible/bereshit/bereshit-1?v=1-3",
+            "https://ontbible.com/fr/liseuse/bereshit/bereshit-1?v=1-3#top",
+        ] {
+            assert_eq!(
+                app_url(address).as_deref(),
+                Some("ont://read/bereshit/bereshit-1?v=1-3"),
+                "{address}"
+            );
+        }
+        for other in [
+            "https://ontbible.com",
+            "https://ontbible.com/fr/privacy",
+            "https://ontbible.com/fr/liseuse/compte",
+            "https://ontbible.com.evil.example/fr/lire/bereshit/bereshit-1",
+            "https://example.com/fr/lire/bereshit/bereshit-1",
+            "ont://read/bereshit/bereshit-1",
+        ] {
+            assert_eq!(app_url(other), None, "{other}");
+        }
     }
 
     fn passage(numbers: &[u32]) -> VersePassage {
