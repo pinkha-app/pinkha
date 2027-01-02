@@ -115,6 +115,7 @@ struct VaultMigrationSheet: View {
                     ProgressView()
                 }
             }
+            .pinkhaPaper()
             .navigationTitle("Convert to files")
             .inlineNavigationTitle()
             .toolbar {

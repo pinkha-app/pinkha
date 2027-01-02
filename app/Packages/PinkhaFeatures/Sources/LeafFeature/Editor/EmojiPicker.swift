@@ -88,6 +88,7 @@ public struct EmojiPickerSheet: View {
                 }
                 .padding(20)
             }
+            .pinkhaPaper()
             .safeAreaInset(edge: .bottom) {
                 if let onRemove {
                     RemoveButton(title: "Remove icon") { Haptic.tap(); onRemove(); dismiss() }
