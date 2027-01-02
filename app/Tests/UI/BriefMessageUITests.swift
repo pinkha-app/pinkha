@@ -6,12 +6,12 @@ final class BriefMessageUITests: XCTestCase {
 
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    private func launch() -> XCUIApplication {
+    private func launch(appearance: String = "dark") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "--ui-test-data", "--ui-test-shelf",
             "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR",
-            "-pinkha.settings.appearance", "dark",
+            "-pinkha.settings.appearance", appearance,
         ]
         app.launch()
         return app
@@ -24,8 +24,15 @@ final class BriefMessageUITests: XCTestCase {
         add(shot)
     }
 
+    /// The capsule stands above the floating button, not over it.
+    private func assertClearOfTheCreateButton(_ undo: XCUIElement, in app: XCUIApplication) {
+        let create = app.buttons["Créer"].firstMatch
+        XCTAssertTrue(create.exists)
+        XCTAssertLessThanOrEqual(undo.frame.maxY, create.frame.minY)
+    }
+
     func testALeafSwipedToTheCompostComesBack() {
-        let app = launch()
+        let app = launch(appearance: "parchment")
         let row = app.staticTexts.byLabel("Seeded Leaf 1")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.swipeLeft(velocity: .slow)
@@ -36,6 +43,7 @@ final class BriefMessageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Au compost"].exists)
         XCTAssertFalse(row.exists)
         keep("composted", app)
+        assertClearOfTheCreateButton(undo, in: app)
         undo.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
@@ -53,6 +61,7 @@ final class BriefMessageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Déplacée vers « Seeded Shelf »"].exists)
         XCTAssertFalse(row.exists)
         keep("moved-to-a-shelf", app)
+        assertClearOfTheCreateButton(undo, in: app)
         undo.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
     }

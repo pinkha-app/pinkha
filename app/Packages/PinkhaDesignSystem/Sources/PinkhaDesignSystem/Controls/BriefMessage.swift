@@ -84,16 +84,22 @@ extension View {
     ///
     /// A section of the tab bar passes `isShowing`: a tab that is not the
     /// selected one can appear after the one on screen, and would take the
-    /// message with it.
+    /// message with it. `lift` keeps the message above what floats at the foot
+    /// of the screen.
     @ViewBuilder
-    public func briefMessages(_ messages: BriefMessages?, isShowing: Bool = true) -> some View {
-        if let messages { modifier(BriefMessagesHost(messages: messages, isShowing: isShowing)) } else { self }
+    public func briefMessages(_ messages: BriefMessages?, isShowing: Bool = true, lift: CGFloat = 0) -> some View {
+        if let messages {
+            modifier(BriefMessagesHost(messages: messages, isShowing: isShowing, lift: lift))
+        } else {
+            self
+        }
     }
 }
 
 private struct BriefMessagesHost: ViewModifier {
     let messages: BriefMessages
     let isShowing: Bool
+    let lift: CGFloat
 
     @State private var id = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -118,6 +124,7 @@ private struct BriefMessagesHost: ViewModifier {
                                 reduceMotion ? .opacity : .offset(y: 40).combined(with: .opacity))
                     }
                 }
+                .padding(.bottom, lift)
                 .animation(reduceMotion ? .easeOut(duration: 0.2) : PinkhaMotion.settle, value: shown?.id)
             }
             // On the content, which is always there: on the capsule, the

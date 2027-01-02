@@ -5,6 +5,12 @@ import PinkhaCore
 private let diameter: CGFloat = 54
 private let gap: CGFloat = 28
 
+/// The height a floating button takes at the foot of a screen, for what must
+/// not cover it. The Mac floats none.
+@MainActor public var floatingActionClearance: CGFloat {
+    UIDevice.current.userInterfaceIdiom == .mac ? 0 : gap + diameter
+}
+
 extension View {
     /// What a list creates, floating where a leaf's undo pill does
     /// (Gloire's choice, 2026-12-31). The Mac keeps its creation buttons in

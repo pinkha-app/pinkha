@@ -394,7 +394,7 @@ struct ContentView: View {
             Tab("Library", systemImage: "books.vertical.fill",
                 value: Composer.TabKind.leaves) {
                 LibraryView(store: store)
-                    .briefMessages(messages, isShowing: composer.selectedTab == .leaves)
+                    .briefMessages(in: .leaves, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
             if settings.showsRecentsTab {
@@ -406,19 +406,19 @@ struct ContentView: View {
             Tab("Books", systemImage: "book.fill",
                 value: Composer.TabKind.books) {
                 BooksHomeView(store: store, openOnAppear: screenshotBookId)
-                    .briefMessages(messages, isShowing: composer.selectedTab == .books)
+                    .briefMessages(in: .books, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
             Tab("Inbox",
                 systemImage: store.hasInboxNotification ? "tray.badge.fill" : "tray.fill",
                 value: Composer.TabKind.inbox) {
                 InboxView(store: store)
-                    .briefMessages(messages, isShowing: composer.selectedTab == .inbox)
+                    .briefMessages(in: .inbox, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
             Tab(value: Composer.TabKind.search, role: .search) {
                 SearchView(store: store)
-                    .briefMessages(messages, isShowing: composer.selectedTab == .search)
+                    .briefMessages(in: .search, messages, composer)
                     .modifier(TabBarHiddenOnMac())
             }
         }
@@ -760,3 +760,11 @@ private struct ContentAlerts: ViewModifier {
         .tint(AppSettings().accentColor)
 }
 #endif
+
+private extension View {
+    /// The message host of one section: in front while the section is the
+    /// selected one, above where its floating button would be.
+    func briefMessages(in tab: Composer.TabKind, _ messages: BriefMessages, _ composer: Composer) -> some View {
+        briefMessages(messages, isShowing: composer.selectedTab == tab, lift: floatingActionClearance)
+    }
+}
