@@ -1019,6 +1019,22 @@ fn a_group_made_for_the_move_leaves_with_it() {
 }
 
 #[test]
+fn a_group_made_for_the_move_leaves_even_when_the_reader_went_there() {
+    let (mut recents, ..) = three_groups();
+    let main = recents.current_group_id();
+    let a = ids(recents.current())[0];
+    let mut after = recents.clone();
+    let aside = after.add_group_aside("Aside", &at(30)).expect("group");
+    after.move_to_group(&set([a]), aside);
+    let moved = super::RecentsRelocation::between(recents, &after, aside).expect("relocation");
+    recents = after;
+    recents.select_group(aside);
+    recents.send_back(&moved);
+    assert_eq!(recents.current_group_id(), main);
+    assert!(recents.groups().iter().all(|group| group.id != aside));
+}
+
+#[test]
 fn a_move_seen_on_screen_has_nothing_to_undo() {
     let (mut recents, _, study, _) = three_groups();
     let main = recents.current_group_id();

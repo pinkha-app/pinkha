@@ -155,10 +155,13 @@ impl Recents {
     /// A group made to receive the cards leaves with them.
     fn drop_group_made_for(&mut self, relocation: &RecentsRelocation) {
         let destination = relocation.destination;
-        if find(&relocation.before, destination).is_some() || self.current_group_id == destination {
-            return;
+        let was_made = find(&relocation.before, destination).is_none();
+        if was_made && find(self, destination).is_some_and(|group| group.cards.is_empty()) {
+            // A reader who went there since is led back to where they were.
+            if self.current_group_id == destination {
+                self.select_group(relocation.before.current_group_id);
+            }
+            self.delete_group(destination);
         }
-        self.groups
-            .retain(|group| group.id != destination || !group.cards.is_empty());
     }
 }
