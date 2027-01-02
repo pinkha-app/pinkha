@@ -44,22 +44,28 @@ public struct TrashView: View {
             .navigationBarTitleDisplayMode(.large)
             .environment(\.editMode, $editMode)
             .toolbar {
-                // The Mac has no swipe to put the sheet away. The system's
-                // cross, not a word: beside a large title "Fermer" is cut.
+                // The Mac has no swipe to put the sheet away. A cross drawn
+                // by hand: the `.close` role in glass spells its word, cut
+                // short in a sheet this narrow.
                 #if targetEnvironment(macCatalyst)
                 if editMode != .active {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }.macGlassButton()
+                        Button { dismiss() } label: { Image(systemName: "xmark") }
+                            .macGlassButton()
+                            .accessibilityLabel("Close")
                     }
                 }
                 #endif
                 if totalCount > 0 && editMode != .active {
-                    ToolbarItem(placement: .topBarLeading) {
+                    // On the Mac the leading side holds the cross alone: a
+                    // word there is squeezed to « S… ».
+                    ToolbarItem(placement: Platform.isMac ? .topBarTrailing : .topBarLeading) {
                         Button("Select") {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 editMode = .active
                             }
                         }
+                        .macGlassButton()
                         .tint(.primary)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
@@ -71,7 +77,7 @@ public struct TrashView: View {
                     }
                 }
                 if editMode == .active {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: Platform.isMac ? .topBarTrailing : .topBarLeading) {
                         Button("Done") {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 editMode = .inactive
