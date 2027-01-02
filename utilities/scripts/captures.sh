@@ -135,6 +135,9 @@ serie() {
 
   local i=1
   for ecran in "${ECRANS[@]}"; do
+    # Sur iPad, la Library seule est un volet vide : la feuille ouverte la
+    # montre déjà à côté d'elle.
+    [ "$dossier" = ipad-13 ] && [ "$ecran" = library ] && continue
     xcrun simctl terminate "$sim" "$BUNDLE" >/dev/null 2>&1 || true
     sleep 2
     # Un Bureau vide ne montre rien : ses cartes sont posées d'avance.

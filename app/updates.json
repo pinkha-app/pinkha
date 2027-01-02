@@ -1,5 +1,80 @@
 [
   {
+    "channel": "app-store",
+    "version": "1.0",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "symbol": "doc.richtext",
+        "title": {
+          "fr": "Des feuilles pour écrire",
+          "en": "Leaves to write"
+        },
+        "text": {
+          "fr": "Titres, listes, citations, tableaux, images et raccourcis Markdown.",
+          "en": "Headings, lists, quotes, tables, images and Markdown shortcuts."
+        }
+      },
+      {
+        "symbol": "book",
+        "title": {
+          "fr": "Des livres pour trier",
+          "en": "Books to sort"
+        },
+        "text": {
+          "fr": "Vos feuilles en table, tableau, galerie ou calendrier, avec propriétés, filtres et tris.",
+          "en": "Your leaves as a table, board, gallery or calendar, with properties, filters and sorts."
+        }
+      },
+      {
+        "symbol": "books.vertical",
+        "title": {
+          "fr": "Des étagères pour ranger",
+          "en": "Shelves to tidy"
+        },
+        "text": {
+          "fr": "Déposez une feuille sur une étagère pour la ranger.",
+          "en": "Drop a leaf on a shelf to put it away."
+        }
+      },
+      {
+        "symbol": "square.on.square",
+        "title": {
+          "fr": "Le Bureau",
+          "en": "The Desk"
+        },
+        "text": {
+          "fr": "Vos feuilles en cours, côte à côte, à la ligne où vous les avez laissées.",
+          "en": "The leaves you are working on, side by side, at the line where you left them."
+        }
+      },
+      {
+        "symbol": "lock.icloud",
+        "title": {
+          "fr": "Vos notes restent à vous",
+          "en": "Your notes stay yours"
+        },
+        "text": {
+          "fr": "Sans compte, avec des sauvegardes automatiques dans votre iCloud Drive.",
+          "en": "No account, with automatic backups in your own iCloud Drive."
+        }
+      },
+      {
+        "symbol": "square.and.arrow.down",
+        "title": {
+          "fr": "Apportez vos notes",
+          "en": "Bring your notes"
+        },
+        "text": {
+          "fr": "Importez-les depuis Notion, Bear ou Craft.",
+          "en": "Import them from Notion, Bear or Craft."
+        }
+      }
+    ]
+  },
+  {
     "channel": "beta",
     "version": "1.0",
     "date": "2027-01-02",
@@ -104,6 +179,17 @@
         "text": {
           "fr": "Un nouveau réglage ouvre d’un double tap une feuille que vous avez verrouillée vous-même. Réglages → Feuilles verrouillées.",
           "en": "A new setting opens a leaf you locked yourself with a double tap. Settings → Locked leaves."
+        }
+      },
+      {
+        "symbol": "folder",
+        "title": {
+          "fr": "La bibliothèque en fichiers",
+          "en": "Your library in files"
+        },
+        "text": {
+          "fr": "Dans les réglages, garder votre bibliothèque en fichiers n'est plus présenté comme un essai.",
+          "en": "In Settings, keeping your library in files is no longer shown as a beta."
         }
       }
     ]
